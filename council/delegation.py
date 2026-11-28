@@ -129,14 +129,16 @@ def model_at(timeline: list[tuple[float | None, str]], moment: float | None) -> 
     return found
 
 
-def hook_rows(log: Path) -> tuple[dict[str, dict[str, int]], dict[str, str]]:
-    """Decision-log reasons counted per 16-character session prefix, and the reason given for each tool call id."""
+def hook_rows(log: Path) -> tuple[dict[str, dict[str, int]], dict[str, str], float | None]:
+    """Decision-log reasons counted per 16-character session prefix, the reason given for each tool call id, and
+    the time of the earliest decision (None when no row carries a time): before it the hook was not on."""
     rows: dict[str, dict[str, int]] = {}
     calls: dict[str, str] = {}
+    first: float | None = None
     try:
         fh = open(log, "rb")
     except OSError:
-        return rows, calls
+        return rows, calls, first
     with fh:
         for raw in fh:
             try:
@@ -150,19 +152,23 @@ def hook_rows(log: Path) -> tuple[dict[str, dict[str, int]], dict[str, str]]:
             reasons[reason] = reasons.get(reason, 0) + 1
             if isinstance(row.get("tool_use_id"), str) and row["tool_use_id"]:
                 calls[row["tool_use_id"]] = reason
-    return rows, calls
+            ts = row.get("ts")
+            if isinstance(ts, (int, float)) and not isinstance(ts, bool) and (first is None or ts < first):
+                first = float(ts)
+    return rows, calls, first
 
 
 def empty() -> dict:
     return {"sessions": 0, "agents": 0, "hook": {}, "models": {}, "cost": 0.0, "below_share": 0.0,
-            "violations": 0, "violations_by_reason": {}, "violations_cost": 0.0, "forks": 0, "small": 0, "small_share": 0.0, "estimated_saving": 0.0}
+            "violations": 0, "violations_by_reason": {}, "violations_cost": 0.0, "before_hook": 0, "forks": 0, "small": 0, "small_share": 0.0, "estimated_saving": 0.0}
 
 
 def summarise(projects: Path, log: Path, days: float, now: float | None = None) -> dict:
     """Per main tier: sessions, sub-agents, the hook's reasons, tokens and cost per model, the share spent below
-    the main tier, ceiling violations, forks, small runs and an upper-bound estimate of the saving."""
+    the main tier, ceiling violations, forks, small runs and an upper-bound estimate of the saving. A sub-agent
+    above the ceiling that started before the hook's first decision is counted apart: nothing held a ceiling then."""
     since = (time.time() if now is None else now) - days * 86400
-    decisions, calls = hook_rows(Path(log))
+    decisions, calls, hook_on = hook_rows(Path(log))
     tiers: dict[int, dict] = {}
     for record in sorted(Path(projects).glob("*/*.jsonl")):
         try:
@@ -202,6 +208,9 @@ def summarise(projects: Path, log: Path, days: float, now: float | None = None) 
             stamps = [stamp for stamp, _ in agent["timeline"] if stamp is not None]
             then = tier(model_at(main["timeline"], min(stamps) if stamps else None))
             if then and own > max(then - 1, 1):  # under an unknown session model the hook holds nothing
+                if hook_on is not None and stamps and min(stamps) < hook_on:
+                    t["before_hook"] += 1
+                    continue
                 t["violations"] += 1
                 reason = calls.get(agent_meta(sub, "toolUseId"), "no-decision")
                 t["violations_by_reason"][reason] = t["violations_by_reason"].get(reason, 0) + 1
@@ -245,6 +254,7 @@ def render(summary: dict) -> str:
                         sorted(t["violations_by_reason"].items(), key=lambda item: (-item[1], item[0])))
         lines.append(f"  above the ceiling: {t['violations']} sub-agents, ${t['violations_cost']:,.2f}"
                      + (f" ({why})" if why else "") + f"; forks (run on the session's model): {t['forks']}")
+        lines.append(f"  above the ceiling before the hook's first decision: {t['before_hook']} sub-agents (not counted above)")
         lines.append(f"  small runs (fewer than {SMALL_RUN} tool calls): {t['small']} ({t['small_share']:.0%})")
         lines.append(f"  saving at the main tier's prices: ${t['estimated_saving']:,.2f} (upper-bound estimate)")
     lines += ["", f"Prices: list prices as of {summary['prices_as_of']}, used as weights, not a bill."]

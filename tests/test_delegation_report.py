@@ -130,3 +130,16 @@ def test_the_command_prints_a_report_and_json(tmp_path, capsys):
     assert "upper-bound estimate" in text and delegation.PRICES_AS_OF in text and OPUS in text
     assert cli.main(args + ["--json"]) == 0
     assert json.loads(capsys.readouterr().out)["tiers"]["4"]["agents"] == 1
+
+def test_a_worker_from_before_the_hooks_first_decision_is_counted_apart(tmp_path):
+    session(tmp_path, [line(FABLE, "m1", 10, output_tokens=1)])
+    worker(tmp_path, "before", [line(FABLE, "a", 20, output_tokens=M)])    # the hook was not on yet: nothing to hold
+    worker(tmp_path, "after", [line(FABLE, "b", 200, input_tokens=M)])     # the hook was on and the ceiling did not hold
+    log = tmp_path / "d.jsonl"
+    log.write_text("\n".join(json.dumps({"ts": ts, "session": SID[:16], "tool_use_id": u, "reason": "set"})
+                             for ts, u in ((150, "toolu_y"), (100, "toolu_x"))) + "\n", encoding="utf-8")
+    t = tier4(tmp_path, log)
+    assert (t["agents"], t["violations"], t["before_hook"]) == (2, 1, 1)
+    assert t["violations_by_reason"] == {"no-decision": 1}
+    assert t["violations_cost"] == pytest.approx(PRICES[4]["input"])
+    assert "before the hook's first decision: 1 sub-agents" in delegation.render(summarise(tmp_path, log, days=14))
