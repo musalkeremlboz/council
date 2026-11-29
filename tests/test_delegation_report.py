@@ -1,6 +1,7 @@
 import datetime as dt
 import json
 import os
+import time
 import pytest
 from council import cli, delegation
 from council.delegation import PRICES, summarise
@@ -8,8 +9,10 @@ from council.delegation import PRICES, summarise
 M = 1_000_000
 FABLE, OPUS, SONNET = "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5"
 SID = "a" * 36
+DAY = 86400
+BASE = time.time() - 3600      # the records' times are seconds from an hour ago: inside the report's window
 
-def iso(t): return dt.datetime.fromtimestamp(t, dt.timezone.utc).isoformat().replace("+00:00", "Z")
+def iso(t): return dt.datetime.fromtimestamp(BASE + t, dt.timezone.utc).isoformat().replace("+00:00", "Z")
 
 def line(model, mid, t, tools=0, **usage):
     return {"type": "assistant", "timestamp": iso(t),
@@ -136,10 +139,47 @@ def test_a_worker_from_before_the_hooks_first_decision_is_counted_apart(tmp_path
     worker(tmp_path, "before", [line(FABLE, "a", 20, output_tokens=M)])    # the hook was not on yet: nothing to hold
     worker(tmp_path, "after", [line(FABLE, "b", 200, input_tokens=M)])     # the hook was on and the ceiling did not hold
     log = tmp_path / "d.jsonl"
-    log.write_text("\n".join(json.dumps({"ts": ts, "session": SID[:16], "tool_use_id": u, "reason": "set"})
+    log.write_text("\n".join(json.dumps({"ts": BASE + ts, "session": SID[:16], "tool_use_id": u, "reason": "set"})
                              for ts, u in ((150, "toolu_y"), (100, "toolu_x"))) + "\n", encoding="utf-8")
     t = tier4(tmp_path, log)
     assert (t["agents"], t["violations"], t["before_hook"]) == (2, 1, 1)
     assert t["violations_by_reason"] == {"no-decision": 1}
     assert t["violations_cost"] == pytest.approx(PRICES[4]["input"])
     assert "before the hook's first decision: 1 sub-agents" in delegation.render(summarise(tmp_path, log, days=14))
+
+
+def test_what_was_spent_before_the_window_is_left_out(tmp_path):
+    """A session that began before the window and is still in use: only what happened inside the window counts."""
+    session(tmp_path, [line(FABLE, "old", -20 * DAY, output_tokens=M), line(FABLE, "new", 10, output_tokens=1000)])
+    worker(tmp_path, "old", [line(OPUS, "a", -20 * DAY + 5, tools=9, output_tokens=M)])
+    worker(tmp_path, "new", [line(OPUS, "b", 20, output_tokens=2000)])
+    worker(tmp_path, "long", [line(SONNET, "c", -20 * DAY + 9, tools=9, output_tokens=M),   # began before the window,
+                              line(SONNET, "d", 30, output_tokens=500)])                    # still working inside it
+    t = tier4(tmp_path)
+    assert (t["sessions"], t["agents"], t["small"]) == (1, 1, 1)        # one call was made inside the window
+    assert t["models"][FABLE]["output"] == 1000 and t["models"][OPUS]["output"] == 2000
+    assert t["models"][SONNET]["output"] == 500                         # what the long one spent inside the window
+    assert t["estimated_saving"] == pytest.approx(2000 / M * (PRICES[4]["output"] - PRICES[3]["output"])
+                                                  + 500 / M * (PRICES[4]["output"] - PRICES[2]["output"]))
+
+def test_a_session_whose_file_changed_but_did_no_work_in_the_window_is_not_counted(tmp_path):
+    session(tmp_path, [line(FABLE, "old", -20 * DAY, output_tokens=M)])
+    worker(tmp_path, "old", [line(FABLE, "a", -20 * DAY + 5, output_tokens=M)])    # above the ceiling, long ago
+    assert summarise(tmp_path, tmp_path / "none.jsonl", days=14)["tiers"] == {}
+
+def test_hook_decisions_before_the_window_are_left_out(tmp_path):
+    session(tmp_path, [line(FABLE, "m1", 10, output_tokens=1)])
+    log = tmp_path / "d.jsonl"
+    log.write_text("\n".join(json.dumps({"ts": BASE + ts, "session": SID[:16], "reason": r}) for ts, r in
+                             ((-20 * DAY, "set"), (-20 * DAY, "kept"), (5, "set"))) + "\n", encoding="utf-8")
+    assert tier4(tmp_path, log)["hook"] == {"set": 1}
+
+def test_the_report_says_where_its_window_starts_and_when_the_hook_came_on_inside_it(tmp_path):
+    session(tmp_path, [line(FABLE, "m1", 10, output_tokens=1)])
+    log = tmp_path / "d.jsonl"
+    log.write_text(json.dumps({"ts": BASE + 5, "session": SID[:16], "reason": "set"}) + "\n", encoding="utf-8")
+    text = delegation.render(summarise(tmp_path, log, days=14))
+    assert text.splitlines()[0].startswith("Delegation report, last 14 days (since ")
+    assert "the hook's first decision is inside this window" in text
+    log.write_text(json.dumps({"ts": BASE - 20 * DAY, "session": SID[:16], "reason": "set"}) + "\n", encoding="utf-8")
+    assert "inside this window" not in delegation.render(summarise(tmp_path, log, days=14))
