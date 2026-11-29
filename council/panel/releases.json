@@ -46,6 +46,16 @@
       ]
     },
     {
+      "version": "0.2.2",
+      "state": "released",
+      "date": "26.11.2026",
+      "summary": "Windows'ta durum komutu izin hatası vermiyor.",
+      "added": [
+        "Durum komutu, oturum açılış kaydını yalnız okuyarak açar",
+        "Okuma da engellenirse hata yerine açıklama gösterir"
+      ]
+    },
+    {
       "version": "0.2.1",
       "state": "released",
       "date": "21.11.2026",
