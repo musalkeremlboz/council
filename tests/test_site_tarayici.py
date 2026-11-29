@@ -3,6 +3,7 @@ import html as html_lib
 import importlib.util
 import json
 import re
+import shutil
 import struct
 import sys
 import tempfile
@@ -92,6 +93,32 @@ def test_identity_moment_builds_the_wordmark(cikti, sayfa):
     sira, ayni = denetle.kimlik_ani(cikti / sayfa)
     assert sira == "yazi"
     assert ayni is True
+
+
+def _gec_kopya(cikti: Path, hedef: Path, eski: str, yeni: str) -> Path:
+    """A copy of the built site whose identity-moment script has one line swapped."""
+    kopya = hedef / "cikti"
+    shutil.copytree(cikti, kopya)
+    (betik,) = kopya.glob("varlik/*/js/sahne/yazi-kur.js")
+    metin = betik.read_text(encoding="utf-8")
+    assert metin.count(eski) == 1, eski
+    betik.write_text(metin.replace(eski, yeni), encoding="utf-8")
+    return kopya / "index.html"
+
+
+@chrome
+def test_the_check_builds_the_wordmark_however_late_the_glyphs_arrive(cikti, tmp_path):
+    """Under the measuring hook the lateness rule is lifted: how fast the machine is must not decide the check.
+    The rule itself is covered with an injected clock in tests/js/brand_sahne.test.mjs."""
+    sayfa = _gec_kopya(cikti, tmp_path, "gec: 400", "gec: -1")              # every arrival counts as late
+    assert denetle.kimlik_ani(sayfa) == ("yazi", True)
+
+
+@chrome
+def test_the_check_waits_for_a_late_identity_moment_to_end(cikti, tmp_path):
+    sayfa = _gec_kopya(cikti, tmp_path, "  oturum(true);\n",
+                       "  await new Promise((r) => setTimeout(r, 1500));\n  oturum(true);\n")   # starts 1.5 s late
+    assert denetle.kimlik_ani(sayfa) == ("yazi", True)
 
 
 @chrome

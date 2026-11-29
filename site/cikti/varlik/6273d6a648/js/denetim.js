@@ -17,9 +17,14 @@ export function gizliSay(doc = document) {
   return [...doc.querySelectorAll("main *")].filter((e) => yaziVar(e) && e.checkVisibility() && !e.closest(CIZIM) && gizli(e)).length;
 }
 
+// Sayfa ?denetim=1 ile mi açıldı. Kimlik anını başlatan betik bununla "geç gelen glif" sınırını kaldırır:
+// denetimin sonucu makinenin hızına bağlı olmamalı (sınırın kendisi enjekte saatle ayrıca sınanır).
+export const denetimde = (pencere = globalThis) =>
+  new URLSearchParams(pencere.location?.search ?? "").get("denetim") === "1";
+
 export function denetimKur(doc = document) {
   const pencere = doc.defaultView;
-  if (new URLSearchParams(pencere.location.search).get("denetim") !== "1") return;
+  if (!denetimde(pencere)) return;
   const kok = doc.documentElement;
   const kaynak = pencere.fetch(pencere.location.href.split("?")[0]).then((r) => r.text())
     .then((t) => new pencere.DOMParser().parseFromString(t, "text/html"));
@@ -41,7 +46,8 @@ export function denetimKur(doc = document) {
       kok.dataset.sahney = String(doc.querySelector("[data-denetim-sahne]")?.offsetTop ?? 0);
     };
     (doc.fonts ? doc.fonts.ready : Promise.resolve()).then(() => setTimeout(olc, 600));
-    setTimeout(async () => {   // kimlik anı en fazla 1,8 sn sürer
+    setTimeout(async () => {   // kimlik anı en fazla 1,8 sn sürer; geç başladıysa bitmesi beklenir
+      while (doc.querySelector(".s-kurulum")) await new Promise((r) => setTimeout(r, 100));
       const asil = [...(await kaynak).querySelectorAll("[data-yazi-kur]")];
       kok.dataset.kurulum = [...baslangic].sort((a, b) => a[1] - b[1]).map(([rol]) => rol).join("-") || "yok";
       kok.dataset.ayni = String([...doc.querySelectorAll("[data-yazi-kur]")].every((e, i) => e.innerHTML === asil[i]?.innerHTML));
