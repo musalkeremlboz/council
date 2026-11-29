@@ -1,5 +1,6 @@
 import datetime as dt
 import hashlib
+import json
 import sys
 import time
 from pathlib import Path
@@ -678,6 +679,18 @@ def test_pulse_without_a_mark_gives_no_events_and_the_newest_time(leaky):
     newest_ts = views.schema(leaky, now)["events"][0]["ts"]
     assert out["mark"] == newest_ts
     assert views.pulse(leaky, now, None) == out
+
+
+def test_the_mark_is_the_newest_listed_time_when_a_learning_is_recorded_a_second_after_its_commit(leaky):
+    """A rule is committed, then written to the ledger: the two may fall on either side of a second. The schema
+    lists the commit and drops the ledger line as the same event, so the mark must not be the ledger's time."""
+    ledger = leaky / "learning.json"
+    state = json.loads(ledger.read_text(encoding="utf-8"))
+    newest = [e for e in state["ledger"] if e["kind"] == "rule"][-1]      # the last thing the fixture did
+    newest["ts"] = (dt.datetime.fromisoformat(newest["ts"]) + dt.timedelta(seconds=1)).isoformat(timespec="seconds")
+    ledger.write_text(json.dumps(state), encoding="utf-8")
+    now = dt.datetime.now().astimezone() + dt.timedelta(seconds=2)
+    assert views.pulse(leaky, now, None)["mark"] == views.schema(leaky, now)["events"][0]["ts"]
 
 
 def test_pulse_of_an_empty_memory_has_mark_zero(panel_data):
