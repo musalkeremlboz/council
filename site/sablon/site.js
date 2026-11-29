@@ -2,7 +2,7 @@
 // wordmark; then the identity moment (once per session), the copy buttons and, on the home page, the Kurul Masası
 // (masa.js, loaded only where its canvas is). Without JS, with reduced motion or when a file does not load, the page
 // stays as written. The page holds every text: a copy button carries its result labels (data-tamam, data-hata).
-import { denetimKur, denetimde } from "./denetim.js";
+import { denetimKur } from "./denetim.js";
 import { baslat as yaziKur } from "./sahne/yazi-kur.js";
 
 const GOSTER = 2000;   // ms a copy button shows its result
@@ -50,7 +50,7 @@ async function masa(doc) {
 
 if (globalThis.document) {
   denetimKur(document);
-  yaziKur(document, denetimde() ? { sinir: Infinity } : {});
+  yaziKur(document);
   kopyaKur(document);
   masa(document);
 }

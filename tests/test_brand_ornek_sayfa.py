@@ -119,7 +119,7 @@ def test_glyph_subset_keeps_turkish_capitals():
 
 def test_identity_moment_starts_before_the_features_fetch():
     js = (BRAND / "ornek" / "sahneler.js").read_text(encoding="utf-8")
-    assert js.index("yaziKur(document") < js.index("fetch(")
+    assert js.index("yaziKur(document)") < js.index("fetch(")
     assert "await yaziKur" not in js
 
 
@@ -152,7 +152,7 @@ def test_checker_takes_any_page(tmp_path):
     sys.path.insert(0, str(BRAND))
     import denetle
     ek = denetle._argumanlar(["cikti", "--sayfa", "a/index.html", "--sayfa", "b/index.html"])
-    assert [x.as_posix() for x in ek.sayfa] == ["a/index.html", "b/index.html"]
+    assert [str(x) for x in ek.sayfa] == ["a/index.html", "b/index.html"]
     assert denetle._argumanlar(["cikti"]).sayfa is None
     if denetle.chrome_yolu() is None:
         pytest.skip("Chrome is not installed")
