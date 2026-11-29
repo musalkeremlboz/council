@@ -11,6 +11,8 @@ import pytest
 
 KOK = Path(__file__).resolve().parent.parent
 SITE = KOK / "site"
+# yayinla.sh copies with rsync; a machine without it (Windows runners) cannot publish, so those tests are skipped.
+rsync = pytest.mark.skipif(shutil.which("rsync") is None, reason="rsync is not installed")
 
 
 def _git(depo: Path, *arg: str) -> None:
@@ -43,6 +45,7 @@ def _yayinla(depo: Path, hedef: Path, **ortam: str) -> subprocess.CompletedProce
                           capture_output=True, text=True, env=env)
 
 
+@rsync
 def test_iki_yayin_iki_surum_guncel_en_yeniyi_gosterir(depo, tmp_path):
     hedef = tmp_path / "hedef"
     hedef.mkdir()
@@ -54,6 +57,7 @@ def test_iki_yayin_iki_surum_guncel_en_yeniyi_gosterir(depo, tmp_path):
     assert (hedef / "guncel" / "index.html").read_text() == "<p>ana</p>"
 
 
+@rsync
 def test_eski_surumun_varligi_guncelde_erisilir_kalir(depo, tmp_path):
     hedef = tmp_path / "hedef"
     hedef.mkdir()
@@ -73,6 +77,7 @@ def test_eski_surumun_varligi_guncelde_erisilir_kalir(depo, tmp_path):
     assert (hedef / "guncel" / "varlik" / "aaa" / "x.js").read_text() == "a"
 
 
+@rsync
 def test_arta_kalan_guncel_yeni_baglantisi_gecisi_bozmaz(depo, tmp_path):
     hedef = tmp_path / "hedef"
     (hedef / "surumler" / "eski").mkdir(parents=True)
@@ -91,6 +96,7 @@ def test_eski_cikti_yayini_durdurur(depo, tmp_path):
     assert not (hedef / "surumler").exists()
 
 
+@rsync
 def test_dort_yayindan_sonra_yalniz_uc_surum_kalir(depo, tmp_path):
     hedef = tmp_path / "hedef"
     hedef.mkdir()

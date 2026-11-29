@@ -29,8 +29,11 @@ def chrome_yolu() -> str | None:
 
 
 def _calistir(args: list[str], profil: Path) -> subprocess.CompletedProcess:
+    # The machine's own setting must not decide the check: where the system asks for reduced motion (GitHub's
+    # macOS runners do) the page would skip its scenes. A run that does not ask for reduced motion asks for motion.
+    hareket = [] if "--force-prefers-reduced-motion" in args else ["--force-prefers-no-reduced-motion"]
     return subprocess.run(
-        [chrome_yolu(), *ORTAK, f"--user-data-dir={profil}", *args],
+        [chrome_yolu(), *ORTAK, *hareket, f"--user-data-dir={profil}", *args],
         capture_output=True, text=True, encoding="utf-8", timeout=120,
     )
 
