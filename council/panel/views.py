@@ -276,7 +276,11 @@ def _newest(data_dir, history: list[dict]) -> float:
     times = [e["ts"] for e in reader.events(data_dir, 0, limit=20)
              if e["kind"] != "pointer" and e["kind"] in _LANE_OF]
     times += [c["ts"] for c in history[:1 + len(SEED)] if not _is_birth(c)][:1]
-    times += [e["ts"] for e in reader.learnings(data_dir, 0)[:1]]
+    # A learning is committed, then written to the ledger, sometimes a second later. The schema lists the commit
+    # and drops the ledger line as the same event (the rule of _write_events), so its time is not a listed one.
+    times += [e["ts"] for e in reader.learnings(data_dir, 0)[:1]
+              if not any(_change_kind(c["paths"]) == e["kind"] and abs(c["ts"] - e["ts"]) <= _SAME_COMMIT
+                         for c in _since(history, e["ts"] - _SAME_COMMIT) if not _is_birth(c))]
     return max(times, default=0.0)
 
 
