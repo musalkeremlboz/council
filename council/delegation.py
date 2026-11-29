@@ -61,9 +61,10 @@ def when(value: object) -> float | None:
     return stamp.timestamp()
 
 
-def read_record(path: Path, main: bool) -> dict:
+def read_record(path: Path, main: bool, since: float | None = None) -> dict:
     """Assistant lines of one record, read line by line: tokens per model (each message id once), tool calls,
-    and the (time, model) timeline. Broken lines are skipped."""
+    and the (time, model) timeline. Broken lines are skipped. With ``since``, tokens and tool calls are counted
+    only from lines at or after it (a line without a time counts); the timeline is always the whole record's."""
     messages: dict[object, tuple[str, dict]] = {}
     timeline: list[tuple[float | None, str]] = []
     tools = 0
@@ -89,10 +90,13 @@ def read_record(path: Path, main: bool) -> dict:
             model = message.get("model")
             if not isinstance(model, str) or not model or model.startswith("<"):
                 continue
+            stamp = when(entry.get("timestamp"))
+            timeline.append((stamp, model))
+            if since is not None and stamp is not None and stamp < since:
+                continue
             content = message.get("content")
             if isinstance(content, list):
                 tools += sum(1 for part in content if isinstance(part, dict) and part.get("type") == "tool_use")
-            timeline.append((when(entry.get("timestamp")), model))
             usage = message.get("usage") if isinstance(message.get("usage"), dict) else {}
             counts = token_counts(usage)
             key = message.get("id") or ("line", n)
@@ -129,9 +133,10 @@ def model_at(timeline: list[tuple[float | None, str]], moment: float | None) -> 
     return found
 
 
-def hook_rows(log: Path) -> tuple[dict[str, dict[str, int]], dict[str, str], float | None]:
-    """Decision-log reasons counted per 16-character session prefix, the reason given for each tool call id, and
-    the time of the earliest decision (None when no row carries a time): before it the hook was not on."""
+def hook_rows(log: Path, since: float | None = None) -> tuple[dict[str, dict[str, int]], dict[str, str], float | None]:
+    """Decision-log reasons counted per 16-character session prefix (with ``since``, only rows at or after it; a
+    row without a time counts), the reason given for each tool call id, and the time of the earliest decision
+    (None when no row carries a time): before it the hook was not on."""
     rows: dict[str, dict[str, int]] = {}
     calls: dict[str, str] = {}
     first: float | None = None
@@ -147,14 +152,16 @@ def hook_rows(log: Path) -> tuple[dict[str, dict[str, int]], dict[str, str], flo
                 continue
             if not isinstance(row, dict) or not isinstance(row.get("session"), str):
                 continue
-            reasons = rows.setdefault(row["session"], {})
             reason = str(row.get("reason", ""))
-            reasons[reason] = reasons.get(reason, 0) + 1
             if isinstance(row.get("tool_use_id"), str) and row["tool_use_id"]:
                 calls[row["tool_use_id"]] = reason
             ts = row.get("ts")
-            if isinstance(ts, (int, float)) and not isinstance(ts, bool) and (first is None or ts < first):
-                first = float(ts)
+            ts = float(ts) if isinstance(ts, (int, float)) and not isinstance(ts, bool) else None
+            if ts is not None and (first is None or ts < first):
+                first = ts
+            if since is None or ts is None or ts >= since:
+                reasons = rows.setdefault(row["session"], {})
+                reasons[reason] = reasons.get(reason, 0) + 1
     return rows, calls, first
 
 
@@ -164,39 +171,50 @@ def empty() -> dict:
 
 
 def summarise(projects: Path, log: Path, days: float, now: float | None = None) -> dict:
-    """Per main tier: sessions, sub-agents, the hook's reasons, tokens and cost per model, the share spent below
-    the main tier, ceiling violations, forks, small runs and an upper-bound estimate of the saving. A sub-agent
-    above the ceiling that started before the hook's first decision is counted apart: nothing held a ceiling then."""
+    """Per main tier, for what happened in the last ``days`` days: sessions, sub-agents, the hook's reasons,
+    tokens and cost per model, the share spent below the main tier, ceiling violations, forks, small runs and an
+    upper-bound estimate of the saving. The window is by the time of each message, not of the file: a session
+    that began earlier gives only what it did inside the window, and a sub-agent is a call of the window when it
+    started in it. A sub-agent above the ceiling that started before the hook's first decision is counted apart:
+    nothing held a ceiling then."""
     since = (time.time() if now is None else now) - days * 86400
-    decisions, calls, hook_on = hook_rows(Path(log))
+    decisions, calls, hook_on = hook_rows(Path(log), since)
     tiers: dict[int, dict] = {}
     for record in sorted(Path(projects).glob("*/*.jsonl")):
         try:
-            if record.stat().st_mtime < since:
+            if record.stat().st_mtime < since:  # nothing was written to it inside the window
                 continue
         except OSError:
             continue
-        main = read_record(record, main=True)
+        main = read_record(record, main=True, since=since)
         if not main["timeline"]:
             continue
         rank = tier(main["timeline"][-1][1])
         if not rank:
             continue
+        agents = []
+        for sub in sorted((record.parent / record.stem / "subagents").glob("agent-*.jsonl")):
+            agent = read_record(sub, main=False, since=since)
+            stamps = [stamp for stamp, _ in agent["timeline"] if stamp is not None]
+            agents.append((sub, agent, stamps, not stamps or min(stamps) >= since))
+        if not main["models"] and not any(agent["models"] for _, agent, _, _ in agents):
+            continue  # the file changed, but no work was done inside the window
         t = tiers.setdefault(rank, empty())
         t["sessions"] += 1
         for reason, count in decisions.get(record.stem[:16], {}).items():
             t["hook"][reason] = t["hook"].get(reason, 0) + count
         records = [main["models"]]
-        for sub in sorted((record.parent / record.stem / "subagents").glob("agent-*.jsonl")):
-            agent = read_record(sub, main=False)
+        for sub, agent, stamps, called in agents:
             records.append(agent["models"])
-            t["agents"] += 1
-            if agent["tools"] < SMALL_RUN:
-                t["small"] += 1
             for model, tokens in agent["models"].items():
                 own = tier(model)
                 if own:
                     t["estimated_saving"] += cost(tokens, rank) - cost(tokens, own)
+            if not called:  # it started before the window: its spending inside counts, the call does not
+                continue
+            t["agents"] += 1
+            if agent["tools"] < SMALL_RUN:
+                t["small"] += 1
             if not agent["timeline"]:
                 continue
             own = tier(agent["timeline"][0][1])
@@ -205,7 +223,6 @@ def summarise(projects: Path, log: Path, days: float, now: float | None = None) 
             if agent_meta(sub, "agentType") == "fork":
                 t["forks"] += 1
                 continue
-            stamps = [stamp for stamp, _ in agent["timeline"] if stamp is not None]
             then = tier(model_at(main["timeline"], min(stamps) if stamps else None))
             if then and own > max(then - 1, 1):  # under an unknown session model the hook holds nothing
                 if hook_on is not None and stamps and min(stamps) < hook_on:
@@ -232,14 +249,18 @@ def summarise(projects: Path, log: Path, days: float, now: float | None = None) 
         t["below_share"] = below / t["cost"] if t["cost"] else 0.0
         t["small_share"] = t["small"] / t["agents"] if t["agents"] else 0.0
         out[str(rank)] = t
-    return {"days": float(days), "prices_as_of": PRICES_AS_OF, "tiers": out}
+    return {"days": float(days), "since": since, "hook_on": hook_on, "prices_as_of": PRICES_AS_OF, "tiers": out}
 
 
 def render(summary: dict) -> str:
     days = f"{summary['days']:g}"
     if not summary["tiers"]:
         return f"Delegation report: no sessions in the last {days} days.\n"
-    lines = [f"Delegation report, last {days} days"]
+    local = lambda stamp: dt.datetime.fromtimestamp(stamp).strftime("%Y-%m-%d %H:%M")  # noqa: E731
+    lines = [f"Delegation report, last {days} days (since {local(summary['since'])})"]
+    if summary.get("hook_on") is not None and summary["hook_on"] > summary["since"]:
+        lines.append(f"Note: the hook's first decision is inside this window ({local(summary['hook_on'])}); "
+                     "what ran before it had no ceiling. A shorter window leaves that out.")
     for rank, t in summary["tiers"].items():
         lines += ["", f"Main tier {rank}: {t['sessions']} sessions, {t['agents']} sub-agent calls"]
         hook = ", ".join(f"{reason} {count}" for reason, count in sorted(t["hook"].items())) or "none"
