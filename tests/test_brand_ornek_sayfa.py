@@ -152,7 +152,7 @@ def test_checker_takes_any_page(tmp_path):
     sys.path.insert(0, str(BRAND))
     import denetle
     ek = denetle._argumanlar(["cikti", "--sayfa", "a/index.html", "--sayfa", "b/index.html"])
-    assert [str(x) for x in ek.sayfa] == ["a/index.html", "b/index.html"]
+    assert [x.as_posix() for x in ek.sayfa] == ["a/index.html", "b/index.html"]
     assert denetle._argumanlar(["cikti"]).sayfa is None
     if denetle.chrome_yolu() is None:
         pytest.skip("Chrome is not installed")
@@ -161,3 +161,18 @@ def test_checker_takes_any_page(tmp_path):
     shutil.copytree(BRAND / "js", tmp_path / "js")
     shutil.copytree(BRAND / "css", tmp_path / "css")
     assert denetle.tasma_var_mi(kopya / "index.html", 1280) is False
+
+
+def test_every_chrome_run_names_the_motion_preference(monkeypatch, tmp_path):
+    """A machine may ask for reduced motion system-wide (GitHub's macOS runners do); the check decides it itself."""
+    import subprocess
+    import sys
+    sys.path.insert(0, str(BRAND))
+    import denetle
+    calisan = []
+    monkeypatch.setattr(denetle, "chrome_yolu", lambda: "chrome")
+    monkeypatch.setattr(subprocess, "run", lambda komut, **_: calisan.append(komut))
+    denetle._calistir(["--dump-dom", "x"], tmp_path)
+    denetle._calistir(["--force-prefers-reduced-motion", "--dump-dom", "x"], tmp_path)
+    hareket = [[a for a in komut if "reduced-motion" in a] for komut in calisan]
+    assert hareket == [["--force-prefers-no-reduced-motion"], ["--force-prefers-reduced-motion"]]
