@@ -1,0 +1,4 @@
+# Scripts are checked out with LF on every system: the scene size budget counts bytes and the script tests
+# read lines, so a CRLF checkout (Windows) changes both.
+*.js text eol=lf
+*.mjs text eol=lf
