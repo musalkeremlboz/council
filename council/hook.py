@@ -80,6 +80,114 @@ def user_words(prompt: str) -> str:
     return text.strip()
 
 
+# Claude Code keeps at most 10,000 characters of what one hook adds to the conversation. Anything longer is put
+# in a file and the agent is shown its first 2,000 characters, without being asked to read the rest. So the
+# context is handed over in pieces that fit: what has no room at session start waits in a file of this session
+# and goes out with the next message, which reaches the agent before it does anything.
+CAP = 9900  # size of a piece, counted in UTF-8 bytes: the strictest way the limit could be counted
+NOTE_ROOM = 230  # kept free in a piece for the line that says what is still to come
+MIN_CUT = 400  # a section is cut only when at least this much of it goes into the piece
+SECTION = re.compile(r"(?m)^\[(?:COUNCIL|Core|Rules|Active threads|Latest sessions|Relevant notes|Delegation|Host app)[ \]]")
+TITLE = re.compile(r"\[([^\]\n·]*(?:· [^\]\n·]*)?)")  # a heading's first one or two parts
+REST_HEAD = "[COUNCIL · rest of the session-start context]"
+
+
+def size(text: str) -> int:
+    return len(text.encode("utf-8"))
+
+
+def sections(text: str) -> list[str]:
+    """``text`` cut in front of every section heading; joined again they give ``text`` back."""
+    cuts = sorted({0, len(text), *(m.start() for m in SECTION.finditer(text))})
+    return [text[a:b] for a, b in zip(cuts, cuts[1:])]
+
+
+def title_of(part: str) -> str:
+    m = TITLE.match(part)
+    return m.group(1).strip(" ·") if m else ""
+
+
+def fit(text: str, room: int) -> tuple[str, str]:
+    """(what of ``text`` goes into ``room`` bytes, what is left). Sections go in whole, in order, while they
+    fit. The first that does not is cut at a line end so that the piece is filled, and what is left of it
+    starts with its heading again, marked as continued. No line is dropped and none is given twice."""
+    if size(text) <= room:
+        return text, ""
+    taken, left = [], []
+    for part in sections(text):
+        if size(part) <= room:
+            taken.append(part)
+            room -= size(part)
+            continue
+        if not left and room >= MIN_CUT:
+            head = part.encode("utf-8")[:room].decode("utf-8", "ignore")  # as many whole characters as fit
+            cut = head.rfind("\n") + 1
+            if size(part[:cut]) < MIN_CUT:  # a line longer than the room: cut inside it, so that it ever goes out
+                cut = len(head)
+            title = title_of(part)
+            taken.append(part[:cut])
+            left.append((f"[{title} · continued]\n" if title else "") + part[cut:])
+            room = 0
+            continue
+        left.append(part)
+    return "".join(taken), "".join(left)
+
+
+def rest_file(session_id: str) -> Path | None:
+    return STATE / f"{session_id[:16]}.rest" if session_id else None
+
+
+def keep_rest(session_id: str, rest: str) -> bool:
+    """Put aside what is still to be handed to this session (nothing: forget what was put aside). Returns
+    whether it is kept; never raises."""
+    path = rest_file(session_id)
+    try:
+        if path is None:
+            return False
+        if not rest:
+            path.unlink(missing_ok=True)
+            return True
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(rest, encoding="utf-8")
+        return True
+    except OSError:
+        return False
+
+
+def kept_rest(session_id: str) -> str:
+    path = rest_file(session_id)
+    try:
+        return path.read_text(encoding="utf-8") if path is not None else ""
+    except (OSError, ValueError):
+        return ""
+
+
+def start_piece(session_id: str, context: str) -> str:
+    """The session-start context as far as one piece holds it; the rest is put aside for the next message."""
+    piece, rest = fit(context, CAP - NOTE_ROOM)
+    kept = keep_rest(session_id, rest)
+    if not rest:
+        return piece
+    names = ", ".join(dict.fromkeys(t for part in sections(rest) if (t := title_of(part))))[:110]
+    if kept:
+        return piece.rstrip("\n") + (f"\n\n[COUNCIL · {len(rest)} more characters of this context come with your "
+                                      f"next message: {names}]")  # NOTE_ROOM holds this line
+    return piece.rstrip("\n") + (f"\n\n[COUNCIL · {len(rest)} characters of this context had no room ({names}): "
+                                  "call council_context for them]")
+
+
+def with_rest(session_id: str, context: str) -> str:
+    """``context`` of a message, followed by as much of what was put aside at session start as still fits."""
+    rest = kept_rest(session_id)
+    if not rest:
+        return context
+    piece, left = fit(rest, CAP - size(context) - size(REST_HEAD) - 2)
+    if not piece:
+        return context
+    keep_rest(session_id, left)
+    return context + "\n\n" + REST_HEAD + "\n" + piece.strip("\n")
+
+
 def emit_context(event: str, text: str) -> None:
     print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}}))
 
@@ -501,14 +609,14 @@ opus -> sonnet, sonnet -> haiku. A hook enforces the ceiling.
 - A fork runs on your own model; use a fresh agent for handed-off work."""
 
 
-HOST_BLOCK_NOTE = """[Host app] This app keeps a memory, instruction files and skills of its own. COUNCIL is the one
-memory every agent and device of the user shares, so what must outlive this app goes to COUNCIL as well:
-- a fact, preference or decision of the user -> core.md, the project note or threads.md; a correction ->
-  council_rule; a procedure worth keeping -> council_skill. Do this even when the app saves it too.
-- the app's own memory is for how the app or a website works; its instruction file is for this agent's
-  persona and reply style.
-- schedules, secrets, sign-ins and browser state stay in the app: never write a secret into a note.
-- name yourself in council_log (agent = your name in the app) so the work can be traced to its agent."""
+HOST_BLOCK_NOTE = """[Host app] This app has a memory, instruction files and skills of its own. COUNCIL is the one memory
+all of the user's agents and devices share:
+- what the user states, decides or corrects, and procedures worth keeping, go to COUNCIL (notes,
+  council_rule, council_skill), even when the app saves them too.
+- the app's own memory is only for how the app or a website works; its instruction file for this
+  agent's persona and reply style.
+- schedules, secrets and sign-ins stay in the app: never write a secret into a note.
+- name yourself in council_log (agent = your name in the app)."""
 
 
 def main() -> int:
@@ -548,6 +656,10 @@ def main() -> int:
         context += "\n\n" + DELEGATION_BLOCK
     if name == "SessionStart" and os.environ.get(HOST_ENV):
         context += "\n\n" + HOST_BLOCK_NOTE
+    try:
+        context = start_piece(sid, context) if name == "SessionStart" else with_rest(sid, context)
+    except Exception:  # the context is still given, whole, as it always was
+        pass
     emit_context(name, context)
     return 0
 
