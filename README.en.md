@@ -141,6 +141,7 @@ COUNCIL was not written for one particular agent. Any agent that speaks MCP can 
 |---|---|---|
 | **Claude Code** | Setup connects it. Context arrives by itself through session events. | Full support. Setup is tried on macOS, Linux and Windows with every change. |
 | **claude.ai** (web, desktop, phone) | As a custom connector. It loads the memory with a tool call at the start of a session. | In use. Needs a [server setup](docs/setup.md#server). |
+| **OpenBot** | The tools come from OpenBot's own MCP list. `council openbot connect` wires the session events for its agents that run on Claude Code; its other agents load the memory with a tool call. | The hooks were tried on Linux. [Details (Turkish)](docs/tasarim/2026-11-30-openbot.md) |
 | **Hermes**, **Antigravity** | Through the MCP tools | In use |
 | **Codex**, **Gemini CLI** | Through the MCP tools. Setup brings in the memory files they keep. | The import works. The connection has not been tried yet. |
 | **Other agents that speak MCP** | The agent connects itself with the step in [the instructions](INSTALL.md) | Not tried |
