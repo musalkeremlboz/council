@@ -1,4 +1,4 @@
-"""Command line: `council install | status | update | uninstall | import | serve | token | context | search | ...`."""
+"""Command line: `council install | status | update | uninstall | openbot | import | serve | token | context | search | ...`."""
 
 from __future__ import annotations
 
@@ -98,6 +98,13 @@ def main(argv: list[str] | None = None) -> int:
     dl.add_argument("--projects", default=None, help="folder of session records (default ~/.claude/projects)")
     dl.add_argument("--log", default=None, help="hook decision log (default ~/.council/state/delegation.jsonl)")
 
+    ob = sub.add_parser("openbot", help="put the memory's hooks into the folders of the OpenBot agents on this computer")
+    ob.add_argument("action", choices=["connect", "status", "disconnect"])
+    ob.add_argument("--agents", default=None, metavar="FOLDER", help="folder that holds the agent folders (default ~/OpenBot/Agents)")
+    ob.add_argument("--url", default=None, help="address of the memory, when this computer has none on record")
+    ob.add_argument("--token-file", default=None, metavar="FILE", help="file that holds the access token (kept as a path, not copied)")
+    ob.add_argument("--timezone", default=None, help="the user's timezone when the computer's clock is another, e.g. Europe/Istanbul")
+
     a = ap.parse_args(argv)
     data = Path(a.data).expanduser()
     if a.cmd in NEEDS_MEMORY and not (data / "vault").is_dir():
@@ -112,6 +119,15 @@ def main(argv: list[str] | None = None) -> int:
         summary = delegation.summarise(projects, log, a.days)
         print(json.dumps(summary, indent=2) if a.json else delegation.render(summary), end="\n" if a.json else "")
         return 0
+
+    if a.cmd == "openbot":  # works on the agents' folders and the client settings: it creates no data folder
+        from . import local, openbot
+
+        setup = local.Setup(data)
+        root = Path(a.agents).expanduser() if a.agents else openbot.default_root(setup.home)
+        if a.action == "connect":
+            return openbot.connect(setup, root, url=a.url, token_file=a.token_file, timezone=a.timezone)
+        return openbot.status(setup, root) if a.action == "status" else openbot.disconnect(setup, root)
 
     data.mkdir(parents=True, exist_ok=True)
 
