@@ -6,10 +6,12 @@ Every request must carry ``Authorization: Bearer <token>``; the token lives in
 
 from __future__ import annotations
 
+import datetime as dt
 import hmac
 import json
 import logging
 import os
+import secrets
 from pathlib import Path
 
 from mcp.server.auth.provider import AccessToken
@@ -59,6 +61,14 @@ def load_token(data_dir: Path) -> str:
         return env
     f = data_dir / "token"
     return f.read_text().strip() if f.exists() else ""
+
+
+def own_stamp() -> str:
+    """First line of council_context. An agent with hooks is told the time and its session id by the hook; one
+    without (a phone app, an agent whose host runs no hooks) has neither, so the tool gives it both."""
+    now = dt.datetime.now().astimezone()
+    return (f"COUNCIL now={now:%Y-%m-%d %H:%M %z}. If nothing earlier in this conversation gave you a COUNCIL "
+            f"session id, yours is {secrets.token_hex(4)}: pass it as session_id from now on.")
 
 
 def context_for_tool(store: Store, learning: Learning, usage: Usage, query: str) -> str:
@@ -150,7 +160,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
     def council_context(query: str = "") -> str:
         """Load the user's memory: profile, rules, active threads, latest sessions and notes relevant to `query`.
         Call once at the start of a conversation."""
-        return context_for_tool(store, learning, usage, query)
+        return own_stamp() + "\n" + context_for_tool(store, learning, usage, query)
 
     @mcp.tool()
     def council_search(query: str, limit: int = 8) -> dict:

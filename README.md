@@ -141,6 +141,7 @@ COUNCIL belirli bir yardımcı için yazılmadı. MCP konuşan her yardımcı ba
 |---|---|---|
 | **Claude Code** | Kurulum kendisi bağlar. Bağlam oturum olaylarıyla kendiliğinden gelir. | Tam destek. Kurulum her değişiklikte macOS, Linux ve Windows'ta denenir. |
 | **claude.ai** (web, masaüstü, telefon) | Özel bağlayıcıyla. Hafızayı oturum başında bir araç çağrısıyla yükler. | Kullanılıyor. [Sunucu kurulumu](docs/kurulum.md#sunucu) ister. |
+| **OpenBot** | Araçlar OpenBot'un kendi MCP listesinden gelir. Claude Code ile çalışan ajanlarına oturum olaylarını `council openbot connect` bağlar; öteki ajanları hafızayı bir araç çağrısıyla yükler. | Kancalar Linux'ta denendi. [Ayrıntı](docs/tasarim/2026-11-30-openbot.md) |
 | **Hermes**, **Antigravity** | MCP araçlarıyla | Kullanılıyor |
 | **Codex**, **Gemini CLI** | MCP araçlarıyla. Kurulum, tuttukları hafıza dosyalarını içeri alır. | İçe aktarma çalışıyor. Bağlantı henüz denenmedi. |
 | **MCP konuşan diğer yardımcılar** | Yardımcı, [yönergedeki](INSTALL.md) adımla kendini bağlar | Denenmedi |

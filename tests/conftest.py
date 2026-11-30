@@ -9,6 +9,12 @@ import pytest
 PASSWORD = "dogru-sifre-123"
 
 
+@pytest.fixture(autouse=True)
+def outside_a_host_app(monkeypatch):
+    """The suite gives the same result when an agent inside a host app runs it: the hook adds a note there."""
+    monkeypatch.delenv("OPENBOT_AGENT_PROCESS", raising=False)
+
+
 def remove_history(vault: Path) -> None:
     """Delete a vault's .git folder. Git marks its object files read-only, and Windows refuses to delete those."""
 

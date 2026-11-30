@@ -306,23 +306,8 @@ class Setup:
         if not self.has_claude_code():
             return ["Claude Code was not found on this computer. Run `council install` again after installing it."]
 
-        settings = self._read_json(self.settings)
-        if settings is None:
-            problems.append(f"{self.settings} is not valid JSON, so the hooks were not added.")
-        else:
-            command = self._hook_command()
-            hooks = settings.setdefault("hooks", {})
-            for event, timeout in HOOKS.items():
-                entries = hooks.setdefault(event, [])
-                ours = [h for e in entries for h in e.get("hooks", []) if HOOK_MARK in str(h.get("command", ""))]
-                if ours:
-                    for h in ours:
-                        h["command"] = command
-                else:
-                    entries.append({"hooks": [{"type": "command", "command": command, "timeout": timeout}]})
-            self._register_tool_hooks(hooks, command)
-            self._backup_once(self.settings)
-            self._write_json(self.settings, settings)
+        if problem := self.add_hooks(self.settings):
+            problems.append(problem)
 
         cj = self._read_json(self.claude_json)
         if cj is None:
@@ -334,6 +319,45 @@ class Setup:
             self._backup_once(self.claude_json)
             self._write_json(self.claude_json, cj, mode=0o600)
         return problems
+
+    def add_hooks(self, path: Path) -> str | None:
+        """Add or refresh our hooks in the settings file at ``path``; whatever else it holds is kept. Returns
+        why nothing was written, or None."""
+        settings = self._read_json(path)
+        if settings is None:
+            return f"{path} is not valid JSON, so the hooks were not added."
+        command = self._hook_command()
+        hooks = settings.setdefault("hooks", {})
+        for event, timeout in HOOKS.items():
+            entries = hooks.setdefault(event, [])
+            ours = [h for e in entries for h in e.get("hooks", []) if HOOK_MARK in str(h.get("command", ""))]
+            if ours:
+                for h in ours:
+                    h["command"] = command
+            else:
+                entries.append({"hooks": [{"type": "command", "command": command, "timeout": timeout}]})
+        self._register_tool_hooks(hooks, command)
+        self._backup_once(path)
+        self._write_json(path, settings)
+        return None
+
+    def remove_hooks(self, path: Path) -> bool:
+        """Take our hooks out of the settings file at ``path``. Returns whether the file was written."""
+        settings = self._read_json(path)
+        if not settings or not isinstance(settings.get("hooks"), dict):
+            return False
+        for event in list(settings["hooks"]):
+            kept = []
+            for entry in settings["hooks"][event]:
+                entry["hooks"] = [h for h in entry.get("hooks", []) if HOOK_MARK not in str(h.get("command", ""))]
+                if entry["hooks"]:
+                    kept.append(entry)
+            if kept:
+                settings["hooks"][event] = kept
+            else:
+                del settings["hooks"][event]
+        self._write_json(path, settings)
+        return True
 
     def _hook_command(self) -> str:
         # forward slashes work in every shell Claude Code may use, on Windows too
@@ -361,19 +385,7 @@ class Setup:
                 entries.append({"matcher": matcher, "hooks": [{"type": "command", "command": command, "timeout": timeout}]})
 
     def disconnect(self) -> None:
-        settings = self._read_json(self.settings)
-        if settings and isinstance(settings.get("hooks"), dict):
-            for event in list(settings["hooks"]):
-                kept = []
-                for entry in settings["hooks"][event]:
-                    entry["hooks"] = [h for h in entry.get("hooks", []) if HOOK_MARK not in str(h.get("command", ""))]
-                    if entry["hooks"]:
-                        kept.append(entry)
-                if kept:
-                    settings["hooks"][event] = kept
-                else:
-                    del settings["hooks"][event]
-            self._write_json(self.settings, settings)
+        self.remove_hooks(self.settings)
         cj = self._read_json(self.claude_json)
         if cj and cj.get("mcpServers", {}).get("council", {}).get("url", "").startswith(self.url):
             del cj["mcpServers"]["council"]
@@ -382,9 +394,9 @@ class Setup:
             self.config.unlink(missing_ok=True)
             self.hook.unlink(missing_ok=True)
 
-    def _registered(self, events) -> bool:
-        """Whether our hook is in the settings for every one of these events."""
-        settings = self._read_json(self.settings) or {}
+    def _registered(self, events, path: Path | None = None) -> bool:
+        """Whether our hook is in the settings (the user's, or the file at ``path``) for every one of these events."""
+        settings = self._read_json(path or self.settings) or {}
         return all(any(HOOK_MARK in str(h.get("command", "")) for e in settings.get("hooks", {}).get(event, [])
                        for h in e.get("hooks", [])) for event in events)
 

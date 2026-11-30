@@ -3,7 +3,8 @@
 
 Usage in settings.json: ``python3 ~/.council/hook.py`` for SessionStart, UserPromptSubmit and Stop,
 and for PreToolUse on Agent (sub-agent calls).
-Config: ``~/.config/council/config.json`` -> {"url": "https://host", "token": "..."}.
+Config: ``~/.config/council/config.json`` -> {"url": "https://host", "token": "..."}; ``"token_file"`` names a
+file that holds the token instead, for hosts that keep secrets in a store of their own.
 """
 
 from __future__ import annotations
@@ -28,10 +29,24 @@ REVIEW_EVERY = 15  # tool calls between review questions
 FILE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 # Messages the app itself submits (finished background task, CI event): nobody asked anything.
 MACHINE_EVENT = re.compile(r"\s*<[a-z][a-z-]*-(?:notification|event)>")
+# What a host app wraps around the words a person typed: its own memory and reminders, each in a tagged block,
+# and the lines it puts before a message it passes on from another conversation.
+HOST_BLOCK = re.compile(r"<(openbot_[a-z_]+|system-reminder)>.*?</\1>", re.S)
+HOST_FORWARD = "--- collaborator message ---"
+HOST_ENV = "OPENBOT_AGENT_PROCESS"  # set in sessions an OpenBot agent runs
 
 
 def load_config() -> dict:
     return json.loads(CONFIG.read_text())
+
+
+def token_of(cfg: dict) -> str:
+    """The access token: the config's own, else what the file ``token_file`` names holds. A value copied
+    from an ``Authorization`` header may still carry its ``Bearer`` word; it is dropped."""
+    if cfg.get("token"):
+        return str(cfg["token"])
+    value = Path(str(cfg["token_file"])).expanduser().read_text(encoding="utf-8").strip()
+    return value[7:].strip() if value[:7].lower() == "bearer " else value
 
 
 def ssl_context() -> ssl.SSLContext:
@@ -50,11 +65,19 @@ def fetch(cfg: dict, payload: dict, timeout: float = 8.0) -> str:
     req = urllib.request.Request(
         cfg["url"].rstrip("/") + "/api/context",
         data=json.dumps(payload).encode(),
-        headers={"Authorization": f"Bearer {cfg['token']}", "Content-Type": "application/json"},
+        headers={"Authorization": f"Bearer {token_of(cfg)}", "Content-Type": "application/json"},
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=timeout, context=ssl_context()) as r:
         return json.loads(r.read().decode())["context"]
+
+
+def user_words(prompt: str) -> str:
+    """The prompt without the host app's wrapping: notes are matched to what was asked, not to the wrapping."""
+    text = HOST_BLOCK.sub(" ", prompt)
+    if HOST_FORWARD in text:
+        text = text.rsplit(HOST_FORWARD, 1)[1]
+    return text.strip()
 
 
 def emit_context(event: str, text: str) -> None:
@@ -144,7 +167,7 @@ def server_session(session_id: str, review: bool = False, read: list[str] | None
             cfg["url"].rstrip("/") + "/api/session",
             data=json.dumps({"session_id": session_id, "review": review,
                              **({"read": read} if read is not None else {})}).encode(),
-            headers={"Authorization": f"Bearer {cfg['token']}", "Content-Type": "application/json"},
+            headers={"Authorization": f"Bearer {token_of(cfg)}", "Content-Type": "application/json"},
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=4, context=ssl_context()) as r:
@@ -478,6 +501,16 @@ opus -> sonnet, sonnet -> haiku. A hook enforces the ceiling.
 - A fork runs on your own model; use a fresh agent for handed-off work."""
 
 
+HOST_BLOCK_NOTE = """[Host app] This app keeps a memory, instruction files and skills of its own. COUNCIL is the one
+memory every agent and device of the user shares, so what must outlive this app goes to COUNCIL as well:
+- a fact, preference or decision of the user -> core.md, the project note or threads.md; a correction ->
+  council_rule; a procedure worth keeping -> council_skill. Do this even when the app saves it too.
+- the app's own memory is for how the app or a website works; its instruction file is for this agent's
+  persona and reply style.
+- schedules, secrets, sign-ins and browser state stay in the app: never write a secret into a note.
+- name yourself in council_log (agent = your name in the app) so the work can be traced to its agent."""
+
+
 def main() -> int:
     try:  # bytes, decoded as UTF-8: a text stdin uses the locale's code page on some systems
         event = json.loads(sys.stdin.buffer.read().decode("utf-8"))
@@ -505,13 +538,16 @@ def main() -> int:
         elif MACHINE_EVENT.match(str(event.get("prompt", ""))):
             text = ""
         else:
-            text = fetch(cfg, {"mode": "prompt", "query": str(event.get("prompt", "")), "session_id": sid})
+            words = user_words(str(event.get("prompt", "")))
+            text = fetch(cfg, {"mode": "prompt", "query": words, "session_id": sid}) if words else ""
         context = stamp(sid) + "\n" + text if text else stamp(sid)
     except (OSError, urllib.error.URLError, KeyError, ValueError) as e:
         context = (f"{stamp(sid)}\nCOUNCIL memory is unreachable ({type(e).__name__}); "
                    "tell the user once and continue without memory.")
     if name == "SessionStart" and delegation_mode() != "off":
         context += "\n\n" + DELEGATION_BLOCK
+    if name == "SessionStart" and os.environ.get(HOST_ENV):
+        context += "\n\n" + HOST_BLOCK_NOTE
     emit_context(name, context)
     return 0
 
