@@ -9,6 +9,10 @@ by itself, stamps the session or asks for the work to be recorded. `connect` wri
 A new agent has a new folder: run `connect` again after adding one. Agents on other providers read no such
 file; they keep the MCP tools, and `council_context` tells them the time and a session id.
 
+An agent that runs on Antigravity (Gemini) reads other hooks: `<agent folder>/.agents/hooks.json`, with event
+names and an answer of its own, which `hook.py` translates. An agent's provider can be changed in OpenBot at
+any time, so `connect` writes both files into every agent folder; each program reads only its own.
+
 An agent that should stay outside the memory is named once with `connect --skip <folder>`: its folder gets no
 hooks (ours are taken out if they were there), the name is kept in the client settings under `openbot_skip`, and
 every later `connect` passes it by. `connect --unskip <folder>` brings it back.
@@ -24,6 +28,9 @@ from pathlib import Path
 from .local import HOOKS, TOOL_HOOKS, Setup
 
 FOLDER = ("OpenBot", "Agents")  # under the home folder of the user OpenBot runs as
+AGY_FILE = (".agents", "hooks.json")  # Antigravity's hooks, beside the agent's other customizations
+AGY_NAME = "council"  # our entry in that file; entries under other names are someone else's
+AGY_EVENTS = {"SessionStart": 10, "PreInvocation": 8, "Stop": 5}  # event -> seconds it may take
 SKIP = "openbot_skip"  # in the client settings: names of the agent folders that are left out
 
 
@@ -47,6 +54,43 @@ def connected(s: Setup, workspace: Path) -> bool:
     return s._registered({**HOOKS, **TOOL_HOOKS}, settings_of(workspace))
 
 
+def agy_file(workspace: Path) -> Path:
+    return workspace.joinpath(*AGY_FILE)
+
+
+def agy_connected(s: Setup, workspace: Path) -> bool:
+    ours = (s._read_json(agy_file(workspace)) or {}).get(AGY_NAME)
+    return isinstance(ours, dict) and all(event in ours for event in AGY_EVENTS)
+
+
+def add_agy(s: Setup, workspace: Path) -> str | None:
+    """Add or refresh our entry in the agent's Antigravity hooks; other entries are kept. Returns why nothing
+    was written, or None."""
+    path = agy_file(workspace)
+    hooks = s._read_json(path)
+    if not isinstance(hooks, dict):
+        return f"{path} is not a JSON object, so the Antigravity hooks were not added."
+    command = s._hook_command()
+    hooks[AGY_NAME] = {event: [{"type": "command", "command": command, "timeout": timeout}]
+                       for event, timeout in AGY_EVENTS.items()}
+    s._write_json(path, hooks)
+    return None
+
+
+def remove_agy(s: Setup, workspace: Path) -> bool:
+    """Take our entry out of the agent's Antigravity hooks; a file that held nothing else is removed."""
+    path = agy_file(workspace)
+    hooks = s._read_json(path)
+    if not isinstance(hooks, dict) or AGY_NAME not in hooks:
+        return False
+    del hooks[AGY_NAME]
+    if hooks:
+        s._write_json(path, hooks)
+    else:
+        path.unlink()
+    return True
+
+
 def skipped(cfg: dict) -> list[str]:
     value = cfg.get(SKIP)
     return [str(n) for n in value] if isinstance(value, list) else []
@@ -63,7 +107,8 @@ def resolve(name: str, found: list[Path]) -> str | None:
 
 def connected_any(s: Setup, workspace: Path) -> bool:
     """Whether any hook of ours is in the agent's settings (one event is enough)."""
-    return any(s._registered({event: None}, settings_of(workspace)) for event in {**HOOKS, **TOOL_HOOKS})
+    return (any(s._registered({event: None}, settings_of(workspace)) for event in {**HOOKS, **TOOL_HOOKS})
+            or AGY_NAME in (s._read_json(agy_file(workspace)) or {}))
 
 
 def reachable(url: str) -> str | None:
@@ -122,10 +167,13 @@ def connect(s: Setup, root: Path, url: str | None = None, token_file: str | None
     active = [ws for ws in found if ws.name not in out]
     for ws in found:
         if ws.name in out:
-            removed = connected_any(s, ws) and s.remove_hooks(settings_of(ws))
+            removed = connected_any(s, ws)
+            if removed:
+                s.remove_hooks(settings_of(ws))
+                remove_agy(s, ws)
             say(f"  {ws.name}  left out" + (" (hooks removed)" if removed else ""))
             continue
-        problem = s.add_hooks(settings_of(ws))
+        problem = s.add_hooks(settings_of(ws)) or add_agy(s, ws)
         say(f"  {ws.name}  {'connected' if not problem else problem}")
         done += not problem
     version = reachable(new["url"])
@@ -138,7 +186,8 @@ def connect(s: Setup, root: Path, url: str | None = None, token_file: str | None
 
 def disconnect(s: Setup, root: Path) -> int:
     for ws in workspaces(root):
-        if s.remove_hooks(settings_of(ws)):
+        claude, agy = s.remove_hooks(settings_of(ws)), remove_agy(s, ws)
+        if claude or agy:
             s.say(f"  {ws.name}  hooks removed")
     s.say("The hook file and the connection settings were left in place: other programs may use them.")
     return 0
@@ -159,7 +208,8 @@ def status(s: Setup, root: Path) -> int:
         if ws.name in out:
             say(f"  {ws.name}  left out" + (" · but our hooks are in its folder: run connect" if connected_any(s, ws) else ""))
         else:
-            say(f"  {ws.name}  {'connected' if connected(s, ws) else 'not connected'}")
+            say(f"  {ws.name}  {'connected' if connected(s, ws) else 'not connected'}"
+                + (" · no Antigravity hooks yet: run connect" if connected(s, ws) and not agy_connected(s, ws) else ""))
     if not found:
         say(f"no agent folder under {root}")
     return 0 if active and all(connected(s, ws) for ws in active) else 1
