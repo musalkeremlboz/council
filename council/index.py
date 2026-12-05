@@ -209,6 +209,11 @@ class Index:
         scored.sort(key=lambda h: -h["score"])
         return scored[:limit]
 
+    def size(self) -> int:
+        """How many sections the index holds."""
+        with self._lock:
+            return self.db.execute("SELECT count(*) FROM chunks").fetchone()[0]
+
     def absent(self, q: str, limit: int = 8) -> list[str]:
         """Content words of ``q`` that no note contains in any form, as first typed, at most ``limit``.
 
