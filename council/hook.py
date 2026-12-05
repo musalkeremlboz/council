@@ -26,7 +26,7 @@ STATE = Path("~/.council/state").expanduser()
 MUTATING = ("council_write", "council_edit", "council_session")
 LEARNING = ("council_skill", "council_rule", "council_skill_feedback", "council_unlearn")
 REVIEW_EVERY = 15  # tool calls between review questions
-FILE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+FILE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit", "edit_file", "write_file"}  # the last two: Antigravity
 # Messages the app itself submits (finished background task, CI event): nobody asked anything.
 MACHINE_EVENT = re.compile(r"\s*<[a-z][a-z-]*-(?:notification|event)>")
 # What a host app wraps around the words a person typed: its own memory and reminders, each in a tagged block,
@@ -215,22 +215,42 @@ def _epoch(stamp: str | None) -> float | None:
         return None
 
 
+def calls_of(entry: dict) -> list[tuple[str, object, float | None]]:
+    """(tool name, arguments, time) of the tool calls on one line of a session record. Two records are read:
+    Claude Code's (`message.content` parts of type tool_use) and Antigravity's (`tool_calls` on a step)."""
+    out: list[tuple[str, object, float | None]] = []
+    message = entry.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, list):
+        ts = _epoch(entry.get("timestamp"))
+        for part in content:
+            if isinstance(part, dict) and part.get("type") == "tool_use":
+                out.append((str(part.get("name", "")), part.get("input"), ts))
+    calls = entry.get("tool_calls")
+    if isinstance(calls, list):
+        ts = _epoch(entry.get("created_at") if isinstance(entry.get("created_at"), str) else None)
+        for call in calls:
+            if isinstance(call, dict):
+                out.append((str(call.get("name", "")), call.get("args"), ts))
+    return out
+
+
 def tool_uses(transcript: str) -> list[tuple[int, str, float | None]]:
     """(line number, tool name, time) for every tool call in the transcript."""
     out = []
     try:
         with open(transcript, encoding="utf-8") as fh:
             for i, line in enumerate(fh):
-                if '"tool_use"' not in line:
+                if '"tool_use"' not in line and '"tool_calls"' not in line:
                     continue
                 try:
                     entry = json.loads(line)
                 except json.JSONDecodeError:
                     continue
-                ts = _epoch(entry.get("timestamp"))
-                for part in (entry.get("message") or {}).get("content") or []:
-                    if isinstance(part, dict) and part.get("type") == "tool_use":
-                        out.append((i, str(part.get("name", "")), ts))
+                if not isinstance(entry, dict):
+                    continue
+                for name, _, ts in calls_of(entry):
+                    out.append((i, name, ts))
     except OSError:
         pass
     return out
@@ -243,19 +263,15 @@ def read_paths(transcript: str, after_line: int) -> list[str]:
     try:
         with open(transcript, encoding="utf-8") as fh:
             for i, line in enumerate(fh):
-                if i <= after_line or '"tool_use"' not in line:
+                if i <= after_line or ('"tool_use"' not in line and '"tool_calls"' not in line):
                     continue
                 try:
                     entry = json.loads(line)
                 except json.JSONDecodeError:
                     continue
-                content = (entry.get("message") or {}).get("content") if isinstance(entry, dict) else None
-                for part in content if isinstance(content, list) else []:
-                    if not (isinstance(part, dict) and part.get("type") == "tool_use"):
+                for name, args, _ in calls_of(entry) if isinstance(entry, dict) else []:
+                    if not name.endswith("council_read"):
                         continue
-                    if not str(part.get("name", "")).endswith("council_read"):
-                        continue
-                    args = part.get("input")
                     path = args.get("path") if isinstance(args, dict) else None
                     if isinstance(path, str) and path not in out:
                         out.append(path)
@@ -537,9 +553,14 @@ def review_question(sid: str, skills: list[str]) -> str:
     )
 
 
-def stop_check(event: dict, session_info=server_session) -> None:
+def block_stop(reason: str) -> None:
+    print(json.dumps({"decision": "block", "reason": reason}))
+
+
+def stop_check(event: dict, session_info=server_session, reply=block_stop) -> None:
     """Block once if this session changed memory or files after its last council_log, and once per
-    ``review_every`` tool calls ask the agent to review its work and save what it learned."""
+    ``review_every`` tool calls ask the agent to review its work and save what it learned. ``reply`` writes
+    the answer in the form the program that called the hook reads."""
     if event.get("stop_hook_active"):
         return
     sid = str(event.get("session_id", ""))
@@ -589,7 +610,7 @@ def stop_check(event: dict, session_info=server_session) -> None:
         state_file.write_text(json.dumps({"line": reminded, "review_line": reviewed if review_due else review_line}))
     except OSError:
         pass
-    print(json.dumps({"decision": "block", "reason": "\n\n".join(parts)}))
+    reply("\n\n".join(parts))
 
 
 DELEGATION_BLOCK = """[Delegation] Sub-agents here run one tier below the session's model: fable/mythos -> opus,
@@ -626,6 +647,8 @@ def main() -> int:
         return 0
     if not isinstance(event, dict):
         return 0
+    if "hookEventName" in event and "hook_event_name" not in event:
+        return antigravity(event)
     name = event.get("hook_event_name", "")
     sid = str(event.get("session_id", ""))
     if name == "PreToolUse":
@@ -639,28 +662,93 @@ def main() -> int:
         return 0
     if name not in ("SessionStart", "UserPromptSubmit"):
         return 0
+    emit_context(name, context_for(name, sid, str(event.get("prompt", ""))))
+    return 0
+
+
+def context_for(name: str, sid: str, prompt: str, delegation: bool = True, host: bool | None = None) -> str:
+    """What a session is given at its start (``name`` "SessionStart") or with a message of the user's."""
+    start = name == "SessionStart"
     try:
         cfg = load_config()
-        if name == "SessionStart":
+        if start:
             text = fetch(cfg, {"mode": "start", "session_id": sid})
-        elif MACHINE_EVENT.match(str(event.get("prompt", ""))):
+        elif MACHINE_EVENT.match(prompt):
             text = ""
         else:
-            words = user_words(str(event.get("prompt", "")))
+            words = user_words(prompt)
             text = fetch(cfg, {"mode": "prompt", "query": words, "session_id": sid}) if words else ""
         context = stamp(sid) + "\n" + text if text else stamp(sid)
     except (OSError, urllib.error.URLError, KeyError, ValueError) as e:
         context = (f"{stamp(sid)}\nCOUNCIL memory is unreachable ({type(e).__name__}); "
                    "tell the user once and continue without memory.")
-    if name == "SessionStart" and delegation_mode() != "off":
+    if start and delegation and delegation_mode() != "off":
         context += "\n\n" + DELEGATION_BLOCK
-    if name == "SessionStart" and os.environ.get(HOST_ENV):
+    if start and (os.environ.get(HOST_ENV) if host is None else host):
         context += "\n\n" + HOST_BLOCK_NOTE
     try:
-        context = start_piece(sid, context) if name == "SessionStart" else with_rest(sid, context)
+        context = start_piece(sid, context) if start else with_rest(sid, context)
     except Exception:  # the context is still given, whole, as it always was
         pass
-    emit_context(name, context)
+    return context
+
+
+# ---------- Antigravity (Gemini) ----------
+# Its hooks live in `.agents/hooks.json`, name their events and fields differently (camelCase) and read
+# another answer. The memory's part is the same; only the two ends are translated here.
+#   SessionStart   -> the start context, as a system message
+#   PreInvocation  -> runs before every model call; the first of a turn is the user's message
+#   Stop           -> the "record your work" and review questions, by asking the agent to continue
+USER_REQUEST = re.compile(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", re.S)
+
+
+def inject(text: str) -> None:
+    print(json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": text}}]}))
+
+
+def new_turn(sid: str, event: dict) -> bool:
+    """Whether this model call opens a turn. The call number says so; where it does not start over with a
+    turn, a message that differs from the last one answered says so too."""
+    words = str(event.get("lastUserInput", ""))
+    mark = f"{len(words)}:{hash_of(words)}"
+    seen = STATE / f"{sid[:16] or 'unknown'}.turn"
+    try:
+        before = seen.read_text(encoding="utf-8")
+    except OSError:
+        before = ""
+    first = event.get("invocationNum") in (0, None) or before != mark
+    if first and before != mark:
+        try:
+            STATE.mkdir(parents=True, exist_ok=True)
+            seen.write_text(mark, encoding="utf-8")
+        except OSError:
+            pass
+    return first
+
+
+def hash_of(text: str) -> str:
+    import hashlib
+
+    return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:16]
+
+
+def antigravity(event: dict) -> int:
+    name = event.get("hookEventName", "")
+    sid = str(event.get("conversationId", ""))
+    if name == "SessionStart":
+        # the model tiers of the delegation note are Claude's; here the note would only mislead
+        inject(context_for("SessionStart", sid, "", delegation=False, host=True))
+    elif name == "PreInvocation" and new_turn(sid, event):
+        words = str(event.get("lastUserInput", ""))
+        found = USER_REQUEST.search(words)
+        inject(context_for("UserPromptSubmit", sid, found.group(1) if found else words))
+    elif name == "Stop" and event.get("terminationReason", "NO_TOOL_CALL") == "NO_TOOL_CALL":
+        said = []
+        stop_check({"stop_hook_active": bool(event.get("continuationActive")), "session_id": sid,
+                    "transcript_path": str(event.get("transcriptPath", ""))}, server_session, reply=said.append)
+        print(json.dumps({"decision": "continue", "reason": said[0]} if said else {}))
+    else:
+        print("{}")
     return 0
 
 
