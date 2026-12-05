@@ -90,6 +90,25 @@ def test_a_call_without_a_connection_is_logged_without_a_session_and_tools_show_
     asyncio.run(made.call_tool("council_search", {"query": "turnike"}))
     asyncio.run(made.call_tool("council_read", {"path": "projects/havuz/turnike.md"}))
     assert events() == [("search", ""), ("read", "")]
-    shown = {t.name: sorted(t.input_schema["properties"]) for t in asyncio.run(made.list_tools())}
-    assert shown["council_search"] == ["limit", "query"] and shown["council_read"] == ["path"]
-    assert shown["council_context"] == ["query"]
+    shown = {t.name: t.input_schema for t in asyncio.run(made.list_tools())}
+    assert sorted(shown["council_search"]["properties"]) == ["limit", "query", "session_id"]
+    assert sorted(shown["council_read"]["properties"]) == ["path", "session_id"]
+    assert sorted(shown["council_context"]["properties"]) == ["query", "session_id"]
+    assert shown["council_search"]["required"] == ["query"] and shown["council_read"]["required"] == ["path"]
+
+
+def test_the_session_id_an_agent_passes_is_logged_as_the_hooks_log_it(mcp):
+    connect, events, made, skill = mcp
+    sid = "632260f1-9247-4424-8e2f-0a90bd9019ab"
+    asyncio.run(made.call_tool("council_search", {"query": "turnike", "session_id": sid}))
+    asyncio.run(made.call_tool("council_read", {"path": skill, "session_id": f"  {sid} "}))
+    asyncio.run(made.call_tool("council_context", {"query": ASK, "session_id": sid}))
+    assert events() == [(k, sid[:16]) for k in ("search", "read", "open", "context", "pointer")]
+    me, call = connect()
+    call("council_search", query="turnike", session_id=sid)          # the agent's own id wins over the connection's
+    call("council_search", query="turnike", session_id="   ")        # blank: the connection's
+    assert events()[-2:] == [("search", sid[:16]), ("search", me)]
+
+
+def test_instructions_ask_for_the_session_id_on_search_and_read():
+    assert "`session_id` to council_search and council_read" in server.INSTRUCTIONS
