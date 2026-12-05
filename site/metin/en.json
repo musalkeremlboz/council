@@ -147,7 +147,7 @@
         },
         {
           "baslik": "With every message it gets only the notes that matter",
-          "govde": "Your message is searched in the memory and at most the five most relevant sections are added to it (up to 3,500 characters). A section is sent only once per session."
+          "govde": "Your message is searched in the memory and at most the five most relevant sections are added to it (up to 3,500 characters). Once the memory has grown (past 1,000 sections), sections that match the message only weakly are left out. A section is sent only once per session."
         },
         {
           "baslik": "It ends by writing",
@@ -335,7 +335,7 @@
         },
         {
           "s": "Does it remember everything?",
-          "c": "No. It remembers what the agent recorded. Chat history does not turn into knowledge by itself. Search is keyword based: if you ask the same thing in entirely different words it can miss."
+          "c": "No. It remembers what the agent recorded. Chat history does not turn into knowledge by itself. Search is keyword based: if you ask the same thing in entirely different words the first search can miss, so the agent is told to search again in other words, up to three times."
         },
         {
           "s": "What does it cost?",

@@ -49,7 +49,7 @@
   </figure>
   <ol class="s-liste s-liste--sayili">
     <li><h3 class="yazi-govde-l">It starts by reading</h3><p class="yazi-govde">When a session opens, the starting context is put in front of the agent: who you are, your corrections, your open threads and the cards of your last two sessions. All of it fits a budget of 9,000 characters. What does not fit is named, never dropped silently.</p></li>
-    <li><h3 class="yazi-govde-l">With every message it gets only the notes that matter</h3><p class="yazi-govde">Your message is searched in the memory and at most the five most relevant sections are added to it (up to 3,500 characters). A section is sent only once per session.</p></li>
+    <li><h3 class="yazi-govde-l">With every message it gets only the notes that matter</h3><p class="yazi-govde">Your message is searched in the memory and at most the five most relevant sections are added to it (up to 3,500 characters). Once the memory has grown (past 1,000 sections), sections that match the message only weakly are left out. A section is sent only once per session.</p></li>
     <li><h3 class="yazi-govde-l">It ends by writing</h3><p class="yazi-govde">When a meaningful piece of work is done, the agent writes the session card: what was done, why, which decisions were made, what is still open, what comes next.</p></li>
   </ol>
 </section>
@@ -163,7 +163,7 @@ https://raw.githubusercontent.com/musalkeremlboz/council/main/INSTALL.md</code><
     </details>
     <details>
       <summary class="yazi-govde-l">Does it remember everything?</summary>
-      <p class="yazi-govde">No. It remembers what the agent recorded. Chat history does not turn into knowledge by itself. Search is keyword based: if you ask the same thing in entirely different words it can miss.</p>
+      <p class="yazi-govde">No. It remembers what the agent recorded. Chat history does not turn into knowledge by itself. Search is keyword based: if you ask the same thing in entirely different words the first search can miss, so the agent is told to search again in other words, up to three times.</p>
     </details>
     <details>
       <summary class="yazi-govde-l">What does it cost?</summary>

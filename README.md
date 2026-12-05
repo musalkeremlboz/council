@@ -49,7 +49,7 @@ COUNCIL bilgisayarında küçük bir servis olarak çalışır ve notlarını bi
 Turuncu çizgi hafızadır: bilgisayarındaki not dosyaları. Her yay bir oturumdur: hafızadan çıkar, hafızaya döner. Turuncu noktalar hafızadan oturuma giden notlardır. Yayın ucundaki nokta oturumun hafızaya yazdığıdır. Sonraki oturum bir öncekinin bıraktığı yerden başlar.
 
 1. **Başlarken okur.** Oturum açıldığında başlangıç bağlamı yardımcının önüne gelir: kim olduğun, düzeltmelerin, açık konuların ve son iki oturumun kartı. Hepsi 9.000 karakterlik bir bütçeye sığar. Sığmayan sessizce atılmaz, adıyla bildirilir.
-2. **Her mesajda yalnız ilgili notları alır.** Mesajın hafızada aranır ve en ilgili en çok beş bölüm mesaja eklenir (3.500 karaktere kadar). Aynı bölüm bir oturumda yalnız bir kez gönderilir.
+2. **Her mesajda yalnız ilgili notları alır.** Mesajın hafızada aranır ve en ilgili en çok beş bölüm mesaja eklenir (3.500 karaktere kadar). Hafıza büyüdüğünde (1.000 bölümden sonra) mesajla zayıf eşleşen bölümler eklenmez. Aynı bölüm bir oturumda yalnız bir kez gönderilir.
 3. **Bitince yazar.** Anlamlı bir iş bittiğinde yardımcı oturum kartını yazar: ne yapıldı, neden, hangi kararlar verildi, ne açık kaldı, sıradaki adım ne. Kaydetmeden bitirmeye kalkarsa bir kez hatırlatılır.
 
 Oturum olaylarına bağlanabilen yardımcılarda bu üç an kendiliğinden gerçekleşir. Ötekiler aynı işi hafızanın araçlarını çağırarak yapar. Hangisinin nasıl bağlandığı [desteklenen yardımcılar](#desteklenen-yardimcilar) bölümünde.
@@ -72,7 +72,7 @@ Oturum olaylarına bağlanabilen yardımcılarda bu üç an kendiliğinden gerç
 | Araç | Ne yapar |
 |---|---|
 | `council_context` | Oturum başı bağlamını yükler |
-| `council_search` | Bütün notlarda tam metin arar; hiçbir notta geçmeyen sözcükleri de bildirir |
+| `council_search` | Bütün notlarda tam metin arar; hiçbir notta geçmeyen sözcükleri ve eşleşmenin zayıf olduğunu da bildirir |
 | `council_read` | Bir notu ve sürüm özetini okur |
 | `council_list` | Not yollarını listeler |
 | `council_write` | Yeni not yazar ya da bir notu bütünüyle değiştirir |
@@ -295,7 +295,7 @@ Servis yalnız kendi bilgisayarından erişilen bir adresi dinler ve bir anahtar
 
 Hayır. Yardımcının kaydettiğini hatırlar. Sohbet geçmişi kendiliğinden bilgiye dönüşmez.
 
-Arama kelime tabanlıdır. Aynı şeyi bambaşka kelimelerle sorarsan kaçırabilir: 44 soruluk testte arama aracı doğru notu ilk beş sonuçta soruların yaklaşık dörtte üçünde buldu. Anlam tabanlı arama denendi, henüz eklenmedi.
+Arama kelime tabanlıdır: anlamı değil sözcüğü eşler. Aynı şeyi bambaşka kelimelerle sorarsan ilk arama kaçırabilir. Bu yüzden yardımcıya, cevap gelmediğinde "yok" demeden önce notun kullanacağı kelimelerle en çok üç kez yeniden araması söylenir; arama da eşleşme zayıfsa bunu bildirir. 2026-12-05'te 84 soruluk testte cevap, kendiliğinden gelen notlar ve ilk aramayla 59 soruda bulundu; başka kelimelerle yeniden arandığında 75 soruda. Anlam tabanlı arama denendi, henüz eklenmedi.
 
 </details>
 
