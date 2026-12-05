@@ -41,6 +41,10 @@ POINTER_WHEN_CHARS = 200  # a pointer line carries at most this much of the skil
 RARITY_LIBRARY = 10  # rarity counts the library as at least this big, so scores do not depend on how many skills exist
 INDEX_BUDGET = 3000  # characters of the skill index served at session start, heading and "more" line included
 STEM_PREFIX_MIN = 4  # a stem matches a longer one it prefixes only when it has this many characters
+# Measured on the first two weeks of real use (2026-12-05): past MUTE_AFTER pointers in a row that nobody opened,
+# no skill was opened from a later pointer, and those pointers were 9% of all; with 3 instead, seven openings went.
+MUTE_AFTER = 4  # a skill pointed at this many times in a row without being opened is no longer offered with a message
+RETIRE_UNUSED_DAYS = 30  # a candidate nobody opened, revised or found helpful for this long retires (not measured)
 
 # ---------- paths and names ----------
 
@@ -625,7 +629,10 @@ class Learning:
             df = min(sum(1 for p in live if _stem_hit(s, whole[p])) for s in word)
             rarity.append(math.log(1 + n / max(df, 1)))
         out = []
+        muted = self._muted()
         for path, (text, fields) in live.items():
+            if path in muted:  # pointed at again and again, never opened: the index and a search still find it
+                continue
             total, in_head = 0.0, 0
             for word, rare in zip(words, rarity):
                 if any(_stem_hit(s, head[path]) for s in word):
@@ -639,6 +646,85 @@ class Learning:
                             "text": text, "score": round(score, 3)})
         out.sort(key=lambda m: -m["score"])
         return out[:limit]
+
+    # ---------- use: pointers nobody opens, candidates nobody uses ----------
+
+    @staticmethod
+    def _unopened(entry: object) -> int:
+        value = entry.get("unopened") if isinstance(entry, dict) else None
+        return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+    def note_pointed(self, paths: list) -> None:
+        """Count one pointer for each of these live skills; opening a skill starts its count again."""
+        live = self.live_among(paths)
+        if not live:
+            return
+        with self.store._locked():
+            state = self._load()
+            for path in live:
+                entry = self._skill_state(state, path)
+                entry["unopened"] = self._unopened(entry) + 1
+            self._save(state)
+
+    def note_opened(self, path: str) -> None:
+        """A live skill was opened: it is offered again, and it counts as used today."""
+        live = self.live_among([path])
+        if not live:
+            return
+        with self.store._locked():
+            state = self._load()
+            entry = self._skill_state(state, live[0])
+            entry["unopened"] = 0
+            entry["opened"] = now_local().isoformat(timespec="seconds")
+            self._save(state)
+
+    def _muted(self) -> set[str]:
+        skills = self._load().get("skills")
+        if not isinstance(skills, dict):
+            return set()
+        return {path for path, entry in skills.items() if self._unopened(entry) >= MUTE_AFTER}
+
+    def tidy(self, today: dt.date | None = None) -> list[str]:
+        """Retire candidates nobody used for RETIRE_UNUSED_DAYS; returns their paths. Does its work once a day.
+
+        "Used" is the latest of: written, revised, opened. The clock never starts before the first run here,
+        so a memory that gets this version later keeps its old skills for the full time. A skill that helped
+        once, and an established one, never retire this way. Retired skills stay in the ``retired`` folder.
+        """
+        today = today or now_local().date()
+        with self.store._locked():
+            state = self._load()
+            if state.get("tidied") == today.isoformat():
+                return []
+            since = state.get("tracking_since")
+            if not (isinstance(since, str) and _LEAD_DATE.fullmatch(since)):
+                since = state["tracking_since"] = today.isoformat()  # the clock starts here: nothing is due yet
+            state["tidied"] = today.isoformat()
+            self._save(state)
+            entries = state.get("skills") if isinstance(state.get("skills"), dict) else {}
+        due = []
+        for path, (_, fields) in self.skills().items():
+            entry = entries.get(path) if isinstance(entries.get(path), dict) else {}
+            if fields["status"] != "candidate" or entry.get("helped"):
+                continue
+            used = []
+            for value in (since, fields["revised"], fields["source"], entry.get("opened")):
+                try:
+                    used.append(dt.date.fromisoformat(_LEAD_DATE.match(value).group()))
+                except (TypeError, AttributeError, ValueError):  # not a text, no date in it, or not a real date
+                    continue
+            if used and (today - max(used)).days >= RETIRE_UNUSED_DAYS:
+                due.append(path)
+        retired = [path for path in due if self._settle(path, "retire")["status"] == "retired"]
+        if retired:
+            with self.store._locked():
+                state = self._load()
+                log = state.get("retired_unused")
+                if not isinstance(log, list):
+                    log = state["retired_unused"] = []
+                log.extend({"ts": today.isoformat(), "path": path} for path in retired)
+                self._save(state)
+        return retired
 
     def note_review_asked(self) -> None:
         """Count one time the agent asked the user to review what it learned."""
