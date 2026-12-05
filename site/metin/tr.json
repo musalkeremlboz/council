@@ -147,7 +147,7 @@
         },
         {
           "baslik": "Her mesajda yalnız ilgili notları alır",
-          "govde": "Mesaj hafızada aranır ve en ilgili en çok beş bölüm mesaja eklenir (3.500 karaktere kadar). Aynı bölüm bir oturumda yalnız bir kez gönderilir."
+          "govde": "Mesaj hafızada aranır ve en ilgili en çok beş bölüm mesaja eklenir (3.500 karaktere kadar). Hafıza büyüdüğünde (1.000 bölümden sonra) mesajla zayıf eşleşen bölümler eklenmez. Aynı bölüm bir oturumda yalnız bir kez gönderilir."
         },
         {
           "baslik": "Bitince yazar",
@@ -335,7 +335,7 @@
         },
         {
           "s": "Her şeyi hatırlar mı?",
-          "c": "Hayır. Yardımcının kaydettiğini hatırlar. Sohbet geçmişi kendiliğinden bilgiye dönüşmez. Arama kelime tabanlıdır: aynı şeyi bambaşka kelimelerle sorarsan kaçırabilir."
+          "c": "Hayır. Yardımcının kaydettiğini hatırlar. Sohbet geçmişi kendiliğinden bilgiye dönüşmez. Arama kelime tabanlıdır: aynı şeyi bambaşka kelimelerle sorarsan ilk arama kaçırabilir; bu yüzden yardımcıya başka kelimelerle en çok üç kez yeniden araması söylenir."
         },
         {
           "s": "Ne kadar tutar?",
