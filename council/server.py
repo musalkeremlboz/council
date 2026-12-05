@@ -16,7 +16,7 @@ from pathlib import Path
 
 from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.requests import Request
 from mcp.types import Icon
@@ -92,6 +92,19 @@ def own_stamp() -> str:
             f"session id, yours is {secrets.token_hex(4)}: pass it as session_id from now on.")
 
 
+def caller(ctx) -> str:
+    """Who is calling an MCP tool, for the usage log: ``m:`` and the start of the connection's MCP session id.
+
+    The tools take no session id of their own, so calls made over one connection (one conversation, for most
+    clients) are grouped by it. "" when the transport carries none; never raises.
+    """
+    try:
+        sid = (ctx.headers or {}).get("mcp-session-id", "")
+    except Exception:
+        return ""
+    return f"m:{sid}"[:16] if isinstance(sid, str) and sid else ""
+
+
 def quietly(what: str, call) -> None:
     """Run a piece of skill bookkeeping; a failure is logged and never reaches the agent being served."""
     try:
@@ -100,16 +113,16 @@ def quietly(what: str, call) -> None:
         logging.getLogger("council").exception(what)
 
 
-def context_for_tool(store: Store, learning: Learning, usage: Usage, query: str) -> str:
+def context_for_tool(store: Store, learning: Learning, usage: Usage, query: str, session: str = "") -> str:
     """Text of council_context: the start context, the skill index and the pointers for the query."""
     quietly("unused skills not tidied", learning.tidy)
     text = bootstrap(store, query)
     if index := skills_index(learning):
         text += "\n" + index
-    usage.record("context", query=query, chars=len(text))
+    usage.record("context", session, query=query, chars=len(text))
     skills, shown = skills_block(learning, query, None)
     if skills:
-        usage.record("pointer", query=query, chars=len(skills), top=shown[0]["score"], hits=shown)
+        usage.record("pointer", session, query=query, chars=len(skills), top=shown[0]["score"], hits=shown)
         quietly("pointers not counted", lambda: learning.note_pointed([m["path"] for m in shown]))
         text += "\n" + skills
     return text
@@ -188,13 +201,13 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
             return {"error": str(e)}
 
     @mcp.tool()
-    def council_context(query: str = "") -> str:
+    def council_context(query: str = "", ctx: Context = None) -> str:
         """Load the user's memory: profile, rules, active threads, latest sessions and notes relevant to `query`.
         Call once at the start of a conversation."""
-        return own_stamp() + "\n" + context_for_tool(store, learning, usage, query)
+        return own_stamp() + "\n" + context_for_tool(store, learning, usage, query, caller(ctx))
 
     @mcp.tool()
-    def council_search(query: str, limit: int = 8) -> dict:
+    def council_search(query: str, limit: int = 8, ctx: Context = None) -> dict:
         """Full-text search across all notes. `hits` are the matching sections with their note path;
         `not_found` are the query words no note contains at all (nothing is saved about them). It matches
         words, not meaning: when the answer is not in `hits`, or a `hint` says the match is weak, search
@@ -202,7 +215,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         hits = run(lambda: store.index.search(query, limit=max(1, min(limit, 25))))
         if not isinstance(hits, list):
             return hits
-        usage.record("search", query=query, top=hits[0]["score"] if hits else None, hits=hits)
+        usage.record("search", caller(ctx), query=query, top=hits[0]["score"] if hits else None, hits=hits)
         try:
             not_found = store.index.absent(query)
         except Exception:  # the search is done: this extra is not worth failing it over
@@ -217,14 +230,14 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         return out
 
     @mcp.tool()
-    def council_read(path: str) -> dict:
+    def council_read(path: str, ctx: Context = None) -> dict:
         """Read a note. Returns its text and `sha`; pass the sha back when you change the note."""
         note = run(lambda: store.read(path).__dict__)
         if "error" not in note:
-            usage.record("read", hits=[note], chars=len(note["text"]))
+            usage.record("read", caller(ctx), hits=[note], chars=len(note["text"]))
             try:
                 if learning.is_live_skill(note["path"]):  # opening a skill is what later asks for feedback on it
-                    usage.record("open", hits=[{"path": note["path"]}])
+                    usage.record("open", caller(ctx), hits=[{"path": note["path"]}])
                     learning.note_opened(note["path"])
             except Exception:  # the note was read: a log line is not worth failing the read over
                 logging.getLogger("council").exception("skill open not recorded")
