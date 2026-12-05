@@ -8,6 +8,10 @@ by itself, stamps the session or asks for the work to be recorded. `connect` wri
 
 A new agent has a new folder: run `connect` again after adding one. Agents on other providers read no such
 file; they keep the MCP tools, and `council_context` tells them the time and a session id.
+
+An agent that should stay outside the memory is named once with `connect --skip <folder>`: its folder gets no
+hooks (ours are taken out if they were there), the name is kept in the client settings under `openbot_skip`, and
+every later `connect` passes it by. `connect --unskip <folder>` brings it back.
 """
 
 from __future__ import annotations
@@ -20,6 +24,7 @@ from pathlib import Path
 from .local import HOOKS, TOOL_HOOKS, Setup
 
 FOLDER = ("OpenBot", "Agents")  # under the home folder of the user OpenBot runs as
+SKIP = "openbot_skip"  # in the client settings: names of the agent folders that are left out
 
 
 def default_root(home: Path) -> Path:
@@ -42,6 +47,25 @@ def connected(s: Setup, workspace: Path) -> bool:
     return s._registered({**HOOKS, **TOOL_HOOKS}, settings_of(workspace))
 
 
+def skipped(cfg: dict) -> list[str]:
+    value = cfg.get(SKIP)
+    return [str(n) for n in value] if isinstance(value, list) else []
+
+
+def resolve(name: str, found: list[Path]) -> str | None:
+    """The folder ``name`` stands for: its whole name, or the start of exactly one. None when it fits none or several."""
+    names = [ws.name for ws in found]
+    if name in names:
+        return name
+    starts = [n for n in names if name and n.startswith(name)]
+    return starts[0] if len(starts) == 1 else None
+
+
+def connected_any(s: Setup, workspace: Path) -> bool:
+    """Whether any hook of ours is in the agent's settings (one event is enough)."""
+    return any(s._registered({event: None}, settings_of(workspace)) for event in {**HOOKS, **TOOL_HOOKS})
+
+
 def reachable(url: str) -> str | None:
     """The version of the memory service at ``url``, or None."""
     try:
@@ -52,7 +76,7 @@ def reachable(url: str) -> str | None:
 
 
 def connect(s: Setup, root: Path, url: str | None = None, token_file: str | None = None,
-            timezone: str | None = None) -> int:
+            timezone: str | None = None, skip: list[str] | None = None, unskip: list[str] | None = None) -> int:
     say = s.say
     cfg = s._read_json(s.config)
     if cfg is None:
@@ -74,19 +98,42 @@ def connect(s: Setup, root: Path, url: str | None = None, token_file: str | None
     if not found:
         say(f"No agent folder under {root}. Give the right one with --agents.")
         return 1
+    out = skipped(new)  # a name on record whose folder is gone stays: the folder may come back
+    for name, leave in [(n, True) for n in skip or []] + [(n, False) for n in unskip or []]:
+        folder = resolve(name, found)
+        if folder is None and not leave and name in out:
+            folder = name
+        if folder is None:
+            say(f"\"{name}\" is not one agent folder under {root}: it fits none, or more than one. Nothing was changed.")
+            say("Folders there: " + ", ".join(ws.name for ws in found))
+            return 1
+        if leave and folder not in out:
+            out.append(folder)
+        if not leave and folder in out:
+            out.remove(folder)
+    if out:
+        new[SKIP] = out
+    else:
+        new.pop(SKIP, None)
     if new != cfg:
         s._write_json(s.config, new, mode=0o600)
     s.copy_hook()
     done = 0
+    active = [ws for ws in found if ws.name not in out]
     for ws in found:
+        if ws.name in out:
+            removed = connected_any(s, ws) and s.remove_hooks(settings_of(ws))
+            say(f"  {ws.name}  left out" + (" (hooks removed)" if removed else ""))
+            continue
         problem = s.add_hooks(settings_of(ws))
         say(f"  {ws.name}  {'connected' if not problem else problem}")
         done += not problem
     version = reachable(new["url"])
-    say(f"{done} of {len(found)} agent folders connected to {new['url']}"
-        + (f" (memory {version})" if version else " · the memory did not answer there just now"))
+    say(f"{done} of {len(active)} agent folders connected to {new['url']}"
+        + (f" (memory {version})" if version else " · the memory did not answer there just now")
+        + (f"; {len(found) - len(active)} left out" if len(found) != len(active) else ""))
     say("The hooks act from each agent's next session. Run this again after adding an agent.")
-    return 0 if done == len(found) else 1
+    return 0 if active and done == len(active) else 1
 
 
 def disconnect(s: Setup, root: Path) -> int:
@@ -106,8 +153,13 @@ def status(s: Setup, root: Path) -> int:
     say(f"token        {'in the settings' if cfg.get('token') else 'file ' + str(cfg['token_file']) if cfg.get('token_file') else 'none on record'}")
     say(f"hook file    {'present' if s.hook.exists() else 'missing'} ({s.hook})")
     found = workspaces(root)
+    out = skipped(cfg)
+    active = [ws for ws in found if ws.name not in out]
     for ws in found:
-        say(f"  {ws.name}  {'connected' if connected(s, ws) else 'not connected'}")
+        if ws.name in out:
+            say(f"  {ws.name}  left out" + (" · but our hooks are in its folder: run connect" if connected_any(s, ws) else ""))
+        else:
+            say(f"  {ws.name}  {'connected' if connected(s, ws) else 'not connected'}")
     if not found:
         say(f"no agent folder under {root}")
-    return 0 if found and all(connected(s, ws) for ws in found) else 1
+    return 0 if active and all(connected(s, ws) for ws in active) else 1

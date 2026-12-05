@@ -104,6 +104,10 @@ def main(argv: list[str] | None = None) -> int:
     ob.add_argument("--url", default=None, help="address of the memory, when this computer has none on record")
     ob.add_argument("--token-file", default=None, metavar="FILE", help="file that holds the access token (kept as a path, not copied)")
     ob.add_argument("--timezone", default=None, help="the user's timezone when the computer's clock is another, e.g. Europe/Istanbul")
+    ob.add_argument("--skip", action="append", default=[], metavar="AGENT",
+                    help="with connect: leave this agent folder out, now and on later runs (whole name or its start; repeatable)")
+    ob.add_argument("--unskip", action="append", default=[], metavar="AGENT",
+                    help="with connect: connect an agent folder that was left out (repeatable)")
 
     a = ap.parse_args(argv)
     data = Path(a.data).expanduser()
@@ -126,7 +130,8 @@ def main(argv: list[str] | None = None) -> int:
         setup = local.Setup(data)
         root = Path(a.agents).expanduser() if a.agents else openbot.default_root(setup.home)
         if a.action == "connect":
-            return openbot.connect(setup, root, url=a.url, token_file=a.token_file, timezone=a.timezone)
+            return openbot.connect(setup, root, url=a.url, token_file=a.token_file, timezone=a.timezone,
+                                   skip=a.skip, unskip=a.unskip)
         return openbot.status(setup, root) if a.action == "status" else openbot.disconnect(setup, root)
 
     data.mkdir(parents=True, exist_ok=True)
