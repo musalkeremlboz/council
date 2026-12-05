@@ -49,7 +49,7 @@ COUNCIL runs on your computer as a small service and keeps your notes in a folde
 The orange line is the memory: the note files on your computer. Each arc is a session: it leaves the memory and returns to it. The orange dots are notes going from the memory to the session. The dot at the end of an arc is what the session writes back. The next session starts where the last one left off.
 
 1. **It starts by reading.** When a session opens, the starting context is put in front of the agent: who you are, your corrections, your open threads and the cards of your last two sessions. All of it fits a budget of 9,000 characters. What does not fit is named, never dropped silently.
-2. **With every message it gets only the notes that matter.** Your message is searched in the memory and at most the five most relevant sections are added to it (up to 3,500 characters). A section is sent only once per session.
+2. **With every message it gets only the notes that matter.** Your message is searched in the memory and at most the five most relevant sections are added to it (up to 3,500 characters). Once the memory has grown (past 1,000 sections), sections that match the message only weakly are left out. A section is sent only once per session.
 3. **It ends by writing.** When a meaningful piece of work is done, the agent writes the session card: what was done, why, which decisions were made, what is still open, what comes next. If it tries to finish without recording, it is reminded once.
 
 In agents that can hook into session events, these three moments happen by themselves. The others do the same job by calling the memory's tools. Which agent connects how is under [supported agents](#supported-agents).
@@ -72,7 +72,7 @@ In agents that can hook into session events, these three moments happen by thems
 | Tool | What it does |
 |---|---|
 | `council_context` | Loads the session-start context |
-| `council_search` | Full-text search across all notes; also reports the words no note contains |
+| `council_search` | Full-text search across all notes; also reports the words no note contains and says when the match is weak |
 | `council_read` | Reads a note and its version fingerprint |
 | `council_list` | Lists note paths |
 | `council_write` | Writes a new note or replaces a whole note |
@@ -295,7 +295,7 @@ The service listens only on an address reachable from your own computer and is p
 
 No. It remembers what the agent recorded. Chat history does not turn into knowledge by itself.
 
-Search is keyword based. If you ask the same thing in entirely different words it can miss: in the 44-question test the search tool found the right note in its top five results for about three quarters of the questions. Meaning-based search was tried and is not included yet.
+Search is keyword based: it matches words, not meaning. If you ask the same thing in entirely different words the first search can miss. So the agent is told, before saying there is nothing, to search again up to three times with the words the note itself would use; the search also says when a match is weak. On 2026-12-05, in an 84-question test, the answer was found for 59 questions with the notes that come by themselves plus a first search, and for 75 when searched again in other words. Meaning-based search was tried and is not included yet.
 
 </details>
 
