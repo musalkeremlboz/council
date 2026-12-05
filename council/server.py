@@ -71,8 +71,17 @@ def own_stamp() -> str:
             f"session id, yours is {secrets.token_hex(4)}: pass it as session_id from now on.")
 
 
+def quietly(what: str, call) -> None:
+    """Run a piece of skill bookkeeping; a failure is logged and never reaches the agent being served."""
+    try:
+        call()
+    except Exception:
+        logging.getLogger("council").exception(what)
+
+
 def context_for_tool(store: Store, learning: Learning, usage: Usage, query: str) -> str:
     """Text of council_context: the start context, the skill index and the pointers for the query."""
+    quietly("unused skills not tidied", learning.tidy)
     text = bootstrap(store, query)
     if index := skills_index(learning):
         text += "\n" + index
@@ -80,6 +89,7 @@ def context_for_tool(store: Store, learning: Learning, usage: Usage, query: str)
     skills, shown = skills_block(learning, query, None)
     if skills:
         usage.record("pointer", query=query, chars=len(skills), top=shown[0]["score"], hits=shown)
+        quietly("pointers not counted", lambda: learning.note_pointed([m["path"] for m in shown]))
         text += "\n" + skills
     return text
 
@@ -186,6 +196,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
             try:
                 if learning.is_live_skill(note["path"]):  # opening a skill is what later asks for feedback on it
                     usage.record("open", hits=[{"path": note["path"]}])
+                    learning.note_opened(note["path"])
             except Exception:  # the note was read: a log line is not worth failing the read over
                 logging.getLogger("council").exception("skill open not recorded")
         return note
@@ -267,9 +278,11 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
             skills, shown = skills_block(learning, query, sent)
             if skills:
                 usage.record("pointer", sid, query, len(skills), shown[0]["score"], shown)
+                quietly("pointers not counted", lambda: learning.note_pointed([m["path"] for m in shown]))
                 text += ("\n" if text else "") + skills
         else:
             seen.reset(sid)  # a session start (new, resumed or compacted) has nothing in its context yet
+            quietly("unused skills not tidied", learning.tidy)
             text = INSTRUCTIONS + "\n\n" + bootstrap(store, query, budget=int(body.get("budget", START_BUDGET)))
             if index := skills_index(learning):
                 text += "\n" + index
