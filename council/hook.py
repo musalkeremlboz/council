@@ -87,7 +87,7 @@ def user_words(prompt: str) -> str:
 CAP = 9900  # size of a piece, counted in UTF-8 bytes: the strictest way the limit could be counted
 NOTE_ROOM = 230  # kept free in a piece for the line that says what is still to come
 MIN_CUT = 400  # a section is cut only when at least this much of it goes into the piece
-SECTION = re.compile(r"(?m)^\[(?:COUNCIL|Core|Rules|Active threads|Latest sessions|Relevant notes|Delegation|Host app)[ \]]")
+SECTION = re.compile(r"(?m)^\[(?:COUNCIL|Core|Rules|Active threads|Latest sessions|Relevant notes|Delegation|Host app|Session size)[ \]]")
 TITLE = re.compile(r"\[([^\]\n·]*(?:· [^\]\n·]*)?)")  # a heading's first one or two parts
 REST_HEAD = "[COUNCIL · rest of the session-start context]"
 
@@ -327,8 +327,9 @@ def line_model(line: bytes) -> str | None:
     return model if isinstance(model, str) and model and not model.startswith("<") else None
 
 
-def main_model(transcript: str) -> str | None:
-    """Model on the last qualifying line of the session record, read backwards in bounded chunks."""
+def last_match(transcript: str, pick):
+    """What ``pick`` makes of the last line of the session record it accepts (it returns None for the others),
+    read backwards in bounded chunks; None when no line qualifies, or none within SCAN_LIMIT."""
     try:
         with open(transcript, "rb") as fh:
             fh.seek(0, os.SEEK_END)
@@ -343,12 +344,103 @@ def main_model(transcript: str) -> str | None:
                 lines = (fh.read(step) + carry).split(b"\n")
                 carry = lines.pop(0) if pos > 0 else b""
                 for line in reversed(lines):
-                    model = line_model(line)
-                    if model:
-                        return model
+                    found = pick(line)
+                    if found is not None:
+                        return found
     except OSError:
         return None
     return None
+
+
+def main_model(transcript: str) -> str | None:
+    """Model on the last qualifying line of the session record."""
+    return last_match(transcript, line_model)
+
+
+# A session whose context has grown past BIG_SESSION tokens re-reads all of it with every message, and writes all
+# of it again when it is continued after the cache has expired (COLD_AFTER seconds, the longest cache lifetime).
+# Measured on real sessions (2026-12-05): messages above this size carried 79% of what context cost.
+BIG_SESSION = 150_000
+COLD_AFTER = 3600
+USAGE_KEYS = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+
+
+def line_turn(line: bytes) -> tuple[int, float | None] | None:
+    """(context tokens, time) of a main-thread assistant line that reports its usage, else None."""
+    if b'"usage"' not in line:
+        return None
+    try:
+        entry = json.loads(line)
+    except ValueError:  # a cut-off or foreign line
+        return None
+    if not isinstance(entry, dict) or entry.get("type") != "assistant" or entry.get("isSidechain"):
+        return None
+    message = entry.get("message")
+    usage = message.get("usage") if isinstance(message, dict) else None
+    if not isinstance(usage, dict):
+        return None
+    tokens = sum(usage[k] for k in USAGE_KEYS if isinstance(usage.get(k), int))
+    if tokens <= 0:  # a line the app wrote itself
+        return None
+    stamp_ = entry.get("timestamp")
+    return tokens, _epoch(stamp_ if isinstance(stamp_, str) else None)
+
+
+def last_turn(transcript: str) -> tuple[int, float | None] | None:
+    """Size of the context the session's last reply was given, and when that was."""
+    return last_match(transcript, line_turn)
+
+
+def session_note(event: dict, now: float | None = None) -> str:
+    """The note for a session that has grown large: once per BIG_SESSION tokens it grows by, and every time it
+    is continued cold. "" otherwise, when the config says ``"session_note": "off"``, or when anything fails."""
+    try:
+        transcript, sid = event.get("transcript_path"), str(event.get("session_id", ""))
+        if not isinstance(transcript, str) or not transcript:
+            return ""
+        try:
+            if load_config().get("session_note") == "off":
+                return ""
+        except Exception:  # no readable config: nothing switches the note off
+            pass
+        found = last_turn(transcript)
+        if not found or found[0] < BIG_SESSION:
+            return ""
+        tokens, at = found
+        idle = (time.time() if now is None else now) - at if at is not None else 0
+        cold = idle >= COLD_AFTER
+        step = tokens // BIG_SESSION
+        mark = STATE / f"{sid[:16]}.size" if sid else None
+        if not cold:
+            try:
+                told = int(mark.read_text(encoding="utf-8")) if mark is not None else 0
+            except (OSError, ValueError):
+                told = 0
+            if told >= step:
+                return ""
+        if mark is not None:
+            try:
+                mark.parent.mkdir(parents=True, exist_ok=True)
+                mark.write_text(str(step), encoding="utf-8")
+            except OSError:
+                pass
+        size_ = f"about {round(tokens / 1000)} thousand tokens"
+        first = (f"[Session size] This session's context is {size_}, and it was idle for {round(idle / 3600)} hours: "
+                 "its cache has expired, so continuing here re-writes all of it at full price." if cold else
+                 f"[Session size] This session's context has grown to {size_}.")
+        return first + SESSION_NOTE
+    except Exception:  # the message still gets its memory context
+        return ""
+
+
+SESSION_NOTE = """ Every further message here re-reads
+all of it. A new session starts small, and COUNCIL carries the memory over.
+- Answer the user's request as usual; never refuse or delay it over this.
+- At the end of your reply tell the user in one line, in their language, that this session has grown
+  large and that the next piece of work is cheaper in a new session.
+- If work here is unfinished, write the session card (council_session) with what is open and the next
+  step, so that the new session can pick it up.
+- Say it once; not again until this note comes again."""
 
 
 def mode_of(config: object) -> str:
@@ -656,6 +748,9 @@ def main() -> int:
         context += "\n\n" + DELEGATION_BLOCK
     if name == "SessionStart" and os.environ.get(HOST_ENV):
         context += "\n\n" + HOST_BLOCK_NOTE
+    if name == "UserPromptSubmit" and not MACHINE_EVENT.match(str(event.get("prompt", ""))):
+        if note := session_note(event):
+            context += "\n\n" + note
     try:
         context = start_piece(sid, context) if name == "SessionStart" else with_rest(sid, context)
     except Exception:  # the context is still given, whole, as it always was
