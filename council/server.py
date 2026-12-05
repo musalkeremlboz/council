@@ -23,7 +23,8 @@ from mcp.types import Icon
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 
 from . import __version__
-from .context import START_BUDGET, SessionSeen, bootstrap, relevant, skills_block, skills_index
+from .context import (MIN_SCORE_SECTIONS, START_BUDGET, SessionSeen, bootstrap, relevant, skills_block,
+                      skills_index)
 from .learn import Learning
 from .oauth import OwnerOAuthProvider
 from .store import Store, StoreError
@@ -33,6 +34,9 @@ INSTRUCTIONS = """COUNCIL is the user's long-term memory, shared by every device
 At the start of a conversation call council_context (pass the user's first message as query) unless
 the memory context is already in the conversation. Search before answering anything about the user's
 life, people, projects, decisions or past work; do not invent memories.
+Search matches words, not meaning. When what came back does not answer, do not say memory has nothing
+yet: search again, up to three times, with the words the note itself would use (a synonym, the technical
+or product name, the topic the fact belongs to).
 Record promptly, without being asked: a preference, decision or fact the user states directly goes
 to core.md, the relevant project note, or threads.md; a user correction goes through
 council_rule (one dated line in rules.md, or in the project's rules.md).
@@ -47,6 +51,23 @@ never secrets. After saving a rule or skill, end your reply with one line saying
 that the user can ask to undo it (council_unlearn). The start context lists saved skills by path.
 When the work asked for is the work one names, open it with council_read and follow it, and afterwards
 report with council_skill_feedback (name = its path) whether it helped. Pass your session id to all four learning tools."""
+
+# council_search says so when its best section scores below this: on the 84 test questions (2026-12-05) that
+# was 18 of the 28 searches that missed the answer and 6 of the 56 that had it. Scores grow with the memory,
+# so, like the per-message threshold, it holds only from MIN_SCORE_SECTIONS up.
+SEARCH_WEAK_SCORE = 11.0
+SEARCH_HINT = ("Weak match: these sections may not be about the question. Search matches words, not meaning; if "
+               "the answer is not here, search again with the words the note itself would use (a synonym, the "
+               "technical or product name, the topic) before saying nothing is saved.")
+
+
+def search_hint(hits: list[dict], sections: int) -> str:
+    """The line council_search adds when nothing matched or the best match is weak; "" otherwise."""
+    if not hits:
+        return SEARCH_HINT
+    weak = sections >= MIN_SCORE_SECTIONS and hits[0]["score"] < SEARCH_WEAK_SCORE
+    return SEARCH_HINT if weak else ""
+
 
 STATIC = Path(__file__).parent / "static"
 HOME_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>COUNCIL</title>
@@ -175,7 +196,9 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
     @mcp.tool()
     def council_search(query: str, limit: int = 8) -> dict:
         """Full-text search across all notes. `hits` are the matching sections with their note path;
-        `not_found` are the query words no note contains at all (nothing is saved about them)."""
+        `not_found` are the query words no note contains at all (nothing is saved about them). It matches
+        words, not meaning: when the answer is not in `hits`, or a `hint` says the match is weak, search
+        again with the words the note itself would use (a synonym, the technical or product name, the topic)."""
         hits = run(lambda: store.index.search(query, limit=max(1, min(limit, 25))))
         if not isinstance(hits, list):
             return hits
@@ -185,7 +208,13 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         except Exception:  # the search is done: this extra is not worth failing it over
             logging.getLogger("council").exception("words not in memory left out")
             not_found = []
-        return {"hits": hits, "not_found": not_found}
+        out = {"hits": hits, "not_found": not_found}
+        try:
+            if hint := search_hint(hits, store.index.size()):
+                out["hint"] = hint
+        except Exception:  # the search is done: this extra is not worth failing it over
+            logging.getLogger("council").exception("search hint left out")
+        return out
 
     @mcp.tool()
     def council_read(path: str) -> dict:

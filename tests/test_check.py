@@ -198,6 +198,7 @@ def search_tool(tmp_path, monkeypatch):
         result = asyncio.run(made[0].call_tool("council_search", {"query": query}))
         return json.loads(result.content[0].text)
 
+    call.mcp = made[0]
     return call, store
 
 
@@ -207,7 +208,46 @@ def test_the_search_tool_answers_with_hits_and_the_words_not_found(search_tool):
     assert [h["path"] for h in got["hits"]] == ["projects/havuz/turnike.md"] and got["not_found"] == ["testak"]
     got = call("turnike kartı")
     assert got["hits"] and got["not_found"] == []
-    assert call("zzzz") == {"hits": [], "not_found": ["zzzz"]}
+    assert "hint" not in got                              # a small memory: the score says nothing yet
+    from council.server import SEARCH_HINT
+    assert call("zzzz") == {"hits": [], "not_found": ["zzzz"], "hint": SEARCH_HINT}
+
+
+def test_a_weak_best_match_in_a_large_memory_comes_with_the_hint(search_tool, monkeypatch):
+    from council import server
+    call, store = search_tool
+    monkeypatch.setattr(type(store.index), "size", lambda self: server.MIN_SCORE_SECTIONS)
+    top = call("turnike kartı")["hits"][0]["score"]
+    monkeypatch.setattr(server, "SEARCH_WEAK_SCORE", top + 0.001)
+    assert call("turnike kartı")["hint"] == server.SEARCH_HINT
+    monkeypatch.setattr(server, "SEARCH_WEAK_SCORE", top)             # at the line is not below it
+    assert "hint" not in call("turnike kartı")
+    monkeypatch.setattr(server, "SEARCH_WEAK_SCORE", top + 0.001)
+    monkeypatch.setattr(type(store.index), "size", lambda self: server.MIN_SCORE_SECTIONS - 1)
+    assert "hint" not in call("turnike kartı")
+
+
+def test_the_measured_weak_score_is_the_one_in_force_and_the_hint_says_what_to_do():
+    from council import server
+    assert server.SEARCH_WEAK_SCORE == 11.0
+    assert "search again" in server.SEARCH_HINT and "synonym" in server.SEARCH_HINT
+
+
+def test_a_failing_hint_does_not_fail_the_search(search_tool, monkeypatch, caplog):
+    call, store = search_tool
+    monkeypatch.setattr(type(store.index), "size", lambda self: 1 / 0)
+    got = call("turnike kartı")
+    assert got["hits"] and "hint" not in got
+    assert "search hint left out" in caplog.text
+
+
+def test_instructions_and_the_search_tool_say_to_search_again_in_other_words(search_tool):
+    import asyncio
+    from council import server
+    assert "search again, up to three times" in server.INSTRUCTIONS and "a synonym" in server.INSTRUCTIONS
+    call, _ = search_tool
+    tool = next(t for t in asyncio.run(call.mcp.list_tools()) if t.name == "council_search")
+    assert "words, not meaning" in tool.description and "synonym" in tool.description
 
 
 def test_a_failing_absent_check_does_not_fail_the_search(search_tool, monkeypatch, caplog):
