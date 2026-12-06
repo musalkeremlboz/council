@@ -16,7 +16,7 @@ https://raw.githubusercontent.com/musalkeremlboz/council/main/INSTALL.md
 
 **[Kurulum](#kurulum)** · [Nasıl çalışır](#nasil-calisir) · [Yol haritası](#yol-haritasi) · [Desteklenen yardımcılar](#desteklenen-yardimcilar) · [Sık sorulanlar](#sik-sorulanlar) · [English](README.en.md)
 
-macOS · Linux · Windows &nbsp;|&nbsp; Python 3.11+ &nbsp;|&nbsp; sürüm 0.2.2 &nbsp;|&nbsp; [MIT lisansı](LICENSE)
+macOS · Linux · Windows &nbsp;|&nbsp; Python 3.11+ &nbsp;|&nbsp; sürüm 0.3.0 &nbsp;|&nbsp; [MIT lisansı](LICENSE)
 
 <br>
 
@@ -79,6 +79,24 @@ Oturum olaylarına bağlanabilen yardımcılarda bu üç an kendiliğinden gerç
 | `council_edit` | Bir notun bir bölümünü değiştirir |
 | `council_session` | Oturumun kartını yazar |
 | `council_log` | Biten işi, değişen notlarla birlikte günlüğe işler |
+
+</details>
+
+<details>
+<summary><b>Denemede: işlerden öğrenme ve model kademesi</b></summary>
+
+Bu iki özellik 0.3.0 ile gelir ve ölçülmeye devam ediyor; halkadaki parçaları henüz dolmadı.
+
+**İşlerden öğrenme.** Yardımcı, yeniden gerekecek bir yöntemi ya da senin bir düzeltmeni not olarak kaydeder, tek satırla haber verir. Yalnız senin söylediklerinden ve yaptığı işten öğrenir; okuduğu sayfa ya da belgeden öğrenmez, şifre yazmaz. Dört kez önerilip hiç açılmayan tarif önerilmez olur; 30 gün kullanılmayan aday emekli edilir.
+
+| Araç | Ne yapar |
+|---|---|
+| `council_rule` | Bir düzeltmeni tarihli tek satır kural olarak kaydeder |
+| `council_skill` | Yeniden gerekecek bir yöntemi iş tarifi olarak kaydeder |
+| `council_skill_feedback` | Açılan tarifin işe yarayıp yaramadığını bildirir |
+| `council_unlearn` | Kaydedilen bir kuralı ya da tarifi geri alır |
+
+**Model kademesi.** Claude Code'da yardımcı bir alt yardımcı başlattığında, alt yardımcı oturumun modelinin en çok bir kademe altında çalışır. Kapatmak ya da yalnız öneriye çevirmek için: [kurulum rehberi](docs/kurulum.md).
 
 </details>
 
@@ -349,7 +367,7 @@ Güncelleme yalnız bu deponun yayınlanmış sürümlerinden, şifreli bağlant
 - **[deploy/](deploy)**: Linux sunucu için örnek servis ve zamanlayıcı dosyaları
 - **[brand/](brand)**: logo dosyaları ve Council Halka yazı tipi
 
-COUNCIL 0.2.2 sürümündedir ve tek kişinin günlük kullanımında gelişiyor. Fikir olarak [Avenox Beyin](https://github.com/avenoxai/avenoxbeyin)'den esinlenmiştir. Kodun 60 testi var ve kurulum her değişiklikte Linux, macOS ve Windows'ta denenir: `pip install -e ".[dev]" && pytest`. Hata bildirimi ve öneri için [bir konu aç](https://github.com/musalkeremlboz/council/issues).
+COUNCIL 0.3.0 sürümündedir ve tek kişinin günlük kullanımında gelişiyor. Fikir olarak [Avenox Beyin](https://github.com/avenoxai/avenoxbeyin)'den esinlenmiştir. Kodun 60 testi var ve kurulum her değişiklikte Linux, macOS ve Windows'ta denenir: `pip install -e ".[dev]" && pytest`. Hata bildirimi ve öneri için [bir konu aç](https://github.com/musalkeremlboz/council/issues).
 
 <p align="center">
   <picture>

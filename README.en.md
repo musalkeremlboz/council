@@ -16,7 +16,7 @@ https://raw.githubusercontent.com/musalkeremlboz/council/main/INSTALL.md
 
 **[Setup](#setup)** · [How it works](#how-it-works) · [Roadmap](#roadmap) · [Supported agents](#supported-agents) · [Questions](#questions) · [Türkçe](README.md)
 
-macOS · Linux · Windows &nbsp;|&nbsp; Python 3.11+ &nbsp;|&nbsp; version 0.2.2 &nbsp;|&nbsp; [MIT license](LICENSE)
+macOS · Linux · Windows &nbsp;|&nbsp; Python 3.11+ &nbsp;|&nbsp; version 0.3.0 &nbsp;|&nbsp; [MIT license](LICENSE)
 
 <br>
 
@@ -79,6 +79,24 @@ In agents that can hook into session events, these three moments happen by thems
 | `council_edit` | Changes part of a note |
 | `council_session` | Writes the session's card |
 | `council_log` | Records finished work with the notes it changed |
+
+</details>
+
+<details>
+<summary><b>In trial: learning from work, and model tiers</b></summary>
+
+Both arrive with 0.3.0 and are still being measured; their parts of the ring are not full yet.
+
+**Learning from work.** The agent saves a procedure it will need again, or a correction of yours, as a note and tells you in one line. It learns only from what you said and what it did, never from a page or document it read, and never writes secrets. A recipe pointed at four times without being opened is no longer suggested; a candidate unused for 30 days is retired.
+
+| Tool | What it does |
+|---|---|
+| `council_rule` | Saves a correction of yours as one dated rule line |
+| `council_skill` | Saves a procedure that will be needed again as a recipe |
+| `council_skill_feedback` | Says whether an opened recipe helped |
+| `council_unlearn` | Undoes a saved rule or recipe |
+
+**Model tiers.** In Claude Code, when the agent starts a sub-agent, it runs at most one tier below the session's model. To turn this off or make it advice only: [setup guide](docs/setup.md).
 
 </details>
 
@@ -349,7 +367,7 @@ Updates are installed only from this repository's published releases, over an en
 - **[deploy/](deploy)**: example service and timer files for a Linux server
 - **[brand/](brand)**: logo files and the Council Halka typeface
 
-COUNCIL is at version 0.2.2 and grows through one person's daily use. Its idea was inspired by [Avenox Beyin](https://github.com/avenoxai/avenoxbeyin). The code has 60 tests, and setup is tried on Linux, macOS and Windows with every change: `pip install -e ".[dev]" && pytest`. To report a bug or suggest something, [open an issue](https://github.com/musalkeremlboz/council/issues).
+COUNCIL is at version 0.3.0 and grows through one person's daily use. Its idea was inspired by [Avenox Beyin](https://github.com/avenoxai/avenoxbeyin). The code has 60 tests, and setup is tried on Linux, macOS and Windows with every change: `pip install -e ".[dev]" && pytest`. To report a bug or suggest something, [open an issue](https://github.com/musalkeremlboz/council/issues).
 
 <p align="center">
   <picture>
