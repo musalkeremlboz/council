@@ -25,6 +25,7 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 from . import __version__
 from .context import (MIN_SCORE_SECTIONS, START_BUDGET, SessionSeen, bootstrap, relevant, skills_block,
                       skills_index)
+from .index import excerpt
 from .learn import Learning
 from .oauth import OwnerOAuthProvider
 from .store import Store, StoreError
@@ -68,6 +69,30 @@ def search_hint(hits: list[dict], sections: int) -> str:
         return SEARCH_HINT
     weak = sections >= MIN_SCORE_SECTIONS and hits[0]["score"] < SEARCH_WEAK_SCORE
     return SEARCH_HINT if weak else ""
+
+
+# What council_search sends back. Measured on 2026-12-06 with 84 questions and three rewordings each:
+# the same 72 answers found as with eight full sections, in 30% fewer characters. Fewer sections or
+# shorter text lost answers. One section had been 18,927 characters.
+SEARCH_FULL = 4  # the first sections come whole
+SEARCH_FULL_MAX = 1500  # ... up to this many characters
+SEARCH_EXCERPT = 300  # later sections: this much, around the words searched
+SEARCH_KEEP_SCORE = 0.6  # past the third, a section scoring below this share of the best is left out
+SEARCH_KEEP = 3
+
+
+def compact(hits: list[dict], query: str) -> list[dict]:
+    """The search hits as council_search returns them: weak ones dropped, long and later ones shortened.
+
+    A shortened hit carries ``"excerpt": True``: council_read gives the whole note.
+    """
+    out = []
+    for i, h in enumerate(hits):
+        if i >= SEARCH_KEEP and h["score"] < SEARCH_KEEP_SCORE * hits[0]["score"]:
+            continue
+        text = excerpt(h["text"], query, SEARCH_FULL_MAX if i < SEARCH_FULL else SEARCH_EXCERPT)
+        out.append(h if text == h["text"] else {**h, "text": text, "excerpt": True})
+    return out
 
 
 STATIC = Path(__file__).parent / "static"
@@ -212,7 +237,8 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
 
     @mcp.tool()
     def council_search(query: str, limit: int = 8, session_id: str = "", ctx: Context = None) -> dict:
-        """Full-text search across all notes. `hits` are the matching sections with their note path;
+        """Full-text search across all notes. `hits` are the matching sections with their note path; one
+        marked `excerpt` is shortened (council_read gives the whole note);
         `not_found` are the query words no note contains at all (nothing is saved about them). It matches
         words, not meaning: when the answer is not in `hits`, or a `hint` says the match is weak, search
         again with the words the note itself would use (a synonym, the technical or product name, the topic)."""
@@ -225,9 +251,14 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         except Exception:  # the search is done: this extra is not worth failing it over
             logging.getLogger("council").exception("words not in memory left out")
             not_found = []
+        hint_for = hits
+        try:
+            hits = compact(hits, query)
+        except Exception:  # the search is done: full sections are better than none
+            logging.getLogger("council").exception("search hits not shortened")
         out = {"hits": hits, "not_found": not_found}
         try:
-            if hint := search_hint(hits, store.index.size()):
+            if hint := search_hint(hint_for, store.index.size()):
                 out["hint"] = hint
         except Exception:  # the search is done: this extra is not worth failing it over
             logging.getLogger("council").exception("search hint left out")
