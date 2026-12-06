@@ -361,7 +361,7 @@ def test_the_recent_notes_are_those_of_the_newest_message(leaky):
     assert m["recent"] == ["threads.md", "rules.md"]
 
 
-def test_releases_has_six_ring_parts_five_versions_and_seven_next_items():
+def test_releases_has_six_ring_parts_five_versions_and_six_next_items():
     r = views.releases()
     assert [p["n"] for p in r["ring"]] == [1, 2, 3, 4, 5, 6]
     assert r["ring"][0] == {"n": 1, "name": "Hafıza", "state": "full"}
@@ -370,11 +370,12 @@ def test_releases_has_six_ring_parts_five_versions_and_seven_next_items():
     assert all(p["state"] == "waiting" and "name" not in p for p in r["ring"][3:])
     assert [v["version"] for v in r["versions"]] == ["0.3.0", "0.2.2", "0.2.1", "0.2.0", "0.1.0"]
     assert len({v["version"] for v in r["versions"]}) == 5
-    assert [v["state"] for v in r["versions"]] == ["pending", "released", "released", "released", "first"]
+    assert [v["state"] for v in r["versions"]] == ["released", "released", "released", "released", "first"]
     assert all(v["summary"] and v["added"] for v in r["versions"])
-    assert len(r["next"]) == 7
+    assert len(r["next"]) == 6
     assert all(n["title"] and n["text"] and n["waits_for"] for n in r["next"])
-    assert "Model kademesi" in " ".join(r["versions"][0]["added"])            # what the unreleased version holds
+    assert "Model kademesi" in " ".join(r["versions"][0]["added"])            # what the newest version holds
+    assert not any("0.3.0" in n["title"] for n in r["next"])                  # released: no longer waiting
     assert not any(n["waits_for"] == "yapım sürüyor" for n in r["next"])      # the panel is built: no stale line
 
 

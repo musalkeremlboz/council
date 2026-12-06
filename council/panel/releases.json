@@ -31,8 +31,8 @@
   "versions": [
     {
       "version": "0.3.0",
-      "state": "pending",
-      "date": "yayın bekliyor",
+      "state": "released",
+      "date": "06.12.2026",
       "summary": "Yardımcı işlerden öğreniyor, işi alt yardımcılara dağıtıyor, hafıza kendini denetleyebiliyor.",
       "added": [
         "İşlerden öğrenme",
@@ -42,7 +42,10 @@
         "İzleme paneli: canlı şema, hafıza haritası, sağlık, güncellemeler",
         "Hafıza denetimi",
         "Aramada bulunamayan sözcüklerin bildirilmesi ve uzun kelime biçimleri",
-        "Yalnız okuyan komutların kayıt atmaması, yedeğin denetim sorularını taşıması"
+        "Yalnız okuyan komutların kayıt atmaması, yedeğin denetim sorularını taşıması",
+        "Zayıf eşleşen notların eklenmemesi ve başka kelimelerle yeniden arama",
+        "Arama sonucunun kısalması: ilk bölümler tam, sonrakiler alıntı",
+        "Önerilip açılmayan tariflerin susması, kullanılmayan adayın emekli edilmesi"
       ]
     },
     {
@@ -104,11 +107,6 @@
       "title": "Öğrenmenin gerçek mesajlarla ölçümü",
       "text": "Doğru tarifin açılması en az yüzde 80, yanlış öneri en çok yüzde 20 olmalı.",
       "waits_for": "25 konulu mesaj birikince"
-    },
-    {
-      "title": "0.3.0 yayını",
-      "text": "Tanıtım sayfası hazır. Yayınlanınca başka kurulumlara da ulaşır.",
-      "waits_for": "proje sahibinin kararı"
     },
     {
       "title": "Model kademesinin iki haftalık kullanımı",
