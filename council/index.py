@@ -110,6 +110,26 @@ def _note_stem(w: str) -> str:
     return _stem(w)[:NOTE_STEM]
 
 
+def excerpt(text: str, q: str, size: int) -> str:
+    """At most ``size`` characters of ``text``: the stretch where most different words of ``q`` occur.
+
+    Words are matched the way ``note_query`` matches them. Cut ends are marked with "…". When no word of
+    ``q`` is in ``text`` (the heading matched), the start is kept.
+    """
+    if len(text) <= size:
+        return text
+    stems = {_note_stem(w) for w in _WORD.findall(fold(q)) if len(w) >= 2}
+    found = [(m.start(), stem) for m in _WORD.finditer(text) for stem in stems if fold(m.group()).startswith(stem)]
+    start, most = 0, 0
+    for pos, _ in found:
+        a = max(0, pos - size // 4)  # a little of what comes before the first word
+        count = len({stem for at, stem in found if a <= at < a + size})
+        if count > most:
+            start, most = a, count
+    start = min(start, len(text) - size)
+    return ("… " if start else "") + text[start:start + size].strip() + (" …" if start + size < len(text) else "")
+
+
 def build_query(q: str, content_only: bool = False) -> str:
     """FTS5 query for ``q`` with the stems skill matching was measured with (``council.learn``); notes are
     searched with ``note_query``. ``content_only`` drops filler words."""
