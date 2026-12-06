@@ -367,7 +367,7 @@ Güncelleme yalnız bu deponun yayınlanmış sürümlerinden, şifreli bağlant
 - **[deploy/](deploy)**: Linux sunucu için örnek servis ve zamanlayıcı dosyaları
 - **[brand/](brand)**: logo dosyaları ve Council Halka yazı tipi
 
-COUNCIL 0.3.0 sürümündedir ve tek kişinin günlük kullanımında gelişiyor. Fikir olarak [Avenox Beyin](https://github.com/avenoxai/avenoxbeyin)'den esinlenmiştir. Kodun 60 testi var ve kurulum her değişiklikte Linux, macOS ve Windows'ta denenir: `pip install -e ".[dev]" && pytest`. Hata bildirimi ve öneri için [bir konu aç](https://github.com/musalkeremlboz/council/issues).
+COUNCIL 0.3.0 sürümündedir ve tek kişinin günlük kullanımında gelişiyor. Fikir olarak [Avenox Beyin](https://github.com/avenoxai/avenoxbeyin)'den esinlenmiştir. Kodun 800'den fazla testi var ve kurulum her değişiklikte Linux, macOS ve Windows'ta denenir: `pip install -e ".[dev]" && pytest`. Hata bildirimi ve öneri için [bir konu aç](https://github.com/musalkeremlboz/council/issues).
 
 <p align="center">
   <picture>
