@@ -55,6 +55,65 @@ def chunks(text: str) -> list[tuple[str, str]]:
     return out or [("", text.strip())]
 
 
+_HEADING = re.compile(r"^(#{1,4})\s+(.*)")
+
+
+def sections(text: str) -> list[dict]:
+    """A note cut at the headings ``chunks`` cuts it at: ``heading`` (the path search hits carry), ``level`` and
+    ``text``, the heading line with what follows up to the next heading. Text before the first heading is a
+    section with no heading. Joined, the texts are the note."""
+    out: list[dict] = []
+    stack: list[str] = []
+    start = pos = 0
+    cur = {"heading": "", "level": 0}
+    in_fence = False
+    for line in text.splitlines(keepends=True):
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+        m = None if in_fence else _HEADING.match(line)
+        if m:
+            if pos > start:
+                out.append({**cur, "text": text[start:pos]})
+            level = len(m.group(1))
+            stack[:] = stack[: level - 1] + [m.group(2).strip()]
+            cur, start = {"heading": " > ".join(stack), "level": level}, pos
+        pos += len(line)
+    if pos > start or not out:
+        out.append({**cur, "text": text[start:]})
+    return out
+
+
+def outline(text: str) -> list[dict]:
+    """The headings of a note in order, each with the size of its own text."""
+    return [{"heading": s["heading"], "level": s["level"], "chars": len(s["text"])} for s in sections(text)]
+
+
+def _heading_key(heading: str) -> str:
+    return " ".join(fold(heading).lstrip("#").split())
+
+
+def find_section(text: str, asked: str) -> dict | None:
+    """The section ``asked`` for: by its whole heading path, else by its title, else by the end of its path.
+    Case, Turkish letters and leading ``#`` do not matter; of headings that repeat, the first. With it come
+    the headings under it (``subsections``), which are not part of its text."""
+    key = _heading_key(asked)
+    if not key:
+        return None
+    secs = [s for s in sections(text) if s["heading"]]
+    keys = [_heading_key(s["heading"]) for s in secs]
+    tests = (lambda k: k == key, lambda k: k.split(" > ")[-1] == key, lambda k: k.endswith(" > " + key))
+    for test in tests:
+        for i, k in enumerate(keys):
+            if test(k):
+                under = []
+                for s in secs[i + 1:]:
+                    if s["level"] <= secs[i]["level"]:
+                        break
+                    under.append(s["heading"])
+                return {**secs[i], "subsections": under}
+    return None
+
+
 def _split(body: str, max_len: int = MAX_CHUNK) -> list[str]:
     """Cut an oversized section at its top-level list items; every piece repeats the heading line."""
     if len(body) <= max_len:
@@ -208,7 +267,9 @@ class Index:
         return changed
 
     def search(self, q: str, limit: int = 8, exclude: set[str] | None = None,
-               content_only: bool = False, where: Callable[[str], bool] | None = None) -> list[dict]:
+               content_only: bool = False, where: Callable[[str], bool] | None = None,
+               prefix: str = "") -> list[dict]:
+        """``prefix`` keeps the search inside one note or folder: only paths that start with it."""
         fts = note_query(q, content_only)
         if not fts:
             return []
@@ -216,8 +277,9 @@ class Index:
         with self._lock:
             rows = self.db.execute(
                 "SELECT path, heading, body, bm25(chunks, 0.0, 2.0, 0.0, 1.0) AS score "
-                "FROM chunks WHERE chunks MATCH ? ORDER BY score LIMIT ?",
-                (f"folded : ({fts})", 200 if where else limit * 4),  # a path filter drops rows, so look deeper
+                "FROM chunks WHERE chunks MATCH ? AND substr(path, 1, ?) = ? ORDER BY score LIMIT ?",
+                # a path filter drops rows, so look deeper; a prefix is applied before the limit
+                (f"folded : ({fts})", len(prefix), prefix, 200 if where else limit * 4),
             ).fetchall()
         scored = []
         for path, heading, body, score in rows:
