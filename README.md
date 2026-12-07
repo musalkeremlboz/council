@@ -72,8 +72,8 @@ Oturum olaylarına bağlanabilen yardımcılarda bu üç an kendiliğinden gerç
 | Araç | Ne yapar |
 |---|---|
 | `council_context` | Oturum başı bağlamını yükler |
-| `council_search` | Bütün notlarda tam metin arar; hiçbir notta geçmeyen sözcükleri ve eşleşmenin zayıf olduğunu da bildirir |
-| `council_read` | Bir notu ve sürüm özetini okur |
+| `council_search` | Bütün notlarda ya da `path` ile tek bir notun ya da klasörün içinde tam metin arar; hiçbir notta geçmeyen sözcükleri ve eşleşmenin zayıf olduğunu da bildirir |
+| `council_read` | Bir notu ve sürüm özetini okur; büyük notta önce başlık dökümünü verir, `section` ile tek bölümü, `full` ile tamamını |
 | `council_list` | Not yollarını listeler |
 | `council_write` | Yeni not yazar ya da bir notu bütünüyle değiştirir |
 | `council_edit` | Bir notun bir bölümünü değiştirir |

@@ -25,7 +25,7 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 from . import __version__
 from .context import (MIN_SCORE_SECTIONS, START_BUDGET, SessionSeen, bootstrap, relevant, skills_block,
                       skills_index)
-from .index import excerpt
+from .index import excerpt, find_section, outline
 from .learn import Learning
 from .oauth import OwnerOAuthProvider
 from .store import Store, StoreError
@@ -38,6 +38,8 @@ life, people, projects, decisions or past work; do not invent memories.
 Search matches words, not meaning. When what came back does not answer, do not say memory has nothing
 yet: search again, up to three times, with the words the note itself would use (a synonym, the technical
 or product name, the topic the fact belongs to).
+A large note opens as its headings: read the part you need with council_read(path, section=...), or search
+inside that note with council_search(query, path=...); pass full=true only when you need all of it.
 Record promptly, without being asked: a preference, decision or fact the user states directly goes
 to core.md, the relevant project note, or threads.md; a user correction goes through
 council_rule (one dated line in rules.md, or in the project's rules.md).
@@ -93,6 +95,14 @@ def compact(hits: list[dict], query: str) -> list[dict]:
         text = excerpt(h["text"], query, SEARCH_FULL_MAX if i < SEARCH_FULL else SEARCH_EXCERPT)
         out.append(h if text == h["text"] else {**h, "text": text, "excerpt": True})
     return out
+
+
+# council_read answers with the headings of a note this long instead of its text. Measured on 2026-12-08: over
+# 14 days 389 reads sent 7.39 million characters, 14 times what 118 searches did, one 220,000-character note
+# 64% of it; most reads came before an edit of one part. A search result is about 4,200 characters.
+READ_OUTLINE_FROM = 5000
+READ_HINT = ("Large note: these are its headings, not its text. Read one with section=<heading>, search inside "
+             "it with council_search(query, path=<this note>), or pass full=true for all of it.")
 
 
 STATIC = Path(__file__).parent / "static"
@@ -236,13 +246,15 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         return own_stamp() + "\n" + context_for_tool(store, learning, usage, query, caller(ctx, session_id))
 
     @mcp.tool()
-    def council_search(query: str, limit: int = 8, session_id: str = "", ctx: Context = None) -> dict:
-        """Full-text search across all notes. `hits` are the matching sections with their note path; one
-        marked `excerpt` is shortened (council_read gives the whole note);
+    def council_search(query: str, limit: int = 8, path: str = "", session_id: str = "", ctx: Context = None) -> dict:
+        """Full-text search across all notes, or with `path` only inside one note or folder (`projects/x/`).
+        `hits` are the matching sections with their note path and heading; one marked `excerpt` is shortened
+        (council_read with `section` = its heading gives that section);
         `not_found` are the query words no note contains at all (nothing is saved about them). It matches
         words, not meaning: when the answer is not in `hits`, or a `hint` says the match is weak, search
         again with the words the note itself would use (a synonym, the technical or product name, the topic)."""
-        hits = run(lambda: store.index.search(query, limit=max(1, min(limit, 25))))
+        prefix = path.strip().lstrip("/") if isinstance(path, str) else ""
+        hits = run(lambda: store.index.search(query, limit=max(1, min(limit, 25)), prefix=prefix))
         if not isinstance(hits, list):
             return hits
         usage.record("search", caller(ctx, session_id), query=query, top=hits[0]["score"] if hits else None, hits=hits)
@@ -265,18 +277,38 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         return out
 
     @mcp.tool()
-    def council_read(path: str, session_id: str = "", ctx: Context = None) -> dict:
-        """Read a note. Returns its text and `sha`; pass the sha back when you change the note."""
+    def council_read(path: str, section: str = "", full: bool = False, session_id: str = "", ctx: Context = None) -> dict:
+        """Read a note. Returns its text and `sha`; pass the sha back when you change the note. A large note
+        returns its `outline` (headings and their sizes) instead of its text: pass `section` (a heading from
+        the outline or from a search hit) to read that part, or `full` for all of it. The sha is always the
+        whole note's."""
         note = run(lambda: store.read(path).__dict__)
-        if "error" not in note:
-            usage.record("read", caller(ctx, session_id), hits=[note], chars=len(note["text"]))
+        if "error" in note:
+            return note
+        try:
+            skill = learning.is_live_skill(note["path"])
+        except Exception:  # the note was read: not knowing is not worth failing the read over
+            logging.getLogger("council").exception("skill open not recorded")
+            skill = False
+        out, head = note, {"path": note["path"], "sha": note["sha"]}
+        if isinstance(section, str) and section.strip():
+            found = find_section(note["text"], section)
+            if found is None:
+                out = {**head, "error": f"no section {section.strip()!r} in this note", "outline": outline(note["text"])}
+            else:
+                out = {**head, "section": found["heading"], "text": found["text"],
+                       "subsections": found["subsections"], "chars": len(note["text"])}
+        elif not full and not skill and len(note["text"]) >= READ_OUTLINE_FROM:  # a skill is followed whole
+            out = {**head, "chars": len(note["text"]), "outline": outline(note["text"]), "hint": READ_HINT}
+        sent = len(out["text"]) if "text" in out else len(json.dumps(out["outline"], ensure_ascii=False))
+        usage.record("read", caller(ctx, session_id), hits=[head], chars=sent)
+        if skill:  # opening a skill is what later asks for feedback on it
             try:
-                if learning.is_live_skill(note["path"]):  # opening a skill is what later asks for feedback on it
-                    usage.record("open", caller(ctx, session_id), hits=[{"path": note["path"]}])
-                    learning.note_opened(note["path"])
+                usage.record("open", caller(ctx, session_id), hits=[{"path": note["path"]}])
+                learning.note_opened(note["path"])
             except Exception:  # the note was read: a log line is not worth failing the read over
                 logging.getLogger("council").exception("skill open not recorded")
-        return note
+        return out
 
     @mcp.tool()
     def council_list(prefix: str = "") -> list[str]:

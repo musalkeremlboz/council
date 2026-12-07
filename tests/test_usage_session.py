@@ -91,8 +91,8 @@ def test_a_call_without_a_connection_is_logged_without_a_session_and_tools_show_
     asyncio.run(made.call_tool("council_read", {"path": "projects/havuz/turnike.md"}))
     assert events() == [("search", ""), ("read", "")]
     shown = {t.name: t.input_schema for t in asyncio.run(made.list_tools())}
-    assert sorted(shown["council_search"]["properties"]) == ["limit", "query", "session_id"]
-    assert sorted(shown["council_read"]["properties"]) == ["path", "session_id"]
+    assert sorted(shown["council_search"]["properties"]) == ["limit", "path", "query", "session_id"]
+    assert sorted(shown["council_read"]["properties"]) == ["full", "path", "section", "session_id"]
     assert sorted(shown["council_context"]["properties"]) == ["query", "session_id"]
     assert shown["council_search"]["required"] == ["query"] and shown["council_read"]["required"] == ["path"]
 
