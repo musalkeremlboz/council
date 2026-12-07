@@ -1,7 +1,7 @@
 # Gemini işçileri: `council delegate`
 
-**Durum:** taslak. Proje sahibi yönü onayladı (2026-12-08 00:05, "Evet, belgeyi yaz"): çekirdek `council delegate` komutu, kancada işçi anahtarı, yöneten oturuma kısa not. Kod yazılmadı. Aşağıda "Açık" başlığındaki dört soru cevaplanmadı; metindeki karşılıkları Claude'un varsayımıdır ve öyle işaretlidir.
-**Ad:** `council delegate` geçici addır.
+**Durum:** taslak. Proje sahibi yönü onayladı (2026-12-08 00:05, "Evet, belgeyi yaz"): çekirdek `council delegate` komutu, kancada işçi anahtarı, yöneten oturuma kısa not. Dört açık soru da karara bağlandı (2026-12-08 00:15, "Dört soruda da varsayımlarınla devam et"). Kod yazılmadı; kod yazmak, GitHub'a göndermek ve ölçümü çalıştırmak ayrı onay ister.
+**Ad:** `council delegate` (proje sahibi, 2026-12-08 00:15).
 **Dal ve sürüm:** çalışma `main`'den açılan bir dalda yapılır; `main`'e birleşme ve yayın ayrı onayla.
 **Önceki iş:** `2026-11-23-model-kademesi.md` (Claude alt ajanları için model kademesi). Bu belge onun Gemini karşılığı değildir; nedenini "Model kademesinden ne taşınır" anlatır.
 
@@ -23,6 +23,11 @@ Tarifin üç açığı var:
 
 - 2026-12-07 · "Şimdilik beceri olarak ekle. Sonrasında bunu konsolun içine entegre edebileceğiniz bir özellik üzerine araştırma yapalım."
 - 2026-12-08 00:05 · Araştırmanın önerisi sunuldu (üç seçenek, önerilen birleşim, ilk sürümün kapsamı); cevap: "Evet, belgeyi yaz".
+- 2026-12-08 00:15 · "Dört soruda da varsayımlarınla devam et" (ana oturumda söylendi; bu belgeyi yazan oturuma o oturum aktardı). Kapsamı yalnız şu dört karardır:
+  1. Gemini oturumunun kendi içinde kademelenmesi ertelenir.
+  2. Ölçüm kotası: pilot 24 çağrı; asıl ölçüm ayrı onayla.
+  3. İşçi varsayılan olarak hafızayı okumaz; `--memory read` ile yalnız okur.
+  4. Komutun adı `council delegate`.
 
 ## Nasıl işler
 
@@ -237,12 +242,7 @@ Dördü de tutmadan özellik "tamam" sayılmaz. Tutmayan ölçüt düşürülmez
 
 ## Açık
 
-Proje sahibine 08.12'de soruldu, cevaplanmadı. Metindeki varsayımlar Claude'undur:
-
-1. Gemini oturumunun kendi içinde kademelenmesi (OpenBot'taki Hephaistos için) şimdi önemli mi? Varsayım: ertelenir.
-2. Ölçüme ayrılacak kota. Varsayım: pilot 24 çağrı, asıl ölçüm ayrı onayla.
-3. İşçi hafızayı okuyabilsin mi? Varsayım: varsayılan hayır, `--memory read` ile yalnız okuma.
-4. Komutun adı. Varsayım: `council delegate`.
+Açık soru kalmadı: dördü de 2026-12-08 00:15'te karara bağlandı ("Proje sahibinin kararları"). Bekleyen onaylar: sondanın ve kodun başlaması, GitHub'a gönderme, pilot ölçüm.
 
 ## Sonda sonuçları
 
