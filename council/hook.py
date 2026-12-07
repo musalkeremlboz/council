@@ -72,6 +72,12 @@ def fetch(cfg: dict, payload: dict, timeout: float = 8.0) -> str:
         return json.loads(r.read().decode())["context"]
 
 
+def machine_sent(prompt: str) -> bool:
+    """Whether the app itself submitted this message. The app may put reminders of its own in front of the
+    event, so the event is looked for behind them."""
+    return bool(MACHINE_EVENT.match(HOST_BLOCK.sub(" ", prompt)))
+
+
 def user_words(prompt: str) -> str:
     """The prompt without the host app's wrapping: notes are matched to what was asked, not to the wrapping."""
     text = HOST_BLOCK.sub(" ", prompt)
@@ -767,7 +773,7 @@ def context_for(name: str, sid: str, prompt: str, delegation: bool = True, host:
         cfg = load_config()
         if start:
             text = fetch(cfg, {"mode": "start", "session_id": sid})
-        elif MACHINE_EVENT.match(prompt):
+        elif machine_sent(prompt):
             text = ""
         else:
             words = user_words(prompt)
@@ -780,7 +786,7 @@ def context_for(name: str, sid: str, prompt: str, delegation: bool = True, host:
         context += "\n\n" + DELEGATION_BLOCK
     if start and (os.environ.get(HOST_ENV) if host is None else host):
         context += "\n\n" + HOST_BLOCK_NOTE
-    if event is not None and name == "UserPromptSubmit" and not MACHINE_EVENT.match(prompt):
+    if event is not None and name == "UserPromptSubmit" and not machine_sent(prompt):
         if note := session_note(event):
             context += "\n\n" + note
     try:
