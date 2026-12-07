@@ -108,6 +108,9 @@ def test_the_note_comes_with_the_message_context_and_not_with_machine_events(tmp
     assert "notes relevant to this message" in context and "[Session size]" in context
     machine = {**event(path), "prompt": "<task-notification>done</task-notification>"}
     assert "[Session size]" not in run_main(monkeypatch, capsys, machine)
+    behind = {**event(path), "prompt": "<system-reminder>a session ended</system-reminder>\n"
+                                       "<side-sessions-event>nothing is working now</side-sessions-event>"}
+    assert "[Session size]" not in run_main(monkeypatch, capsys, behind)
     start = {"hook_event_name": "SessionStart", "session_id": "s1", "transcript_path": path}
     assert "[Session size]" not in run_main(monkeypatch, capsys, start)
 

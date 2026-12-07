@@ -381,6 +381,12 @@ def test_old_session_cards_move_to_a_searchable_archive(store):
     ("<task-notification>\n<task-id>b5dc</task-id>\n<status>completed</status>\n</task-notification>", 0),
     ("  <side-sessions-event>oturum bitti</side-sessions-event>", 0),
     ("<ci-monitor-event>checks failed</ci-monitor-event>", 0),
+    # the app puts its own reminders in front of an event: what follows them is still not a person's message
+    ("<system-reminder>\nThe session \"havuz\" you started finished a turn.\n</system-reminder>\n"
+     "<side-sessions-event>None of the sessions you started is working now; havuz</side-sessions-event>", 0),
+    ("<system-reminder>havuz</system-reminder>\n<system-reminder>vardiya</system-reminder>\n\n"
+     "<task-notification>havuz bitti</task-notification>", 0),
+    ("<system-reminder>\nThe session \"x\" you started finished a turn.\n</system-reminder>\n\nhavuz vardiyası", 1),
     ("<div>havuz</div> bu neden çalışmıyor", 1),  # a person pasting markup is still a person
     ("task-notification nedir, havuz vardiyası için lazım", 1),
 ])
@@ -396,6 +402,7 @@ def test_hook_asks_for_notes_only_on_messages_a_person_wrote(prompt, asked, monk
     hook.main()
     assert len(sent) == asked
     assert "COUNCIL session=s9" in capsys.readouterr().out  # the time stamp is still given
+    assert all("system-reminder" not in call["query"] and "finished a turn" not in call["query"] for call in sent)
 
 
 # ---------- usage log ----------
