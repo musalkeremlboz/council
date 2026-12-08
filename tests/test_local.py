@@ -373,7 +373,7 @@ def test_install_registers_the_sub_agent_hook_with_its_matcher(home):
     s = make(home)
     local.install(s); local.install(s)                                   # twice: no duplicate
     entries = tool_entries(home)
-    assert len(entries) == 1 and entries[0]["matcher"] == "Agent|Task" and entries[0]["hooks"][0]["timeout"] == 5
+    assert len(entries) == 1 and entries[0]["matcher"] == "Agent|Task|mcp__ccd_session__start_session" and entries[0]["hooks"][0]["timeout"] == 5
     assert hook_commands(home, "PreToolUse")[0] == "other-tool"          # the user's own entry survives
     assert s.hooks_installed() and s.tool_hooks_installed()
 
@@ -383,7 +383,7 @@ def test_an_old_matcher_of_ours_is_refreshed_in_place(home):
     settings["hooks"]["PreToolUse"][0]["matcher"] = "Task"
     (home / ".claude/settings.json").write_text(json.dumps(settings), encoding="utf-8")
     local.install(s)
-    assert [e["matcher"] for e in tool_entries(home)] == ["Agent|Task"]
+    assert [e["matcher"] for e in tool_entries(home)] == ["Agent|Task|mcp__ccd_session__start_session"]
 
 def three_hook_install(home):
     """An installation made by a release that knew only the memory hooks."""
@@ -452,7 +452,7 @@ def test_our_hook_hand_merged_into_a_users_entry_is_moved_to_its_own(home):
     local.install(s)
     entries = json.loads((home / ".claude/settings.json").read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
     assert entries[0] == {"matcher": "Bash", "hooks": [{"type": "command", "command": "other-tool"}]}
-    assert [e["matcher"] for e in tool_entries(home)] == ["Agent|Task"] and len(entries) == 2
+    assert [e["matcher"] for e in tool_entries(home)] == ["Agent|Task|mcp__ccd_session__start_session"] and len(entries) == 2
 
 def test_status_survives_a_config_that_is_not_an_object(home):
     s = three_hook_install(home)

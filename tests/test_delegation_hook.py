@@ -350,3 +350,41 @@ def test_a_message_does_not_carry_the_block(monkeypatch, capsys):
         {"hook_event_name": "UserPromptSubmit", "session_id": "s1", "prompt": "hello"})))
     hook.main()
     assert "[Delegation]" not in capsys.readouterr().out
+
+
+START = {"title": "T", "initiation": "user_asked", "prompt": "do it", "background": "b" * 80}
+
+@pytest.mark.parametrize("main,extra,model,reason", [
+    ("claude-fable-5-2", {}, "opus", "set"),
+    ("claude-mythos-5-2", {"context": "fresh"}, "opus", "set"),
+    ("claude-opus-5-5", {}, "sonnet", "set"),
+    ("claude-haiku-5-5", {}, "haiku", "set"),
+    ("claude-fable-5-2", {"model": "claude-fable-5-2"}, "opus", "lowered"),
+    ("claude-fable-5-2", {"model": "claude-sonnet-5-5"}, None, "kept"),
+    ("claude-fable-5-2", {"model": "something-else"}, None, "unknown-model"),
+    ("claude-fable-5-2", {"context": "fork"}, None, "fork"),
+    ("claude-fable-5-2", {"target": "cloud"}, None, "cloud"),
+    ("claude-fable-5-2", {"prompt": None, "initiation": "offer"}, None, "no-brief"),
+    (None, {}, None, "unknown-main"),
+])
+def test_a_started_session_runs_one_tier_below(main, extra, model, reason):
+    call = {k: v for k, v in {**START, **extra}.items() if v is not None}
+    new, why = hook.decide_session(call, main)
+    assert why == reason and (new or {}).get("model") == model
+    if new:  # a session records its own work: its brief is left as written
+        assert {k: v for k, v in new.items() if k != "model"} == {k: v for k, v in call.items() if k != "model"}
+
+def test_a_bare_proposal_id_is_started_as_proposed():
+    assert hook.decide_session({"proposal_id": "task_1"}, "claude-fable-5-2") == (None, "no-brief")
+
+def test_the_handler_lowers_a_session_started_from_this_one(tmp_path, monkeypatch, capsys):
+    ev = {**event(tmp_path), "tool_name": "mcp__ccd_session__start_session", "tool_input": dict(START)}
+    out, lines = run_check(tmp_path, monkeypatch, capsys, ev)
+    spec = out["hookSpecificOutput"]
+    assert spec["updatedInput"] == {**START, "model": "opus"} and "permissionDecision" not in spec
+    assert (lines[0]["type"], lines[0]["model"], lines[0]["reason"]) == ("session", "opus", "set")
+
+def test_a_session_started_by_a_sub_agent_is_left_alone(tmp_path, monkeypatch, capsys):
+    ev = {**event(tmp_path), "tool_name": "mcp__ccd_session__start_session", "tool_input": dict(START), "agent_id": "a1"}
+    out, lines = run_check(tmp_path, monkeypatch, capsys, ev)
+    assert out is None and lines[0]["reason"] == "nested"

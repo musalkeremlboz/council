@@ -2,7 +2,7 @@
 """COUNCIL hook client for Claude Code. Standard library only, so it runs without a venv.
 
 Usage in settings.json: ``python3 ~/.council/hook.py`` for SessionStart, UserPromptSubmit and Stop,
-and for PreToolUse on Agent (sub-agent calls).
+and for PreToolUse on Agent (sub-agent calls) and on the desktop app's start_session (sessions started from one).
 Config: ``~/.config/council/config.json`` -> {"url": "https://host", "token": "..."}; ``"token_file"`` names a
 file that holds the token instead, for hosts that keep secrets in a store of their own.
 """
@@ -551,6 +551,37 @@ def decide(tool_input: dict, main: str | None, cwd: str = "", home: Path | None 
     return new, reason
 
 
+SESSION_TOOL = "__start_session"  # the end of the desktop app's tool that starts a session from another
+
+
+def decide_session(tool_input: dict, main: str | None) -> tuple[dict | None, str]:
+    """A session started from this one held one tier below its model (``None`` when nothing changes) and why.
+    Only a call that carries the brief of a session with a fresh context is changed: a fork runs on the model
+    of the session it copies, a cloud session takes no model, and a bare title or proposal id starts nothing
+    that a model could be given to."""
+    rank = tier(main)
+    if not rank:
+        return None, "unknown-main"
+    if tool_input.get("context") == "fork":
+        return None, "fork"
+    if tool_input.get("target") == "cloud":
+        return None, "cloud"
+    if not isinstance(tool_input.get("prompt"), str) or not tool_input["prompt"].strip():
+        return None, "no-brief"
+    ceiling = max(rank - 1, 1)
+    asked = tool_input.get("model")
+    if asked not in (None, ""):
+        asked_rank = tier(asked)
+        if not asked_rank:
+            return None, "unknown-model"
+        if asked_rank <= ceiling:
+            return None, "kept"
+        reason = "lowered"
+    else:
+        reason = "set"
+    return {**tool_input, "model": ALIASES[ceiling]}, reason
+
+
 def log_decision(row: dict) -> None:
     """Append one line to the decision log with a single write; never raises. A row that would take the log past
     its limit first cuts it to its newer half, written to a temporary file and moved over the log in one step."""
@@ -604,9 +635,11 @@ def append_line(path: Path, line: bytes) -> None:
 
 
 def delegation_check(event: dict) -> None:
-    """PreToolUse: hold a sub-agent call one tier below the session's model by rewriting its ``model``.
-    Prints only an updated input, never a permission decision."""
-    if event.get("tool_name") not in ("Agent", "Task"):
+    """PreToolUse: hold a sub-agent call, or a session started from this one, one tier below the session's
+    model by rewriting its ``model``. Prints only an updated input, never a permission decision."""
+    tool = str(event.get("tool_name") or "")
+    session = tool.endswith(SESSION_TOOL)
+    if not session and tool not in ("Agent", "Task"):
         return
     tool_input = event.get("tool_input")
     if not isinstance(tool_input, dict):
@@ -614,7 +647,8 @@ def delegation_check(event: dict) -> None:
     transcript = str(event.get("transcript_path", ""))
     asked = tool_input.get("model")
     row = {"ts": time.time(), "session": str(event.get("session_id", ""))[:16],
-           "tool_use_id": str(event.get("tool_use_id") or ""), "type": str(tool_input.get("subagent_type") or ""),
+           "tool_use_id": str(event.get("tool_use_id") or ""),
+           "type": "session" if session else str(tool_input.get("subagent_type") or ""),
            "asked": asked, "model": None, "main": None}
     mode = delegation_mode()
     if mode != "enforce":
@@ -624,7 +658,8 @@ def delegation_check(event: dict) -> None:
         log_decision({**row, "reason": "nested"})
         return
     main = main_model(transcript)
-    new, reason = decide(tool_input, main, str(event.get("cwd", "")))
+    new, reason = (decide_session(tool_input, main) if session
+                   else decide(tool_input, main, str(event.get("cwd", ""))))
     log_decision({**row, "model": new["model"] if new else None, "main": main, "reason": reason})
     if new is not None:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": new}}))
@@ -725,7 +760,8 @@ opus -> sonnet, sonnet -> haiku. A hook enforces the ceiling.
 - Check a worker's result itself (the diff, the test output, the file) against what the
   user asked before relying on it. Do not redo its work.
 - Tell the user in one line what you handed off and to which model.
-- A fork runs on your own model; use a fresh agent for handed-off work."""
+- A fork runs on your own model: hand work to a fresh agent, and start a session for a
+  task with a fresh context, never as a fork."""
 
 
 HOST_BLOCK_NOTE = """[Host app] This app has a memory, instruction files and skills of its own. COUNCIL is the one memory

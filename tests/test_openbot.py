@@ -57,7 +57,7 @@ def test_connect_puts_the_hooks_in_every_agent_folder_and_keeps_what_is_there(ho
             assert any(local.HOOK_MARK in c for c in commands(home, agent, event)), (agent, event)
     assert settings(home, "agent-a")["model"] == "x"
     assert "other" in commands(home, "agent-a", "Stop")
-    assert settings(home, "agent-b")["hooks"]["PreToolUse"][0]["matcher"] == "Agent|Task"
+    assert settings(home, "agent-b")["hooks"]["PreToolUse"][0]["matcher"] == "Agent|Task|mcp__ccd_session__start_session"
     assert s.hook.exists()
     cfg = json.loads(s.config.read_text(encoding="utf-8"))
     assert cfg == {"url": "http://127.0.0.1:8765", "token_file": str(token_file_path(home)), "timezone": "Europe/Istanbul"}
