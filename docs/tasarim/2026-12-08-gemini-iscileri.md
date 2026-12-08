@@ -1,6 +1,6 @@
 # Gemini işçileri: `council delegate`
 
-**Durum:** taslak. Proje sahibi yönü onayladı (2026-12-08 00:05, "Evet, belgeyi yaz"): çekirdek `council delegate` komutu, kancada işçi anahtarı, yöneten oturuma kısa not. Dört açık soru da karara bağlandı (2026-12-08 00:15, "Dört soruda da varsayımlarınla devam et"). Kod yazılmadı; kod yazmak, GitHub'a göndermek ve ölçümü çalıştırmak ayrı onay ister.
+**Durum:** taslak. Proje sahibi yönü onayladı (2026-12-08 00:05, "Evet, belgeyi yaz"): çekirdek `council delegate` komutu, kancada işçi anahtarı, yöneten oturuma kısa not. Dört açık soru da karara bağlandı (2026-12-08 00:15, "Dört soruda da varsayımlarınla devam et"). Sonda ve iki ölçüm yapıldı; ölçüm kapandı, varsayılan işçi Hydrogen (2026-12-08 15:27). Kod yazılmadı; kod yazmak ayrı onay ister.
 **Ad:** `council delegate` (proje sahibi, 2026-12-08 00:15).
 **Dal ve sürüm:** çalışma `main`'den açılan bir dalda yapılır; `main`'e birleşme ve yayın ayrı onayla.
 **Önceki iş:** `2026-11-23-model-kademesi.md` (Claude alt ajanları için model kademesi). Bu belge onun Gemini karşılığı değildir; nedenini "Model kademesinden ne taşınır" anlatır.
@@ -28,6 +28,9 @@ Tarifin üç açığı var:
   2. Ölçüm kotası: pilot 24 çağrı; asıl ölçüm ayrı onayla.
   3. İşçi varsayılan olarak hafızayı okumaz; `--memory read` ile yalnız okur.
   4. Komutun adı `council delegate`.
+- 2026-12-08 00:20 · "Sonda ve pilot ölçümü başlatsın" (ana oturumda söylendi, bu oturuma aktarıldı).
+- 2026-12-08 14:47 · "Daha zor işlerle ölç".
+- 2026-12-08 15:27 · "Evet, kapat" (soru: "Ölçümü kapatıp Hydrogen'i varsayılan işçi yapalım mı?"). Ölçüm kapandı: asıl ölçüm yapılmayacak. Varsayılan işçi Hydrogen.
 
 ## Nasıl işler
 
@@ -293,7 +296,9 @@ Tasarımı değiştiren tek madde 4'tür: "Komut" bölümündeki çıkış kodla
 - **Kota bedeli:** beş saatlik sınır %100 → %1, haftalık sınır %76 → %49. İki ölçüm birlikte (48 çağrı) haftalık hakkın yaklaşık %39'unu harcadı.
 - **Sınırlar:** tek tekrar (aynı modelin tekrarları arasındaki oynama ölçülmedi); gerçek hata işleri her çalıştırmada aynı ve depo herkese açık (işçilerin web araması yaptığı görülmedi: kayıtlarda `search_web` yok); zorluk hedefi (yarısının geçilmesi) yine tutmadı.
 
-**Sonuç (Claude'un değerlendirmesi; karar proje sahibinin):** bu depodaki işlerin zorluğunda Hydrogen ile Neon arasında kalite farkı ölçülemiyor; ayıran hız ve çaba düzeyi. Varsayılan işçi Hydrogen: kısa ve iyi tarifli işte düşük çaba, uzun çok adımlı takipte orta çaba. Neon yalnız ikinci görüş için. Carbon işçi olarak önerilmez: yavaş, pahalı ve bir işte izin reddine takıldı. Daha fazla ölçüm kota bedeline değmez; asıl ölçümden vazgeçilmesi ve ertelenen kademelenme seçeneğinin kapatılması önerilir.
+**Karar (proje sahibi, 2026-12-08 15:27):** ölçüm kapandı, varsayılan işçi Hydrogen. Aşağıdaki ayrıntı Claude'un değerlendirmesidir.
+
+**Değerlendirme:** bu depodaki işlerin zorluğunda Hydrogen ile Neon arasında kalite farkı ölçülemiyor; ayıran hız ve çaba düzeyi. Varsayılan işçi Hydrogen: kısa ve iyi tarifli işte düşük çaba, uzun çok adımlı takipte orta çaba. Neon yalnız ikinci görüş için. Carbon işçi olarak önerilmez: yavaş, pahalı ve bir işte izin reddine takıldı. Daha fazla ölçüm kota bedeline değmez; asıl ölçümden vazgeçilmesi ve ertelenen kademelenme seçeneğinin kapatılması önerilir.
 
 ## Araştırmada denenenler (2026-12-08, `agy` 1.5.25)
 
