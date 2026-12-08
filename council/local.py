@@ -33,7 +33,7 @@ WIN_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 WIN_RUN_NAME = "COUNCIL Memory"
 WIN_TASK = "COUNCIL Update"
 HOOKS = {"SessionStart": 10, "UserPromptSubmit": 8, "Stop": 5}
-TOOL_HOOKS: dict[str, tuple[str, int]] = {"PreToolUse": ("Agent|Task", 5)}  # event -> (matcher, timeout)
+TOOL_HOOKS: dict[str, tuple[str, int]] = {"PreToolUse": ("Agent|Task|mcp__ccd_session__start_session", 5)}  # event -> (matcher, timeout)
 HOOK_MARK = ".council/hook.py"
 
 

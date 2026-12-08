@@ -200,7 +200,7 @@ chmod 600 ~/.config/council/config.json
       {"hooks": [{"type": "command", "command": "python3 ~/.council/hook.py", "timeout": 5}]}
     ],
     "PreToolUse": [
-      {"matcher": "Agent|Task", "hooks": [{"type": "command", "command": "python3 ~/.council/hook.py", "timeout": 5}]}
+      {"matcher": "Agent|Task|mcp__ccd_session__start_session", "hooks": [{"type": "command", "command": "python3 ~/.council/hook.py", "timeout": 5}]}
     ]
   }
 }
