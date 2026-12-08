@@ -246,7 +246,54 @@ Açık soru kalmadı: dördü de 2026-12-08 00:15'te karara bağlandı ("Proje s
 
 ## Sonda sonuçları
 
-(Sonda yapılınca yazılır.)
+2026-12-08 00:30, `agy` 1.5.25, yedi çağrı (altısı Hydrogen düşük çaba, biri Neon orta), boş geçici klasör, olayları kaydeden bir deneme kancasıyla. Beş saatlik kota %68'de kaldı. Hafızaya iki deneme oturumu düştü (kimlikleri `ef172fca`, `2d0f954c` ve alt ajanı `a5510782` ile başlar); kullanım sayılarından düşülür.
+
+1. **Ortam değişkeni kancaya ulaşıyor.** `COUNCIL_WORKER=1` ile başlatılan çağrıda kanca değişkeni gördü. Kullanıcı düzeyindeki kanca için kanıt dolaylı: aynı yolla verilen `COUNCIL_CONFIG` o kancanın davranışını değiştiriyor (2. madde).
+2. **Hafızanın işçiye yükü 5.532 belirteç.** Aynı tek sözcüklük görev: hafıza açıkken 17.033 girdi belirteci, kesikken 11.501. Anahtar bu farkı ve "erişilemiyor" notunu kaldırır.
+3. **Gemini alt ajanı bugün hafızayı yüklüyor: doğrulandı.** Alt ajan kendi bağlamındaki `COUNCIL session=…` satırını, kendi oturum kimliğiyle okudu. Yani her alt ajan ayrı bir oturum açıyor ve oturum başı bağlamını alıyor. İşçi anahtarının ikinci koşulu (kök konuşmadan farklı kimlik) bunu kapatır.
+4. **İzin araç başınadır ve tek bir ret bütün cevabı siler.** Dört okuma kuralıyla `council_search` ve `council_list` çalıştı. Kural listesinde `council_list` yokken aynı görev: `status` yine `SUCCESS`, çıkış kodu 0, ama `response` boş ve `denied_actions` dolu. Komut bu durumu başarı saymamalı (çıkış 3) ve hangi iznin eksik olduğunu yazmalı. Yazan bir araç kasıtlı olarak denenmedi (reddedilmezse hafızaya yazardı); kural listesinde olmayan salt okunur araçla sınandı.
+5. **Süre aşımı:** çıkış kodu 3, JSON'da `status: "ERROR"` ve `error: "print timeout after 4s…"`, hata çıktısında `AGY_ERROR` satırı (`status: DEADLINE_EXCEEDED`, `reason: print_timeout`). **İzin reddi:** çıkış kodu 0, `status: "SUCCESS"`, boş `response`, `denied_actions`. Komut ikisini `status`'a değil bu alanlara bakarak ayırır.
+6. **Çağıranın kimliği:** Antigravity'de işçi süreci `ANTIGRAVITY_CONVERSATION_ID` değişkenini okuyabiliyor (etkileşimsiz kipte `printenv` çalıştı). Claude Code'da oturum kimliği ortamda yok; karar kaydında bu alan boş kalır ya da `--session` ile verilir.
+
+Tasarımı değiştiren tek madde 4'tür: "Komut" bölümündeki çıkış kodları buna göre okunur (boş cevap + `denied_actions` → 3).
+
+## Pilot sonuçları
+
+2026-12-08 00:32–00:46, `agy` 1.5.25. Takım `bench/gemini/` (8 iş, özdenetim 177 denetim / 0 hata), tohum 20261208, tek tekrar, orta çaba, altı eşzamanlı çağrı, iş başına süre sınırı 240–360 sn. 8 iş × 3 model = 24 çağrı.
+
+| Model (orta çaba) | Geçen | Ortalama süre | Belirteç |
+|---|---|---|---|
+| Hydrogen | 8/8 | 39 sn | 374 bin |
+| Neon | 8/8 | 93 sn | 360 bin |
+| Carbon | 7/8 | 174 sn | 477 bin |
+
+- **Kalite farkı çıkmadı.** 24 çağrının 23'ü tam puan. Tek kayıp Carbon'un `fix_ledger` işinde süre sınırına takılması (dosyalar düzeltilmeden kaldı: 7/14 gizli test); bu bir hız kaybıdır, yanlış cevap değil. Sekiz işin yedisi "hepsi geçti".
+- **Hız farkı açık ve tutarlı:** her işte sıra Hydrogen, Neon, Carbon. Carbon, Hydrogen'in yaklaşık 4,5 katı sürdü.
+- **Zorluk hedefi tutmadı.** Hedef, güçlü modelin işlerin yarısını geçmesiydi; üçü de neredeyse hepsini geçti. Bu takım da modelleri kalitede ayıramıyor.
+- **Kota bedeli beklenenden yüksek:** beş saatlik sınır %68 → %18, haftalık sınır %91 → %79. Yani 24 orta çabalı zor iş beş saatlik hakkın yarısını harcadı. Asıl ölçüm (kalan işler × 3 model × 3 tekrar) bu bedelle birkaç kota penceresi ister.
+- **Bakılmayan:** işçilerin kod çalıştırıp çalıştırmadığı (istemde yasaktı; izin reddi kaydı yok, ama adım dökümü tutulmadı). Tek tekrar olduğu için tekrarlar arası oynama ölçülmedi.
+
+**Okuma (Claude'un değerlendirmesi; karar proje sahibinin):** "Sınama takımı" bölümündeki "fark çıkmazsa" kuralı işliyor: varsayılan işçi en hızlı olan Hydrogen'dir; Neon ikinci görüş için kalır; Carbon'un orta çabada bir üstünlüğü görülmedi. Asıl ölçümü bu takımla çalıştırmak kota harcar ve yeni bilgi getirmesi beklenmez. Modelleri ayırmak yine istenirse yol, daha zor işler (bu depodaki gerçek eski hatalar, daha uzun çok adımlı işler) ve düşük çaba ile karşılaştırmadır.
+
+## Zor takım sonuçları
+
+2026-12-08 14:50–15:22, `agy` 1.5.26. Proje sahibinin kararı (2026-12-08 14:47): "Daha zor işlerle ölç". Takım `bench/gemini/` içindeki zor küme (`--set hard`, 6 iş; özdenetim 295 denetim / 0 hata): bu deponun geçmişinden iki gerçek hata düzeltmesi (`6ac5f4a`, `72d6f25`), 9 dosyalı altı hatalı bir stok motoru (30 gizli test), 6×6 kafes bulmacası, 3.130 satırlık üç akışlı hesap takibi, 22 kısıtlı çıktı dosyası. Tohum 20261208, tek tekrar, süre sınırı 600 sn, altı eşzamanlı çağrı. 6 iş × 4 ayar = 24 çağrı. Ham veri: `bench/gemini/results/hard-2026-12-08.jsonl`.
+
+| Model ve çaba | Geçen | Ortalama süre | Belirteç |
+|---|---|---|---|
+| Hydrogen, orta | 6/6 | 86 sn | 658 bin |
+| Neon, orta | 6/6 | 188 sn | 745 bin |
+| Hydrogen, düşük | 5/6 | 50 sn | 450 bin |
+| Carbon, orta | 4/6 | 334 sn | 1.127 bin |
+
+- **Hydrogen ile Neon orta çabada yine ayrışmadı:** ikisi de altı işin altısını tam çözdü. Neon iki kattan fazla sürdü.
+- **Çaba düzeyi ilk kez fark gösterdi:** Hydrogen düşük çabada uzun hesap takibinde 6 alanın 4'ünü doğru verdi; öteki beş işi tam çözdü.
+- **Carbon'un iki kaybı kalite ölçümü sayılmaz.** Biri izin reddi: gerçek hata işinde bir dosya okuması (`read_file`) reddedildi, cevap boş geldi ve dosyalar düzeltilmedi (sondanın 4. maddesindeki davranış). Öteki kota: son çağrısı "Individual quota reached" hatasıyla kesildi. Çözdüğü dört işte tam puan aldı, ama en yavaş ve en çok belirteç harcayan oydu (iki işte 559 ve 595 sn, sınırın hemen altında).
+- **İşçiler kod çalıştırmadı:** 24 oturum kaydında araç çağrıları `read_file` 246, `edit_file` 36, `write_file` 4, `update_steps` 4; `run_command` 0.
+- **Kota bedeli:** beş saatlik sınır %100 → %1, haftalık sınır %76 → %49. İki ölçüm birlikte (48 çağrı) haftalık hakkın yaklaşık %39'unu harcadı.
+- **Sınırlar:** tek tekrar (aynı modelin tekrarları arasındaki oynama ölçülmedi); gerçek hata işleri her çalıştırmada aynı ve depo herkese açık (işçilerin web araması yaptığı görülmedi: kayıtlarda `search_web` yok); zorluk hedefi (yarısının geçilmesi) yine tutmadı.
+
+**Sonuç (Claude'un değerlendirmesi; karar proje sahibinin):** bu depodaki işlerin zorluğunda Hydrogen ile Neon arasında kalite farkı ölçülemiyor; ayıran hız ve çaba düzeyi. Varsayılan işçi Hydrogen: kısa ve iyi tarifli işte düşük çaba, uzun çok adımlı takipte orta çaba. Neon yalnız ikinci görüş için. Carbon işçi olarak önerilmez: yavaş, pahalı ve bir işte izin reddine takıldı. Daha fazla ölçüm kota bedeline değmez; asıl ölçümden vazgeçilmesi ve ertelenen kademelenme seçeneğinin kapatılması önerilir.
 
 ## Araştırmada denenenler (2026-12-08, `agy` 1.5.25)
 
