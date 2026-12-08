@@ -69,7 +69,7 @@ def transcript(name, tool_calls=0):
 def check_delegation(settings, command):
     """The installer registers the sub-agent hook, and it sends sub-agents one tier below the session's model."""
     entry = settings["hooks"]["PreToolUse"][0]
-    assert entry["matcher"] == "Agent|Task" and entry["hooks"][0]["command"] == command, "the sub-agent hook is missing"
+    assert entry["matcher"] == "Agent|Task|mcp__ccd_session__start_session" and entry["hooks"][0]["command"] == command, "the sub-agent hook is missing"
     base = {"hook_event_name": "PreToolUse", "session_id": "ci", "transcript_path": transcript("delegation")}
     agent = {"description": "x", "prompt": "x", "subagent_type": "general-purpose"}
     out = hook(command, {**base, "tool_name": "Agent", "tool_input": agent})
