@@ -159,7 +159,8 @@ def test_a_turn_that_logged_its_work_or_changed_nothing_ends(tmp_path, monkeypat
 
 def test_file_edits_count_as_work_to_record(tmp_path, monkeypatch, capsys):
     for tool in ("edit_file", "write_file"):
-        out, _ = stop(tmp_path, monkeypatch, capsys, ["read_file", tool], conversationId=tool + "-conversation")
+        own = tool + "-conversation"  # a conversation of its own, and its own root: not a sub-agent
+        out, _ = stop(tmp_path, monkeypatch, capsys, ["read_file", tool], conversationId=own, rootConversationId=own)
         assert out.get("decision") == "continue" and "edited files" in out["reason"], tool
 
 

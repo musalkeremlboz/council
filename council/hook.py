@@ -738,6 +738,22 @@ all of the user's agents and devices share:
 - name yourself in council_log (agent = your name in the app)."""
 
 
+WORKER_ENV = "COUNCIL_WORKER"  # "1" in the hook's environment: this session is a worker
+
+
+def worker(event: dict) -> bool:
+    """Whether the session is a worker: one another agent started for a single piece of work, briefed in full by
+    that agent, which also records the work. A worker gets no memory context, no session stamp and no questions
+    at the end, and the memory is not asked anything. The switch in the environment says so for any program;
+    on Antigravity a conversation that is not its own root is a sub-agent, and so a worker by itself."""
+    if os.environ.get(WORKER_ENV) == "1":
+        return True
+    if "hookEventName" not in event or "hook_event_name" in event:
+        return False
+    root = event.get("rootConversationId")
+    return isinstance(root, str) and bool(root) and root != str(event.get("conversationId", ""))
+
+
 def main() -> int:
     try:  # bytes, decoded as UTF-8: a text stdin uses the locale's code page on some systems
         event = json.loads(sys.stdin.buffer.read().decode("utf-8"))
@@ -746,6 +762,9 @@ def main() -> int:
     if not isinstance(event, dict):
         return 0
     if "hookEventName" in event and "hook_event_name" not in event:
+        if worker(event):
+            print("{}")
+            return 0
         return antigravity(event)
     name = event.get("hook_event_name", "")
     sid = str(event.get("session_id", ""))
@@ -754,6 +773,8 @@ def main() -> int:
             delegation_check(event)
         except Exception:  # a sub-agent call is never failed or delayed over this
             pass
+        return 0
+    if worker(event):
         return 0
     if name == "Stop":
         stop_check(event)
