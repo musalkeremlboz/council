@@ -247,6 +247,10 @@ Dördü de tutmadan özellik "tamam" sayılmaz. Tutmayan ölçüt düşürülmez
 
 Açık soru kalmadı: dördü de 2026-12-08 00:15'te karara bağlandı ("Proje sahibinin kararları"). Bekleyen onaylar: sondanın ve kodun başlaması, GitHub'a gönderme, pilot ölçüm.
 
+## Yapım sırasında değişenler
+
+- **2026-12-08 · İşçi anahtarı yazıldı (aşama 2).** `council/hook.py` içinde `worker()`: ortamda `COUNCIL_WORKER` tam olarak `1` ise, ya da Antigravity olayında `rootConversationId` dolu ve `conversationId`'den farklıysa oturum işçidir. İşçide Claude Code'a hiçbir şey yazılmaz, Antigravity'ye `{}` yazılır; hafızaya istek gitmez, durum dosyası açılmaz. Metinden ayrılan tek yer: Claude Code işçisinin kendi alt ajan çağrılarında model tavanı (`PreToolUse`) çalışmaya devam eder; tavan hafıza değil harcama korumasıdır (Claude'un kararı). Testler `tests/test_worker_switch.py` (21 test; iki koşul ayrı ayrı bozulunca 6 ve 3 test düşüyor). Bütün paket Mac'te 884 geçti / 4 atlandı / 1 xfail. Kanca hiçbir kuruluma konmadı (Mac, sunucu, OpenBot ayrı onayla).
+
 ## Sonda sonuçları
 
 2026-12-08 00:30, `agy` 1.5.25, yedi çağrı (altısı Hydrogen düşük çaba, biri Neon orta), boş geçici klasör, olayları kaydeden bir deneme kancasıyla. Beş saatlik kota %68'de kaldı. Hafızaya iki deneme oturumu düştü (kimlikleri `ef172fca`, `2d0f954c` ve alt ajanı `a5510782` ile başlar); kullanım sayılarından düşülür.
