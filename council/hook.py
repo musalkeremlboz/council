@@ -379,11 +379,16 @@ def main_model(transcript: str) -> str | None:
     return last_match(transcript, line_model)
 
 
-# A session whose context has grown past BIG_SESSION tokens re-reads all of it with every message, and writes all
-# of it again when it is continued after the cache has expired (COLD_AFTER seconds, the longest cache lifetime).
-# Measured on real sessions (2026-12-05): messages above this size carried 79% of what context cost.
-BIG_SESSION = 150_000
+# A large session re-reads all of its context with every message, and writes all of it again when it is continued
+# after the cache has expired (COLD_AFTER seconds, the longest cache lifetime). Measured on 44 notes in real
+# sessions (2026-12-09): after a cold return a new session is cheaper from the first reply on, by a margin worth
+# a note from about COLD_FROM tokens; while the cache is warm, a new session pays back within a few messages
+# only from WARM_FROM tokens, and a note that lands in the middle of a run of work cannot be acted on.
+BIG_SESSION = 150_000  # the step: a warm session is told again each time it grows past another one
+WARM_FROM = 300_000
+COLD_FROM = 250_000
 COLD_AFTER = 3600
+SETTLED = 300  # seconds since the last reply before a warm note is given: not in the middle of a run of work
 USAGE_KEYS = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 
 
@@ -414,8 +419,9 @@ def last_turn(transcript: str) -> tuple[int, float | None] | None:
 
 
 def session_note(event: dict, now: float | None = None) -> str:
-    """The note for a session that has grown large: once per BIG_SESSION tokens it grows by, and every time it
-    is continued cold. "" otherwise, when the config says ``"session_note": "off"``, or when anything fails."""
+    """The note for a session that has grown large. Warm: from WARM_FROM tokens, once per BIG_SESSION step, and
+    only with a message that comes SETTLED seconds or more after the last reply. Cold: from COLD_FROM tokens,
+    with every return. "" otherwise, when the config says ``"session_note": "off"``, or when anything fails."""
     try:
         transcript, sid = event.get("transcript_path"), str(event.get("session_id", ""))
         if not isinstance(transcript, str) or not transcript:
@@ -426,14 +432,18 @@ def session_note(event: dict, now: float | None = None) -> str:
         except Exception:  # no readable config: nothing switches the note off
             pass
         found = last_turn(transcript)
-        if not found or found[0] < BIG_SESSION:
+        if not found:
             return ""
         tokens, at = found
         idle = (time.time() if now is None else now) - at if at is not None else 0
         cold = idle >= COLD_AFTER
+        if tokens < (COLD_FROM if cold else WARM_FROM):
+            return ""
         step = tokens // BIG_SESSION
         mark = STATE / f"{sid[:16]}.size" if sid else None
         if not cold:
+            if idle < SETTLED:  # held back, not dropped: it comes with the first message after a pause
+                return ""
             try:
                 told = int(mark.read_text(encoding="utf-8")) if mark is not None else 0
             except (OSError, ValueError):
@@ -447,19 +457,25 @@ def session_note(event: dict, now: float | None = None) -> str:
             except OSError:
                 pass
         size_ = f"about {round(tokens / 1000)} thousand tokens"
-        first = (f"[Session size] This session's context is {size_}, and it was idle for {round(idle / 3600)} hours: "
-                 "its cache has expired, so continuing here re-writes all of it at full price." if cold else
-                 f"[Session size] This session's context has grown to {size_}.")
-        return first + SESSION_NOTE
+        return (COLD_NOTE.format(size=size_, hours=round(idle / 3600)) if cold
+                else WARM_NOTE.format(size=size_)) + SESSION_NOTE
     except Exception:  # the message still gets its memory context
         return ""
 
 
-SESSION_NOTE = """ Every further message here re-reads
-all of it. A new session starts small, and COUNCIL carries the memory over.
+COLD_NOTE = ("[Session size] This session's context is {size}, and it was idle for {hours} hours: its cache has "
+             "expired, so this reply re-writes all of it at the cache-write price, and so does every later return "
+             "after a pause this long. Tell the user this reason in one line at the end of your reply, in their "
+             "language: more than an hour passed, the cache expired, each such return to this session pays for "
+             "its whole context again, so a new piece of work is cheaper in a new session.")
+WARM_NOTE = ("[Session size] This session's context has grown to {size}, and every message here re-reads all of "
+             "it. Tell the user this reason in one line at the end of your reply, in their language: every "
+             "message here re-reads the whole conversation, so a new piece of work is cheaper in a new session.")
+SESSION_NOTE = """ The measure is cost, not
+how full the context window is; do not call the session full. COUNCIL carries the memory over to a new session.
 - Answer the user's request as usual; never refuse or delay it over this.
-- At the end of your reply tell the user in one line, in their language, that this session has grown
-  large and that the next piece of work is cheaper in a new session.
+- Say it only when the user is starting a new piece of work or has just finished one; in the middle of
+  a piece of work say nothing.
 - If work here is unfinished, write the session card (council_session) with what is open and the next
   step, so that the new session can pick it up.
 - Say it once; not again until this note comes again."""

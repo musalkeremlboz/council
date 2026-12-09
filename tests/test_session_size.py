@@ -8,7 +8,7 @@ import pytest
 from council import hook
 
 NOW = 1_800_000_000.0
-BIG = hook.BIG_SESSION
+BIG, WARM, COLD = hook.BIG_SESSION, hook.WARM_FROM, hook.COLD_FROM
 
 
 @pytest.fixture(autouse=True)
@@ -53,35 +53,51 @@ def test_last_turn_skips_sub_agents_empty_usage_and_broken_lines(tmp_path):
     assert hook.last_turn(record(tmp_path, [{"type": "user"}], "u.jsonl")) is None
 
 
-def test_a_small_session_gets_no_note(tmp_path):
-    path = record(tmp_path, [reply(read=BIG - 1, ago=10 * 3600)])
+def test_a_session_below_the_thresholds_gets_no_note(tmp_path):
+    path = record(tmp_path, [reply(read=WARM - 1, ago=600)])                   # warm, large, but not large enough
+    assert hook.session_note(event(path), now=NOW) == ""
+    path = record(tmp_path, [reply(read=COLD - 1, ago=10 * 3600)])             # cold, below the cold threshold
     assert hook.session_note(event(path), now=NOW) == ""
 
 
-def test_a_large_session_is_told_once_and_again_at_the_next_step(tmp_path):
-    path = record(tmp_path, [reply(read=BIG + 10)])
+def test_a_large_warm_session_is_told_once_and_again_at_the_next_step(tmp_path):
+    path = record(tmp_path, [reply(read=WARM + 10, ago=600)])
     note = hook.session_note(event(path), now=NOW)
-    assert note.startswith("[Session size]") and "150 thousand tokens" in note and "idle" not in note
-    assert "council_session" in note and "new session" in note
+    assert note.startswith("[Session size]") and "300 thousand tokens" in note and "idle" not in note
+    assert "council_session" in note and "new session" in note and "cost, not" in note
     assert hook.session_note(event(path), now=NOW) == ""                       # said once
-    path = record(tmp_path, [reply(read=2 * BIG - 5)])
+    path = record(tmp_path, [reply(read=WARM + BIG - 5, ago=600)])
     assert hook.session_note(event(path), now=NOW) == ""                       # still the same step
-    path = record(tmp_path, [reply(read=2 * BIG + 5)])
-    assert "300 thousand tokens" in hook.session_note(event(path), now=NOW)    # the next step
+    path = record(tmp_path, [reply(read=WARM + BIG + 5, ago=600)])
+    assert "450 thousand tokens" in hook.session_note(event(path), now=NOW)    # the next step
     assert hook.session_note(event(path, sid="s2"), now=NOW) != ""             # another session has its own count
 
 
+def test_a_warm_note_waits_for_a_pause_in_the_work(tmp_path):
+    path = record(tmp_path, [reply(read=WARM + 10, ago=hook.SETTLED - 1)])
+    assert hook.session_note(event(path), now=NOW) == ""                       # in the middle of a run of work
+    path = record(tmp_path, [reply(read=WARM + 10, ago=hook.SETTLED)])
+    assert hook.session_note(event(path), now=NOW) != ""                       # held back, not dropped
+
+
 def test_a_cold_return_to_a_large_session_is_always_told(tmp_path):
-    path = record(tmp_path, [reply(read=BIG + 10, ago=hook.COLD_AFTER - 1)])
-    assert "idle" not in hook.session_note(event(path), now=NOW)
-    path = record(tmp_path, [reply(read=BIG + 10, ago=3 * 3600)])
+    path = record(tmp_path, [reply(read=COLD + 10, ago=hook.COLD_AFTER - 1)])
+    assert hook.session_note(event(path), now=NOW) == ""                       # warm: below the warm threshold
+    path = record(tmp_path, [reply(read=COLD + 10, ago=3 * 3600)])
     for _ in range(2):                                                         # every cold return, not once
         note = hook.session_note(event(path), now=NOW)
-        assert "idle for 3 hours" in note and "re-writes" in note
+        assert "idle for 3 hours" in note and "re-writes" in note and "cost, not" in note
+
+
+def test_a_cold_note_counts_for_the_step_it_was_given_at(tmp_path):
+    path = record(tmp_path, [reply(read=WARM + 10, ago=3 * 3600)])
+    assert hook.session_note(event(path), now=NOW) != ""
+    path = record(tmp_path, [reply(read=WARM + 20, ago=600)])
+    assert hook.session_note(event(path), now=NOW) == ""                       # the same step, already said
 
 
 def test_the_note_can_be_switched_off_and_never_raises(tmp_path, monkeypatch):
-    path = record(tmp_path, [reply(read=BIG + 10)])
+    path = record(tmp_path, [reply(read=WARM + 10, ago=600)])
     assert hook.session_note({"hook_event_name": "UserPromptSubmit", "session_id": "s1"}, now=NOW) == ""
     assert hook.session_note({"session_id": "s1", "transcript_path": 7}, now=NOW) == ""
     cfg = tmp_path / "c.json"
@@ -103,7 +119,7 @@ def run_main(monkeypatch, capsys, ev, fetched="[COUNCIL · notes relevant to thi
 
 
 def test_the_note_comes_with_the_message_context_and_not_with_machine_events(tmp_path, monkeypatch, capsys):
-    path = record(tmp_path, [reply(read=BIG + 10, ago=2 * 3600)])
+    path = record(tmp_path, [reply(read=WARM + 10, ago=2 * 3600)])
     context = run_main(monkeypatch, capsys, event(path))
     assert "notes relevant to this message" in context and "[Session size]" in context
     machine = {**event(path), "prompt": "<task-notification>done</task-notification>"}
@@ -116,7 +132,7 @@ def test_the_note_comes_with_the_message_context_and_not_with_machine_events(tmp
 
 
 def test_a_failing_note_never_costs_the_message_its_context(tmp_path, monkeypatch, capsys):
-    path = record(tmp_path, [reply(read=BIG + 10)])
+    path = record(tmp_path, [reply(read=WARM + 10, ago=600)])
     monkeypatch.setattr(hook, "last_turn", lambda p: 1 / 0)
     assert "notes relevant to this message" in run_main(monkeypatch, capsys, event(path))
 
