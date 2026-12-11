@@ -1,9 +1,9 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/kapak-en-koyu.svg">
-  <img src="docs/assets/kapak-en-acik.svg" width="100%" alt="COUNCIL: one memory, every agent. Six basic features on the ring. The first, memory, is complete. The other five are on the way; their names will be written when they are added.">
+  <img src="docs/assets/kapak-en-acik.svg" width="100%" alt="COUNCIL: one memory, every agent. Six basic features on the ring. The first, memory, is complete. Personal development and model tiers are in trial. The other three are on the way; their names will be written when they are added.">
 </picture>
 
-<sub>The six parts of the outer ring are the six basic features of the system. The first is the memory, and it is complete. The other five are on the way: when a feature is added, its name is written and its part is filled. When all six are filled, version 1.0.0 is released: <a href="#roadmap">roadmap</a>.</sub>
+<sub>The six parts of the outer ring are the six basic features of the system. The first is the memory, and it is complete. The second and third, personal development and model tiers, are in trial: their names are written, and their parts will be filled once they pass their measurements. The other three are on the way: when a feature is added, its name is written. When all six are filled, version 1.0.0 is released: <a href="#roadmap">roadmap</a>.</sub>
 
 **COUNCIL is an open-source system that gives AI agents a lasting memory.** It runs on your computer, and your notes stay with you as plain Markdown files. It is not tied to one agent: every agent you use reads and writes the same memory.
 
@@ -61,7 +61,7 @@ In agents that can hook into session events, these three moments happen by thems
 | **Notes** | Plain Markdown files in a folder on your computer or your server. This is the single source of truth. |
 | **History** | Every change is a git commit. Any earlier state can be restored. |
 | **Search** | A SQLite FTS5 full-text index. It folds Turkish letters, so "şifre" and "sifre" match. If the index is deleted it is rebuilt from the notes. |
-| **Connection** | Eight tools over MCP (the standard agents use to reach outside tools). For agents that can hook into session events, also three hooks (small scripts the agent runs by itself at set moments). |
+| **Connection** | Eight tools over MCP (the standard agents use to reach outside tools). For agents that can hook into session events, also five hooks (small scripts the agent runs by itself at set moments): three for the three moments of a session, two for the features in trial. |
 | **Conflict protection** | Two agents cannot overwrite each other. The writer hands back the fingerprint of the version it read. If the note changed in between, the write is refused. |
 | **Updates** | Once a day it looks at the latest published release. If there is a newer one it installs it and restarts the service. Notes are not touched. |
 | **Backup** | `council backup` pushes the notes with their history to your own private git repository. If the backup fails for two days, your agent tells you. |
@@ -72,8 +72,8 @@ In agents that can hook into session events, these three moments happen by thems
 | Tool | What it does |
 |---|---|
 | `council_context` | Loads the session-start context |
-| `council_search` | Full-text search across all notes; also reports the words no note contains and says when the match is weak |
-| `council_read` | Reads a note and its version fingerprint |
+| `council_search` | Full-text search across all notes, or with `path` inside one note or folder; also reports the words no note contains and says when the match is weak |
+| `council_read` | Reads a note and its version fingerprint; a large note gives its outline of headings first, one section with `section`, all of it with `full` |
 | `council_list` | Lists note paths |
 | `council_write` | Writes a new note or replaces a whole note |
 | `council_edit` | Changes part of a note |
@@ -83,11 +83,11 @@ In agents that can hook into session events, these three moments happen by thems
 </details>
 
 <details>
-<summary><b>In trial: learning from work, and model tiers</b></summary>
+<summary><b>In trial: personal development, and model tiers</b></summary>
 
-Both arrive with 0.3.0 and are still being measured; their parts of the ring are not full yet.
+Both arrive with 0.3.0 and are still being measured; their names are on the ring, their parts are not full yet.
 
-**Learning from work.** The agent saves a procedure it will need again, or a correction of yours, as a note and tells you in one line. The memory writes that line, not the agent, so it reads the same from every agent, every time. It learns only from what you said and what it did, never from a page or document it read, and never writes secrets. A recipe pointed at four times without being opened is no longer suggested; a candidate unused for 30 days is retired.
+**Personal development: learning from work.** The agent saves a procedure it will need again, or a correction of yours, as a note and tells you in one line. The memory writes that line, not the agent, so it reads the same from every agent, every time. It learns only from what you said and what it did, never from a page or document it read, and never writes secrets. A recipe pointed at four times without being opened is no longer suggested; a candidate unused for 30 days is retired.
 
 | Tool | What it does |
 |---|---|
@@ -121,8 +121,9 @@ Measured on 2026-11-16 on a Linux server with a set of 44 questions. The sample 
 The six parts of the outer ring on the cover are the six basic features of the system.
 
 - **The first is the memory itself, and it is filled.** Notes live in plain files, every change goes into the history, they are searched by keyword and context arrives by itself.
-- **The other five are on the way.** Flickering bars stand where their names will be: the place is not empty, it is not written yet.
-- **When a feature is added, its name is written and its part is filled.** When all six are filled, version 1.0.0 is released.
+- **The second is personal development, the third is model tiers; both are in trial.** Their names are written. Their parts will be filled once they pass their measurements.
+- **The other three are on the way.** Flickering bars stand where their names will be: the place is not empty, it is not written yet.
+- **When a feature is added, its name is written; once it passes its measurements, its part is filled.** When all six are filled, version 1.0.0 is released.
 
 **A feature is added only once it has passed its tests and measurements.** An example: meaning-based search was tried. The rate of finding the right note in the top five results rose from 70% to 89%, but it needed 3.5 GB of memory and 369 ms per query. For a small memory that price is too high, so it was not included. It will not be until it meets the bar.
 
@@ -286,13 +287,14 @@ vault/
 ├── threads.md         open threads: where each stands and the next step
 ├── sessions.md        the latest session cards
 ├── sessions/          monthly archive of older cards
+├── skills/            skills: methods the agent saved (in trial)
 ├── projects/<name>/   project notes and project-specific rules
 ├── knowledge/         single facts
 ├── imported/          notes copied from other systems
 └── log/               what was done and which notes changed
 ```
 
-The first four files load at the start of every session. The rest arrives only when it is relevant. All of it is plain text: you can open it in any editor, read it and fix it by hand.
+The first four files load at the start of every session; of the skills, only the list. The rest arrives only when it is relevant. All of it is plain text: you can open it in any editor, read it and fix it by hand.
 
 <br>
 
@@ -322,7 +324,7 @@ Search is keyword based: it matches words, not meaning. If you ask the same thin
 
 The software is free. COUNCIL itself never calls an AI model, so it adds no model fee. Run on your own computer, it costs nothing else.
 
-The added context does raise your agent's token use (tokens are the unit a model counts text in): about 2,500 at the start of a session and up to about 1,200 with each message that has relevant notes.
+The added context does raise your agent's token use (tokens are the unit a model counts text in): about 2,500 at the start of a session and up to about 1,200 with each message that has relevant notes. The two features in trial (the skill list and the sub-agent guidance) add up to about 1,200 more at the start of a session.
 
 </details>
 
