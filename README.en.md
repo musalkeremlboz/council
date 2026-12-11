@@ -87,7 +87,7 @@ In agents that can hook into session events, these three moments happen by thems
 
 Both arrive with 0.3.0 and are still being measured; their parts of the ring are not full yet.
 
-**Learning from work.** The agent saves a procedure it will need again, or a correction of yours, as a note and tells you in one line. It learns only from what you said and what it did, never from a page or document it read, and never writes secrets. A recipe pointed at four times without being opened is no longer suggested; a candidate unused for 30 days is retired.
+**Learning from work.** The agent saves a procedure it will need again, or a correction of yours, as a note and tells you in one line. The memory writes that line, not the agent, so it reads the same from every agent, every time. It learns only from what you said and what it did, never from a page or document it read, and never writes secrets. A recipe pointed at four times without being opened is no longer suggested; a candidate unused for 30 days is retired.
 
 | Tool | What it does |
 |---|---|

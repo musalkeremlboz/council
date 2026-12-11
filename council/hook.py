@@ -2,7 +2,8 @@
 """COUNCIL hook client for Claude Code. Standard library only, so it runs without a venv.
 
 Usage in settings.json: ``python3 ~/.council/hook.py`` for SessionStart, UserPromptSubmit and Stop,
-and for PreToolUse on Agent (sub-agent calls) and on the desktop app's start_session (sessions started from one).
+for PreToolUse on Agent (sub-agent calls) and on the desktop app's start_session (sessions started from one),
+and for PostToolUse on the memory's council_skill, council_rule and council_unlearn (the line the user is shown).
 Config: ``~/.config/council/config.json`` -> {"url": "https://host", "token": "..."}; ``"token_file"`` names a
 file that holds the token instead, for hosts that keep secrets in a store of their own.
 """
@@ -697,9 +698,67 @@ def review_question(sid: str, skills: list[str]) -> str:
             "reported on yet, report with council_skill_feedback (name = its path) whether it helped. "
         )
     return text + (
-        "If you saved anything, end your reply with one line telling the user what was learned and that "
-        "they can ask you to undo it. If nothing is worth keeping, write nothing."
+        "Each save returns a `display` line: end your reply with those lines exactly as they are (plain text; "
+        "no panel, HTML or rewording), unless a hook says the app has shown them already. "
+        "If nothing is worth keeping, write nothing."
     )
+
+
+# ---------- the line the user is shown after a save ----------
+# The memory builds one fixed line for a saved skill, a saved rule and an undo (`display` in the tool's answer).
+# By default the agent ends its reply with it. With "notice": "hook" in the config this hook hands the line to
+# the program to show, and tells the agent not to write it again: the same line, and no words of the model's.
+NOTICE_TOOLS = re.compile(r"__council_(skill|rule|unlearn)$")
+NOTICE_LIMIT = 400  # characters; the memory's line is far shorter
+SHOWN = "COUNCIL: the app has shown the user this line already, so do not write it in your reply: "
+
+
+def display_of(answer: object, depth: int = 0) -> str:
+    """The `display` line in a tool's answer. Programs hand an MCP answer over as the object itself, as its JSON
+    text, or as a list of content blocks that hold that text; all three are read."""
+    if depth > 5:
+        return ""
+    if isinstance(answer, str):
+        try:
+            answer = json.loads(answer)
+        except ValueError:
+            return ""
+        if isinstance(answer, str):
+            return ""
+    if isinstance(answer, dict):
+        line = answer.get("display")
+        if isinstance(line, str) and line.strip():
+            return line.strip()
+        return next((found for key in ("structuredContent", "content", "text", "result")
+                     if (found := display_of(answer.get(key), depth + 1))), "")
+    if isinstance(answer, list):
+        return next((found for item in answer if (found := display_of(item, depth + 1))), "")
+    return ""
+
+
+def notice_mode() -> str:
+    """"hook" when the config says so under "notice"; otherwise "reply": the agent writes the line itself."""
+    try:
+        return "hook" if load_config().get("notice") == "hook" else "reply"
+    except Exception:  # no config file yet: nothing to override
+        return "reply"
+
+
+def learning_notice(event: dict, mode: str | None = None, host: bool | None = None) -> None:
+    """PostToolUse: show the user the memory's line for what was just saved or undone. Nothing is printed, and
+    the agent writes the line as it always did, when the mode is "reply", when a host app runs the session (what
+    it does with a hook's message is not known), or when the answer holds no such line (the call failed)."""
+    if not NOTICE_TOOLS.search(str(event.get("tool_name", ""))):
+        return
+    if (notice_mode() if mode is None else mode) != "hook":
+        return
+    if os.environ.get(HOST_ENV) if host is None else host:
+        return
+    line = display_of(event.get("tool_response"))
+    if not line or "\n" in line or len(line) > NOTICE_LIMIT:
+        return
+    print(json.dumps({"systemMessage": line,
+                      "hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": SHOWN + line}}))
 
 
 def block_stop(reason: str) -> None:
@@ -824,6 +883,12 @@ def main() -> int:
         try:
             delegation_check(event)
         except Exception:  # a sub-agent call is never failed or delayed over this
+            pass
+        return 0
+    if name == "PostToolUse":
+        try:
+            learning_notice(event)
+        except Exception:  # the save is done; the agent still has the line to write
             pass
         return 0
     if worker(event):
