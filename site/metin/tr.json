@@ -76,7 +76,7 @@
         "Tamam, kural olarak kaydettim. İstersen geri alırım.",
         "◦ oturum açıldı · bağlam yüklendi (profil, kurallar, açık işler)",
         "Haftalık satış raporunu hazırla.",
-        "↳ ilgili not: `rules.md` › “Raporlar Türkçe…”",
+        "↳ bağlamdaki kural: `rules.md` › “Raporlar Türkçe…”",
         "Rapor hazır. Kuralın gereği Türkçe yazdım, terimleri de Türkçeleştirdim."
       ]
     },
@@ -151,7 +151,7 @@
         },
         {
           "baslik": "Bitince yazar",
-          "govde": "Anlamlı bir iş bittiğinde yardımcı oturum kartını yazar: ne yapıldı, neden, hangi kararlar verildi, ne açık kaldı, sıradaki adım ne."
+          "govde": "Anlamlı bir iş bittiğinde yardımcı oturum kartını yazar: ne yapıldı, neden, hangi kararlar verildi, ne açık kaldı, sıradaki adım ne. Kaydetmeden bitirmeye kalkarsa bir kez hatırlatılır."
         }
       ],
       "son": "Sonraki oturum bir öncekinin bıraktığı yerden başlar."
@@ -239,8 +239,8 @@
       "id": "hafizanin-ici",
       "baslik": "Hafızanın içi",
       "agac_etiket": "Hafıza klasörünün dosya ağacı",
-      "agac": "vault/\n├── core.md            kim olduğun ve kalıcı tercihlerin\n├── rules.md           düzeltmelerin, her biri tarihli tek satır\n├── threads.md         açık konular: şu anki durum ve sıradaki adım\n├── sessions.md        son oturum kartları\n├── projects/<ad>/     proje notları ve projeye özel kurallar\n├── knowledge/         tek tek bilgi notları\n├── imported/          başka sistemlerden kopyalanan notlar\n└── log/               hangi iş yapıldı, hangi notlar değişti",
-      "son": "İlk dört dosya her oturumun başında yüklenir. Geri kalanı yalnız konuyla ilgili olduğunda gelir. Hepsi düz metindir: herhangi bir düzenleyiciyle açıp okuyabilir, elle düzeltebilirsin."
+      "agac": "vault/\n├── core.md            kim olduğun ve kalıcı tercihlerin\n├── rules.md           düzeltmelerin, her biri tarihli tek satır\n├── threads.md         açık konular: şu anki durum ve sıradaki adım\n├── sessions.md        son oturum kartları\n├── sessions/          eski kartların aylık arşivi\n├── skills/            iş tarifleri: yardımcının kaydettiği yöntemler (denemede)\n├── projects/<ad>/     proje notları ve projeye özel kurallar\n├── knowledge/         tek tek bilgi notları\n├── imported/          başka sistemlerden kopyalanan notlar\n└── log/               hangi iş yapıldı, hangi notlar değişti",
+      "son": "İlk dört dosya her oturumun başında yüklenir; iş tariflerinin yalnız listesi gelir. Geri kalanı yalnız konuyla ilgili olduğunda gelir. Hepsi düz metindir: herhangi bir düzenleyiciyle açıp okuyabilir, elle düzeltebilirsin."
     },
     "olcumler": {
       "id": "olcumler",
@@ -335,11 +335,11 @@
         },
         {
           "s": "Her şeyi hatırlar mı?",
-          "c": "Hayır. Yardımcının kaydettiğini hatırlar. Sohbet geçmişi kendiliğinden bilgiye dönüşmez. Arama kelime tabanlıdır: aynı şeyi bambaşka kelimelerle sorarsan ilk arama kaçırabilir; bu yüzden yardımcıya başka kelimelerle en çok üç kez yeniden araması söylenir."
+          "c": "Hayır. Yardımcının kaydettiğini hatırlar. Sohbet geçmişi kendiliğinden bilgiye dönüşmez. Arama kelime tabanlıdır: aynı şeyi bambaşka kelimelerle sorarsan ilk arama kaçırabilir; bu yüzden yardımcıya başka kelimelerle en çok üç kez yeniden araması söylenir. 2026-12-05'te 84 soruluk testte cevap, kendiliğinden gelen notlar ve ilk aramayla 59 soruda bulundu; başka kelimelerle yeniden arandığında 75 soruda."
         },
         {
           "s": "Ne kadar tutar?",
-          "c": "Yazılım ücretsizdir. COUNCIL kendisi yapay zekâ modeli çağırmaz, bu yüzden ek bir model ücreti doğurmaz. Eklenen bağlam yardımcının token kullanımını artırır: oturum başında yaklaşık 2.500, ilgili not bulunan her mesajda en çok 1.200 token kadar."
+          "c": "Yazılım ücretsizdir. COUNCIL kendisi yapay zekâ modeli çağırmaz, bu yüzden ek bir model ücreti doğurmaz. Eklenen bağlam yardımcının token kullanımını artırır: oturum başında yaklaşık 2.500, ilgili not bulunan her mesajda en çok 1.200 token kadar. Denemedeki iki özellik (iş tarifi listesi ve alt yardımcı yönergesi) oturum başına en çok 1.200 token kadar daha ekler."
         },
         {
           "s": "Yardımcı yanlış bir şey kaydederse?",

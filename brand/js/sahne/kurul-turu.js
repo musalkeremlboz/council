@@ -5,8 +5,8 @@
 // İşaretleme ve etiket yerleşimi: brand/README.md, "Üç sahne".
 
 import { hareketAzaltildi, azaltmaIzle, yaklas, cizimDongusu, gorunurlukBekcisi, kokuIsaretle } from "./ortak.js";
+import { oge, yaz, ikiSatir } from "./svg.js";
 
-const NS = "http://www.w3.org/2000/svg";
 const DALGA = "M-56 0A56 56 0 0 1 56 0A56 56 0 0 0 168 0";   // iki yarım daire, merkezden C'nin ağzına
 const L = 2 * Math.PI * 56, D = 30, BIT_YOL = L - D - 64;    // dalganın boyu, taşınan kesiğin boyu, yolu
 const VB = [-120, -70, 640, 540], SAG = VB[0] + VB[2];   // görüş alanı sabit: yakınlaşma yok
@@ -41,18 +41,6 @@ export function doluluk(o, i, p) {
   return v + (1 - v) * sm(0.86 + 0.012 * i, 0.90 + 0.012 * i, p);
 }
 
-// DOM'a yalnız değişen değer yazılır.
-function yaz(e, k, v) {
-  const s = e.__s || (e.__s = {});
-  if (s[k] === v) return;
-  s[k] = v;
-  if (v === null) e.removeAttribute(k); else e.setAttribute(k, v);
-}
-function oge(ad, at, ust) {
-  const e = document.createElementNS(NS, ad);
-  for (const k in at) e.setAttribute(k, at[k]);
-  return ust.appendChild(e);
-}
 const div = (sinif, ust) => { const e = document.createElement("div"); e.className = sinif; return ust ? ust.appendChild(e) : e; };
 
 function kayitKur(oz, metin) {
@@ -116,10 +104,12 @@ function sahne(svg, oz, kayit, metin) {
         yaz(lb.ad, "stroke-width", f(0.36 * fs));
         yaz(lb.ad, "stroke-dasharray", CIZGILER.map((v) => f(v * fs)).join(" "));
       } else {
+        lb.ad.textContent = oz[i].ad;
         yaz(lb.ad, "x", x); yaz(lb.ad, "y", f(y1)); yaz(lb.ad, "text-anchor", yon);
       }
       yaz(lb.st, "x", x); yaz(lb.st, "y", f(y2)); yaz(lb.st, "text-anchor", yon);
-      // görüş alanından taşan etiket yatayda içeri kayar
+      // sığmayan yan ad halkadan dışarı doğru iki satır olur; yine de taşan etiket yatayda içeri kayar
+      if (oz[i].ad && yon !== "middle" && ikiSatir(lb.grp, lb.ad, oz[i].ad, x, si < 0 ? y1 - lh : y1, lh, VB[0], SAG) && si >= 0) yaz(lb.st, "y", f(y2 + lh));
       const k = lb.grp.getBBox();
       yaz(lb.grp, "transform", `translate(${f(Math.max(VB[0] - k.x, 0) + Math.min(SAG - k.x - k.width, 0))} 0)`);
     });

@@ -7,6 +7,7 @@ import {
 import { glifYollari, zamanla, SURE, baslat as yaziKur, amblemiKur } from "../../brand/js/sahne/yazi-kur.js";
 import { TUR, GECIS, SOZ, amblemSvg } from "../../brand/js/sahne/cizgi-soz.js";
 import { bolumBul, koltukAcilari, doluluk, etiketOpak, ozellikAdi, kayitSatirlari } from "../../brand/js/sahne/kurul-turu.js";
+import { ikiyeBol } from "../../brand/js/sahne/svg.js";
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -344,20 +345,29 @@ test("amblemSvg: the words come from the language passed in", () => {
   for (const k of ["etiketCizgi", "etiketSoz"]) assert.ok(sayfa.includes(`aria-label="${METIN.tr.cizgiSoz[k]}"`), k);
 });
 
+test("Kurul turu labels: a long name splits in two at the space nearest its middle", () => {
+  assert.deepEqual(ikiyeBol("Model kademesi"), ["Model", "kademesi"]);
+  assert.deepEqual(ikiyeBol("Model tiers"), ["Model", "tiers"]);
+  assert.deepEqual(ikiyeBol("bir iki üç dört"), ["bir iki", "üç dört"]);
+  assert.deepEqual(ikiyeBol("Hafıza"), ["Hafıza"]);
+});
+
 test("Kurul turu text: feature names and record lines in English", () => {
   assert.equal(ozellikAdi(OZELLIKLER[0], "en"), "Memory");
   assert.equal(ozellikAdi(OZELLIKLER[0], "tr"), "Hafıza");
-  assert.equal(ozellikAdi(OZELLIKLER[2], "en"), null);
-  assert.equal(ozellikAdi(OZELLIKLER[2], "tr"), null);
+  assert.equal(ozellikAdi(OZELLIKLER[2], "en"), "Model tiers");
+  assert.equal(ozellikAdi(OZELLIKLER[2], "tr"), "Model kademesi");
+  assert.equal(ozellikAdi(OZELLIKLER[3], "en"), null);
+  assert.equal(ozellikAdi(OZELLIKLER[3], "tr"), null);
   const en = kayitSatirlari(OZELLIKLER, METIN.en.kurulTuru);
   assert.equal(en.length, 2);
   for (const satir of en) assert.equal(satir.length, 4);
   const metin = en.flat().join(" ");
-  assert.ok(metin.includes("4"), metin);
+  assert.ok(metin.includes("3 features on the way"), metin);
   assert.ok(!TURKCE.test(metin), metin);
   assert.ok(!/[{}]/.test(metin), metin);
   const tr = kayitSatirlari(OZELLIKLER, METIN.tr.kurulTuru).flat().join(" ");
-  assert.ok(tr.includes("4 özellik yolda") && tr.includes("bugün 1 dolu, 1 denemede"), tr);
+  assert.ok(tr.includes("3 özellik yolda") && tr.includes("bugün 1 dolu, 2 denemede"), tr);
   assert.equal(METIN.en.kurulTuru.atla, "Skip the story");
   assert.equal(METIN.tr.kurulTuru.atla, "Hikâyeyi atla");
 });

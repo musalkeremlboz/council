@@ -27,7 +27,7 @@ python site/build.py --gorsel     # paylaşım görsellerini Chrome ile yeniden 
 ## Tek kaynaktan gelenler
 
 - Renk, ölçü, bileşenler `brand/css/`; yazı tipleri `brand/font/`; logo `brand/logo/`; simgeler `brand/simge/`; sahneler `brand/js/sahne/`.
-- Özellik adları ve durumları `brand/js/ozellikler.json`. Adı olan bir özelliğin `en` bloğu yoksa derleme durur. Yol haritası satırları buradan kurulur (adlı özellik kendi satırı, art arda adsızlar tek satır: "3–6"); halkanın altı parçasının durumu `data-durumlar` ile betiğe gider. Rozetteki durum sözcüğü `brand/js/metin.json`dan.
+- Özellik adları ve durumları `brand/js/ozellikler.json`. Adı olan bir özelliğin `en` bloğu yoksa derleme durur. Yol haritası satırları buradan kurulur (adlı özellik kendi satırı, art arda adsızlar tek satır: "4–6"); halkanın altı parçasının durumu `data-durumlar` ile betiğe gider. Rozetteki durum sözcüğü `brand/js/metin.json`dan.
 - Yardımcı satırları `veri/yardimcilar.json`; kurulum cümlesi `ana.kurulum.cumle`; komutlar `build.py` içinde `KUR_UNIX`, `KUR_WINDOWS`.
 - Canlı bölümün konuşması metin dosyasında (`ana.canli.satirlar`); sayfada yazılı gelir (betiksiz okunur), `masa.js` onu okuyup yeniden oynatır.
 - Araç sayıları `council/server.py` içindeki `@mcp.tool` işlevlerinden (`ast` ile okunur, sunucu içe aktarılmaz); sürüm `pyproject.toml`.

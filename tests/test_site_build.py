@@ -135,8 +135,8 @@ def test_version_from_pyproject():
 def test_features_in_each_language():
     tr, en = build.ozellikler("tr"), build.ozellikler("en")
     assert tr[0] == {"ad": "Hafıza", "aciklama": tr[0]["aciklama"], "durum": "tamam"}
-    assert en[0]["ad"] == "Memory" and en[1]["ad"] == "Personal development"
-    assert en[2] == {"ad": None, "aciklama": None, "durum": "yolda"}
+    assert [o["ad"] for o in en[:3]] == ["Memory", "Personal development", "Model tiers"]
+    assert en[3] == {"ad": None, "aciklama": None, "durum": "yolda"}
     assert [o["durum"] for o in tr] == [o["durum"] for o in en]
 
 
@@ -395,14 +395,14 @@ def test_roadmap_rows_come_from_the_feature_list(cikti):
         assert liste == ",".join(o["durum"] for o in oz), dosya   # the ring's six statuses
         satirlar = re.findall(r'<li\b[^>]*data-i="(\d)" data-n="(\d)"><span class="n">([^<]+)</span><h3>([^<]*)<span class="rozet([^"]*)">([^<]+)</span></h3><p>([^<]+)</p></li>', bolum)
         durum = SAHNE_METIN[dil]["kurulTuru"]["durum"]
-        assert [(i, n) for i, n, *_ in satirlar] == [("0", "1"), ("1", "1"), ("2", "4")], dosya   # two named, four unnamed in one row
-        assert [s[2] for s in satirlar] == ["1/6", "2/6", "3–6"]
-        for (i, n, _, ad, sinif, rozet, _), o in zip(satirlar[:2], oz[:2], strict=True):
+        assert [(i, n) for i, n, *_ in satirlar] == [("0", "1"), ("1", "1"), ("2", "1"), ("3", "3")], dosya   # three named, three unnamed in one row
+        assert [s[2] for s in satirlar] == ["1/6", "2/6", "3/6", "4–6"]
+        for (i, n, _, ad, sinif, rozet, _), o in zip(satirlar[:3], oz[:3], strict=True):
             assert html_lib.unescape(ad) == o["ad"], dosya
             assert rozet.casefold() == durum[o["durum"]].casefold(), (dosya, o)
             assert sinif.strip() == {"tamam": "rozet--tamam", "denemede": "rozet--denemede"}[o["durum"]]
-        assert satirlar[2][5].casefold() == durum["yolda"].casefold() and satirlar[2][4] == ""
-        assert [o["durum"] for o in oz][2:] == ["yolda"] * 4 and satirlar[2][3] == {"tr": "Dört özellik", "en": "Four features"}[dil]
+        assert satirlar[3][5].casefold() == durum["yolda"].casefold() and satirlar[3][4] == ""
+        assert [o["durum"] for o in oz][3:] == ["yolda"] * 3 and satirlar[3][3] == {"tr": "Üç özellik", "en": "Three features"}[dil]
 
 
 def test_live_replay_is_written_in_the_page(cikti):
@@ -602,7 +602,7 @@ def test_assistants_only_in_block(cikti):
 
 def test_assistants_data_shape():
     veri = json.loads((KOK / "site" / "veri" / "yardimcilar.json").read_text(encoding="utf-8"))
-    assert len(veri) == 5
+    assert len(veri) == 6
     for o in veri:
         assert set(o) == {"ad", "destek", "durum"} and set(o["destek"]) == {"tr", "en"}
         assert o["durum"] in ("tam", "kullanımda", "denenmedi")

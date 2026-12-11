@@ -30,10 +30,11 @@ def test_features_file():
     assert len(data) == 6
     assert data[0]["durum"] == "tamam" and data[0]["ad"] == "Hafıza" and data[0]["aciklama"]
     assert data[1]["durum"] == "denemede" and data[1]["ad"] == "Kişisel gelişim" and data[1]["aciklama"]
-    for d in data[2:]:
+    assert data[2]["durum"] == "denemede" and data[2]["ad"] == "Model kademesi" and data[2]["aciklama"]
+    for d in data[3:]:
         assert d == {"ad": None, "durum": "yolda"}
-    assert data[0]["en"]["ad"] == "Memory" and data[1]["en"]["ad"] == "Personal development"
-    for d in data[:2]:
+    assert [d["en"]["ad"] for d in data[:3]] == ["Memory", "Personal development", "Model tiers"]
+    for d in data[:3]:
         assert d["en"]["ad"] and d["en"]["aciklama"], d
     assert {d["durum"] for d in data} <= {"tamam", "denemede", "yolda"}
 

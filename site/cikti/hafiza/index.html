@@ -50,7 +50,7 @@
   <ol class="s-liste s-liste--sayili">
     <li><h3 class="yazi-govde-l">Başlarken okur</h3><p class="yazi-govde">Oturum açıldığında başlangıç bağlamı yardımcının önüne gelir: kim olduğun, düzeltmelerin, açık konuların ve son iki oturumun kartı. Hepsi 9.000 karakterlik bir bütçeye sığar. Sığmayan sessizce atılmaz, adıyla bildirilir.</p></li>
     <li><h3 class="yazi-govde-l">Her mesajda yalnız ilgili notları alır</h3><p class="yazi-govde">Mesaj hafızada aranır ve en ilgili en çok beş bölüm mesaja eklenir (3.500 karaktere kadar). Hafıza büyüdüğünde (1.000 bölümden sonra) mesajla zayıf eşleşen bölümler eklenmez. Aynı bölüm bir oturumda yalnız bir kez gönderilir.</p></li>
-    <li><h3 class="yazi-govde-l">Bitince yazar</h3><p class="yazi-govde">Anlamlı bir iş bittiğinde yardımcı oturum kartını yazar: ne yapıldı, neden, hangi kararlar verildi, ne açık kaldı, sıradaki adım ne.</p></li>
+    <li><h3 class="yazi-govde-l">Bitince yazar</h3><p class="yazi-govde">Anlamlı bir iş bittiğinde yardımcı oturum kartını yazar: ne yapıldı, neden, hangi kararlar verildi, ne açık kaldı, sıradaki adım ne. Kaydetmeden bitirmeye kalkarsa bir kez hatırlatılır.</p></li>
   </ol>
 </section>
 
@@ -100,11 +100,13 @@ https://raw.githubusercontent.com/musalkeremlboz/council/main/INSTALL.md</code><
 ├── rules.md           düzeltmelerin, her biri tarihli tek satır
 ├── threads.md         açık konular: şu anki durum ve sıradaki adım
 ├── sessions.md        son oturum kartları
+├── sessions/          eski kartların aylık arşivi
+├── skills/            iş tarifleri: yardımcının kaydettiği yöntemler (denemede)
 ├── projects/&lt;ad&gt;/     proje notları ve projeye özel kurallar
 ├── knowledge/         tek tek bilgi notları
 ├── imported/          başka sistemlerden kopyalanan notlar
 └── log/               hangi iş yapıldı, hangi notlar değişti</code></pre>
-  <p class="s-bolum__onu yazi-govde">İlk dört dosya her oturumun başında yüklenir. Geri kalanı yalnız konuyla ilgili olduğunda gelir. Hepsi düz metindir: herhangi bir düzenleyiciyle açıp okuyabilir, elle düzeltebilirsin.</p>
+  <p class="s-bolum__onu yazi-govde">İlk dört dosya her oturumun başında yüklenir; iş tariflerinin yalnız listesi gelir. Geri kalanı yalnız konuyla ilgili olduğunda gelir. Hepsi düz metindir: herhangi bir düzenleyiciyle açıp okuyabilir, elle düzeltebilirsin.</p>
 </section>
 
 <section id="olcumler" class="s-bolum" aria-labelledby="olcumler-b">
@@ -145,6 +147,7 @@ https://raw.githubusercontent.com/musalkeremlboz/council/main/INSTALL.md</code><
     <tbody>
     <tr><td data-etiket="Yardımcı">Claude Code</td><td data-etiket="Nasıl bağlanır">Kurulum kendisi bağlar. Bağlam oturum olaylarıyla kendiliğinden gelir. Kurulum her değişiklikte macOS, Linux ve Windows&#x27;ta denenir.</td><td data-etiket="Durum"><span class="c-rozet c-rozet--basari" data-durum="tam">Tam destek</span></td></tr>
     <tr><td data-etiket="Yardımcı">claude.ai (web, masaüstü, telefon)</td><td data-etiket="Nasıl bağlanır">Özel bağlayıcıyla. Hafızayı oturum başında bir araç çağrısıyla yükler. Sunucu kurulumu ister.</td><td data-etiket="Durum"><span class="c-rozet" data-durum="kullanimda">Kullanılıyor</span></td></tr>
+    <tr><td data-etiket="Yardımcı">OpenBot</td><td data-etiket="Nasıl bağlanır">Araçlar OpenBot&#x27;un kendi listesinden gelir. Tek komutla ajanlarına oturum olayları bağlanır; bağlam kendiliğinden gelir.</td><td data-etiket="Durum"><span class="c-rozet" data-durum="kullanimda">Kullanılıyor</span></td></tr>
     <tr><td data-etiket="Yardımcı">Hermes, Antigravity</td><td data-etiket="Nasıl bağlanır">MCP araçlarıyla.</td><td data-etiket="Durum"><span class="c-rozet" data-durum="kullanimda">Kullanılıyor</span></td></tr>
     <tr><td data-etiket="Yardımcı">Codex, Gemini CLI</td><td data-etiket="Nasıl bağlanır">MCP araçlarıyla. Kurulum, tuttukları hafıza dosyalarını içeri alır. İçe aktarma çalışıyor. Bağlantı henüz denenmedi.</td><td data-etiket="Durum"><span class="c-rozet" data-durum="denenmedi">Denenmedi</span></td></tr>
     <tr><td data-etiket="Yardımcı">MCP konuşan diğer yardımcılar</td><td data-etiket="Nasıl bağlanır">Yardımcı, yönergedeki adımla kendini bağlar.</td><td data-etiket="Durum"><span class="c-rozet" data-durum="denenmedi">Denenmedi</span></td></tr>
@@ -163,11 +166,11 @@ https://raw.githubusercontent.com/musalkeremlboz/council/main/INSTALL.md</code><
     </details>
     <details>
       <summary class="yazi-govde-l">Her şeyi hatırlar mı?</summary>
-      <p class="yazi-govde">Hayır. Yardımcının kaydettiğini hatırlar. Sohbet geçmişi kendiliğinden bilgiye dönüşmez. Arama kelime tabanlıdır: aynı şeyi bambaşka kelimelerle sorarsan ilk arama kaçırabilir; bu yüzden yardımcıya başka kelimelerle en çok üç kez yeniden araması söylenir.</p>
+      <p class="yazi-govde">Hayır. Yardımcının kaydettiğini hatırlar. Sohbet geçmişi kendiliğinden bilgiye dönüşmez. Arama kelime tabanlıdır: aynı şeyi bambaşka kelimelerle sorarsan ilk arama kaçırabilir; bu yüzden yardımcıya başka kelimelerle en çok üç kez yeniden araması söylenir. 2026-12-05&#x27;te 84 soruluk testte cevap, kendiliğinden gelen notlar ve ilk aramayla 59 soruda bulundu; başka kelimelerle yeniden arandığında 75 soruda.</p>
     </details>
     <details>
       <summary class="yazi-govde-l">Ne kadar tutar?</summary>
-      <p class="yazi-govde">Yazılım ücretsizdir. COUNCIL kendisi yapay zekâ modeli çağırmaz, bu yüzden ek bir model ücreti doğurmaz. Eklenen bağlam yardımcının token kullanımını artırır: oturum başında yaklaşık 2.500, ilgili not bulunan her mesajda en çok 1.200 token kadar.</p>
+      <p class="yazi-govde">Yazılım ücretsizdir. COUNCIL kendisi yapay zekâ modeli çağırmaz, bu yüzden ek bir model ücreti doğurmaz. Eklenen bağlam yardımcının token kullanımını artırır: oturum başında yaklaşık 2.500, ilgili not bulunan her mesajda en çok 1.200 token kadar. Denemedeki iki özellik (iş tarifi listesi ve alt yardımcı yönergesi) oturum başına en çok 1.200 token kadar daha ekler.</p>
     </details>
     <details>
       <summary class="yazi-govde-l">Yardımcı yanlış bir şey kaydederse?</summary>
