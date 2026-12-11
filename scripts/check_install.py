@@ -211,4 +211,6 @@ def verify():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):  # a console that cannot write a character (Windows) shows its code instead
+        stream.reconfigure(errors="backslashreplace")
     {"seed": seed, "verify": verify}[sys.argv[1]]()
