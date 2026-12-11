@@ -45,7 +45,8 @@ def test_new_skill_is_a_candidate_note_with_fixed_labels(store):
         assert label in text
     assert "## Pitfalls" not in text                      # optional section, left out when empty
     assert learn.parse_skill(text)["when"] == SK["when"]
-    assert "undo" in out["notice"]
+    assert "`display`" in out["notice"] and "exactly as it is" in out["notice"]
+    assert out["display"] == '◉ COUNCIL · Beceri öğrenildi · Servisi yeniden kurarken beklet · aday · "geri al" yazarsanız geri alınır'
     assert learn.is_skill(out["path"]) and not learn.is_retired(out["path"])
 
 def test_project_skill_and_path_safety(store):
@@ -513,3 +514,42 @@ def test_live_among_reports_paths_as_the_store_keys_them(store):
     b = L.write_skill("ikinci", project="Ev", **SK)["path"]
     assert b == "projects/ev/skills/ikinci.md"
     assert L.live_among(["projects/EV/skills/ikinci.md", "Projects/ev/skills/ikinci.md", b]) == [b]   # folders too
+
+
+# ---------- the line the user is shown ----------
+
+EN = dict(when="When a running service is installed over", steps="1. Stop the old job\n2. Load the new one",
+          learned_from="The reinstall failed until the old job had stopped.")
+
+def test_the_line_is_the_same_every_time_and_in_the_language_of_what_was_saved(store, monkeypatch):
+    monkeypatch.delenv("COUNCIL_LANG", raising=False)
+    L = Learning(store)
+    first = L.write_skill("Wait when reinstalling a service", session="s1", **EN)
+    assert first["display"] == '◉ COUNCIL · Skill learned · Wait when reinstalling a service · candidate · say "undo" to take it back'
+    again = L.write_skill("Wait when reinstalling a service", session="s1", expected_sha=first["sha"], **EN)
+    assert again["display"] == '◉ COUNCIL · Skill revised · Wait when reinstalling a service · candidate · say "undo" to take it back'
+    # a Turkish skill whose title has no Turkish letter is still told by its steps
+    assert L.write_skill("SBS kurs grubu arama", session="s1", **SK)["display"].startswith("◉ COUNCIL · Beceri öğrenildi · SBS kurs grubu arama · aday")
+    assert L.add_rule("Answer short")["display"] == '◉ COUNCIL · Rule added · Answer short · say "undo" to take it back'
+    assert L.add_rule("Cevaplar kısa olsun")["display"] == '◉ COUNCIL · Kural eklendi · Cevaplar kısa olsun · "geri al" yazarsanız geri alınır'
+
+def test_the_line_is_one_line_and_a_long_rule_is_cut(store, monkeypatch):
+    monkeypatch.delenv("COUNCIL_LANG", raising=False)
+    line = Learning(store).add_rule("word " * 50)["display"]
+    assert "\n" not in line and "…" in line and len(line) < 160
+    assert line.startswith("◉ COUNCIL · Rule added · word word") and line.endswith('say "undo" to take it back')
+
+def test_the_language_can_be_set_for_the_whole_memory(store, monkeypatch):
+    monkeypatch.setenv("COUNCIL_LANG", "tr")
+    assert Learning(store).add_rule("Answer short")["display"].startswith("◉ COUNCIL · Kural eklendi · Answer short")
+    monkeypatch.setenv("COUNCIL_LANG", "xx")   # a language we do not have: told by the words again
+    assert Learning(store).add_rule("Be brief")["display"].startswith("◉ COUNCIL · Rule added")
+
+def test_an_undo_names_what_was_undone(store, monkeypatch):
+    monkeypatch.delenv("COUNCIL_LANG", raising=False)
+    L = Learning(store)
+    L.write_skill("Servisi yeniden kurarken beklet", session="s1", **SK)
+    L.add_rule("Önizleme göstermeden yayınlama", session="s1")
+    assert L.unlearn("s1")["display"] == "◉ COUNCIL · Geri alındı · Önizleme göstermeden yayınlama"
+    out = L.unlearn("s1")
+    assert out["display"] == "◉ COUNCIL · Geri alındı · Servisi yeniden kurarken beklet" and "`display`" in out["notice"]

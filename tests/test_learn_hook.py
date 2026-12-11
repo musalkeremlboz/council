@@ -151,3 +151,85 @@ def test_server_session_sends_read_only_when_given(tmp_path, monkeypatch):
     assert hook.server_session("s1")["skills"] == ["skills/a.md"]
     hook.server_session("s1", review=True, read=["skills/a.md"])
     assert "read" not in sent[0] and sent[1]["read"] == ["skills/a.md"]
+
+
+# ---------- the line the user is shown after a save ----------
+
+LINE = '◉ COUNCIL · Beceri öğrenildi · Servisi yeniden kurarken beklet · aday · "geri al" yazarsanız geri alınır'
+ANSWER = {"path": "skills/x.md", "sha": "abc", "status": "candidate", "display": LINE, "notice": "..."}
+SAVE = {"hook_event_name": "PostToolUse", "session_id": "s1", "tool_name": "mcp__council__council_skill",
+        "tool_input": {"name": "x"}, "tool_response": ANSWER}
+
+
+def shown(capsys, event, **how):
+    hook.learning_notice(event, **how)
+    out = capsys.readouterr().out
+    return json.loads(out) if out.strip() else {}
+
+
+@pytest.mark.parametrize("answer", [
+    ANSWER,                                                             # the object itself
+    json.dumps(ANSWER, ensure_ascii=False),                             # its JSON text
+    [{"type": "text", "text": json.dumps(ANSWER, ensure_ascii=False)}],  # content blocks holding that text
+    {"content": [{"type": "text", "text": json.dumps(ANSWER)}], "structuredContent": ANSWER},
+    {"result": ANSWER},
+])
+def test_the_hook_shows_the_memorys_line_however_the_answer_is_handed_over(capsys, answer):
+    out = shown(capsys, {**SAVE, "tool_response": answer}, mode="hook", host=False)
+    assert out["systemMessage"] == LINE
+    told = out["hookSpecificOutput"]
+    assert told["hookEventName"] == "PostToolUse" and told["additionalContext"].endswith(LINE)
+    assert "do not write it" in told["additionalContext"]
+
+
+@pytest.mark.parametrize("tool", ["mcp__council__council_rule", "mcp__0a1b2c3d-0000-4000-8000-000000000000__council_unlearn"])
+def test_a_rule_and_an_undo_are_shown_too_under_any_server_name(capsys, tool):
+    assert shown(capsys, {**SAVE, "tool_name": tool}, mode="hook", host=False)["systemMessage"] == LINE
+
+
+def test_by_default_the_agent_writes_the_line_and_the_hook_says_nothing(capsys, tmp_path, monkeypatch):
+    assert shown(capsys, SAVE, host=False) == {}                       # no config: "reply"
+    cfg = tmp_path / "config.json"
+    monkeypatch.setattr(hook, "CONFIG", cfg)
+    cfg.write_text(json.dumps({"notice": "reply"}), encoding="utf-8")
+    assert shown(capsys, SAVE, host=False) == {}
+    cfg.write_text(json.dumps({"notice": "hook"}), encoding="utf-8")
+    assert shown(capsys, SAVE, host=False)["systemMessage"] == LINE
+
+
+def test_a_session_a_host_app_runs_keeps_the_line_in_the_reply(capsys, monkeypatch):
+    assert shown(capsys, SAVE, mode="hook", host=True) == {}
+    monkeypatch.setenv(hook.HOST_ENV, "1")
+    assert shown(capsys, SAVE, mode="hook") == {}
+
+
+@pytest.mark.parametrize("event", [
+    {**SAVE, "tool_name": "mcp__council__council_search"},              # another tool of the memory
+    {**SAVE, "tool_name": "Bash"},
+    {**SAVE, "tool_response": {"error": "refused: looks like a secret"}},  # the save failed: nothing to show
+    {**SAVE, "tool_response": "Error: connection closed"},
+    {**SAVE, "tool_response": None},
+    {**SAVE, "tool_response": {**ANSWER, "display": "one\ntwo"}},        # not the memory's one line
+    {**SAVE, "tool_response": {**ANSWER, "display": "x" * 500}},
+])
+def test_nothing_is_shown_for_another_tool_a_failed_save_or_a_line_that_is_not_one(capsys, event):
+    assert shown(capsys, event, mode="hook", host=False) == {}
+
+
+def test_main_answers_a_save_and_never_fails_over_it(capsys, tmp_path, monkeypatch):
+    import io, sys, types
+    cfg = tmp_path / "config.json"
+    cfg.write_text(json.dumps({"notice": "hook"}), encoding="utf-8")
+    monkeypatch.setattr(hook, "CONFIG", cfg)
+    monkeypatch.delenv(hook.HOST_ENV, raising=False)
+    feed = lambda event: monkeypatch.setattr(sys, "stdin", types.SimpleNamespace(buffer=io.BytesIO(json.dumps(event).encode())))
+    feed(SAVE)
+    assert hook.main() == 0 and json.loads(capsys.readouterr().out)["systemMessage"] == LINE
+    monkeypatch.setattr(hook, "display_of", lambda answer: 1 / 0)
+    feed(SAVE)
+    assert hook.main() == 0 and capsys.readouterr().out == ""
+
+
+def test_the_review_question_asks_for_the_memorys_line_not_for_words_of_the_agents():
+    text = hook.review_question("s1", [])
+    assert "`display`" in text and "exactly as they are" in text and "one line telling the user" not in text

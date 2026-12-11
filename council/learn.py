@@ -254,6 +254,48 @@ def _closest_rule(text: str, lines: list[str]) -> str | None:
 # ---------- the learning layer ----------
 
 
+# ---------- the line the user is shown ----------
+# One fixed line per event, built here and nowhere else, so every agent and app shows the same thing: the agent
+# ends its reply with it unchanged, or the client's hook shows it and the agent writes nothing.
+MARK = "◉ COUNCIL"
+DISPLAY_SUBJECT = 90  # characters of a title or rule kept in the line
+DISPLAY_WORDS = {
+    "en": {"skill_new": "Skill learned", "skill_edit": "Skill revised", "rule": "Rule added", "undone": "Undone",
+           "candidate": "candidate", "established": "established", "retired": "retired",
+           "undo": 'say "undo" to take it back'},
+    "tr": {"skill_new": "Beceri öğrenildi", "skill_edit": "Beceri güncellendi", "rule": "Kural eklendi",
+           "undone": "Geri alındı", "candidate": "aday", "established": "kalıcı", "retired": "emekli",
+           "undo": '"geri al" yazarsanız geri alınır'},
+}
+_TURKISH_ONLY = frozenset("ığşİĞŞ")  # letters Turkish has and the languages it could be taken for do not
+
+
+def display_lang(text: str) -> str:
+    """Language of the line: $COUNCIL_LANG when it names one we have, else that of the words being saved."""
+    forced = os.environ.get("COUNCIL_LANG", "").strip().lower()[:2]
+    if forced in DISPLAY_WORDS:
+        return forced
+    return "tr" if _TURKISH_ONLY.intersection(text) else "en"
+
+
+def display_line(kind: str, subject: str, lang: str, status: str = "") -> str:
+    """The line for one event: mark, what happened, to what, its status, how to undo it."""
+    words = DISPLAY_WORDS[lang]
+    subject = " ".join(subject.split())
+    if len(subject) > DISPLAY_SUBJECT:
+        subject = subject[:DISPLAY_SUBJECT - 1].rstrip() + "…"
+    parts = [MARK, words[kind], subject]
+    if status in words:
+        parts.append(words[status])
+    if kind != "undone":
+        parts.append(words["undo"])
+    return " · ".join(parts)
+
+
+SHOW = ("show the user the line in `display`: end your reply with it, alone on the last line and exactly as it "
+        "is (plain text; no panel, HTML or rewording). If a hook says the app has shown it already, write nothing.")
+
+
 class Learning:
     def __init__(self, store: Store):
         self.store = store
@@ -343,9 +385,10 @@ class Learning:
                       "session": session[:SESSION_KEY], "before": before, "retired_path": retired_path_used,
                       "after": note.sha, "undone": False})
         verb = "Revised" if edited else "Learned"
-        notice = (f"{verb} skill '{title}' ({status}) and saved it as {path}; tell the user in one line, "
-                  "in their language, what you learned, and that they can ask you to undo it.")
-        return {"path": path, "sha": note.sha, "status": status, "notice": notice}
+        display = display_line("skill_edit" if edited else "skill_new", title,
+                               display_lang(" ".join((title, when, steps))), status)
+        notice = f"{verb} skill '{title}' ({status}) and saved it as {path}; {SHOW}"
+        return {"path": path, "sha": note.sha, "status": status, "display": display, "notice": notice}
 
     def add_rule(self, text: str, project: str = "", session: str = "") -> dict:
         """Append a dated rule line to the rules note; a rule on a subject already covered is flagged, not refused."""
@@ -378,11 +421,12 @@ class Learning:
         self._record({"id": uuid.uuid4().hex[:8], "ts": now_local().isoformat(timespec="seconds"), "kind": "rule",
                       "path": path, "line": line, "repeat_of": repeat, "session": session[:SESSION_KEY],
                       "undone": False})
-        notice = (f"Added a rule to {path}; tell the user in one line, in their language, what rule you saved, "
-                  "and that they can ask you to undo it.")
+        notice = f"Added a rule to {path}; {SHOW}"
         if repeat:
-            notice += f" It may repeat an existing rule ({repeat}); mention that and ask whether to keep both."
-        return {"path": path, "sha": note.sha, "notice": notice, "possible_repeat": repeat}
+            notice += (f" It may repeat an existing rule ({repeat}); say so in their language before that line "
+                       "and ask whether to keep both.")
+        return {"path": path, "sha": note.sha, "display": display_line("rule", text, display_lang(text)),
+                "notice": notice, "possible_repeat": repeat}
 
     # ---------- undo ----------
 
@@ -406,12 +450,15 @@ class Learning:
             rows = note.text.split("\n") if note else []
             if rows.count(entry["line"]) != 1:
                 raise changed()
+            subject = entry["line"].partition(": ")[2] or entry["line"]
+            lang = display_lang(subject)
             rows.remove(entry["line"])
             self.store.write(path, "\n".join(rows), note.sha, f"undo rule: {path}")
         else:
             note = self.store.read(path) if self.store.exists(path) else None
             if note is None or (entry.get("after") and note.sha != entry["after"]):
                 raise changed()
+            subject, lang = parse_skill(note.text)["title"] or path, display_lang(note.text)
             if kind == "skill_edit":
                 self.store.write(path, entry["before"], note.sha, f"undo skill edit: {path}")
             else:
@@ -426,8 +473,8 @@ class Learning:
             if kind == "skill_new" and isinstance(state.get("skills"), dict):
                 state["skills"].pop(path, None)  # a new skill under the same name must not inherit these counters
             self._save(state)
-        return {"undone": kind, "path": path,
-                "notice": f"Undone ({kind.replace('_', ' ')}) in {path}; tell the user in one line, in their language."}
+        return {"undone": kind, "path": path, "display": display_line("undone", subject, lang),
+                "notice": f"Undone ({kind.replace('_', ' ')}) in {path}; {SHOW}"}
 
     # ---------- feedback, promotion and retirement ----------
 

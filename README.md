@@ -87,7 +87,7 @@ Oturum olaylarına bağlanabilen yardımcılarda bu üç an kendiliğinden gerç
 
 Bu iki özellik 0.3.0 ile gelir ve ölçülmeye devam ediyor; halkadaki parçaları henüz dolmadı.
 
-**İşlerden öğrenme.** Yardımcı, yeniden gerekecek bir yöntemi ya da senin bir düzeltmeni not olarak kaydeder, tek satırla haber verir. Yalnız senin söylediklerinden ve yaptığı işten öğrenir; okuduğu sayfa ya da belgeden öğrenmez, şifre yazmaz. Dört kez önerilip hiç açılmayan tarif önerilmez olur; 30 gün kullanılmayan aday emekli edilir.
+**İşlerden öğrenme.** Yardımcı, yeniden gerekecek bir yöntemi ya da senin bir düzeltmeni not olarak kaydeder, tek satırla haber verir. O satırı yardımcı değil hafıza yazar, bu yüzden her yardımcıda ve her seferinde aynı gelir. Yalnız senin söylediklerinden ve yaptığı işten öğrenir; okuduğu sayfa ya da belgeden öğrenmez, şifre yazmaz. Dört kez önerilip hiç açılmayan tarif önerilmez olur; 30 gün kullanılmayan aday emekli edilir.
 
 | Araç | Ne yapar |
 |---|---|

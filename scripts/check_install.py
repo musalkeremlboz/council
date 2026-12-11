@@ -70,6 +70,9 @@ def check_delegation(settings, command):
     """The installer registers the sub-agent hook, and it sends sub-agents one tier below the session's model."""
     entry = settings["hooks"]["PreToolUse"][0]
     assert entry["matcher"] == "Agent|Task|mcp__ccd_session__start_session" and entry["hooks"][0]["command"] == command, "the sub-agent hook is missing"
+    entry = settings["hooks"]["PostToolUse"][0]
+    assert entry["matcher"] == "^mcp__.*__council_(skill|rule|unlearn)$" and entry["hooks"][0]["command"] == command, \
+        "the hook that shows what was learned is missing"
     base = {"hook_event_name": "PreToolUse", "session_id": "ci", "transcript_path": transcript("delegation")}
     agent = {"description": "x", "prompt": "x", "subagent_type": "general-purpose"}
     out = hook(command, {**base, "tool_name": "Agent", "tool_input": agent})
@@ -136,6 +139,18 @@ def check_learning(command):
                      steps="1. Dump the database to a dated file.\n2. Keep the last seven dumps.")
     path = skill["path"]
     assert (HOME / ".council" / "vault" / path).exists(), "the skill was not written"
+    line = '◉ COUNCIL · Skill learned · Blog backup · candidate · say "undo" to take it back'
+    assert skill["display"] == line, "the save did not return the line the user is shown"
+    saved = {"hook_event_name": "PostToolUse", "session_id": "ci", "tool_name": "mcp__council__council_skill",
+             "tool_input": {"name": "Blog backup"}, "tool_response": [{"type": "text", "text": json.dumps(skill)}]}
+    assert hook(command, saved) == {}, "the hook showed the line although the agent writes it by default"
+    config = HOME / ".config" / "council" / "config.json"
+    before = config.read_text(encoding="utf-8")
+    config.write_text(json.dumps({**json.loads(before), "notice": "hook"}), encoding="utf-8")
+    try:
+        assert hook(command, saved).get("systemMessage") == line, "the hook did not show the line when asked to"
+    finally:
+        config.write_text(before, encoding="utf-8")
     mcp.tool("council_skill_feedback", name=path, outcome="helped", session_id="ci")
 
     start = hook(command, {"hook_event_name": "SessionStart", "session_id": "ci-learn"})
@@ -196,4 +211,6 @@ def verify():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):  # a console that cannot write a character (Windows) shows its code instead
+        stream.reconfigure(errors="backslashreplace")
     {"seed": seed, "verify": verify}[sys.argv[1]]()
