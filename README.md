@@ -1,9 +1,9 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/kapak-tr-koyu.svg">
-  <img src="docs/assets/kapak-tr-acik.svg" width="100%" alt="COUNCIL: tek hafıza, her yardımcı. Halkada altı temel özellik var. İlki, hafıza, tamam. Öteki beşi yolda; adları eklendiklerinde yazılacak.">
+  <img src="docs/assets/kapak-tr-acik.svg" width="100%" alt="COUNCIL: tek hafıza, her yardımcı. Halkada altı temel özellik var. İlki, hafıza, tamam. Kişisel gelişim ve model kademesi denemede. Öteki üçü yolda; adları eklendiklerinde yazılacak.">
 </picture>
 
-<sub>Dış halkanın altı parçası sistemin altı temel özelliğidir. İlki hafızadır ve tamamdır. Öteki beşi yolda: bir özellik eklendiğinde adı yazılır ve parçası dolar. Altısı da dolduğunda sürüm 1.0.0 çıkar: <a href="#yol-haritasi">yol haritası</a>.</sub>
+<sub>Dış halkanın altı parçası sistemin altı temel özelliğidir. İlki hafızadır ve tamamdır. İkincisi ve üçüncüsü, kişisel gelişim ve model kademesi, denemede: adları yazıldı, parçaları ölçümlerini geçince dolacak. Öteki üçü yolda: bir özellik eklendiğinde adı yazılır. Altısı da dolduğunda sürüm 1.0.0 çıkar: <a href="#yol-haritasi">yol haritası</a>.</sub>
 
 **COUNCIL, yapay zekâ yardımcılarına kalıcı hafıza veren açık kaynak bir sistemdir.** Bilgisayarında çalışır ve notların düz Markdown dosyaları olarak sende kalır. Tek bir yardımcıya bağlı değildir: kullandığın bütün yardımcılar aynı hafızayı okur ve yazar.
 
@@ -61,7 +61,7 @@ Oturum olaylarına bağlanabilen yardımcılarda bu üç an kendiliğinden gerç
 | **Notlar** | Bilgisayarındaki ya da sunucundaki bir klasörde düz Markdown dosyaları. Tek doğru kaynak budur. |
 | **Geçmiş** | Her değişiklik bir git commit'idir (değişikliğin tarihli kaydı). Eski hâl geri getirilebilir. |
 | **Arama** | SQLite FTS5 tam metin indeksi. Türkçe harfleri sadeleştirir: "şifre" ile "sifre" aynı sonucu verir. İndeks silinirse notlardan yeniden kurulur. |
-| **Bağlantı** | MCP (yardımcıların dış araçlara bağlanma standardı) üzerinden sekiz araç. Oturum olaylarına bağlanabilen yardımcılar için ayrıca üç hook (yardımcının belirli anlarda kendiliğinden çalıştırdığı küçük betik). |
+| **Bağlantı** | MCP (yardımcıların dış araçlara bağlanma standardı) üzerinden sekiz araç. Oturum olaylarına bağlanabilen yardımcılar için ayrıca beş hook (yardımcının belirli anlarda kendiliğinden çalıştırdığı küçük betik): üçü oturumun üç anı için, ikisi denemedeki özellikler için. |
 | **Çakışma koruması** | İki yardımcı aynı notu birbirinin üstüne yazamaz. Yazan, okuduğu sürümün özetini geri verir. Not o arada değiştiyse yazma reddedilir. |
 | **Güncelleme** | Günde bir kez yayınlanmış son sürüme bakar. Yenisi varsa kurar ve servisi yeniden başlatır. Notlara dokunmaz. |
 | **Yedek** | `council backup`, notları geçmişiyle birlikte kendi özel git depona gönderir. Yedek iki gün başarısız kalırsa yardımcı seni uyarır. |
@@ -83,11 +83,11 @@ Oturum olaylarına bağlanabilen yardımcılarda bu üç an kendiliğinden gerç
 </details>
 
 <details>
-<summary><b>Denemede: işlerden öğrenme ve model kademesi</b></summary>
+<summary><b>Denemede: kişisel gelişim ve model kademesi</b></summary>
 
-Bu iki özellik 0.3.0 ile gelir ve ölçülmeye devam ediyor; halkadaki parçaları henüz dolmadı.
+Bu iki özellik 0.3.0 ile gelir ve ölçülmeye devam ediyor; halkada adları yazıldı, parçaları henüz dolmadı.
 
-**İşlerden öğrenme.** Yardımcı, yeniden gerekecek bir yöntemi ya da senin bir düzeltmeni not olarak kaydeder, tek satırla haber verir. O satırı yardımcı değil hafıza yazar, bu yüzden her yardımcıda ve her seferinde aynı gelir. Yalnız senin söylediklerinden ve yaptığı işten öğrenir; okuduğu sayfa ya da belgeden öğrenmez, şifre yazmaz. Dört kez önerilip hiç açılmayan tarif önerilmez olur; 30 gün kullanılmayan aday emekli edilir.
+**Kişisel gelişim: işlerden öğrenme.** Yardımcı, yeniden gerekecek bir yöntemi ya da senin bir düzeltmeni not olarak kaydeder, tek satırla haber verir. O satırı yardımcı değil hafıza yazar, bu yüzden her yardımcıda ve her seferinde aynı gelir. Yalnız senin söylediklerinden ve yaptığı işten öğrenir; okuduğu sayfa ya da belgeden öğrenmez, şifre yazmaz. Dört kez önerilip hiç açılmayan tarif önerilmez olur; 30 gün kullanılmayan aday emekli edilir.
 
 | Araç | Ne yapar |
 |---|---|
@@ -121,8 +121,9 @@ Bu iki özellik 0.3.0 ile gelir ve ölçülmeye devam ediyor; halkadaki parçala
 Kapaktaki dış halkanın altı parçası sistemin altı temel özelliğidir.
 
 - **İlki hafızanın kendisidir ve doludur.** Notlar düz dosyalarda durur, her değişiklik geçmişe işlenir, kelimeyle aranır ve bağlam kendiliğinden gelir.
-- **Öteki beşi yoldadır.** Adlarının yerinde kıpırdayan çizgiler durur: orası boş değildir, henüz yazılmamıştır.
-- **Bir özellik eklendiğinde adı yazılır ve parçası dolar.** Altısı da dolduğunda sürüm 1.0.0 çıkar.
+- **İkincisi kişisel gelişim, üçüncüsü model kademesidir; ikisi de denemede.** Adları yazıldı. Parçaları, ölçümlerini geçtiklerinde dolacak.
+- **Öteki üçü yoldadır.** Adlarının yerinde kıpırdayan çizgiler durur: orası boş değildir, henüz yazılmamıştır.
+- **Bir özellik eklendiğinde adı yazılır; ölçümlerini geçince parçası dolar.** Altısı da dolduğunda sürüm 1.0.0 çıkar.
 
 **Bir özellik ancak testlerini ve ölçümlerini geçtiğinde eklenir.** Örnek: anlam tabanlı arama denendi. Doğru notu ilk beş sonuçta bulma oranı %70'ten %89'a çıktı, ama 3,5 GB bellek ve sorgu başına 369 ms istedi. Küçük bir hafıza için bu bedel fazla olduğundan eklenmedi. Ölçütü tutturana kadar da eklenmeyecek.
 
@@ -286,13 +287,14 @@ vault/
 ├── threads.md         açık konular: şu anki durum ve sıradaki adım
 ├── sessions.md        son oturum kartları
 ├── sessions/          eski kartların aylık arşivi
+├── skills/            iş tarifleri: yardımcının kaydettiği yöntemler (denemede)
 ├── projects/<ad>/     proje notları ve projeye özel kurallar
 ├── knowledge/         tek tek bilgi notları
 ├── imported/          başka sistemlerden kopyalanan notlar
 └── log/               hangi iş yapıldı, hangi notlar değişti
 ```
 
-İlk dört dosya her oturumun başında yüklenir. Geri kalanı yalnız konuyla ilgili olduğunda gelir. Hepsi düz metindir: herhangi bir düzenleyiciyle açıp okuyabilir, elle düzeltebilirsin.
+İlk dört dosya her oturumun başında yüklenir; iş tariflerinin yalnız listesi gelir. Geri kalanı yalnız konuyla ilgili olduğunda gelir. Hepsi düz metindir: herhangi bir düzenleyiciyle açıp okuyabilir, elle düzeltebilirsin.
 
 <br>
 
@@ -322,7 +324,7 @@ Arama kelime tabanlıdır: anlamı değil sözcüğü eşler. Aynı şeyi bamba�
 
 Yazılım ücretsizdir. COUNCIL kendisi yapay zekâ modeli çağırmaz, bu yüzden ek bir model ücreti doğurmaz. Kendi bilgisayarında çalıştırıyorsan başka gideri yoktur.
 
-Eklenen bağlam, yardımcının token (modelin metni saydığı birim) kullanımını artırır: oturum başında yaklaşık 2.500, ilgili not bulunan her mesajda en çok 1.200 token kadar.
+Eklenen bağlam, yardımcının token (modelin metni saydığı birim) kullanımını artırır: oturum başında yaklaşık 2.500, ilgili not bulunan her mesajda en çok 1.200 token kadar. Denemedeki iki özellik (iş tarifi listesi ve alt yardımcı yönergesi) oturum başına en çok 1.200 token kadar daha ekler.
 
 </details>
 

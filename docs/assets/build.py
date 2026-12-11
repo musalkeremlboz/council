@@ -63,17 +63,20 @@ def svg(w, h, body, title):
 
 # The outer ring is the road to 1.0.0: six basic features, clockwise from the top. The first is the
 # memory itself. A segment is filled as soon as its feature ships; DONE says how many are filled.
-# A feature without a name yet (None) gets a placeholder where its name will be written.
+# A feature that has its name but is not filled yet is in trial: its segment stays an outline and its name
+# is written in the quiet colour. A feature without a name yet (None) gets a placeholder where its name
+# will be written.
 DONE = 1
 HERO = {
     "tr": dict(lines=("TEK HAFIZA.", "HER YARDIMCI."),
-               systems=("HAFIZA", None, None, None, None, None),
+               systems=("HAFIZA", "KİŞİSEL GELİŞİM", "MODEL KADEMESİ", None, None, None),
                title="COUNCIL: tek hafıza, her yardımcı. Halkada altı temel özellik var. İlki, hafıza, tamam. "
-                     "Öteki beşi yolda; adları eklendiklerinde yazılacak."),
+                     "Kişisel gelişim ve model kademesi denemede. Öteki üçü yolda; adları eklendiklerinde yazılacak."),
     "en": dict(lines=("ONE MEMORY.", "EVERY AGENT."),
-               systems=("MEMORY", None, None, None, None, None),
+               systems=("MEMORY", "PERSONAL DEVELOPMENT", "MODEL TIERS", None, None, None),
                title="COUNCIL: one memory, every agent. Six basic features on the ring. The first, memory, is "
-                     "complete. The other five are on the way; their names will be written when they are added."),
+                     "complete. Personal development and model tiers are in trial. The other three are on the way; "
+                     "their names will be written when they are added."),
 }
 
 # A name that is not written yet: a row of short bars, like covered text. It rests, then flickers through
@@ -149,7 +152,12 @@ def hero(lang, theme):
         anchor = "middle" if abs(c) < 0.3 else ("start" if c > 0 else "end")
         y += 9 if abs(c) >= 0.3 else (28 if s > 0 else -8)
         if name:
-            out.append(label(x, y, name, ink if n < DONE else quiet, anchor=anchor, weight=700 if n < DONE else 600))
+            # a two-word name takes two lines and a long word a smaller size, so that it stays inside the picture
+            rows = name.split(" ", 1)
+            size = 26 if max(map(len, rows)) <= 9 else 22
+            for j, row in enumerate(rows):
+                out.append(label(x, y + (j - (len(rows) - 1) / 2) * size * 1.3, row, ink if n < DONE else quiet,
+                                 size=size, anchor=anchor, weight=700 if n < DONE else 600))
         else:
             out.append(placeholder(x, y, anchor, n, quiet))
     out.append(
