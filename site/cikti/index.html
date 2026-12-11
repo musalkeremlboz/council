@@ -85,7 +85,7 @@ https://raw.githubusercontent.com/musalkeremlboz/council/main/INSTALL.md</code><
       <div class="ekran"><div class="ekran__bas"><i data-simge="bilgisayar"></i>Bilgisayar<span class="saat">21:40</span></div><div class="ekran__govde" id="ekran-b">
 <p class="satir sistem">◦ oturum açıldı · bağlam yüklendi (profil, kurallar, açık işler)</p>
 <p class="satir sen">Haftalık satış raporunu hazırla.</p>
-<p class="satir sistem">↳ ilgili not: <code>rules.md</code> › “Raporlar Türkçe…”</p>
+<p class="satir sistem">↳ bağlamdaki kural: <code>rules.md</code> › “Raporlar Türkçe…”</p>
 <p class="satir yardimci" data-ad="Yardımcı">Rapor hazır. Kuralın gereği Türkçe yazdım, terimleri de Türkçeleştirdim.</p>
 </div></div>
     </div>
@@ -113,12 +113,13 @@ https://raw.githubusercontent.com/musalkeremlboz/council/main/INSTALL.md</code><
     <p class="kas" data-sira style="--sira:0">04 <b>· yol haritası</b></p>
     <h2 class="orta" data-sira style="--sira:1">Altı parça, <em>bir halka.</em></h2>
     <p class="tanim" data-sira style="--sira:2">Dış halkanın her parçası bir özelliktir. Altısı da dolduğunda sürüm 1.0.0 çıkar.</p>
-    <ol class="adimlar" data-kurul data-durumlar="tamam,denemede,yolda,yolda,yolda,yolda">
+    <ol class="adimlar" data-kurul data-durumlar="tamam,denemede,denemede,yolda,yolda,yolda">
       <li data-sira style="--sira:3" data-i="0" data-n="1"><span class="n">1/6</span><h3>Hafıza<span class="rozet rozet--tamam">Tamam</span></h3><p>Telefon, bilgisayar ve sunucu aynı hafızayı paylaşır.</p></li>
       <li data-sira style="--sira:4" data-i="1" data-n="1"><span class="n">2/6</span><h3>Kişisel gelişim<span class="rozet rozet--denemede">Denemede</span></h3><p>Yardımcı öğrendiğini kaydeder, tek satırla haber verir; istersen geri alınır.</p></li>
-      <li data-sira style="--sira:5" data-i="2" data-n="4"><span class="n">3–6</span><h3>Dört özellik<span class="rozet">Yolda</span></h3><p>Adları henüz yazılmadı. Bir özellik testlerini ve ölçümlerini geçince eklenir.</p></li>
+      <li data-sira style="--sira:5" data-i="2" data-n="1"><span class="n">3/6</span><h3>Model kademesi<span class="rozet rozet--denemede">Denemede</span></h3><p>Yardımcı işi alt yardımcılara dağıtır; alt yardımcı oturumun modelinden bir kademe küçük modelle çalışır.</p></li>
+      <li data-sira style="--sira:6" data-i="3" data-n="3"><span class="n">4–6</span><h3>Üç özellik<span class="rozet">Yolda</span></h3><p>Adları henüz yazılmadı. Bir özellik testlerini ve ölçümlerini geçince eklenir.</p></li>
     </ol>
-    <p class="son" data-sira style="--sira:6">Bugün: sürüm 0.3.0 · 8 temel araç + 4 kişisel gelişim aracı (denemede)</p>
+    <p class="son" data-sira style="--sira:7">Bugün: sürüm 0.3.0 · 8 temel araç + 4 kişisel gelişim aracı (denemede)</p>
   </div>
 </section>
 
@@ -130,12 +131,13 @@ https://raw.githubusercontent.com/musalkeremlboz/council/main/INSTALL.md</code><
     <ol class="adimlar">
       <li data-sira style="--sira:2"><span class="n">01</span><h3>Claude Code<span class="rozet rozet--tamam" data-durum="tam">Tam</span></h3><p>Kurulum kendisi bağlar. Bağlam oturum olaylarıyla kendiliğinden gelir. Kurulum her değişiklikte macOS, Linux ve Windows&#x27;ta denenir.</p></li>
       <li data-sira style="--sira:3"><span class="n">02</span><h3>claude.ai (web, masaüstü, telefon)<span class="rozet" data-durum="kullanimda">Kullanımda</span></h3><p>Özel bağlayıcıyla. Hafızayı oturum başında bir araç çağrısıyla yükler. Sunucu kurulumu ister.</p></li>
-      <li data-sira style="--sira:4"><span class="n">03</span><h3>Hermes, Antigravity<span class="rozet" data-durum="kullanimda">Kullanımda</span></h3><p>MCP araçlarıyla.</p></li>
-      <li data-sira style="--sira:5"><span class="n">04</span><h3>Codex, Gemini CLI<span class="rozet" data-durum="denenmedi">Denenmedi</span></h3><p>MCP araçlarıyla. Kurulum, tuttukları hafıza dosyalarını içeri alır. İçe aktarma çalışıyor. Bağlantı henüz denenmedi.</p></li>
-      <li data-sira style="--sira:6"><span class="n">05</span><h3>MCP konuşan diğer yardımcılar<span class="rozet" data-durum="denenmedi">Denenmedi</span></h3><p>Yardımcı, yönergedeki adımla kendini bağlar.</p></li>
+      <li data-sira style="--sira:4"><span class="n">03</span><h3>OpenBot<span class="rozet" data-durum="kullanimda">Kullanımda</span></h3><p>Araçlar OpenBot&#x27;un kendi listesinden gelir. Tek komutla ajanlarına oturum olayları bağlanır; bağlam kendiliğinden gelir.</p></li>
+      <li data-sira style="--sira:5"><span class="n">04</span><h3>Hermes, Antigravity<span class="rozet" data-durum="kullanimda">Kullanımda</span></h3><p>MCP araçlarıyla.</p></li>
+      <li data-sira style="--sira:6"><span class="n">05</span><h3>Codex, Gemini CLI<span class="rozet" data-durum="denenmedi">Denenmedi</span></h3><p>MCP araçlarıyla. Kurulum, tuttukları hafıza dosyalarını içeri alır. İçe aktarma çalışıyor. Bağlantı henüz denenmedi.</p></li>
+      <li data-sira style="--sira:7"><span class="n">06</span><h3>MCP konuşan diğer yardımcılar<span class="rozet" data-durum="denenmedi">Denenmedi</span></h3><p>Yardımcı, yönergedeki adımla kendini bağlar.</p></li>
     </ol>
 <!-- yardimcilar:son -->
-    <p class="son" data-sira style="--sira:7">© 2026 COUNCIL · MIT lisansı</p>
+    <p class="son" data-sira style="--sira:8">© 2026 COUNCIL · MIT lisansı</p>
   </div>
 </section>
 </main>

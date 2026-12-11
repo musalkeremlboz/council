@@ -16,6 +16,14 @@
     "durum": "kullanımda"
   },
   {
+    "ad": "OpenBot",
+    "destek": {
+      "tr": "Araçlar OpenBot'un kendi listesinden gelir. Tek komutla ajanlarına oturum olayları bağlanır; bağlam kendiliğinden gelir.",
+      "en": "The tools come from OpenBot's own list. One command connects the session events for its agents; context arrives by itself."
+    },
+    "durum": "kullanımda"
+  },
+  {
     "ad": "Hermes, Antigravity",
     "destek": {"tr": "MCP araçlarıyla.", "en": "Through the MCP tools."},
     "durum": "kullanımda"

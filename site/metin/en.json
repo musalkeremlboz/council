@@ -76,7 +76,7 @@
         "Done, saved as a rule. I can undo it if you like.",
         "◦ session opened · context loaded (profile, rules, open threads)",
         "Prepare the weekly sales report.",
-        "↳ relevant note: `rules.md` › “Reports in plain English…”",
+        "↳ rule in context: `rules.md` › “Reports in plain English…”",
         "The report is ready. Following your rule, it is in plain English with no jargon."
       ]
     },
@@ -151,7 +151,7 @@
         },
         {
           "baslik": "It ends by writing",
-          "govde": "When a meaningful piece of work is done, the agent writes the session card: what was done, why, which decisions were made, what is still open, what comes next."
+          "govde": "When a meaningful piece of work is done, the agent writes the session card: what was done, why, which decisions were made, what is still open, what comes next. If it tries to finish without recording, it is reminded once."
         }
       ],
       "son": "The next session starts where the last one left off."
@@ -239,8 +239,8 @@
       "id": "inside-the-memory",
       "baslik": "Inside the memory",
       "agac_etiket": "File tree of the memory vault",
-      "agac": "vault/\n├── core.md            who you are and your lasting preferences\n├── rules.md           your corrections, one dated line each\n├── threads.md         open threads: where each stands and the next step\n├── sessions.md        the latest session cards\n├── projects/<name>/   project notes and project-specific rules\n├── knowledge/         single facts\n├── imported/          notes copied from other systems\n└── log/               what was done and which notes changed",
-      "son": "The first four files load at the start of every session. The rest arrives only when it is relevant. All of it is plain text: you can open it in any editor, read it and fix it by hand."
+      "agac": "vault/\n├── core.md            who you are and your lasting preferences\n├── rules.md           your corrections, one dated line each\n├── threads.md         open threads: where each stands and the next step\n├── sessions.md        the latest session cards\n├── sessions/          monthly archive of older cards\n├── skills/            skills: methods the agent saved (in trial)\n├── projects/<name>/   project notes and project-specific rules\n├── knowledge/         single facts\n├── imported/          notes copied from other systems\n└── log/               what was done and which notes changed",
+      "son": "The first four files load at the start of every session; of the skills, only the list. The rest arrives only when it is relevant. All of it is plain text: you can open it in any editor, read it and fix it by hand."
     },
     "olcumler": {
       "id": "measurements",
@@ -335,11 +335,11 @@
         },
         {
           "s": "Does it remember everything?",
-          "c": "No. It remembers what the agent recorded. Chat history does not turn into knowledge by itself. Search is keyword based: if you ask the same thing in entirely different words the first search can miss, so the agent is told to search again in other words, up to three times."
+          "c": "No. It remembers what the agent recorded. Chat history does not turn into knowledge by itself. Search is keyword based: if you ask the same thing in entirely different words the first search can miss, so the agent is told to search again in other words, up to three times. On 2026-12-05, in an 84-question test, the answer was found for 59 questions with the notes that come by themselves plus a first search, and for 75 when searched again in other words."
         },
         {
           "s": "What does it cost?",
-          "c": "The software is free. COUNCIL itself never calls an AI model, so it adds no model fee. The added context does raise your agent's token use: about 2,500 at the start of a session and up to about 1,200 with each message that has relevant notes."
+          "c": "The software is free. COUNCIL itself never calls an AI model, so it adds no model fee. The added context does raise your agent's token use: about 2,500 at the start of a session and up to about 1,200 with each message that has relevant notes. The two features in trial (the skill list and the sub-agent guidance) add up to about 1,200 more at the start of a session."
         },
         {
           "s": "What if the agent records something wrong?",
