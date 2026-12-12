@@ -7,7 +7,8 @@ import {
 import {
   koltukHtml, soruHtml, ajanHtml, arsivModeli, masaYerlesimi, planSvg, masaKur,
 } from "../../pano/kaynak/js/masa.js";
-import { masaModeli } from "../../pano/kaynak/js/model.js";
+import { masaModeli, defterModeli } from "../../pano/kaynak/js/model.js";
+import { ozetHtml, kagitHtml, defterKur } from "../../pano/kaynak/js/defter.js";
 import { kip } from "../../pano/kaynak/js/geometri.js";
 import { siraSozu } from "../../pano/kaynak/js/metin.js";
 import { ornekVeri } from "../../pano/kaynak/js/ornek.js";
@@ -216,4 +217,126 @@ test("layout: a short window grows the table instead of cutting it", () => {
 
 test("masaKur is exported and needs a document", () => {
   assert.equal(typeof masaKur, "function");
+});
+
+// ---------- The booklet ----------
+const sayfaVerisi = (o = {}) => ({
+  project: {
+    name: "Kitaplık", summary: "Evdeki kitaplar", stages: ["Fikir", "Yapım", "Deneme"], current: 1,
+    tasks: [{ text: "Raf listesi", state: "done" }, { text: "Arama kutusu", state: "doing" }, { text: "Bildirim", state: "todo" }],
+    workers: { claude: { papers: 4, helps: 2 }, gemini: { papers: 1, helps: 0 } }, ...o.project,
+  },
+  live: o.live ?? [],
+  papers: o.papers ?? [],
+});
+const kagitVeri = (o = {}) => ({
+  id: "0a1b2c3d4e5f6071", title: "Raf listesi hazır", sentence: "Üç adım çalışıyor.", layout: "side", proofs: [],
+  finished: SIMDI - 3600, family: "claude", agent: "claude", try_link: "", try_text: "", ...o,
+});
+const dm = (veri) => defterModeli(veri, { sayi: 12 }, SIMDI);
+const kanitV = (o = {}) => ({ image: "9f8e7d6c5b4a3921", text: "", caption: "", mark: null, chosen: false, ...o });
+
+test("summary escapes and lists tasks", () => {
+  const m = dm(sayfaVerisi({ project: { name: "<img onerror=x>", summary: "<b>t</b>", tasks: [{ text: "<x>", state: "todo" }, { text: "Bitmiş", state: "done" }, { text: "Süren", state: "doing" }] } }));
+  const h = ozetHtml(m);
+  assert.ok(h.includes("&lt;x&gt;") && !h.includes("<x>"));
+  assert.ok(!h.includes("<img") && !h.includes("<b>t"));
+  assert.match(h, /<s>Bitmiş<\/s>/);
+  assert.ok(h.includes("yapılıyor"));
+  assert.ok(h.includes("Neredeyiz") && h.includes("Şu an masada") && h.includes("Kalan işler") && h.includes("Kim çalıştı"));
+  assert.ok(h.includes("yardımcı olarak iki kez"));
+  assert.ok(h.includes("4</span>") || h.includes("4 kâğıt"));
+  assert.ok(h.includes("c-serit"));
+});
+
+test("summary without stages or tasks", () => {
+  const m = dm(sayfaVerisi({ project: { stages: [], current: null, tasks: [], workers: {} } }));
+  const h = ozetHtml(m);
+  assert.ok(h.includes("Bu projenin adımları yazılmadı"));
+  assert.ok(h.includes("kalan iş yazılmadı"));
+  assert.ok(h.includes("masada kimse yok"));
+  assert.ok(!h.includes('class="yol"'));
+  const dolu = ozetHtml(dm(sayfaVerisi()));
+  assert.ok(dolu.includes('class="yol"') && !dolu.includes("kalan iş yazılmadı"));
+});
+
+test("summary: who is at the table now", () => {
+  const live = [{ paper: "0a1b2c3d4e5f6071", family: "claude", agent: "claude", kind: "write", state: "working", topic: "Raf <sayfası>", since: SIMDI - 720, helpers: [] }];
+  const h = ozetHtml(dm(sayfaVerisi({ live })));
+  assert.ok(h.includes("Raf &lt;sayfası&gt;"));
+  assert.ok(h.includes("yazıyor · on iki dakikadır"));
+  assert.ok(h.includes("maskot"));
+});
+
+test("paper with side proofs and a mark", () => {
+  const m = dm(sayfaVerisi({ papers: [kagitVeri({ proofs: [kanitV({ caption: "Birinci", mark: { x: 40, y: 80, w: 10, h: 10 } }), kanitV({ image: "9f8e7d6c5b4a3922", caption: "İkinci" })] })] }));
+  const h = kagitHtml(m.kagitlar[0]);
+  assert.equal((h.match(/data-kanit="/g) ?? []).length, 2);
+  assert.ok(h.includes("Kâğıt 12") && h.includes(">kanıt<"));
+  assert.match(h, /class="ekran__halka"[^>]*left:45%;top:85%;inline-size:10%/);
+  assert.equal((h.match(/ekran__halka/g) ?? []).length, 1);
+  assert.ok(h.includes("<figcaption>Birinci</figcaption>"));
+  assert.ok(h.includes("Bitti"));
+});
+
+test("mark values are clamped and never break out", () => {
+  const m = dm(sayfaVerisi({ papers: [kagitVeri({ proofs: [kanitV({ mark: { x: '5";x', y: 500, w: -3, h: 10 } })] })] }));
+  const h = kagitHtml(m.kagitlar[0]);
+  assert.ok(!h.includes('";x'));
+});
+
+test("steps: numbered frames", () => {
+  const m = dm(sayfaVerisi({ papers: [kagitVeri({ layout: "steps", proofs: [kanitV({ caption: "Birinci" }), kanitV({ image: "9f8e7d6c5b4a3922", caption: "İkinci" }), kanitV({ image: "9f8e7d6c5b4a3923", caption: "Üçüncü" })] })] }));
+  const h = kagitHtml(m.kagitlar[0]);
+  assert.ok(h.includes('class="adimlar"'));
+  assert.equal((h.match(/class="numara"/g) ?? []).length, 3);
+});
+
+test("options: chosen frame says seçildi", () => {
+  const m = dm(sayfaVerisi({ papers: [kagitVeri({ layout: "options", proofs: [kanitV({ caption: "A" }), kanitV({ image: "9f8e7d6c5b4a3922", caption: "B", chosen: true }), kanitV({ image: "9f8e7d6c5b4a3923", caption: "C" })] })] }));
+  const h = kagitHtml(m.kagitlar[0]);
+  assert.equal((h.match(/seçildi/g) ?? []).length, 1);
+  assert.ok(h.includes('class="secildi"'));
+});
+
+test("text-only proof is a frame with its text, escaped", () => {
+  const m = dm(sayfaVerisi({ papers: [kagitVeri({ proofs: [kanitV({ image: null, text: "Eski <i>Gönder</i>" })] })] }));
+  const h = kagitHtml(m.kagitlar[0]);
+  assert.ok(h.includes("Eski &lt;i&gt;Gönder&lt;/i&gt;") && !h.includes("<i>"));
+  assert.ok(!h.includes("data-kanit"));
+});
+
+test("no proofs: big sentence and the note", () => {
+  const m = dm(sayfaVerisi({ papers: [kagitVeri()] }));
+  const h = kagitHtml(m.kagitlar[0]);
+  assert.ok(h.includes("bu işin görüntüsü yok"));
+  assert.ok(h.includes("sayfa__cumle--b"));
+  assert.ok(!h.includes("data-kanit"));
+});
+
+test("try link only when https", () => {
+  const yok = kagitHtml(dm(sayfaVerisi({ papers: [kagitVeri({ try_link: "javascript:alert(1)" })] })).kagitlar[0]);
+  assert.ok(!yok.includes("<a "));
+  const var_ = kagitHtml(dm(sayfaVerisi({ papers: [kagitVeri({ try_link: "https://ornek.test/a", try_text: "Kendin dene: <aç>" })] })).kagitlar[0]);
+  assert.ok(var_.includes('<a class="c-dugme c-dugme--ikincil" href="https://ornek.test/a" target="_blank" rel="noopener"'));
+  assert.ok(var_.includes("Kendin dene: &lt;aç&gt;"));
+});
+
+test("title and sentence of a paper are escaped", () => {
+  const h = kagitHtml(dm(sayfaVerisi({ papers: [kagitVeri({ title: "<script>x</script>", sentence: "\"><svg onload=1>" })] })).kagitlar[0]);
+  assert.ok(!h.includes("<script") && !h.includes("<svg onload"));
+});
+
+test("no ember on paper pages", () => {
+  const h = kagitHtml(dm(sayfaVerisi({ papers: [kagitVeri({ try_link: "https://ornek.test/a", layout: "options", proofs: [kanitV({ chosen: true })] })] })).kagitlar[0]);
+  assert.ok(!h.includes("--kor") && !h.includes("c-dugme--kor") && !h.includes("simdi-p"));
+});
+
+test("paper numbers never reach zero", () => {
+  const m = defterModeli(sayfaVerisi({ papers: [kagitVeri(), kagitVeri(), kagitVeri()] }), { sayi: 1 }, SIMDI);
+  assert.deepEqual(m.kagitlar.map((k) => k.no), [3, 2, 1]);
+});
+
+test("defterKur is exported and needs a document", () => {
+  assert.equal(typeof defterKur, "function");
 });

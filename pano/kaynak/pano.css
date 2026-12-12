@@ -270,3 +270,30 @@ button.arsiv:focus-visible { outline: 2px solid var(--kor-metin); outline-offset
   .mercek, .ajan.yaziyor .kol, .kagit.gel, .ipucu.gel, .yaprak.gel-ileri, .yaprak.gel-geri { animation: none; }
   .kagit .d.yazili, .asama .simdi-p { transition: none; }
 }
+
+/* ===== Defter: kanıt çerçeveleri ve özet sayfası (Task 6) ===== */
+.kanit-iki { flex-wrap: wrap; }
+.ekran { max-inline-size: 100%; }
+.ekran__cerceve.kare { aspect-ratio: auto; block-size: auto; display: grid; place-items: center; box-sizing: border-box; min-inline-size: 110px; min-block-size: 140px; max-inline-size: 100%; }
+.ekran__cerceve.kare img { inline-size: auto; block-size: auto; max-inline-size: 100%; max-block-size: clamp(220px, 38vh, 420px); }
+.kare__ac { display: block; max-inline-size: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.kare__ac:focus { outline: none; }
+.kare__ac:focus-visible { outline: 2px solid var(--kor-metin); outline-offset: 2px; }
+.kare__bos { inline-size: 28px; block-size: 28px; box-sizing: border-box; border: 2px solid var(--cizgi-guclu); border-radius: 50%; }
+.kare__metin { margin: 0; padding: var(--ara-4); max-inline-size: 28ch; font: 400 14px/20px var(--font-sans); color: var(--murekkep-2); text-align: center; overflow-wrap: anywhere; }
+.adimlar .numara { display: inline-grid; place-items: center; inline-size: 28px; block-size: 28px; box-sizing: border-box; border: 2px solid var(--murekkep); border-radius: 50%; font: 500 13px/1 var(--font-mono); color: var(--murekkep); }
+.taslaklar .secildi-not { display: inline-flex; align-items: center; gap: 6px; font: 500 12px/16px var(--font-mono); color: var(--murekkep); }
+.dolu-o { display: inline-block; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--murekkep); }
+.sayfa__cumle--b { font: 400 24px/34px var(--font-sans); color: var(--murekkep); max-inline-size: 34ch; flex: 1 0 auto; }
+.sayfa a.c-dugme { text-decoration: none; }
+.masada__kisi { display: grid; gap: var(--ara-2); }
+.masada__kagit svg { display: block; inline-size: 30px; block-size: 40px; overflow: visible; }
+.masada__kagit .yaprak-p { fill: var(--yuzey-2); }
+.masada__kagit .kenar-p { fill: none; stroke: var(--cizgi-guclu); stroke-width: 1; }
+.masada__kagit .d { fill: none; stroke: var(--murekkep); stroke-width: 2; stroke-dasharray: 1 1; stroke-dashoffset: 1; }
+.masada__kagit .d.yazili { stroke-dashoffset: 0; }
+.masada__kagit .d.soluk { stroke: var(--cizgi-guclu); stroke-dashoffset: 0; }
+.isler .c-isaret { cursor: default; flex: none; }
+.c-isaret[data-isaretli]::before { border-color: var(--murekkep); background: var(--murekkep); }
+.c-isaret[data-isaretli]::after { content: ""; position: absolute; inset-inline-start: 18px; inset-block-start: 14px; inline-size: 6px; block-size: 12px; box-sizing: border-box; border: solid var(--zemin); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.sayfa .bolum-ad, .sayfa p { overflow-wrap: anywhere; }

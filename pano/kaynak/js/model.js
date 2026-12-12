@@ -153,7 +153,7 @@ function ozetModeli(sayfa, simdi) {
 
 export function defterModeli(sayfa, tabloKoltugu, simdi) {
   const kagitlar = sayfa.papers ?? [];
-  const toplam = tabloKoltugu?.sayi ?? kagitlar.length;
+  const toplam = Math.max(tabloKoltugu?.sayi ?? kagitlar.length, kagitlar.length);
   return {
     ad: sayfa.project.name,
     tanim: sayfa.project.summary,

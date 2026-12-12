@@ -94,6 +94,11 @@ export const METIN = dondur({
     kendinDene: "Kendin dene",
     kagitYok: "henüz biten kâğıt yok",
     yukleniyor: "görüntü getiriliyor",
+    defter: "Defter",
+    ozet: "özet",
+    sirada: "sırada",
+    yaprak: "Yaprak",
+    kanitAlt: "kanıt görüntüsü",
   },
   kanit: {
     buyut: "görüntüyü büyüt",
