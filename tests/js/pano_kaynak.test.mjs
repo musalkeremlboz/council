@@ -649,3 +649,62 @@ test("uygulama: installed outside offers to open; unavailable and null stay hidd
     assert.equal(g.hidden, true);
   }
 });
+
+// ---------- Task 7 fix round 1 ----------
+import { kaynakTutucu } from "../../pano/kaynak/js/ana.js";
+
+test("dongu: a draw that throws does not stop the loop and the next read draws again", async () => {
+  const k = sahneKur({ kaynakCevap: [tabloYuk("m1", [eskiAjan]), tabloYuk("m1", [eskiAjan])] });
+  let say = 0;
+  k.masa.ciz = (m, o) => { say += 1; if (say === 1) throw new Error("draw failed"); k.cizildi.push({ m, o }); };
+  await k.dongu.tik();
+  assert.ok(k.sonOkuma(), "next read is armed");
+  await k.dongu.tik();
+  assert.equal(k.anlikCagri[1], undefined, "the mark did not advance past the failed draw");
+  assert.equal(k.cizildi.length, 1);
+});
+
+test("dongu: baslat never rejects even if the draw throws", async () => {
+  const k = sahneKur({ kaynakCevap: [tabloYuk("m1", [eskiAjan])] });
+  k.masa.ciz = () => { throw new Error("x"); };
+  await k.dongu.baslat();
+  assert.ok(k.sonOkuma());
+});
+
+test("dongu: a throwing minute tick arms the next one first", async () => {
+  const k = sahneKur({ kaynakCevap: [tabloYuk("m1", [eskiAjan])] });
+  await k.dongu.baslat();
+  k.masa.sureleriYenile = () => { throw new Error("x"); };
+  const dakika = k.zaman.find((z) => z.ms === 60000 && !z.iptal);
+  dakika.iptal = true; // it fired
+  assert.doesNotThrow(() => dakika.fn());
+  assert.equal(k.zaman.filter((z) => z.ms === 60000 && !z.iptal).length, 1);
+});
+
+test("dongu: repeated transient failures back off to 20 s", async () => {
+  const k = sahneKur({ kaynakCevap: [tabloYuk("m1", [calisanAjan]), new KaynakHatasi("gecici"), new KaynakHatasi("gecici")] });
+  await k.dongu.tik();
+  assert.equal(k.sonOkuma().ms, 4000);
+  await k.dongu.tik();
+  assert.equal(k.sonOkuma().ms, 4000, "first failure keeps the cadence");
+  await k.dongu.tik();
+  assert.equal(k.sonOkuma().ms, 20000, "second in a row waits");
+});
+
+test("kaynakTutucu: the booklet gets a getter that yields the live source and its proofs", async () => {
+  const { kaynak } = await kaynakSec({ hash: "#ornek", claude: undefined });
+  const dongu = { kaynak: null };
+  const al = kaynakTutucu(dongu);
+  assert.equal(typeof al, "function");
+  dongu.kaynak = kaynak;
+  const tablo = await al().anlik();
+  const sayfa = await al().sayfa("kitaplik");
+  const id = sayfa.papers.flatMap((p) => p.proofs).find((p) => p.image)?.image;
+  assert.ok(id);
+  assert.match(await al().kanit(id), /^data:image\//);
+  assert.ok(tablo.projects.length);
+});
+
+test("uygulama: PENCERE is frozen", () => {
+  assert.ok(Object.isFrozen(PENCERE));
+});

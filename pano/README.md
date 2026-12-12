@@ -1,6 +1,14 @@
 # Pano
 
-Projelerin canlı panosu: yuvarlak bir kurul masasında klasör kartları, çalışan yardımcıların çizgi maskotları ve her proje için biten işleri resimleriyle gösteren bir defter. Tek dosyalık bir Claude sayfası (artifact) olarak yayımlanır.
+Pano, projelerini tek bakışta gösteren canlı bir sayfa. Her proje yuvarlak bir masanın çevresinde bir klasör olarak durur, çalışan yardımcılar küçük çizgi figürler olarak görünür, seni bekleyen en eski soru masanın ortasında durur. Bir projeye dokunursan bitmiş işlerini resimleriyle gösteren defteri açılır.
+
+## Nasıl açarsın
+
+Claude'da Pano sayfasını (özel artifact) aç; COUNCIL bağlıysa kendiliğinden canlı veriyi gösterir. Bağlı değilse ya da sayfayı Claude dışında açtıysan sağ altta "Örnek veri" yazan, uydurma bilgilerle dolu bir örnek görürsün. Mac'te sayfadaki "Uygulama olarak kur" düğmesiyle ayrı bir uygulama gibi de kurabilirsin.
+
+---
+
+## Ajanlar ve geliştiriciler için
 
 ## Dosyalar
 

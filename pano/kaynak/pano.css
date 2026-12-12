@@ -109,7 +109,7 @@ body[data-mod="dar"] .arsiv-liste { position: relative; margin-inline-start: 18p
 .arsiv circle { fill: var(--zemin); stroke: var(--cizgi-guclu); stroke-width: 3; }
 .arsiv span { font: 400 12px/16px var(--font-mono); color: var(--murekkep-2); }
 
-.taslak { position: absolute; right: var(--ara-8); bottom: var(--ara-4); margin: 0; z-index: 2; font: 400 12px/16px var(--font-mono); color: var(--murekkep-3); }
+.taslak { position: absolute; right: var(--ara-8); bottom: var(--ara-4); margin: 0; max-inline-size: 52ch; text-align: right; text-wrap: balance; z-index: 2; font: 400 12px/16px var(--font-mono); color: var(--murekkep-3); }
 
 /* Bilgi etiketi */
 .ipucu { position: absolute; z-index: 20; max-inline-size: 260px; box-sizing: border-box; padding: var(--ara-3) var(--ara-4); background: var(--yuzey-2); color: var(--murekkep); pointer-events: none; }
@@ -137,7 +137,7 @@ body[data-mod="dar"] .is { grid-column: 2; grid-row: 2; display: flex; align-ite
 body[data-mod="dar"] .ajan { inline-size: auto; justify-items: start; }
 body[data-mod="dar"] .arsiv { position: relative; margin-inline-start: 18px; grid-template-columns: auto; padding-block-start: var(--ara-2); }
 body[data-mod="dar"] .arsiv svg { background: var(--zemin); }
-body[data-mod="dar"] .taslak { position: static; margin: var(--ara-8) 0 0 var(--ara-4); }
+body[data-mod="dar"] .taslak { position: static; margin: var(--ara-8) 0 0 var(--ara-4); text-align: left; }
 
 /* ===== Defter (açık tema) ===== */
 .defter:focus { outline: none; }

@@ -46,6 +46,7 @@ export class Dongu {
     this.bayat = false;
     this.notVar = false;
     this.yolda = null;
+    this.ardisik = 0; // consecutive transient failures
     this.okumaSayaci = null;
     this.dakikaSayaci = null;
   }
@@ -75,8 +76,12 @@ export class Dongu {
     this.dakikaSayaci = this.zamanla(() => {
       this.dakikaSayaci = null;
       if (this.gizli()) return;
-      if (this.tablo) this.masa.sureleriYenile(this.gosterim());
-      this.dakikaKur();
+      this.dakikaKur(); // armed first: a failed draw must not end the minute tick
+      try {
+        if (this.tablo) this.masa.sureleriYenile(this.gosterim());
+      } catch {
+        // drawn again next minute
+      }
     }, DAKIKA_MS);
   }
 
@@ -106,22 +111,29 @@ export class Dongu {
   }
 
   async oku() {
-    let yuk;
-    let hata = null;
-    try {
-      yuk = await this.kaynak.anlik(this.mark ?? undefined);
-    } catch (e) {
-      hata = e;
-    }
-    if (this.gizli()) return; // the visible event reads again; nothing is drawn from a hidden page
     let durum = null;
-    if (hata) {
-      durum = hataDurumu(hata);
-      await this.hataIsle(durum);
-    } else {
-      await this.yukIsle(yuk);
+    try {
+      let yuk;
+      let hata = null;
+      try {
+        yuk = await this.kaynak.anlik(this.mark ?? undefined);
+      } catch (e) {
+        hata = e;
+      }
+      if (this.gizli()) return; // the visible event reads again; nothing is drawn from a hidden page
+      if (hata) {
+        durum = hataDurumu(hata);
+        await this.hataIsle(durum);
+      } else {
+        await this.yukIsle(yuk);
+        this.ardisik = 0;
+      }
+    } catch {
+      durum = "gecici"; // a draw failed: the mark did not advance, so the next read draws again
+    } finally {
+      this.ardisik = durum === "gecici" ? this.ardisik + 1 : durum ? this.ardisik : 0;
+      this.sonrakiniKur(durum);
     }
-    this.sonrakiniKur(durum);
   }
 
   async yukIsle(yuk) {
@@ -138,14 +150,14 @@ export class Dongu {
       if (onceki) this.masa.sureleriYenile(this.gosterim());
       return;
     }
-    this.mark = yuk.mark ?? this.mark;
-    this.tablo = yuk;
     const yeni = masaModeli(yuk, this.simdi());
     const olaylar = degisimler(this.model, yeni);
+    this.masa.ciz(yeni, olaylar); // if this throws nothing below is kept, so the next read draws again
+    this.mark = yuk.mark ?? this.mark;
+    this.tablo = yuk;
     this.model = yeni;
     const degisenler = (yuk.projects ?? []).map((p) => p.changed).filter((x) => typeof x === "number");
     this.sonDegisim = degisenler.length ? Math.max(...degisenler) : this.simdi();
-    this.masa.ciz(yeni, olaylar);
     await this.defterYenile();
   }
 
@@ -162,7 +174,7 @@ export class Dongu {
 
   sonrakiniKur(durum) {
     let ms = bekleme({ calisanVar: !!this.model?.calisanVar, sonDegisim: this.sonDegisim, simdi: this.simdi(), gizli: this.gizli() });
-    if (ms !== null && durum && YAVAS_DURUMLAR.has(durum)) ms = SAKIN_MS;
+    if (ms !== null && durum && (YAVAS_DURUMLAR.has(durum) || this.ardisik >= 2)) ms = SAKIN_MS;
     if (ms === null) return;
     this.okumaSayaci = this.zamanla(() => { this.okumaSayaci = null; this.tik(); }, ms);
   }
@@ -187,6 +199,11 @@ export class Dongu {
       // nothing to show; the table stays as it is
     }
   }
+}
+
+// The booklet asks for the source at the moment it needs it, so it gets a getter, not the object.
+export function kaynakTutucu(dongu) {
+  return () => dongu.kaynak;
 }
 
 // "İzin ver": one more try after the owner allowed the page. Lives under the centre sentence.
@@ -215,21 +232,26 @@ async function ana() {
     zamanla: (fn, ms) => setTimeout(fn, ms), iptal: (id) => clearTimeout(id),
   });
   const { kaynak, not } = await kaynakSec({ hash: location.hash, claude });
-  const defter = defterKur(belge.getElementById("defter"), kaynak);
+  const defter = defterKur(belge.getElementById("defter"), kaynakTutucu(dongu));
   const masa = masaKur(belge.getElementById("masa"), { defterAc: (slug) => dongu.defterAc(slug) });
   Object.assign(dongu, { kaynak, masa, defter });
   if (not !== null) {
-    masa.ornekIsaret(METIN.ornek.isaret);
+    // with no connector the sentence stands in the mark itself, so touch and keyboard readers see it too
+    masa.ornekIsaret(not === METIN.hata.yok ? `${METIN.ornek.isaret} · ${not}` : METIN.ornek.isaret);
     if (not === METIN.hata.yok) belge.getElementById("ornek-isaret").title = not;
   }
   dongu.izinDugmesi = izinDugmesiKur(belge, () => dongu.tik());
   belge.addEventListener("visibilitychange", () => dongu.gorunurluk());
 
-  const masaustu = await (async () => {
-    try { return (await claude?.use?.("desktop")) ?? null; } catch { return null; }
-  })();
-  await uygulamaKur(masaustu, belge.getElementById("kur"));
-  await dongu.baslat();
+  // the board starts first; the desktop part never holds it back
+  const baslangic = dongu.baslat();
+  try {
+    const masaustu = (await claude?.use?.("desktop")) ?? null;
+    await uygulamaKur(masaustu, belge.getElementById("kur"));
+  } catch {
+    // no desktop features
+  }
+  await baslangic;
 }
 
 if (typeof document !== "undefined" && typeof location !== "undefined") ana();
