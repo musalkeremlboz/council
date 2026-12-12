@@ -38,6 +38,22 @@ TOOL_HOOKS: dict[str, tuple[str, int]] = {  # event -> (matcher, timeout)
     "PostToolUse": ("^mcp__.*__council_(skill|rule|unlearn)$", 5),  # whatever name the memory's server has here
 }
 HOOK_MARK = ".council/hook.py"
+BOARD_HOOKS: dict[str, str | None] = {  # event -> matcher (None: the entry has no matcher key)
+    "UserPromptSubmit": None, "PreToolUse": "*", "PostToolUse": "Bash", "SubagentStart": None, "SubagentStop": None,
+    "Stop": None,
+}
+BOARD_TIMEOUT = 10
+
+
+def is_board(h: dict) -> bool:
+    """Whether a hook entry is the board's (our hook.py called with ``board``) and not our sub-agent or memory one."""
+    words = str(h.get("command", "")).split()
+    return HOOK_MARK in str(h.get("command", "")) and bool(words) and words[-1] == "board"
+
+
+def is_ours(h: dict) -> bool:
+    """Whether a hook entry is our memory or sub-agent hook: ours, but not the board's."""
+    return HOOK_MARK in str(h.get("command", "")) and not is_board(h)
 
 
 class Setup:
@@ -333,13 +349,14 @@ class Setup:
         hooks = settings.setdefault("hooks", {})
         for event, timeout in HOOKS.items():
             entries = hooks.setdefault(event, [])
-            ours = [h for e in entries for h in e.get("hooks", []) if HOOK_MARK in str(h.get("command", ""))]
+            ours = [h for e in entries for h in e.get("hooks", []) if is_ours(h)]
             if ours:
                 for h in ours:
                     h["command"] = command
             else:
                 entries.append({"hooks": [{"type": "command", "command": command, "timeout": timeout}]})
         self._register_tool_hooks(hooks, command)
+        self.put_board_hooks(hooks, self.board_wanted())
         self._backup_once(path)
         self._write_json(path, settings)
         return None
@@ -374,7 +391,7 @@ class Setup:
             own = False
             for e in entries:
                 hs = e.get("hooks", [])
-                kept = [h for h in hs if HOOK_MARK not in str(h.get("command", ""))]
+                kept = [h for h in hs if not is_ours(h)]
                 if len(kept) == len(hs):
                     continue
                 if kept:  # shared with the user's hooks
@@ -386,6 +403,47 @@ class Setup:
                     h["command"] = command
             if not own:
                 entries.append({"matcher": matcher, "hooks": [{"type": "command", "command": command, "timeout": timeout}]})
+
+    def board_command(self) -> str:
+        return self._hook_command() + " board"
+
+    def board_wanted(self) -> bool:
+        """Whether the client config says the board is on for this computer."""
+        return (self._read_json(self.config) or {}).get("board") == "on"
+
+    def put_board_hooks(self, hooks: dict, on: bool) -> None:
+        """In place: with ``on``, each board event gets exactly one entry of its own, refreshed when it is there;
+        without, every board hook is taken out. Ours and the user's hooks are left as they are."""
+        for event in list(hooks):
+            entries = hooks[event]
+            if not isinstance(entries, list):
+                continue
+            touched, kept = False, []
+            for entry in entries:
+                hs = entry.get("hooks", []) if isinstance(entry, dict) else []
+                if any(is_board(h) for h in hs):
+                    touched = True
+                    entry["hooks"] = [h for h in hs if not is_board(h)]
+                    if not entry["hooks"]:
+                        continue
+                kept.append(entry)
+            if not touched:
+                continue
+            if kept:
+                hooks[event] = kept
+            else:
+                del hooks[event]
+        if on:
+            command = self.board_command()
+            for event, matcher in BOARD_HOOKS.items():
+                entry = {"matcher": matcher} if matcher is not None else {}
+                entry["hooks"] = [{"type": "command", "command": command, "async": True, "timeout": BOARD_TIMEOUT}]
+                hooks.setdefault(event, []).append(entry)
+
+    def board_hooks_installed(self, path: Path | None = None) -> bool:
+        settings = self._read_json(path or self.settings) or {}
+        return all(any(is_board(h) for e in settings.get("hooks", {}).get(event, []) for h in e.get("hooks", []))
+                   for event in BOARD_HOOKS)
 
     def disconnect(self) -> None:
         self.remove_hooks(self.settings)
@@ -400,7 +458,7 @@ class Setup:
     def _registered(self, events, path: Path | None = None) -> bool:
         """Whether our hook is in the settings (the user's, or the file at ``path``) for every one of these events."""
         settings = self._read_json(path or self.settings) or {}
-        return all(any(HOOK_MARK in str(h.get("command", "")) for e in settings.get("hooks", {}).get(event, [])
+        return all(any(is_ours(h) for e in settings.get("hooks", {}).get(event, [])
                        for h in e.get("hooks", [])) for event in events)
 
     def hooks_installed(self) -> bool:
