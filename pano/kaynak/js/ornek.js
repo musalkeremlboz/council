@@ -7,6 +7,7 @@ const TIK_KAGIT = 6; // a paper is filed every 6th call
 const GUN = 86400;
 
 // Phone-screen drawings; ASCII only so btoa is enough. Colours are brand tokens (light values).
+// Colour values are written out here: an SVG data URL is drawn on its own and cannot read CSS variables.
 const MUREKKEP = "#111416";
 const ZEMIN = "#F4F5F3";
 const YUZEY = "#FFFFFF";

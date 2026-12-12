@@ -15,7 +15,7 @@ export class KaynakHatasi extends Error {
 }
 
 const KOD_DURUMU = {
-  not_granted: "yok", capability_disabled: "yok", capability_removed: "yok", held_export: "yok",
+  not_granted: "izinYok", capability_disabled: "izinYok", capability_removed: "izinYok", held_export: "izinYok",
   server_not_connected: "bagliDegil", server_not_found: "bagliDegil", selection_required: "bagliDegil",
   not_in_manifest: "izin", approval_required: "izin", blocked_by_policy: "izin", consent_required: "izin",
   needs_reauth: "yenidenGiris",
@@ -84,7 +84,7 @@ export function baglantiKaynagi(mcp) {
     } catch (e) {
       throw hataya(e);
     }
-    const blok = Array.isArray(sonuc?.content) ? sonuc.content.find((b) => b && b.type === "image" && b.data) : undefined;
+    const blok = Array.isArray(sonuc?.content) ? sonuc.content.find((b) => b && b.type === "image" && b.data && typeof b.mimeType === "string" && b.mimeType.startsWith("image/")) : undefined;
     if (!blok) throw new KaynakHatasi("buyuk", "no image in the answer");
     return `data:${blok.mimeType};base64,${blok.data}`;
   };

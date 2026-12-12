@@ -88,7 +88,7 @@ test("METIN holds the referenced strings, all non-empty Turkish", () => {
     assert.ok(v.length > 0, yol);
     assert.ok(!/\b(error|loading|undefined|null|server|timeout)\b/i.test(v), yol);
   }
-  for (const k of ["yok", "bagliDegil", "izin", "yenidenGiris", "gecici", "kapali", "buyuk"]) assert.ok(METIN.hata[k], k);
+  for (const k of ["yok", "izinYok", "bagliDegil", "izin", "yenidenGiris", "gecici", "kapali", "buyuk"]) assert.ok(METIN.hata[k], k);
   assert.ok(Object.isFrozen(METIN) && Object.isFrozen(METIN.hata));
   assert.ok(METIN.hata.bagliDegil.includes("Bağlayıcılar"));
   assert.ok(METIN.ornek.isaret.includes("Örnek veri"));

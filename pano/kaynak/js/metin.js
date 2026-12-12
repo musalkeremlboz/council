@@ -10,6 +10,7 @@ export const METIN = dondur({
   gun: {
     bekleniyor: "Bağlantı bekleniyor",
     sonGuncelleme: "son güncelleme",
+    bayat: { bagliDegil: "COUNCIL bağlı değil", izin: "izin verilmedi", yenidenGiris: "yeniden giriş yap", izinYok: "izin kapalı" },
     kimseYok: "masada kimse çalışmıyor",
     ajanCalisiyor: "ajan çalışıyor",
     soruBekliyor: "soru seni bekliyor",
@@ -73,6 +74,7 @@ export const METIN = dondur({
     baslik: "Eski defterler",
   },
   defter: {
+    acilamadi: "Defter şu an açılamadı; biraz sonra yeniden dene.",
     neredeyiz: "Neredeyiz",
     suAnMasada: "Şu an masada",
     kalanIsler: "Kalan işler",
@@ -111,6 +113,7 @@ export const METIN = dondur({
     yenidenGiris: "COUNCIL'ın oturumu kapanmış. Claude'un ayarlarında Bağlayıcılar bölümünden COUNCIL'a yeniden giriş yap.",
     gecici: "COUNCIL'a şu an ulaşılamıyor. Birazdan kendiliğinden yeniden denenecek.",
     kapali: "Pano sunucuda kapalı ya da yanıt vermiyor. Bir ajana panoyu açmasını söyle.",
+    izinYok: "Bu sayfanın COUNCIL'a bakması kapalı ya da kaldırılmış. Claude'da sayfanın bağlantı iznini yeniden aç.",
     izinDugme: "İzin ver",
     buyuk: "Bu görüntü çok büyük olduğu için açılamadı.",
   },

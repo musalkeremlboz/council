@@ -1153,6 +1153,7 @@ const METIN = dondur({
   gun: {
     bekleniyor: "Bağlantı bekleniyor",
     sonGuncelleme: "son güncelleme",
+    bayat: { bagliDegil: "COUNCIL bağlı değil", izin: "izin verilmedi", yenidenGiris: "yeniden giriş yap", izinYok: "izin kapalı" },
     kimseYok: "masada kimse çalışmıyor",
     ajanCalisiyor: "ajan çalışıyor",
     soruBekliyor: "soru seni bekliyor",
@@ -1216,6 +1217,7 @@ const METIN = dondur({
     baslik: "Eski defterler",
   },
   defter: {
+    acilamadi: "Defter şu an açılamadı; biraz sonra yeniden dene.",
     neredeyiz: "Neredeyiz",
     suAnMasada: "Şu an masada",
     kalanIsler: "Kalan işler",
@@ -1254,6 +1256,7 @@ const METIN = dondur({
     yenidenGiris: "COUNCIL'ın oturumu kapanmış. Claude'un ayarlarında Bağlayıcılar bölümünden COUNCIL'a yeniden giriş yap.",
     gecici: "COUNCIL'a şu an ulaşılamıyor. Birazdan kendiliğinden yeniden denenecek.",
     kapali: "Pano sunucuda kapalı ya da yanıt vermiyor. Bir ajana panoyu açmasını söyle.",
+    izinYok: "Bu sayfanın COUNCIL'a bakması kapalı ya da kaldırılmış. Claude'da sayfanın bağlantı iznini yeniden aç.",
     izinDugme: "İzin ver",
     buyuk: "Bu görüntü çok büyük olduğu için açılamadı.",
   },
@@ -1619,6 +1622,7 @@ const TIK_KAGIT = 6; // a paper is filed every 6th call
 const GUN = 86400;
 
 // Phone-screen drawings; ASCII only so btoa is enough. Colours are brand tokens (light values).
+// Colour values are written out here: an SVG data URL is drawn on its own and cannot read CSS variables.
 const MUREKKEP = "#111416";
 const ZEMIN = "#F4F5F3";
 const YUZEY = "#FFFFFF";
@@ -1848,7 +1852,7 @@ class KaynakHatasi extends Error {
 }
 
 const KOD_DURUMU = {
-  not_granted: "yok", capability_disabled: "yok", capability_removed: "yok", held_export: "yok",
+  not_granted: "izinYok", capability_disabled: "izinYok", capability_removed: "izinYok", held_export: "izinYok",
   server_not_connected: "bagliDegil", server_not_found: "bagliDegil", selection_required: "bagliDegil",
   not_in_manifest: "izin", approval_required: "izin", blocked_by_policy: "izin", consent_required: "izin",
   needs_reauth: "yenidenGiris",
@@ -1917,7 +1921,7 @@ function baglantiKaynagi(mcp) {
     } catch (e) {
       throw hataya(e);
     }
-    const blok = Array.isArray(sonuc?.content) ? sonuc.content.find((b) => b && b.type === "image" && b.data) : undefined;
+    const blok = Array.isArray(sonuc?.content) ? sonuc.content.find((b) => b && b.type === "image" && b.data && typeof b.mimeType === "string" && b.mimeType.startsWith("image/")) : undefined;
     if (!blok) throw new KaynakHatasi("buyuk", "no image in the answer");
     return `data:${blok.mimeType};base64,${blok.data}`;
   };
@@ -3159,6 +3163,7 @@ function defterKur(kok, kaynak) {
 // No permissions are asked; these calls only shape the window the app already has.
 
 // The same object on every load, or the page reloads forever. backgroundColor is the dark "zemin".
+// Colour values are written out here: the window options and a canvas cannot read CSS variables.
 const PENCERE = Object.freeze({ titleBarStyle: "hiddenInset", dragHeight: 56, backgroundColor: "#111416", width: 1280, height: 800, minWidth: 390, minHeight: 600 });
 
 const KENAR = 256;
@@ -3246,7 +3251,7 @@ async function uygulamaKur(desktop, dugme, ek = {}) {
 const DAKIKA_MS = 60000;
 const SAKIN_MS = 20000;
 // States where trying every few seconds is pointless: the owner has to do something first.
-const YAVAS_DURUMLAR = new Set(["yok", "bagliDegil", "izin", "yenidenGiris", "kapali"]);
+const YAVAS_DURUMLAR = new Set(["yok", "izinYok", "bagliDegil", "izin", "yenidenGiris", "kapali"]);
 
 // Which source feeds the page: the sample (forced by #ornek, or when there is no connector) or the live one.
 async function kaynakSec({ hash, claude }) {
@@ -3280,6 +3285,9 @@ class Dongu {
     this.sonBasari = null; // page clock of the last good read
     this.bayat = false;
     this.notVar = false;
+    this.sonHata = null; // state of the last failed read while data is on screen
+    this.istenen = null; // folder the owner asked for last
+    this.defterNotSayaci = null;
     this.yolda = null;
     this.ardisik = 0; // consecutive transient failures
     this.okumaSayaci = null;
@@ -3342,7 +3350,9 @@ class Dongu {
   gosterim() {
     const m = masaModeli(this.tablo, this.simdi());
     if (!this.bayat || this.sonBasari === null) return m;
-    return { ...m, gun: { ...m.gun, satir: `${m.gun.satir} · ${METIN.gun.sonGuncelleme} ${saat(this.sonBasari)}` } };
+    const ne = METIN.gun.bayat[this.sonHata];
+    const son = `${METIN.gun.sonGuncelleme} ${saat(this.sonBasari)}`;
+    return { ...m, gun: { ...m.gun, satir: `${m.gun.satir} · ${son}${ne ? ` · ${ne}` : ""}` } };
   }
 
   async oku() {
@@ -3363,7 +3373,8 @@ class Dongu {
         await this.yukIsle(yuk);
         this.ardisik = 0;
       }
-    } catch {
+    } catch (e) {
+      console.error(`pano: draw failed: ${e && e.message ? e.message : e}`);
       durum = "gecici"; // a draw failed: the mark did not advance, so the next read draws again
     } finally {
       this.ardisik = durum === "gecici" ? this.ardisik + 1 : durum ? this.ardisik : 0;
@@ -3399,6 +3410,7 @@ class Dongu {
   async hataIsle(durum) {
     if (this.tablo) {
       this.bayat = true;
+      this.sonHata = durum;
       this.masa.sureleriYenile(this.gosterim());
       return;
     }
@@ -3427,12 +3439,26 @@ class Dongu {
   }
 
   async defterAc(slug) {
+    this.istenen = slug;
     try {
       const sayfa = await this.kaynak.sayfa(slug);
+      if (this.istenen !== slug) return; // a later click wins
       this.defter.ac(slug, defterModeli(sayfa, this.model?.koltuklar.find((k) => k.slug === slug), this.simdi()));
     } catch {
-      // nothing to show; the table stays as it is
+      if (this.istenen !== slug) return;
+      this.defterNotu();
     }
+  }
+
+  // A short note at the centre for a few seconds; a connection sentence that is already there stays.
+  defterNotu() {
+    if (this.notVar) return;
+    if (this.defterNotSayaci !== null) this.iptal(this.defterNotSayaci);
+    this.masa.merkezNot(METIN.defter.acilamadi);
+    this.defterNotSayaci = this.zamanla(() => {
+      this.defterNotSayaci = null;
+      if (!this.notVar) this.masa.merkezNot(null);
+    }, 5000);
   }
 }
 

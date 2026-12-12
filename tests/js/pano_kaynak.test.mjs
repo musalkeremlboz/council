@@ -103,7 +103,7 @@ test("other payload errors are gecici, an unknown project too", async () => {
 
 test("rejections map to page states", async () => {
   const tablo = {
-    yok: ["not_granted", "capability_disabled", "capability_removed", "held_export"],
+    izinYok: ["not_granted", "capability_disabled", "capability_removed", "held_export"],
     bagliDegil: ["server_not_connected", "server_not_found", "selection_required"],
     izin: ["not_in_manifest", "approval_required", "blocked_by_policy", "consent_required"],
     yenidenGiris: ["needs_reauth"],
@@ -709,4 +709,71 @@ test("kaynakTutucu: the booklet gets a getter that yields the live source and it
 
 test("uygulama: PENCERE is frozen", () => {
   assert.ok(Object.isFrozen(PENCERE));
+});
+
+// ---------- Final-review fix wave ----------
+test("live yok codes get their own state and sentence at the centre, slow cadence", async () => {
+  assert.notEqual(METIN.hata.izinYok, METIN.hata.yok);
+  assert.ok(METIN.hata.izinYok.includes("COUNCIL"));
+  const k = sahneKur({ kaynakCevap: [new KaynakHatasi("izinYok")] });
+  await k.dongu.tik();
+  assert.equal(k.notlar.at(-1), METIN.hata.izinYok);
+  assert.equal(k.sonOkuma().ms, 20000);
+});
+
+test("a proof block that is not an image is a failure", async () => {
+  const mcp = sahteMcp([{ content: [{ type: "image", mimeType: "text/html", data: "AAAA" }] }]);
+  assert.equal(await durumu(baglantiKaynagi(mcp).kanit("9f8e7d6c5b4a3921")), "buyuk");
+  const iyi = sahteMcp([{ content: [{ type: "image", mimeType: "image/png", data: "AAAA" }] }]);
+  assert.equal(await baglantiKaynagi(iyi).kanit("9f8e7d6c5b4a3922"), "data:image/png;base64,AAAA");
+});
+
+for (const durum of ["yenidenGiris", "bagliDegil", "izin", "izinYok"]) {
+  test(`dongu: with data and state ${durum} the day line says what to do, the board stays`, async () => {
+    const k = sahneKur({ kaynakCevap: [tabloYuk("m1", [eskiAjan]), new KaynakHatasi(durum)] });
+    await k.dongu.tik();
+    await k.dongu.tik();
+    assert.equal(k.notlar.length, 0);
+    const satir = k.yenilenen.at(-1).gun.satir;
+    assert.ok(satir.includes(METIN.gun.sonGuncelleme) && satir.endsWith(METIN.gun.bayat[durum]), satir);
+  });
+}
+
+test("dongu: a draw failure is logged in one line", async () => {
+  const k = sahneKur({ kaynakCevap: [tabloYuk("m1", [eskiAjan])] });
+  k.masa.ciz = () => { throw new Error("draw failed"); };
+  const eski = console.error;
+  const satirlar = [];
+  console.error = (...a) => satirlar.push(a);
+  try { await k.dongu.tik(); } finally { console.error = eski; }
+  assert.equal(satirlar.length, 1);
+});
+
+test("dongu: a booklet that fails to open says so for a few seconds", async () => {
+  const k = sahneKur({ kaynakCevap: [tabloYuk("m1", [eskiAjan])] });
+  await k.dongu.tik();
+  k.kaynak.sayfa = () => Promise.reject(new KaynakHatasi("gecici"));
+  await k.dongu.defterAc("kitaplik");
+  assert.equal(k.notlar.at(-1), METIN.defter.acilamadi);
+  const temizle = k.zaman.find((z) => z.ms === 5000 && !z.iptal);
+  assert.ok(temizle);
+  temizle.fn();
+  assert.equal(k.notlar.at(-1), null);
+});
+
+test("dongu: two quick folder clicks keep the latest, older answers are dropped", async () => {
+  const k = sahneKur({ kaynakCevap: [tabloYuk("m1", [eskiAjan])] });
+  await k.dongu.tik();
+  const bekleyen = {};
+  k.kaynak.sayfa = (slug) => new Promise((r) => { bekleyen[slug] = r; });
+  const acilan = [];
+  k.defter.ac = (slug) => acilan.push(slug);
+  const a = k.dongu.defterAc("firin");
+  const b = k.dongu.defterAc("kitaplik");
+  const sayfa = { project: { name: "x", summary: "x", stages: [], current: null, tasks: [], workers: {} }, live: [], papers: [] };
+  bekleyen.kitaplik(sayfa);
+  await b;
+  bekleyen.firin(sayfa);
+  await a;
+  assert.deepEqual(acilan, ["kitaplik"]);
 });

@@ -11,7 +11,7 @@ import { uygulamaKur } from "./uygulama.js";
 const DAKIKA_MS = 60000;
 const SAKIN_MS = 20000;
 // States where trying every few seconds is pointless: the owner has to do something first.
-const YAVAS_DURUMLAR = new Set(["yok", "bagliDegil", "izin", "yenidenGiris", "kapali"]);
+const YAVAS_DURUMLAR = new Set(["yok", "izinYok", "bagliDegil", "izin", "yenidenGiris", "kapali"]);
 
 // Which source feeds the page: the sample (forced by #ornek, or when there is no connector) or the live one.
 export async function kaynakSec({ hash, claude }) {
@@ -45,6 +45,9 @@ export class Dongu {
     this.sonBasari = null; // page clock of the last good read
     this.bayat = false;
     this.notVar = false;
+    this.sonHata = null; // state of the last failed read while data is on screen
+    this.istenen = null; // folder the owner asked for last
+    this.defterNotSayaci = null;
     this.yolda = null;
     this.ardisik = 0; // consecutive transient failures
     this.okumaSayaci = null;
@@ -107,7 +110,9 @@ export class Dongu {
   gosterim() {
     const m = masaModeli(this.tablo, this.simdi());
     if (!this.bayat || this.sonBasari === null) return m;
-    return { ...m, gun: { ...m.gun, satir: `${m.gun.satir} · ${METIN.gun.sonGuncelleme} ${saat(this.sonBasari)}` } };
+    const ne = METIN.gun.bayat[this.sonHata];
+    const son = `${METIN.gun.sonGuncelleme} ${saat(this.sonBasari)}`;
+    return { ...m, gun: { ...m.gun, satir: `${m.gun.satir} · ${son}${ne ? ` · ${ne}` : ""}` } };
   }
 
   async oku() {
@@ -128,7 +133,8 @@ export class Dongu {
         await this.yukIsle(yuk);
         this.ardisik = 0;
       }
-    } catch {
+    } catch (e) {
+      console.error(`pano: draw failed: ${e && e.message ? e.message : e}`);
       durum = "gecici"; // a draw failed: the mark did not advance, so the next read draws again
     } finally {
       this.ardisik = durum === "gecici" ? this.ardisik + 1 : durum ? this.ardisik : 0;
@@ -164,6 +170,7 @@ export class Dongu {
   async hataIsle(durum) {
     if (this.tablo) {
       this.bayat = true;
+      this.sonHata = durum;
       this.masa.sureleriYenile(this.gosterim());
       return;
     }
@@ -192,12 +199,26 @@ export class Dongu {
   }
 
   async defterAc(slug) {
+    this.istenen = slug;
     try {
       const sayfa = await this.kaynak.sayfa(slug);
+      if (this.istenen !== slug) return; // a later click wins
       this.defter.ac(slug, defterModeli(sayfa, this.model?.koltuklar.find((k) => k.slug === slug), this.simdi()));
     } catch {
-      // nothing to show; the table stays as it is
+      if (this.istenen !== slug) return;
+      this.defterNotu();
     }
+  }
+
+  // A short note at the centre for a few seconds; a connection sentence that is already there stays.
+  defterNotu() {
+    if (this.notVar) return;
+    if (this.defterNotSayaci !== null) this.iptal(this.defterNotSayaci);
+    this.masa.merkezNot(METIN.defter.acilamadi);
+    this.defterNotSayaci = this.zamanla(() => {
+      this.defterNotSayaci = null;
+      if (!this.notVar) this.masa.merkezNot(null);
+    }, 5000);
   }
 }
 
