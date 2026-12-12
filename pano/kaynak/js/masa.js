@@ -360,12 +360,11 @@ export function masaKur(kok, { defterAc }) {
     S.mod = mod;
     belge.body.dataset.mod = mod;
     kok.classList.toggle("mutlak", mod === "tahta");
-    kok.style.height = "";
-    belge.body.style.overflow = "";
-    if (mod === "dar") { dar(); listeKonumla(); belge.documentElement.classList.add("hazir"); return; }
+    if (mod === "dar") { kok.style.height = ""; belge.body.style.overflow = ""; dar(); listeKonumla(); belge.documentElement.classList.add("hazir"); return; }
 
     const soruVar = m.sorular.length > 0;
-    const Hg = kok.clientHeight || pencere.innerHeight - 56; // the visible height: the board's own CSS height, before it grows
+    // The visible height comes from the window, so a grown board is never collapsed to measure it (that would reset the scroll).
+    const Hg = Math.max(200, pencere.innerHeight - kok.offsetTop);
     for (let tur = 0; tur < 3; tur++) {
       const W = kok.clientWidth || pencere.innerWidth;
       const engeller = [];
@@ -407,7 +406,8 @@ export function masaKur(kok, { defterAc }) {
       const { yerler, H } = tahtaDuzeni({ W, Hg, ust, birimler, kayitli: S.kayit, engeller });
       for (const [slug, p] of yerler) yerle(S.koltuk.get(slug), p.x, p.y);
       Object.assign(S, { W, Hg, H, yerler, engeller });
-      kok.style.height = H > Hg ? `${f(H)}px` : "";
+      const yukseklik = H > Hg ? `${f(H)}px` : "";
+      if (kok.style.height !== yukseklik) kok.style.height = yukseklik;
       belge.body.style.overflow = H > Hg ? "auto" : "";
       if ((kok.clientWidth || W) === W) break; // a scrollbar that just appeared narrows the board: place again
     }
@@ -433,6 +433,7 @@ export function masaKur(kok, { defterAc }) {
   // Puts a unit near (x, y): into the nearest free spot, kept and saved.
   function birimiBirak(slug, x, y) {
     const el = S.koltuk.get(slug);
+    if (!el) { S.tut = null; yerlestir(); return; } // the project left the board mid-move
     const w = el.offsetWidth;
     const h = el.offsetHeight;
     const istek = { x: Math.round(sinir(x, TAHTA_KENAR, Math.max(TAHTA_KENAR, S.W - w - TAHTA_KENAR))), y: Math.max(TAHTA_KENAR, Math.round(y)), w, h };
@@ -474,6 +475,7 @@ export function masaKur(kok, { defterAc }) {
     S.tut = null;
     if (!t.surdu) return;
     t.el.classList.remove("tasiniyor");
+    if (!t.el.isConnected) { yerlestir(); return; }
     S.yutZaman = pencere.performance.now(); // the click that follows a drag must not open the booklet
     if (iptal) { yerle(t.el, t.bx, t.by); yerlestir(); } else birimiBirak(t.slug, t.x, t.y);
   }
@@ -562,6 +564,8 @@ export function masaKur(kok, { defterAc }) {
   ekle(kok, "pointermove", surukle);
   ekle(kok, "pointerup", (e) => surukleBitir(e, false));
   ekle(kok, "pointercancel", (e) => surukleBitir(e, true));
+  ekle(kok, "lostpointercapture", (e) => surukleBitir(e, true)); // a pointerup that never came ends the drag too
+  ekle(pencere, "blur", () => { if (S.tut) surukleBitir({ pointerId: S.tut.id }, true); });
   ekle(kok, "keydown", klavyeTasi);
   ekle(kok, "click", (e) => {
     if (pencere.performance.now() - S.yutZaman < 400) { e.stopPropagation(); e.preventDefault(); S.yutZaman = -Infinity; return; }
