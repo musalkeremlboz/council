@@ -20,7 +20,7 @@ KAYNAK = PANO / "kaynak"
 BRAND = KOK / "brand"
 CIKTI = PANO / "cikti"
 
-MODULLER = ("metin", "geometri", "model", "ornek", "kaynak", "cizim", "masa", "defter", "uygulama", "ana")
+MODULLER = ("metin", "geometri", "tahta", "model", "ornek", "kaynak", "cizim", "masa", "defter", "uygulama", "ana")
 
 _ICE_AKTAR = re.compile(r"^import\s*\{[^}\n]*\}\s*from\s*\"\./\w+\.js\";[ \t]*\n?", re.M)
 _BOS_DISA = re.compile(r"^export\s*\{[^}\n]*\};?[ \t]*\n?", re.M)

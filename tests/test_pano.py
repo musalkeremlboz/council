@@ -42,7 +42,8 @@ def test_build_is_one_self_contained_file(tmp_path):
     assert re.search(r'<meta name="claude:search" content="[^"]{80,600}">', html)
     assert not re.search(r'(src|href)="(https?:)?//', html)          # nothing loads from outside
     assert not re.search(r'url\((?!"?data:|#)', html)                  # every font is inlined (url(#id) is local)
-    assert "fetch(" not in html and "XMLHttpRequest" not in html and "localStorage" not in html
+    assert "fetch(" not in html and "XMLHttpRequest" not in html
+    assert html.count("localStorage") == 1 and '"pano.tahta.1"' in html  # only the guarded wrapper touches storage
     assert html.count("@font-face") == 4 and len(html.encode()) < 1_000_000
     assert "\r" not in html
 
