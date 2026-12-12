@@ -108,7 +108,7 @@ body[data-mod="dar"] .arsiv-liste { position: relative; margin-inline-start: 18p
 .arsiv { z-index: 2; margin: 0; display: grid; justify-items: start; gap: var(--ara-2); }
 .arsiv svg { inline-size: 104px; block-size: 20px; overflow: visible; }
 .arsiv circle { fill: var(--zemin); stroke: var(--cizgi-guclu); stroke-width: 3; }
-.arsiv span { font: 400 12px/16px var(--font-mono); color: var(--murekkep-2); }
+.arsiv span { font: 400 12px/16px var(--font-mono); color: var(--murekkep-2); background: var(--zemin); padding-inline: var(--ara-1); } /* the table line stops behind the words */
 
 .taslak { position: absolute; right: var(--ara-8); bottom: var(--ara-4); margin: 0; max-inline-size: 52ch; text-align: right; text-wrap: balance; z-index: 2; font: 400 12px/16px var(--font-mono); color: var(--murekkep-3); }
 
