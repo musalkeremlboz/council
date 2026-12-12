@@ -49,6 +49,14 @@ export const METIN = dondur({
     veProje: "ve",
     projeDaha: "proje daha",
     veBirProjeDaha: "ve bir proje daha",
+    baslik: "Kurul masası",
+    proje: "proje",
+    adim: "adım",
+    adimin: "adımın",
+    adimYok: "Süren iş, adımı yazılmamış",
+    bitti: "bitti",
+    kagitEtiket: "kâğıdı",
+    defteriAc: "defterini aç",
   },
   soru: {
     etiket: "Seni bekleyen soru",
@@ -184,6 +192,18 @@ export function isSozu(kind, state) {
   if (state === "waiting") return METIN.is.waiting;
   if (kind !== "waiting" && Object.hasOwn(METIN.is, kind) && !["bilinmeyen", "stopped", "waiting"].includes(kind)) return METIN.is[kind];
   return METIN.is.bilinmeyen;
+}
+
+const SIRALI_BIR = ["", "birincisi", "ikincisi", "üçüncüsü", "dördüncüsü", "beşincisi", "altıncısı", "yedincisi", "sekizincisi", "dokuzuncusu"];
+const SIRALI_ON = ["", "onuncusu", "yirmincisi", "otuzuncusu", "kırkıncısı", "ellincisi", "altmışıncısı", "yetmişincisi", "seksenincisi", "doksanıncısı"];
+
+// "dördüncüsü" for 4, "on ikincisi" for 12 (as in "yedi adımın dördüncüsü").
+export function siraSozu(n) {
+  if (!Number.isInteger(n) || n < 1 || n > 99) return `${n}.`;
+  const on = Math.floor(n / 10);
+  const bir = n % 10;
+  if (bir === 0) return SIRALI_ON[on];
+  return [on ? ONLAR[on] : "", SIRALI_BIR[bir]].filter(Boolean).join(" ");
 }
 
 export function aileAdi(family) {

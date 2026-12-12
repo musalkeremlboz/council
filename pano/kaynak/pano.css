@@ -33,7 +33,7 @@ body[data-mod="dar"] { overflow: auto; height: auto; }
 
 /* Aşama halkası: oturak */
 .asama { inline-size: 72px; block-size: 72px; z-index: 2; overflow: visible; }
-.asama .bitti-p { fill: none; stroke: var(--murekkep); stroke-width: 6; }
+.asama .bitti-p { fill: none; stroke: var(--murekkep-2); stroke-width: 6; }
 .asama .simdi-p { fill: none; stroke: var(--murekkep); stroke-width: 6; transition: stroke-dasharray var(--sure-sahne) var(--egri-ac); }
 .asama .gelecek-p { fill: none; stroke: var(--cizgi-guclu); stroke-width: 2; }
 .asama .sakin-p { fill: none; stroke: var(--cizgi-guclu); stroke-width: 2; }
@@ -72,6 +72,15 @@ body[data-mod="dar"] { overflow: auto; height: auto; }
   47% { transform: translate(-14px, -2px); } 50% { transform: translate(-14px, 8px); } 72% { transform: translate(8px, 8px); }
   75% { transform: translate(8px, 18px); } 97% { transform: translate(-14px, 18px); } 100% { transform: translate(-14px, -12px); }
 }
+
+.ajan__sira { display: flex; align-items: flex-end; justify-content: center; gap: 4px; }
+.maskot--yar { inline-size: 30px; block-size: 30px; }
+.ajan__fazla { align-self: center; font: 400 12px/16px var(--font-mono); color: var(--murekkep-2); white-space: nowrap; }
+.maskot .don { fill: none; stroke: currentColor; stroke-width: 3; transform-box: fill-box; transform-origin: center; animation: don-c 1200ms linear infinite; }
+@keyframes don-c { to { transform: rotate(1turn); } }
+.soru.kucuk .soru__metin { font-size: 28px; }
+.arsiv-liste .yazi-etiket { margin: var(--ara-2) var(--ara-2) 0; color: var(--murekkep-2); }
+body[data-mod="dar"] .arsiv-liste { position: relative; margin-inline-start: 18px; max-block-size: none; }
 
 /* Kâğıt: köşesi kesik sayfa, üstüne dalgalar yazılır */
 .kagit { z-index: 2; inline-size: 44px; block-size: 58px; padding: 0; border: 0; background: none; cursor: help; -webkit-tap-highlight-color: transparent; }
@@ -256,6 +265,8 @@ button.arsiv:focus-visible { outline: 2px solid var(--kor-metin); outline-offset
 
 /* Reduced motion: every state has a complete still form */
 @media (prefers-reduced-motion: reduce) {
+  .mercek { transform: translate(-14px, -12px); }
+  .maskot .don { animation: none; }
   .mercek, .ajan.yaziyor .kol, .kagit.gel, .ipucu.gel, .yaprak.gel-ileri, .yaprak.gel-geri { animation: none; }
   .kagit .d.yazili, .asama .simdi-p { transition: none; }
 }
