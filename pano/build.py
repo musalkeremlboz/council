@@ -22,7 +22,7 @@ CIKTI = PANO / "cikti"
 
 MODULLER = ("metin", "geometri", "model", "ornek", "kaynak", "cizim", "masa", "defter", "uygulama", "ana")
 
-_ICE_AKTAR = re.compile(r"^import\s[^\n;]*;[ \t]*\n?", re.M)
+_ICE_AKTAR = re.compile(r"^import\s*\{[^}\n]*\}\s*from\s*\"\./\w+\.js\";[ \t]*\n?", re.M)
 _BOS_DISA = re.compile(r"^export\s*\{[^}\n]*\};?[ \t]*\n?", re.M)
 _DISA = re.compile(r"^export\s+(?:default\s+)?", re.M)
 _ADLAR = re.compile(r"^(?:export\s+)?(?:async\s+)?(?:function\*?|const|let|class)\s+([A-Za-z_$][\w$]*)", re.M)
@@ -39,6 +39,8 @@ def paketle(kaynaklar: dict[str, str]) -> str:
                 raise ValueError(f"top-level name {ad!r} is defined in both {goruldu[ad]} and {modul}")
             goruldu[ad] = modul
         kod = _ICE_AKTAR.sub("", kod)
+        if re.search(r"^import\b", kod, re.M):
+            raise ValueError(f"{modul}: an import must be one complete line: import {{ ... }} from \"./x.js\";")
         kod = _BOS_DISA.sub("", kod)
         kod = _DISA.sub("", kod)
         parcalar.append(f"// ---- {modul} ----\n{kod.strip()}\n")

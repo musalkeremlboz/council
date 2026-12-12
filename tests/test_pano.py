@@ -63,3 +63,12 @@ def test_duplicate_top_level_names_are_refused():
 def test_imports_and_exports_are_stripped():
     js = build.paketle({"metin": "export function a() {}", "geometri": 'import { a } from "./metin.js";\nexport const b = a;'})
     assert "import" not in js and "export" not in js and js.index("function a") < js.index("const b")
+
+
+def test_hidden_wins_over_display_rules(tmp_path):
+    assert "[hidden] { display: none !important; }" in _build(tmp_path)
+
+
+def test_multiline_import_is_refused():
+    with pytest.raises(ValueError, match="import"):
+        build.paketle({"metin": "export const a = 1;", "geometri": 'import {\n a\n} from "./metin.js";'})
