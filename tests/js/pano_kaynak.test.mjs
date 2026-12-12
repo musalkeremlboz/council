@@ -609,7 +609,7 @@ function sahteDugme() {
 }
 
 test("uygulama: PENCERE is the planned options", () => {
-  assert.deepEqual(PENCERE, { titleBarStyle: "hiddenInset", dragHeight: 56, backgroundColor: "#111416", width: 1280, height: 800, minWidth: 390, minHeight: 600 });
+  assert.deepEqual(PENCERE, { titleBarStyle: "hiddenInset", dragHeight: 28, backgroundColor: "#111416", width: 1280, height: 800, minWidth: 390, minHeight: 600 });
 });
 
 test("uygulama: inside the app the icon and window options are set once", async () => {
