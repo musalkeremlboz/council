@@ -13,6 +13,12 @@ prints median and 95th percentile wall time of each. Use the interpreter the
 hook is registered with (`--python`), since that is what an agent pays for.
 `COUNCIL_WORKER=1` is set for every run, so nothing is sent to the memory.
 
+With `--board` it times the board's own entry instead (`hook.py board`), with the
+board switched on in a throwaway client config whose address answers nothing and
+the tool alternating between Read and Edit, so every run sends a signal. Claude
+Code runs that entry in the background (`"async": true`): the number is the cost
+of the background process, not time added to a tool call.
+
 ## Host events
 
 The other probe steps were one-off sessions, not scripts: a temporary folder with

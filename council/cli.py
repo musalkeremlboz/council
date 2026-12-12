@@ -72,6 +72,24 @@ def _board_proof(files: list[str]) -> int:
 def _board(a, data: Path) -> int:
     if a.action == "proof":
         return _board_proof(a.files)
+    from . import local
+
+    setup = local.Setup(data)  # this computer's own client config: it may be all there is
+    if not (data / "vault").is_dir():
+        lines = setup.set_board(a.action == "on") if a.action in ("on", "off") else setup.board_status()
+        if lines is None:
+            print(f"council: no memory at {data} (no vault folder there); check --data or COUNCIL_DATA", file=sys.stderr)
+            return 2
+        print("\n".join(lines))
+        return 0
+    code = _board_server(a, data)
+    lines = setup.set_board(a.action == "on") if a.action in ("on", "off") else setup.board_status()
+    if lines:
+        print("\n".join(lines))
+    return code
+
+
+def _board_server(a, data: Path) -> int:
     from .board import api, rules, store
 
     if a.action in ("on", "off"):
@@ -189,7 +207,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     data = Path(a.data).expanduser()
     # `board proof` runs on any computer and talks to the server; the other board actions need the memory itself.
-    if (a.cmd in NEEDS_MEMORY or (a.cmd == "board" and a.action != "proof")) and not (data / "vault").is_dir():
+    if a.cmd in NEEDS_MEMORY and not (data / "vault").is_dir():
         print(f"council: no memory at {data} (no vault folder there); check --data or COUNCIL_DATA", file=sys.stderr)
         return 2
 

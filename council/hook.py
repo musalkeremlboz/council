@@ -4,6 +4,8 @@
 Usage in settings.json: ``python3 ~/.council/hook.py`` for SessionStart, UserPromptSubmit and Stop,
 for PreToolUse on Agent (sub-agent calls) and on the desktop app's start_session (sessions started from one),
 and for PostToolUse on the memory's council_skill, council_rule and council_unlearn (the line the user is shown).
+``python3 ~/.council/hook.py board`` is a separate, async entry that sends the board's live work signals (only
+when the config says ``"board": "on"``); ``board-send`` is its detached child for Antigravity.
 Config: ``~/.config/council/config.json`` -> {"url": "https://host", "token": "..."}; ``"token_file"`` names a
 file that holds the token instead, for hosts that keep secrets in a store of their own.
 """
@@ -14,7 +16,9 @@ import datetime as dt
 import json
 import os
 import re
+import shlex
 import ssl
+import subprocess
 import sys
 import tempfile
 import time
@@ -781,6 +785,7 @@ def stop_check(event: dict, session_info=server_session, reply=block_stop) -> No
         reminded, reviewed = state.get("line", -1), state.get("review_line", -1)
     except (OSError, json.JSONDecodeError, AttributeError):
         reminded = reviewed = -1
+        state = {}
     review_line = reviewed  # where the previous review question stood: skills opened after it are asked about
 
     # Saving something on its own initiative is as good as a review.
@@ -811,11 +816,25 @@ def stop_check(event: dict, session_info=server_session, reply=block_stop) -> No
     if review_due:
         reviewed = max(i for i, _, _ in uses)
         parts.append(review_question(sid, [s for s in info.get("skills") or [] if isinstance(s, str)]))
+    board_told = False
+    if not (isinstance(state, dict) and state.get("board")) and any(n in FILE_TOOLS for _, n, _ in uses):
+        try:
+            if board_on(load_config()):
+                last = [a for a in board_actions(str(event.get("transcript_path", ""))) if a in ("start", "ask", "finish")]
+                text = BOARD_NO_PAPER if not last else BOARD_OPEN_PAPER if last[-1] == "start" else ""
+                if text:
+                    parts.append(text)
+                    board_told = True
+        except Exception:
+            pass
     if not parts:
         return
     try:
         STATE.mkdir(parents=True, exist_ok=True)
-        state_file.write_text(json.dumps({"line": reminded, "review_line": reviewed if review_due else review_line}))
+        saved = {"line": reminded, "review_line": reviewed if review_due else review_line}
+        if board_told or (isinstance(state, dict) and state.get("board")):
+            saved["board"] = True
+        state_file.write_text(json.dumps(saved))
     except OSError:
         pass
     reply("\n\n".join(parts))
@@ -866,6 +885,8 @@ def worker(event: dict) -> bool:
 
 
 def main() -> int:
+    if sys.argv[1:2] in ([BOARD_ARG], [SEND_ARG]):
+        return board_main(sys.argv[1:])
     try:  # bytes, decoded as UTF-8: a text stdin uses the locale's code page on some systems
         event = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     except (ValueError, OSError):  # bad JSON or bytes that are not UTF-8
@@ -927,11 +948,385 @@ def context_for(name: str, sid: str, prompt: str, delegation: bool = True, host:
     if event is not None and name == "UserPromptSubmit" and not machine_sent(prompt):
         if note := session_note(event):
             context += "\n\n" + note
+    if start:
+        try:
+            if board_on(load_config()):
+                context += "\n\n" + BOARD_NOTE
+        except Exception:  # no readable config: the board is off
+            pass
     try:
         context = start_piece(sid, context) if start else with_rest(sid, context)
     except Exception:  # the context is still given, whole, as it always was
         pass
     return context
+
+
+# ---------- the board (optional add-on) ----------
+BOARD_NOTE = (
+    "[Board] The owner follows the work on a live project board. Starting real work: council_board(action=\"start\", "
+    "project=<folder under projects/>, topic=<one plain sentence>, session_id=<yours>). Before waiting for the "
+    "owner's answer: action=\"ask\" with the question. Done: action=\"finish\" with a title, one plain sentence "
+    "and proofs, pictures of what the owner will see (`council board proof FILE` prints the id); nothing to see: "
+    "say how to check it. New plan or stage: action=\"project\"."
+)
+BOARD_NO_PAPER = (
+    "Your work is not on the owner's board. If this finished a piece of work, open a paper with "
+    "council_board(action=\"start\", ...) and close it with action=\"finish\": a title, one plain sentence and a "
+    "proof picture of what the owner will see (`council board proof FILE` prints its id)."
+)
+BOARD_OPEN_PAPER = (
+    "Your paper on the owner's board is still open. If the work is done, close it with "
+    "council_board(action=\"finish\"): a title, one plain sentence and a proof picture of what the owner will see "
+    "(`council board proof FILE` prints its id). If you wait for the owner, use action=\"ask\"."
+)
+
+
+def board_actions(transcript: str) -> list[str]:
+    """The `action` of every council_board call in a session record, in order."""
+    out: list[str] = []
+    try:
+        with open(transcript, encoding="utf-8") as fh:
+            for line in fh:
+                if "council_board" not in line:
+                    continue
+                try:
+                    entry = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(entry, dict):
+                    continue
+                for name, args, _ in calls_of(entry):
+                    if not name.endswith("council_board"):
+                        continue
+                    if isinstance(args, str):
+                        try:
+                            args = json.loads(args)
+                        except json.JSONDecodeError:
+                            continue
+                    if isinstance(args, dict) and isinstance(args.get("action"), str):
+                        out.append(args["action"])
+    except OSError:
+        pass
+    return out
+
+
+# Pano, the live project board. The hook sends only what a work signal may carry: a short session id, the host,
+# the model family and one kind of work. Nothing typed, run or opened ever leaves. This file is copied alone to
+# ~/.council/hook.py, so the constants below are copies of council.board's, kept equal by a test.
+BOARD_KINDS = ("think", "read", "search", "write", "run", "test", "draw", "delegate", "stopped")
+BOARD_HOSTS = ("claude-code", "antigravity", "openbot", "other")
+BOARD_FAMILIES = ("claude", "gemini", "other")
+BEAT = 20  # seconds between signals while the kind stays the same
+BOARD_TIMEOUT = 3.0  # seconds a signal may take; it is sent in the background, so nobody waits for it
+BOARD_ARG = "board"  # `hook.py board`: the entry that sends signals
+SEND_ARG = "board-send"  # `hook.py board-send`: the detached child that sends one signal for Antigravity
+
+_CLAUDE_NAMES = ("claude", "opus", "sonnet", "haiku", "fable", "mythos")
+_SEGMENTS = re.compile(r"&&|\|\||[;|&\n]")
+_ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+_WRAPPERS = ("sudo", "time", "env", "nice", "exec", "command")
+_RUN_PREFIX = ("uv", "poetry", "pipenv")  # followed by `run`
+_RUN_ALONE = ("npx", "bunx")
+_PYTHONS = re.compile(r"python[0-9.]*|py")
+_RUNNERS = ("pytest", "py.test", "tox", "nox", "jest", "vitest", "mocha", "playwright", "unittest")
+_TOOLS_WITH_TEST = ("npm", "pnpm", "yarn", "bun", "go", "cargo", "swift", "dotnet", "deno", "mvn", "gradle",
+                    "gradlew", "make", "xcodebuild")
+_WORKER_PROGRAMS = ("agy", "gemini")
+
+_KIND_BY_TOOL = {
+    **dict.fromkeys(("Read", "NotebookRead", "WebFetch", "BashOutput", "TaskOutput", "LS"), "read"),
+    **dict.fromkeys(("Grep", "Glob", "WebSearch", "ToolSearch"), "search"),
+    **dict.fromkeys(("Edit", "Write", "MultiEdit", "NotebookEdit"), "write"),
+    **dict.fromkeys(("Agent", "Task"), "delegate"),
+    **dict.fromkeys(("TodoWrite", "ExitPlanMode", "EnterPlanMode"), "think"),
+}
+_KIND_BY_MCP = {"start_session": "delegate", **dict.fromkeys(("update_plan", "wrap_up", "mark_chapter"), "think")}
+# Checked in this order against the part of an MCP tool name after its last `__`.
+_MCP_WORDS = (
+    ("draw", ("image", "draw", "diagram", "chart", "canvas", "widget")),
+    ("search", ("search", "find", "query")),
+    ("read", ("read", "get", "list", "fetch", "view", "context", "open")),
+    ("write", ("write", "edit", "create", "update", "upload", "publish", "delete", "log", "session", "rule",
+               "skill", "save", "set")),
+)
+
+
+def board_on(cfg: object) -> bool:
+    """The board is on for this computer only when the client config says exactly "on"."""
+    return isinstance(cfg, dict) and cfg.get("board") == "on"
+
+
+def model_family(model: object) -> str:
+    """The family a model name belongs to; the server uses the same rule."""
+    name = model.lower() if isinstance(model, str) else ""
+    if any(word in name for word in _CLAUDE_NAMES):
+        return "claude"
+    return "gemini" if "gemini" in name else "other"
+
+
+def _base(word: str) -> str:
+    """A program's name without its folder or `.exe`."""
+    name = re.split(r"[\\/]", word)[-1].lower()
+    return name[:-4] if name.endswith(".exe") else name
+
+
+def _words(segment: str) -> tuple[dict, list[str]]:
+    """The environment a command segment sets and its words, with wrappers and runner prefixes peeled off."""
+    try:
+        words = shlex.split(segment)
+    except ValueError:  # an unfinished quote: plain words are still enough to tell
+        words = segment.split()
+    env: dict = {}
+    while words:
+        first, base = words[0], _base(words[0])
+        if _ASSIGN.match(first):
+            name, _, value = first.partition("=")
+            env[name] = value
+            words = words[1:]
+        elif base in _WRAPPERS:
+            words = words[1:]
+        elif (base in _RUN_PREFIX and words[1:2] == ["run"]) or (base == "pnpm" and words[1:2] == ["exec"]) \
+                or (_PYTHONS.fullmatch(base) and words[1:2] == ["-m"]):
+            words = words[2:]
+        elif base in _RUN_ALONE:
+            words = words[1:]
+        else:
+            break
+    return env, words
+
+
+def _segments(command: str) -> list[tuple[dict, list[str]]]:
+    return [_words(part) for part in _SEGMENTS.split(command if isinstance(command, str) else "")]
+
+
+def _tests(words: list[str]) -> bool:
+    if not words:
+        return False
+    base = _base(words[0])
+    if base in _RUNNERS:
+        return True
+    if base in _TOOLS_WITH_TEST:
+        return "test" in words[1:3]
+    return base == "node" and "--test" in words[1:3]
+
+
+def shell_kind(command: str) -> str:
+    """"test" when any part of a shell command runs a test runner, else "run"."""
+    return "test" if any(_tests(words) for _, words in _segments(command)) else "run"
+
+
+def worker_runs(command: str) -> int:
+    """How many parts of a shell command launch a worker: `COUNCIL_WORKER=1` before agy or gemini, or `council delegate`."""
+    count = 0
+    for env, words in _segments(command):
+        if not words:
+            continue
+        base = _base(words[0])
+        if (base in _WORKER_PROGRAMS and env.get("COUNCIL_WORKER") == "1") or (base == "council" and words[1:2] == ["delegate"]):
+            count += 1
+    return count
+
+
+def tool_kind(tool: str, tool_input: object) -> str | None:
+    """The kind of work a Claude Code tool call is; None means send nothing (the board tool, a question to the owner)."""
+    if not isinstance(tool, str) or tool.endswith("council_board") or tool == "AskUserQuestion":
+        return None
+    if tool in ("Bash", "PowerShell"):
+        command = tool_input.get("command") if isinstance(tool_input, dict) else ""
+        command = command if isinstance(command, str) else ""
+        return "delegate" if worker_runs(command) else shell_kind(command)
+    if tool in _KIND_BY_TOOL:
+        return _KIND_BY_TOOL[tool]
+    if "__" in tool:
+        part = tool.rsplit("__", 1)[-1].lower()
+        if part in _KIND_BY_MCP:
+            return _KIND_BY_MCP[part]
+        for kind, words in _MCP_WORDS:
+            if any(word in part for word in words):
+                return kind
+    return "run"
+
+
+def board_host(antigravity: bool) -> str:
+    """The program the session runs in: OpenBot when its marker is set, else by which hook called."""
+    if os.environ.get(HOST_ENV):
+        return "openbot"
+    return "antigravity" if antigravity else "claude-code"
+
+
+def signal_body(session_id: str, host: str, family: str, kind: str, helper: dict | None = None) -> dict:
+    """What one signal says. No command, file name, prompt or path is ever part of it."""
+    body = {"session": session_id.strip()[:8], "host": host, "family": family, "kind": kind}
+    if helper:
+        body["helper"] = helper
+    return body
+
+
+def post_signal(cfg: dict, body: dict, timeout: float = BOARD_TIMEOUT) -> None:
+    """Send one signal. Whatever goes wrong (no network, no token, a 404 from a server without the board), nothing is raised."""
+    try:
+        req = urllib.request.Request(
+            cfg["url"].rstrip("/") + "/api/board/signal",
+            data=json.dumps(body).encode(),
+            headers={"Authorization": f"Bearer {token_of(cfg)}", "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=timeout, context=ssl_context()) as r:
+            r.read()
+    except Exception:
+        pass
+
+
+def _board_file(session_id: str) -> Path:
+    return STATE / f"{session_id[:16]}.board"
+
+
+def board_state(session_id: str) -> dict:
+    """What was last sent for a session: {"kind", "at", "family"}; {} when there is nothing or it cannot be read."""
+    try:
+        state = json.loads(_board_file(session_id).read_text(encoding="utf-8"))
+        return state if isinstance(state, dict) else {}
+    except Exception:
+        return {}
+
+
+def keep_board_state(session_id: str, state: dict) -> None:
+    try:
+        STATE.mkdir(parents=True, exist_ok=True)
+        _board_file(session_id).write_text(json.dumps(state), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _foreground_workers(event: dict) -> int:
+    """How many Gemini workers a foreground shell call launches (a background call's end cannot be seen)."""
+    tool_input = event.get("tool_input")
+    if event.get("tool_name") not in ("Bash", "PowerShell") or not isinstance(tool_input, dict) \
+            or tool_input.get("run_in_background"):
+        return 0
+    command = tool_input.get("command")
+    return worker_runs(command) if isinstance(command, str) else 0
+
+
+def _helper(ident: object, family: str, state: str) -> dict | None:
+    """A helper's start or end; None when there is no id to tell it by. The id is clipped to 64 characters."""
+    ident = str(ident or "").strip()
+    return {"id": ident[:64], "family": family, "state": state} if ident else None
+
+
+def _worker_id(tool_use: str, i: int) -> str:
+    """A worker's helper id: the tool use id clipped first, then `:i`, so the suffix is never cut (64 at most)."""
+    suffix = f":{i}"
+    return tool_use[:64 - len(suffix)] + suffix
+
+
+def _beat_due(state: dict, now: float) -> bool:
+    """Whether BEAT seconds have passed since the last signal sent for a session."""
+    last_at = state.get("at", float("-inf"))
+    return not isinstance(last_at, (int, float)) or now - last_at >= BEAT
+
+
+def board_event(event: dict, send=post_signal, now: float | None = None) -> None:
+    """One Claude Code event, as a signal when it is worth one: on a change of kind, as a heartbeat after BEAT
+    seconds, and always for the owner's message, the stop and a helper's start and end."""
+    cfg = load_config()
+    sid = str(event.get("session_id", "")).strip()
+    if not board_on(cfg) or not sid or worker(event):
+        return
+    now = time.time() if now is None else now
+    state = board_state(sid)
+    name = event.get("hook_event_name", "")
+    family = state.get("family") if isinstance(state.get("family"), str) else ""
+    if not family:
+        found = model_family(main_model(str(event.get("transcript_path", ""))))
+        family = "" if found == "other" else found
+    host = board_host(False)
+    last_kind = state.get("kind", "")
+    beat = _beat_due(state, now)
+    agent = str(event.get("agent_id") or "").strip()  # only blanks counts as none
+    tool_use = str(event.get("tool_use_id") or "").strip()
+    sends: list[tuple[str, dict | None]] = []  # (kind, helper)
+    if name == "UserPromptSubmit":
+        sends.append(("think", None))
+    elif name == "Stop":
+        sends.append(("stopped", None))
+    elif name == "SubagentStart" and agent:
+        sends.append(("delegate", _helper(agent, "claude", "start")))
+    elif name == "SubagentStop" and agent:
+        sends.append(("", _helper(agent, "claude", "end")))
+    elif name == "PreToolUse" and agent:
+        if beat:
+            sends.append(("", None))
+    elif name == "PreToolUse":
+        kind = tool_kind(event.get("tool_name"), event.get("tool_input"))
+        if kind is not None and (kind != last_kind or beat):
+            sends.append((kind, None))
+        if kind is not None and tool_use:
+            sends += [("delegate", _helper(_worker_id(tool_use, i), "gemini", "start"))
+                      for i in range(_foreground_workers(event))]
+    elif name == "PostToolUse" and tool_use:
+        sends += [("", _helper(_worker_id(tool_use, i), "gemini", "end"))
+                  for i in range(_foreground_workers(event))]
+    for kind, helper in sends:
+        send(cfg, signal_body(sid, host, family, kind, helper))
+        if kind:
+            last_kind = kind
+    if sends:
+        keep_board_state(sid, {"kind": last_kind, "at": now, "family": family})
+
+
+def send_later(body: dict) -> None:
+    """Hand one signal to a detached child (`hook.py board-send`) and go on: Antigravity's hooks are synchronous."""
+    try:
+        extra: dict = {"creationflags": 0x00000008 | 0x00000200 | 0x08000000} if os.name == "nt" \
+            else {"start_new_session": True}
+        subprocess.Popen([sys.executable, __file__, SEND_ARG, json.dumps(body)], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, **extra)
+    except Exception:
+        pass
+
+
+def board_turn(event: dict, first: bool, later=None, now: float | None = None) -> None:
+    """One Antigravity event as a signal: `think` when a turn opens, a heartbeat while it goes on, `stopped` at the end."""
+    try:
+        cfg = load_config()
+    except Exception:
+        return
+    sid = str(event.get("conversationId") or "").strip()
+    name = event.get("hookEventName", "")
+    if not board_on(cfg) or not sid or name not in ("PreInvocation", "Stop") or worker(event):
+        return
+    now = time.time() if now is None else now
+    state = board_state(sid)
+    if name == "Stop":
+        kind = "stopped"
+    elif first:
+        kind = "think"
+    elif _beat_due(state, now):
+        kind = ""
+    else:
+        return
+    found = model_family(event.get("modelName"))
+    family = "gemini" if found == "other" else found
+    (later or send_later)(signal_body(sid, board_host(True), family, kind))
+    last_kind = kind or (state.get("kind") if isinstance(state.get("kind"), str) else "")
+    keep_board_state(sid, {"kind": last_kind, "at": now, "family": family})
+
+
+def board_main(argv: list[str]) -> int:
+    """The `board` and `board-send` entries: print nothing, fail nothing, always 0."""
+    try:
+        if argv[0] == SEND_ARG:
+            cfg = load_config()
+            if board_on(cfg):
+                post_signal(cfg, json.loads(argv[1]))
+        elif argv[0] == BOARD_ARG:
+            event = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+            if isinstance(event, dict):
+                board_event(event)
+    except Exception:
+        pass
+    return 0
 
 
 # ---------- Antigravity (Gemini) ----------
@@ -973,16 +1368,28 @@ def hash_of(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:16]
 
 
+def _board_turn_safely(event: dict, first: bool) -> None:
+    try:
+        board_turn(event, first)
+    except Exception:
+        pass
+
+
 def antigravity(event: dict) -> int:
     name = event.get("hookEventName", "")
     sid = str(event.get("conversationId", ""))
     if name == "SessionStart":
         # the model tiers of the delegation note are Claude's; here the note would only mislead
         inject(context_for("SessionStart", sid, "", delegation=False, host=True))
-    elif name == "PreInvocation" and new_turn(sid, event):
-        words = str(event.get("lastUserInput", ""))
-        found = USER_REQUEST.search(words)
-        inject(context_for("UserPromptSubmit", sid, found.group(1) if found else words))
+    elif name == "PreInvocation":
+        first = new_turn(sid, event)
+        if first:
+            words = str(event.get("lastUserInput", ""))
+            found = USER_REQUEST.search(words)
+            inject(context_for("UserPromptSubmit", sid, found.group(1) if found else words))
+        else:
+            print("{}")
+        _board_turn_safely(event, first)
     elif name == "Stop" and event.get("terminationReason", "NO_TOOL_CALL") == "NO_TOOL_CALL":
         said = []
         stop_check({"stop_hook_active": bool(event.get("continuationActive")), "session_id": sid,
@@ -990,6 +1397,8 @@ def antigravity(event: dict) -> int:
         print(json.dumps({"decision": "continue", "reason": said[0]} if said else {}))
     else:
         print("{}")
+    if name == "Stop":
+        _board_turn_safely(event, False)
     return 0
 
 
