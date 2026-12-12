@@ -4,7 +4,9 @@ import { METIN } from "./metin.js";
 
 // The same object on every load, or the page reloads forever. backgroundColor is the dark "zemin".
 // Colour values are written out here: the window options and a canvas cannot read CSS variables.
-export const PENCERE = Object.freeze({ titleBarStyle: "hiddenInset", dragHeight: 56, backgroundColor: "#111416", width: 1280, height: 800, minWidth: 390, minHeight: 600 });
+// dragHeight: the strip at the top that drags the window takes every click in it, so it stays as thin as the
+// traffic lights and pano.css (--serit) keeps every button below it.
+export const PENCERE = Object.freeze({ titleBarStyle: "hiddenInset", dragHeight: 28, backgroundColor: "#111416", width: 1280, height: 800, minWidth: 390, minHeight: 600 });
 
 const KENAR = 256;
 

@@ -887,7 +887,7 @@ body[data-mod="dar"] .arsiv-liste { position: relative; margin-inline-start: 18p
 .arsiv { z-index: 2; margin: 0; display: grid; justify-items: start; gap: var(--ara-2); }
 .arsiv svg { inline-size: 104px; block-size: 20px; overflow: visible; }
 .arsiv circle { fill: var(--zemin); stroke: var(--cizgi-guclu); stroke-width: 3; }
-.arsiv span { font: 400 12px/16px var(--font-mono); color: var(--murekkep-2); }
+.arsiv span { font: 400 12px/16px var(--font-mono); color: var(--murekkep-2); background: var(--zemin); padding-inline: var(--ara-1); } /* the table line stops behind the words */
 
 .taslak { position: absolute; right: var(--ara-8); bottom: var(--ara-4); margin: 0; max-inline-size: 52ch; text-align: right; text-wrap: balance; z-index: 2; font: 400 12px/16px var(--font-mono); color: var(--murekkep-3); }
 
@@ -1022,10 +1022,14 @@ body[data-mod="dar"] .defter__alt .c-dugme span { display: none; }
 .defter { background: var(--zemin); }
 .defter[data-acik] { transition: clip-path var(--sure-sahne) var(--egri-ac), visibility 0s; }
 
-/* Desktop app window: the title bar is ours, so the header is the drag handle */
-.ust { app-region: drag; -webkit-app-region: drag; }
-.ust button, .ust a { app-region: no-drag; -webkit-app-region: no-drag; }
-:root.uygulama .ust { padding-inline-start: 80px; }
+/* Desktop app window: the title bar is ours. The strip at the top (PENCERE.dragHeight) drags the window and
+   takes every click in it, so no button sits there; the traffic lights take the first 80 px on the left. */
+:root.uygulama { --serit: 28px; }
+.ust, .defter__ust { app-region: drag; -webkit-app-region: drag; }
+.ust button, .ust a, .defter__ust button, .defter__ust a { app-region: no-drag; -webkit-app-region: no-drag; }
+:root.uygulama .ust, :root.uygulama .defter__ust { padding-inline-start: 80px; }
+:root.uygulama .defter__ust { padding-block-start: calc(var(--ara-3) + var(--serit)); }
+:root.uygulama .buyuk .c-dugme { inset-block-start: calc(var(--ara-4) + var(--serit)); }
 
 /* One sentence at the centre of the table when there is no data (never ember) */
 .merkez-not { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 4; margin: 0; max-inline-size: 32ch; text-align: center; color: var(--murekkep-2); font: 400 17px/26px var(--font-sans); text-wrap: balance; }
@@ -3164,7 +3168,9 @@ function defterKur(kok, kaynak) {
 
 // The same object on every load, or the page reloads forever. backgroundColor is the dark "zemin".
 // Colour values are written out here: the window options and a canvas cannot read CSS variables.
-const PENCERE = Object.freeze({ titleBarStyle: "hiddenInset", dragHeight: 56, backgroundColor: "#111416", width: 1280, height: 800, minWidth: 390, minHeight: 600 });
+// dragHeight: the strip at the top that drags the window takes every click in it, so it stays as thin as the
+// traffic lights and pano.css (--serit) keeps every button below it.
+const PENCERE = Object.freeze({ titleBarStyle: "hiddenInset", dragHeight: 28, backgroundColor: "#111416", width: 1280, height: 800, minWidth: 390, minHeight: 600 });
 
 const KENAR = 256;
 

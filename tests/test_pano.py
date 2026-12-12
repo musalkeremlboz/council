@@ -84,3 +84,14 @@ def test_no_test_hook_left(tmp_path):
 
 def test_no_desktop_permissions(tmp_path):
     assert "claude-artifacts-manifest" not in _build(tmp_path)
+
+
+def test_app_window_keeps_buttons_out_of_the_drag_strip(tmp_path):
+    # In the installed app the top strip drags the window and swallows clicks: the booklet's close button and
+    # the enlarged proof's button sit below it, and the strip is the same height the window options ask for.
+    html = _build(tmp_path)
+    strip = re.search(r"dragHeight: (\d+)", html).group(1)
+    assert f":root.uygulama {{ --serit: {strip}px; }}" in html
+    assert ":root.uygulama .defter__ust { padding-block-start: calc(var(--ara-3) + var(--serit)); }" in html
+    assert ":root.uygulama .buyuk .c-dugme { inset-block-start: calc(var(--ara-4) + var(--serit)); }" in html
+    assert ".defter__ust button, .defter__ust a { app-region: no-drag" in html
