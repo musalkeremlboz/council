@@ -1098,6 +1098,223 @@ button.arsiv:focus-visible { outline: 2px solid var(--kor-metin); outline-offset
 <script type="module">{
 // ---- metin ----
 // metin: every Turkish string and the word, number and date helpers (Task 2).
+// All fixed text of the page lives in METIN; later modules reference it by path.
+
+function dondur(o) {
+  for (const v of Object.values(o)) if (v && typeof v === "object") dondur(v);
+  return Object.freeze(o);
+}
+
+const METIN = dondur({
+  gun: {
+    bekleniyor: "Bağlantı bekleniyor",
+    sonGuncelleme: "son güncelleme",
+    kimseYok: "masada kimse çalışmıyor",
+    ajanCalisiyor: "ajan çalışıyor",
+    soruBekliyor: "soru seni bekliyor",
+  },
+  is: {
+    think: "düşünüyor",
+    read: "okuyor",
+    search: "arıyor",
+    write: "yazıyor",
+    run: "çalıştırıyor",
+    test: "deniyor",
+    draw: "çiziyor",
+    delegate: "yardımcıya veriyor",
+    stopped: "durdu",
+    waiting: "bekliyor",
+    bilinmeyen: "çalışıyor",
+  },
+  aile: {
+    claude: "Claude",
+    gemini: "Gemini",
+    diger: "Ajan",
+  },
+  durum: {
+    calisiyor: "çalışıyor",
+    bekliyor: "bekliyor",
+    durdu: "durdu",
+    sessiz: "sessiz",
+  },
+  masa: {
+    kimseYok: "masada kimse yok",
+    buradayiz: "buradayız",
+    kagit: "kâğıt",
+    sessizSonIs: "sessiz · son iş",
+    dakikadir: "dakikadır",
+    yardimci: "yardımcı",
+    veYardimci: "ve bir yardımcı",
+    veProje: "ve",
+    projeDaha: "proje daha",
+    veBirProjeDaha: "ve bir proje daha",
+    projeler: "projeler",
+    kagitAcik: "kâğıdı aç",
+    defteriAc: "defteri aç",
+  },
+  soru: {
+    etiket: "Seni bekleyen soru",
+    birDaha: "bir soru daha",
+    ikiDaha: "iki soru daha",
+    daha: "soru daha",
+    cevapla: "Ajana söyle",
+  },
+  arsiv: {
+    eskiProje: "eski proje",
+    eskiProjeler: "eski projeler",
+    veProje: "ve",
+    projeDaha: "proje daha",
+    baslik: "Eski defterler",
+  },
+  defter: {
+    neredeyiz: "Neredeyiz",
+    suAnMasada: "Şu an masada",
+    kalanIsler: "Kalan işler",
+    kimCalisti: "Kim çalıştı",
+    kagit: "Kâğıt",
+    kanit: "kanıt",
+    bitti: "Bitti",
+    yapiliyor: "yapılıyor",
+    goruntuYok: "bu işin görüntüsü yok",
+    secildi: "seçildi",
+    goruntuAcilamadi: "görüntü açılamadı",
+    adimYok: "Bu projenin adımları yazılmadı",
+    kalanYok: "kalan iş yazılmadı",
+    yardimciOnek: "yardımcı olarak",
+    yardimciSon: "kez",
+    onceki: "Önceki",
+    sonraki: "Sonraki",
+    kapat: "Kapat",
+    kendinDene: "Kendin dene",
+    kagitYok: "henüz biten kâğıt yok",
+    yukleniyor: "görüntü getiriliyor",
+  },
+  kanit: {
+    buyut: "görüntüyü büyüt",
+    kucult: "görüntüyü kapat",
+  },
+  hata: {
+    yok: "Pano bu bilgisayarda kapalı görünüyor. COUNCIL'ın kurulu olduğundan emin ol, sonra sayfayı yenile.",
+    bagliDegil: "COUNCIL bağlı değil. Claude'un ayarlarında Bağlayıcılar bölümünden COUNCIL'ı bağla, sonra sayfayı yenile.",
+    izin: "Bu sayfanın COUNCIL'a bakmasına izin verilmemiş. Claude'un ayarlarında Bağlayıcılar bölümünden COUNCIL'a bu sayfa için izin ver.",
+    yenidenGiris: "COUNCIL'ın oturumu kapanmış. Claude'un ayarlarında Bağlayıcılar bölümünden COUNCIL'a yeniden giriş yap.",
+    gecici: "COUNCIL'a şu an ulaşılamıyor. Birazdan kendiliğinden yeniden denenecek.",
+    kapali: "Pano COUNCIL'da kapalı. COUNCIL'ın ayarlarından panoyu açıp sayfayı yenile.",
+    buyuk: "Bu görüntü çok büyük olduğu için açılamadı.",
+  },
+  ornek: {
+    isaret: "Örnek veri",
+  },
+  uygulama: {
+    kur: "Uygulama olarak kur",
+    ac: "Uygulamayı aç",
+  },
+});
+
+const BIRLER = ["", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz"];
+const ONLAR = ["", "on", "yirmi", "otuz", "kırk", "elli", "altmış", "yetmiş", "seksen", "doksan"];
+
+function sayiYazi(n) {
+  if (n === 0) return "hiç";
+  if (!Number.isInteger(n) || n < 0 || n > 99) return String(n);
+  const on = Math.floor(n / 10);
+  const bir = n % 10;
+  return [ONLAR[on], BIRLER[bir]].filter(Boolean).join(" ");
+}
+
+function sure(saniye) {
+  if (!(saniye >= 60)) return null;
+  const dk = Math.floor(saniye / 60);
+  if (dk < 60) return { sayi: dk, birim: "dakika" };
+  const sa = Math.floor(dk / 60);
+  if (sa < 24) return { sayi: sa, birim: "saat" };
+  const gun = Math.floor(sa / 24);
+  if (gun < 14) return { sayi: gun, birim: "gün" };
+  return { sayi: Math.floor(gun / 7), birim: "hafta" };
+}
+
+const EK = { dakika: "dakikadır", saat: "saattir", gün: "gündür", hafta: "haftadır" };
+
+function sureDir(saniye) {
+  const s = sure(saniye);
+  return s ? `${sayiYazi(s.sayi)} ${EK[s.birim]}` : "az önce";
+}
+
+function sureOnce(saniye) {
+  const s = sure(saniye);
+  return s ? `${sayiYazi(s.sayi)} ${s.birim} önce` : "az önce";
+}
+
+const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+const GUNLER = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
+
+function kisaTarih(tarih) {
+  return `${tarih.getDate()} ${AYLAR[tarih.getMonth()]}`;
+}
+
+function gunAdi(tarih) {
+  return `${kisaTarih(tarih)} ${GUNLER[tarih.getDay()]}`;
+}
+
+function gunBasi(d) {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+function gunKusagi(saat24) {
+  if (saat24 >= 5 && saat24 < 11) return "sabah";
+  if (saat24 >= 11 && saat24 < 15) return "öğlen";
+  if (saat24 >= 15 && saat24 < 21) return "akşam";
+  return "gece";
+}
+
+function kagitZamani(ts, simdi) {
+  const d = new Date(ts * 1000);
+  const bugun = new Date(simdi * 1000);
+  const fark = Math.round((gunBasi(bugun) - gunBasi(d)) / 86400000);
+  if (fark === 0) return `bugün ${gunKusagi(d.getHours())}`;
+  if (fark === 1) return `dün ${gunKusagi(d.getHours())}`;
+  return kisaTarih(d);
+}
+
+function saat(ts) {
+  const d = new Date(ts * 1000);
+  return `${d.getHours()}.${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function isSozu(kind, state) {
+  if (kind === "stopped" || state === "stopped") return METIN.is.stopped;
+  if (state === "waiting") return METIN.is.waiting;
+  if (kind !== "waiting" && Object.hasOwn(METIN.is, kind) && !["bilinmeyen", "stopped", "waiting"].includes(kind)) return METIN.is[kind];
+  return METIN.is.bilinmeyen;
+}
+
+function aileAdi(family) {
+  if (family === "claude") return METIN.aile.claude;
+  if (family === "gemini") return METIN.aile.gemini;
+  return METIN.aile.diger;
+}
+
+function kimAdi(kayit) {
+  const ad = String(kayit?.agent ?? "").trim();
+  const aile = String(kayit?.family ?? "");
+  if (ad && ad.toLocaleLowerCase("tr") !== aile.toLocaleLowerCase("tr")) {
+    return ad.charAt(0).toLocaleUpperCase("tr") + ad.slice(1);
+  }
+  return aileAdi(aile);
+}
+
+function gunSatiri({ calisan, soru }) {
+  const parcalar = [];
+  if (calisan > 0) parcalar.push(`${sayiYazi(calisan)} ${METIN.gun.ajanCalisiyor}`);
+  if (soru > 0) parcalar.push(`${sayiYazi(soru)} ${METIN.gun.soruBekliyor}`);
+  return parcalar.length ? parcalar.join(", ") : METIN.gun.kimseYok;
+}
+
+const KACIS = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+
+function kac(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => KACIS[c]);
+}
 
 // ---- geometri ----
 // geometri: pure geometry - layout mode, seat angles, column de-overlap, arcs (Task 4).
