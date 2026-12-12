@@ -184,7 +184,9 @@ class OwnerOAuthProvider:
         if len(self._failures) >= MAX_FAILURES:
             return HTMLResponse(_page("Too many wrong attempts. Wait 15 minutes and try again."), 429)
         record = self.owner_record()
-        if form.get("action") != "approve":
+        # Only the Deny button denies. Enter in the password field, or a password manager that submits the form
+        # itself, sends no button or the first one; the password below is what approves.
+        if form.get("action") == "deny":
             self._q("DELETE FROM pending WHERE id=?", (rid,))
             return RedirectResponse(construct_redirect_uri(str(params.redirect_uri), error="access_denied", state=params.state), 302)
         if not record or not check_password(str(form.get("password", "")), record):
@@ -263,7 +265,7 @@ body{{margin:0;min-height:100vh;display:grid;place-items:center;background:var(-
 main{{width:min(380px,calc(100% - 32px));background:var(--card);border:1px solid var(--line);border-radius:14px;padding:28px}}
 h1{{font-size:20px;margin:0 0 6px;letter-spacing:.04em}} p{{color:var(--mut);margin:0 0 18px}}
 input{{width:100%;box-sizing:border-box;padding:12px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--fg);font-size:16px}}
-.row{{display:flex;gap:10px;margin-top:14px}} button{{flex:1;padding:12px;border-radius:10px;border:1px solid var(--line);font-size:16px;background:transparent;color:var(--fg)}}
+.row{{display:flex;flex-direction:row-reverse;gap:10px;margin-top:14px}} button{{flex:1;padding:12px;border-radius:10px;border:1px solid var(--line);font-size:16px;background:transparent;color:var(--fg)}}
 button.go{{background:var(--acc);border-color:var(--acc);color:#fff}} .err{{color:#d33;margin:0 0 12px}}
 </style></head><body><main>{body}</main></body></html>"""
 
@@ -273,4 +275,4 @@ def _form(rid: str, name: str, host: str, error: str = "") -> str:
     return f"""<h1>COUNCIL</h1><p><b>{name}</b> wants access to your memory. After approval you return to <b>{html.escape(host)}</b>.</p>
 {err}<form method="post" action="/login"><input type="hidden" name="req" value="{html.escape(rid)}">
 <input type="password" name="password" placeholder="Owner password" autocomplete="current-password" autofocus>
-<div class="row"><button name="action" value="deny">Deny</button><button class="go" name="action" value="approve">Approve</button></div></form>"""
+<div class="row"><button class="go" name="action" value="approve">Approve</button><button name="action" value="deny">Deny</button></div></form>"""
