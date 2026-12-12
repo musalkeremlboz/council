@@ -1,4 +1,5 @@
 """Pano page: the node tests of its pure modules, and the build into one self-contained file."""
+import hashlib
 import importlib.util
 import re
 import shutil
@@ -29,7 +30,10 @@ def test_node_tests_pass():
 
 def test_build_is_fresh(tmp_path):
     assert build.main(["--cikti", str(tmp_path)]) == 0
-    assert (tmp_path / "index.html").read_bytes() == (KOK / "pano" / "cikti" / "index.html").read_bytes()
+    # Compare digests: a failed == on two half-megabyte strings makes pytest diff them for many minutes.
+    yeni = hashlib.sha256((tmp_path / "index.html").read_bytes()).hexdigest()
+    eski = hashlib.sha256((KOK / "pano" / "cikti" / "index.html").read_bytes()).hexdigest()
+    assert yeni == eski, "pano/cikti/index.html is not a fresh build: run pano/build.py"
 
 
 def test_build_is_one_self_contained_file(tmp_path):

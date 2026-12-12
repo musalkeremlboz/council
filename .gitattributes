@@ -2,3 +2,6 @@
 # read lines, so a CRLF checkout (Windows) changes both.
 *.js text eol=lf
 *.mjs text eol=lf
+# The built Pano page is compared byte for byte with a fresh build, which always writes LF.
+pano/**/*.html text eol=lf
+pano/**/*.css text eol=lf
