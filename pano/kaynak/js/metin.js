@@ -111,6 +111,7 @@ export const METIN = dondur({
     yenidenGiris: "COUNCIL'ın oturumu kapanmış. Claude'un ayarlarında Bağlayıcılar bölümünden COUNCIL'a yeniden giriş yap.",
     gecici: "COUNCIL'a şu an ulaşılamıyor. Birazdan kendiliğinden yeniden denenecek.",
     kapali: "Pano sunucuda kapalı ya da yanıt vermiyor. Bir ajana panoyu açmasını söyle.",
+    izinDugme: "İzin ver",
     buyuk: "Bu görüntü çok büyük olduğu için açılamadı.",
   },
   ornek: {

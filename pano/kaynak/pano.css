@@ -297,3 +297,5 @@ button.arsiv:focus-visible { outline: 2px solid var(--kor-metin); outline-offset
 .c-isaret[data-isaretli]::before { border-color: var(--murekkep); background: var(--murekkep); }
 .c-isaret[data-isaretli]::after { content: ""; position: absolute; inset-inline-start: 18px; inset-block-start: 14px; inline-size: 6px; block-size: 12px; box-sizing: border-box; border: solid var(--zemin); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .sayfa .bolum-ad, .sayfa p { overflow-wrap: anywhere; }
+.izin-dugme { position: absolute; left: 50%; top: calc(50% + 64px); transform: translateX(-50%); z-index: 4; }
+body[data-mod="dar"] .izin-dugme { position: static; transform: none; display: block; margin: 0 auto var(--ara-8); }

@@ -1076,6 +1076,8 @@ button.arsiv:focus-visible { outline: 2px solid var(--kor-metin); outline-offset
 .c-isaret[data-isaretli]::before { border-color: var(--murekkep); background: var(--murekkep); }
 .c-isaret[data-isaretli]::after { content: ""; position: absolute; inset-inline-start: 18px; inset-block-start: 14px; inline-size: 6px; block-size: 12px; box-sizing: border-box; border: solid var(--zemin); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .sayfa .bolum-ad, .sayfa p { overflow-wrap: anywhere; }
+.izin-dugme { position: absolute; left: 50%; top: calc(50% + 64px); transform: translateX(-50%); z-index: 4; }
+body[data-mod="dar"] .izin-dugme { position: static; transform: none; display: block; margin: 0 auto var(--ara-8); }
 
 </style>
 </head>
@@ -1248,6 +1250,7 @@ const METIN = dondur({
     yenidenGiris: "COUNCIL'ın oturumu kapanmış. Claude'un ayarlarında Bağlayıcılar bölümünden COUNCIL'a yeniden giriş yap.",
     gecici: "COUNCIL'a şu an ulaşılamıyor. Birazdan kendiliğinden yeniden denenecek.",
     kapali: "Pano sunucuda kapalı ya da yanıt vermiyor. Bir ajana panoyu açmasını söyle.",
+    izinDugme: "İzin ver",
     buyuk: "Bu görüntü çok büyük olduğu için açılamadı.",
   },
   ornek: {
@@ -2768,14 +2771,6 @@ function masaKur(kok, { defterAc }) {
   };
 }
 
-// TEMPORARY (removed in Task 7, when ana.js boots the page): draw the sample table when the address ends in #masa-dene.
-if (typeof location !== "undefined" && location.hash === "#masa-dene") {
-  const deneMasa = masaKur(document.getElementById("masa"), { defterAc: () => {} });
-  const deneVeri = ornekVeri();
-  deneMasa.ornekIsaret(METIN.ornek.isaret);
-  deneMasa.ciz(masaModeli(deneVeri.anlik(), Date.now() / 1000), []);
-}
-
 // ---- defter ----
 // defter: the booklet DOM - spreads, turning, keys, proofs on demand, enlarged image (Task 6).
 // Markup strings escape every value from the record with kac(); the DOM work uses textContent and setAttribute only.
@@ -3115,10 +3110,319 @@ function defterKur(kok, kaynak) {
 }
 
 // ---- uygulama ----
-// uygulama: the desktop app - icon, window options, install button (Task 7).
+// uygulama: the desktop app - icon, window options, install button.
+// No permissions are asked; these calls only shape the window the app already has.
+
+// The same object on every load, or the page reloads forever. backgroundColor is the dark "zemin".
+const PENCERE = { titleBarStyle: "hiddenInset", dragHeight: 56, backgroundColor: "#111416", width: 1280, height: 800, minWidth: 390, minHeight: 600 };
+
+const KENAR = 256;
+
+// The emblem on a 256 px canvas: ink on the dark ground, the inner ring in ember (as in the app icon of the brand).
+function amblemPng() {
+  const tuval = document.createElement("canvas");
+  tuval.width = KENAR;
+  tuval.height = KENAR;
+  const g = tuval.getContext("2d");
+  g.fillStyle = PENCERE.backgroundColor;
+  g.fillRect(0, 0, KENAR, KENAR);
+  const olcek = (KENAR * 0.7) / 372;
+  const yerlestir = (c) => {
+    c.translate(KENAR / 2, KENAR / 2);
+    c.scale(olcek, olcek);
+    c.translate(-200, -200);
+    c.lineWidth = 28;
+    c.lineCap = "butt";
+  };
+  const dalga = () => {
+    const y = new Path2D();
+    y.moveTo(144, 200);
+    y.arc(200, 200, 56, Math.PI, 0, false);
+    y.arc(312, 200, 56, Math.PI, 0, true);
+    return y;
+  };
+  // inner ring with the wave cut out of it, drawn on its own layer
+  const katman = document.createElement("canvas");
+  katman.width = KENAR;
+  katman.height = KENAR;
+  const k = katman.getContext("2d");
+  k.save();
+  yerlestir(k);
+  k.strokeStyle = "#E8421F";
+  k.beginPath();
+  k.arc(200, 200, 112, 0, Math.PI * 2);
+  k.stroke();
+  k.globalCompositeOperation = "destination-out";
+  k.lineWidth = 48;
+  k.stroke(dalga());
+  k.restore();
+  g.drawImage(katman, 0, 0);
+  g.save();
+  yerlestir(g);
+  g.strokeStyle = "#F4F5F3";
+  g.beginPath();
+  g.arc(200, 200, 168, Math.PI / 4, Math.PI * 1.75);
+  g.stroke();
+  g.stroke(dalga());
+  g.restore();
+  return tuval.toDataURL("image/png");
+}
+
+// Inside the app window: icon and window options, once. Elsewhere: the install / open button, only when it can work.
+// `ek` lets tests replace the two things that need a browser.
+async function uygulamaKur(desktop, dugme, ek = {}) {
+  const png = ek.png ?? amblemPng;
+  const sinif = ek.sinif ?? (() => document.documentElement.classList.add("uygulama"));
+  if (desktop?.app?.dock) {
+    try { await desktop.app.dock.setIcon(png()); } catch { /* the icon is polish */ }
+    try { await desktop.window?.setOptions(PENCERE); } catch { /* the window keeps its defaults */ }
+    try { sinif(); } catch { /* nothing */ }
+    return;
+  }
+  const kur = desktop?.install;
+  if (!kur) return;
+  let durum = null;
+  try { durum = await kur.state(); } catch { return; }
+  if (durum === "available") {
+    dugme.textContent = METIN.uygulama.kur;
+    dugme.addEventListener("click", async () => { try { await kur.request(); } catch { /* the owner said no or it is gone */ } });
+    dugme.hidden = false;
+  } else if (durum === "installed" && typeof kur.open === "function") {
+    dugme.textContent = METIN.uygulama.ac;
+    dugme.addEventListener("click", async () => { try { await kur.open(); } catch { /* nothing to open */ } });
+    dugme.hidden = false;
+  }
+}
 
 // ---- ana ----
-// ana: boot - pick the source, the refresh loop, visibility, errors, minute tick (Task 7).
+// ana: boot - pick the source, the refresh loop, visibility, errors, minute tick.
+// Reads only through the adapter; never touches storage or any tool but the two read-only ones.
+
+const DAKIKA_MS = 60000;
+const SAKIN_MS = 20000;
+// States where trying every few seconds is pointless: the owner has to do something first.
+const YAVAS_DURUMLAR = new Set(["yok", "bagliDegil", "izin", "yenidenGiris", "kapali"]);
+
+// Which source feeds the page: the sample (forced by #ornek, or when there is no connector) or the live one.
+async function kaynakSec({ hash, claude }) {
+  if (hash === "#ornek" || !claude) return { kaynak: ornekKaynagi(ornekVeri()), not: METIN.ornek.isaret };
+  let mcp = null;
+  try {
+    mcp = (await claude.use?.("mcp")) ?? null;
+  } catch {
+    mcp = null;
+  }
+  if (!mcp) return { kaynak: ornekKaynagi(ornekVeri()), not: METIN.hata.yok };
+  return { kaynak: baglantiKaynagi(mcp), not: null };
+}
+
+// The refresh loop. One read at a time; nothing is read or drawn while the page is hidden.
+class Dongu {
+  constructor({ kaynak, masa, defter, saat: saatFn, gizli, zamanla, iptal }) {
+    this.kaynak = kaynak;
+    this.masa = masa;
+    this.defter = defter;
+    this.saat = saatFn;
+    this.gizli = gizli;
+    this.zamanla = zamanla;
+    this.iptal = iptal;
+    this.izinDugmesi = () => {};
+    this.mark = null;
+    this.tablo = null; // last table payload
+    this.model = null; // its model
+    this.sonDegisim = 0; // page clock, seconds
+    this.skew = 0;
+    this.sonBasari = null; // page clock of the last good read
+    this.bayat = false;
+    this.notVar = false;
+    this.yolda = null;
+    this.okumaSayaci = null;
+    this.dakikaSayaci = null;
+  }
+
+  simdi() {
+    return this.saat() + this.skew;
+  }
+
+  baslat() {
+    if (!this.gizli()) this.dakikaKur();
+    return this.tik();
+  }
+
+  durdur() {
+    this.zamanlariTemizle();
+  }
+
+  zamanlariTemizle() {
+    if (this.okumaSayaci !== null) this.iptal(this.okumaSayaci);
+    if (this.dakikaSayaci !== null) this.iptal(this.dakikaSayaci);
+    this.okumaSayaci = null;
+    this.dakikaSayaci = null;
+  }
+
+  dakikaKur() {
+    if (this.dakikaSayaci !== null) this.iptal(this.dakikaSayaci);
+    this.dakikaSayaci = this.zamanla(() => {
+      this.dakikaSayaci = null;
+      if (this.gizli()) return;
+      if (this.tablo) this.masa.sureleriYenile(this.gosterim());
+      this.dakikaKur();
+    }, DAKIKA_MS);
+  }
+
+  // The page became hidden or visible.
+  gorunurluk() {
+    if (this.gizli()) {
+      this.zamanlariTemizle();
+      return undefined;
+    }
+    this.dakikaKur();
+    return this.tik();
+  }
+
+  tik() {
+    if (this.yolda) return this.yolda;
+    if (this.okumaSayaci !== null) this.iptal(this.okumaSayaci);
+    this.okumaSayaci = null;
+    if (this.gizli()) return Promise.resolve();
+    this.yolda = this.oku().finally(() => { this.yolda = null; });
+    return this.yolda;
+  }
+
+  gosterim() {
+    const m = masaModeli(this.tablo, this.simdi());
+    if (!this.bayat || this.sonBasari === null) return m;
+    return { ...m, gun: { ...m.gun, satir: `${m.gun.satir} · ${METIN.gun.sonGuncelleme} ${saat(this.sonBasari)}` } };
+  }
+
+  async oku() {
+    let yuk;
+    let hata = null;
+    try {
+      yuk = await this.kaynak.anlik(this.mark ?? undefined);
+    } catch (e) {
+      hata = e;
+    }
+    if (this.gizli()) return; // the visible event reads again; nothing is drawn from a hidden page
+    let durum = null;
+    if (hata) {
+      durum = hataDurumu(hata);
+      await this.hataIsle(durum);
+    } else {
+      await this.yukIsle(yuk);
+    }
+    this.sonrakiniKur(durum);
+  }
+
+  async yukIsle(yuk) {
+    const onceki = this.bayat || this.notVar;
+    if (typeof yuk.now === "number") this.skew = yuk.now - this.saat();
+    this.sonBasari = this.simdi();
+    this.bayat = false;
+    if (this.notVar) {
+      this.notVar = false;
+      this.masa.merkezNot(null);
+      this.izinDugmesi(false);
+    }
+    if (!yuk.changed && this.tablo) {
+      if (onceki) this.masa.sureleriYenile(this.gosterim());
+      return;
+    }
+    this.mark = yuk.mark ?? this.mark;
+    this.tablo = yuk;
+    const yeni = masaModeli(yuk, this.simdi());
+    const olaylar = degisimler(this.model, yeni);
+    this.model = yeni;
+    const degisenler = (yuk.projects ?? []).map((p) => p.changed).filter((x) => typeof x === "number");
+    this.sonDegisim = degisenler.length ? Math.max(...degisenler) : this.simdi();
+    this.masa.ciz(yeni, olaylar);
+    await this.defterYenile();
+  }
+
+  async hataIsle(durum) {
+    if (this.tablo) {
+      this.bayat = true;
+      this.masa.sureleriYenile(this.gosterim());
+      return;
+    }
+    this.notVar = true;
+    this.masa.merkezNot(METIN.hata[durum] ?? METIN.hata.gecici);
+    this.izinDugmesi(durum === "izin");
+  }
+
+  sonrakiniKur(durum) {
+    let ms = bekleme({ calisanVar: !!this.model?.calisanVar, sonDegisim: this.sonDegisim, simdi: this.simdi(), gizli: this.gizli() });
+    if (ms !== null && durum && YAVAS_DURUMLAR.has(durum)) ms = SAKIN_MS;
+    if (ms === null) return;
+    this.okumaSayaci = this.zamanla(() => { this.okumaSayaci = null; this.tik(); }, ms);
+  }
+
+  // The open booklet shows a project page; it is re-read only after the table said something changed.
+  async defterYenile() {
+    const slug = this.defter?.acik;
+    if (!slug) return;
+    try {
+      const sayfa = await this.kaynak.sayfa(slug);
+      this.defter.yenile(defterModeli(sayfa, this.model.koltuklar.find((k) => k.slug === slug), this.simdi()));
+    } catch {
+      // the old pages stay; the next change tries again
+    }
+  }
+
+  async defterAc(slug) {
+    try {
+      const sayfa = await this.kaynak.sayfa(slug);
+      this.defter.ac(slug, defterModeli(sayfa, this.model?.koltuklar.find((k) => k.slug === slug), this.simdi()));
+    } catch {
+      // nothing to show; the table stays as it is
+    }
+  }
+}
+
+// "İzin ver": one more try after the owner allowed the page. Lives under the centre sentence.
+function izinDugmesiKur(belge, calistir) {
+  const dugme = belge.createElement("button");
+  dugme.type = "button";
+  dugme.className = "c-dugme c-dugme--k c-dugme--ikincil izin-dugme";
+  dugme.textContent = METIN.hata.izinDugme;
+  dugme.hidden = true;
+  dugme.addEventListener("click", calistir);
+  belge.getElementById("masa").append(dugme);
+  return (goster) => { dugme.hidden = !goster; };
+}
+
+async function ana() {
+  const belge = document;
+  const gunEl = belge.getElementById("gun");
+  gunEl.textContent = METIN.gun.bekleniyor;
+  try { await belge.fonts?.ready; } catch { /* fonts are only polish */ }
+  const claude = typeof window !== "undefined" ? window.claude : undefined;
+
+  // Placeholders until the connection is settled: the table is empty and says so.
+  const dongu = new Dongu({
+    kaynak: null, masa: null, defter: null,
+    saat: () => Date.now() / 1000, gizli: () => belge.hidden,
+    zamanla: (fn, ms) => setTimeout(fn, ms), iptal: (id) => clearTimeout(id),
+  });
+  const { kaynak, not } = await kaynakSec({ hash: location.hash, claude });
+  const defter = defterKur(belge.getElementById("defter"), kaynak);
+  const masa = masaKur(belge.getElementById("masa"), { defterAc: (slug) => dongu.defterAc(slug) });
+  Object.assign(dongu, { kaynak, masa, defter });
+  if (not !== null) {
+    masa.ornekIsaret(METIN.ornek.isaret);
+    if (not === METIN.hata.yok) belge.getElementById("ornek-isaret").title = not;
+  }
+  dongu.izinDugmesi = izinDugmesiKur(belge, () => dongu.tik());
+  belge.addEventListener("visibilitychange", () => dongu.gorunurluk());
+
+  const masaustu = await (async () => {
+    try { return (await claude?.use?.("desktop")) ?? null; } catch { return null; }
+  })();
+  await uygulamaKur(masaustu, belge.getElementById("kur"));
+  await dongu.baslat();
+}
+
+if (typeof document !== "undefined" && typeof location !== "undefined") ana();
 }</script>
 </body>
 </html>

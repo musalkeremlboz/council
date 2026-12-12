@@ -3,8 +3,7 @@
 // Every value from the record reaches markup through kac() and reaches the DOM through textContent or setAttribute.
 import { METIN, kac, sayiYazi } from "./metin.js";
 import { f, pol, kip, koltukAcilari, sutunYerlestir } from "./geometri.js";
-import { soruDaha, projeDaha, masaModeli } from "./model.js";
-import { ornekVeri } from "./ornek.js";
+import { soruDaha, projeDaha } from "./model.js";
 import { maskotSvg, kagitSvg, asamaSvg, kagitlarSvg, korHalka, asamaEtiketi } from "./cizim.js";
 
 const DERECE = 180 / Math.PI;
@@ -661,12 +660,4 @@ export function masaKur(kok, { defterAc }) {
       for (const [h, t, fn] of dinle) h.removeEventListener(t, fn);
     },
   };
-}
-
-// TEMPORARY (removed in Task 7, when ana.js boots the page): draw the sample table when the address ends in #masa-dene.
-if (typeof location !== "undefined" && location.hash === "#masa-dene") {
-  const deneMasa = masaKur(document.getElementById("masa"), { defterAc: () => {} });
-  const deneVeri = ornekVeri();
-  deneMasa.ornekIsaret(METIN.ornek.isaret);
-  deneMasa.ciz(masaModeli(deneVeri.anlik(), Date.now() / 1000), []);
 }

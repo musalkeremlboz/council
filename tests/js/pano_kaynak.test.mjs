@@ -369,3 +369,283 @@ test("sample uses only made-up names", () => {
   for (const y of yasak) assert.ok(!metin.includes(y), y);
   for (const p of t.projects.concat(t.archive)) assert.ok(!yasak.includes(p.slug));
 });
+
+// ---------- Task 7: boot, refresh loop, desktop app ----------
+import { kaynakSec, Dongu } from "../../pano/kaynak/js/ana.js";
+import { uygulamaKur, PENCERE } from "../../pano/kaynak/js/uygulama.js";
+import { METIN, saat } from "../../pano/kaynak/js/metin.js";
+
+const SIMDI = 1_800_000_000;
+const eskiAjan = { name: "Kitaplık", slug: "kitaplik", summary: "x", stages: ["Fikir", "Yapım"], current: 1, papers: 3, changed: SIMDI - 3600, live: [] };
+const calisanAjan = { ...eskiAjan, live: [{ state: "working", kind: "write", family: "claude", agent: "claude", paper: "0a1b2c3d4e5f6071", since: SIMDI - 30 }] };
+const tabloYuk = (mark, projects, extra = {}) => ({ mark, changed: true, now: SIMDI, projects, archive: [], ...extra });
+
+function sahneKur({ kaynakCevap, gizli = false, defterAcik = null } = {}) {
+  const k = { anlikCagri: [], sayfaCagri: [] };
+  const kuyruk = [...kaynakCevap];
+  k.kaynak = {
+    tur: "sahte",
+    anlik(since) {
+      k.anlikCagri.push(since);
+      const c = kuyruk.length > 1 ? kuyruk.shift() : kuyruk[0];
+      return typeof c === "function" ? c() : c instanceof Error ? Promise.reject(c) : Promise.resolve(c);
+    },
+    sayfa(slug) { k.sayfaCagri.push(slug); return Promise.resolve({ project: { name: "Kitaplık", summary: "x", stages: [], current: null, tasks: [], workers: {} }, live: [], papers: [] }); },
+    kanit() { return Promise.reject(new Error("no")); },
+  };
+  k.cizildi = []; k.notlar = []; k.yenilenen = []; k.defterYenile = [];
+  k.masa = {
+    ciz: (m, o) => k.cizildi.push({ m, o }),
+    merkezNot: (t) => k.notlar.push(t),
+    sureleriYenile: (m) => k.yenilenen.push(m),
+    durdur() {},
+    ornekIsaret() {},
+  };
+  k.defter = { get acik() { return defterAcik; }, yenile: (m) => k.defterYenile.push(m), ac() {} };
+  k.zaman = [];
+  k.gizli = gizli;
+  k.saatDeger = SIMDI;
+  k.dongu = new Dongu({
+    kaynak: k.kaynak, masa: k.masa, defter: k.defter,
+    saat: () => k.saatDeger, gizli: () => k.gizli,
+    zamanla: (fn, ms) => { const id = k.zaman.length; k.zaman.push({ fn, ms, id, iptal: false }); return id; },
+    iptal: (id) => { if (k.zaman[id]) k.zaman[id].iptal = true; },
+  });
+  k.bekleyen = () => k.zaman.filter((z) => !z.iptal && z.ms !== 60000);
+  k.sonOkuma = () => k.bekleyen().at(-1);
+  return k;
+}
+const hataKodu = (code) => Object.assign(new Error(code), { code });
+
+test("kaynakSec: hash forces the sample", async () => {
+  const mcp = { callTool: async () => { throw new Error("must not be called"); } };
+  const s = await kaynakSec({ hash: "#ornek", claude: { use: async () => mcp } });
+  assert.equal(s.kaynak.tur, "ornek");
+  assert.equal(s.not, METIN.ornek.isaret);
+  const t = await kaynakSec({ hash: "", claude: undefined });
+  assert.equal(t.kaynak.tur, "ornek");
+  assert.equal(t.not, METIN.ornek.isaret);
+});
+
+test("kaynakSec: null mcp gives the sample with the note", async () => {
+  const s = await kaynakSec({ hash: "", claude: { use: async () => null } });
+  assert.equal(s.kaynak.tur, "ornek");
+  assert.equal(s.not, METIN.hata.yok);
+  const t = await kaynakSec({ hash: "", claude: { use: async () => { throw new Error("nope"); } } });
+  assert.equal(t.not, METIN.hata.yok);
+});
+
+test("kaynakSec: a namespace gives the live source", async () => {
+  const mcp = { callTool: async () => ({ content: [], payload: {} }) };
+  const s = await kaynakSec({ hash: "", claude: { use: async (ad) => { assert.equal(ad, "mcp"); return mcp; } } });
+  assert.equal(s.kaynak.tur, "baglanti");
+  assert.equal(s.not, null);
+});
+
+test("dongu: first read sends no since, second sends the mark", async () => {
+  const k = sahneKur({ kaynakCevap: [tabloYuk("m1", [eskiAjan]), tabloYuk("m2", [eskiAjan])] });
+  await k.dongu.tik();
+  await k.dongu.tik();
+  assert.deepEqual(k.anlikCagri, [undefined, "m1"]);
+});
+
+test("dongu: unchanged answer draws nothing", async () => {
+  const k = sahneKur({ kaynakCevap: [tabloYuk("m1", [eskiAjan]), { mark: "m1", changed: false }] });
+  await k.dongu.tik();
+  await k.dongu.tik();
+  assert.equal(k.cizildi.length, 1);
+  assert.equal(k.anlikCagri[1], "m1");
+});
+
+test("dongu: 4 s while someone works, 20 s when calm", async () => {
+  const k = sahneKur({ kaynakCevap: [tabloYuk("m1", [calisanAjan])] });
+  await k.dongu.tik();
+  assert.equal(k.sonOkuma().ms, 4000);
+  const k2 = sahneKur({ kaynakCevap: [tabloYuk("m1", [eskiAjan])] });
+  await k2.dongu.tik();
+  assert.equal(k2.sonOkuma().ms, 20000);
+  const k3 = sahneKur({ kaynakCevap: [tabloYuk("m1", [{ ...eskiAjan, changed: SIMDI - 60 }])] });
+  await k3.dongu.tik();
+  assert.equal(k3.sonOkuma().ms, 4000, "within two minutes of the last change");
+});
+
+test("dongu: hidden schedules nothing and reads nothing", async () => {
+  const k = sahneKur({ kaynakCevap: [tabloYuk("m1", [eskiAjan])], gizli: true });
+  await k.dongu.baslat();
+  await k.dongu.tik();
+  assert.equal(k.anlikCagri.length, 0);
+  assert.equal(k.cizildi.length, 0);
+  assert.equal(k.zaman.filter((z) => !z.iptal).length, 0);
+});
+
+test("dongu: becoming hidden cancels the timers and visible reads at once", async () => {
+  const k = sahneKur({ kaynakCevap: [tabloYuk("m1", [eskiAjan])] });
+  await k.dongu.baslat();
+  assert.ok(k.zaman.some((z) => !z.iptal));
+  k.gizli = true;
+  k.dongu.gorunurluk();
+  assert.equal(k.zaman.filter((z) => !z.iptal).length, 0);
+  k.gizli = false;
+  await k.dongu.gorunurluk();
+  assert.equal(k.anlikCagri.length, 2);
+  assert.ok(k.bekleyen().length >= 1);
+});
+
+test("dongu: an answer that arrives while hidden is not drawn", async () => {
+  let coz;
+  const k = sahneKur({ kaynakCevap: [() => new Promise((r) => { coz = r; })] });
+  const p = k.dongu.tik();
+  k.gizli = true;
+  coz(tabloYuk("m1", [eskiAjan]));
+  await p;
+  assert.equal(k.cizildi.length, 0);
+  assert.equal(k.bekleyen().length, 0);
+});
+
+test("dongu: keeps the last data and adds the stale note", async () => {
+  const k = sahneKur({ kaynakCevap: [tabloYuk("m1", [eskiAjan]), hataKodu("sayfa_zaman_asimi")] });
+  await k.dongu.tik();
+  k.saatDeger = SIMDI + 30;
+  await k.dongu.tik();
+  assert.equal(k.notlar.length, 0, "no centre sentence once data came");
+  const son = k.yenilenen.at(-1);
+  assert.ok(son.gun.satir.endsWith(`${METIN.gun.sonGuncelleme} ${saat(SIMDI)}`), son.gun.satir);
+  assert.ok(k.sonOkuma(), "the timer keeps going");
+  await k.dongu.tik();
+});
+
+test("dongu: stale note goes away when a read works again", async () => {
+  const k = sahneKur({ kaynakCevap: [tabloYuk("m1", [eskiAjan]), hataKodu("x"), { mark: "m1", changed: false }] });
+  await k.dongu.tik(); await k.dongu.tik(); await k.dongu.tik();
+  assert.ok(!k.yenilenen.at(-1).gun.satir.includes(METIN.gun.sonGuncelleme));
+});
+
+test("dongu: no data and not connected shows the sentence", async () => {
+  const k = sahneKur({ kaynakCevap: [hataKodu("server_not_connected")] });
+  // the live adapter maps codes; here the fake source throws the mapped error as the adapter would
+  k.kaynak.anlik = () => Promise.reject(new KaynakHatasi("bagliDegil"));
+  await k.dongu.tik();
+  assert.equal(k.notlar.at(-1), METIN.hata.bagliDegil);
+  assert.equal(k.sonOkuma().ms, 20000);
+  assert.equal(k.cizildi.length, 0);
+});
+
+test("dongu: a transient error with no data says it will retry; recovery clears the sentence", async () => {
+  const k = sahneKur({ kaynakCevap: [new KaynakHatasi("gecici"), tabloYuk("m1", [eskiAjan])] });
+  await k.dongu.tik();
+  assert.equal(k.notlar.at(-1), METIN.hata.gecici);
+  await k.dongu.tik();
+  assert.equal(k.notlar.at(-1), null);
+});
+
+test("dongu: the permission state offers the button", async () => {
+  const k = sahneKur({ kaynakCevap: [new KaynakHatasi("izin")] });
+  const cagri = [];
+  k.dongu.izinDugmesi = (goster) => cagri.push(goster);
+  await k.dongu.tik();
+  assert.equal(k.notlar.at(-1), METIN.hata.izin);
+  assert.deepEqual(cagri, [true]);
+});
+
+test("dongu: never two reads at once", async () => {
+  let coz;
+  const k = sahneKur({ kaynakCevap: [() => new Promise((r) => { coz = r; })] });
+  const a = k.dongu.tik();
+  const b = k.dongu.tik();
+  coz(tabloYuk("m1", [eskiAjan]));
+  await Promise.all([a, b]);
+  assert.equal(k.anlikCagri.length, 1);
+});
+
+test("dongu: open booklet is re-read only when the table changed", async () => {
+  const k = sahneKur({ kaynakCevap: [tabloYuk("m1", [eskiAjan]), { mark: "m1", changed: false }, tabloYuk("m2", [eskiAjan])], defterAcik: "kitaplik" });
+  await k.dongu.tik();
+  assert.deepEqual(k.sayfaCagri, ["kitaplik"]);
+  await k.dongu.tik();
+  assert.deepEqual(k.sayfaCagri, ["kitaplik"], "unchanged: no page read");
+  await k.dongu.tik();
+  assert.deepEqual(k.sayfaCagri, ["kitaplik", "kitaplik"]);
+  assert.equal(k.defterYenile.length, 2);
+});
+
+test("dongu: a filed sample paper reaches masa.ciz as an event", async () => {
+  const k = sahneKur({ kaynakCevap: [null] });
+  k.kaynak = ornekKaynagi(ornekVeri());
+  k.dongu = new Dongu({ kaynak: k.kaynak, masa: k.masa, defter: k.defter, saat: () => Date.now() / 1000, gizli: () => false, zamanla: () => 0, iptal: () => {} });
+  for (let i = 0; i < 8; i++) await k.dongu.tik();
+  const olaylar = k.cizildi.flatMap((c) => c.o);
+  assert.ok(olaylar.some((o) => o.tur === "dosyalandi"), JSON.stringify(olaylar));
+});
+
+test("dongu: the minute timer refreshes the durations without reading", async () => {
+  const k = sahneKur({ kaynakCevap: [tabloYuk("m1", [eskiAjan])] });
+  await k.dongu.baslat();
+  const dakika = k.zaman.find((z) => z.ms === 60000 && !z.iptal);
+  assert.ok(dakika);
+  const once = k.anlikCagri.length;
+  k.saatDeger += 60;
+  dakika.fn();
+  assert.equal(k.anlikCagri.length, once);
+  assert.equal(k.yenilenen.length, 1);
+});
+
+function sahteMasaustu(durum, uygulamaIci = false) {
+  const cagri = [];
+  const d = {
+    cagri,
+    install: { state: async () => durum, request: async () => { cagri.push("request"); }, open: async () => { cagri.push("open"); } },
+  };
+  if (uygulamaIci) {
+    d.app = { dock: { setIcon: async (u) => cagri.push(["icon", u]) } };
+    d.window = { setOptions: async (o) => cagri.push(["options", o]) };
+  }
+  return d;
+}
+function sahteDugme() {
+  const o = { hidden: true, textContent: "", dinleyici: null, addEventListener(t, f) { if (t === "click") this.dinleyici = f; } };
+  return o;
+}
+
+test("uygulama: PENCERE is the planned options", () => {
+  assert.deepEqual(PENCERE, { titleBarStyle: "hiddenInset", dragHeight: 56, backgroundColor: "#111416", width: 1280, height: 800, minWidth: 390, minHeight: 600 });
+});
+
+test("uygulama: inside the app the icon and window options are set once", async () => {
+  const d = sahteMasaustu("installed", true);
+  const dugme = sahteDugme();
+  await uygulamaKur(d, dugme, { png: () => "data:image/png;base64,AAAA", sinif: () => {} });
+  assert.deepEqual(d.cagri.map((c) => c[0]), ["icon", "options"]);
+  assert.equal(d.cagri[1][1], PENCERE);
+  assert.equal(dugme.hidden, true);
+});
+
+test("uygulama: window options failing does not break the page", async () => {
+  const d = sahteMasaustu("installed", true);
+  d.window.setOptions = async () => { throw new Error("x"); };
+  await uygulamaKur(d, sahteDugme(), { png: () => "data:,", sinif: () => {} });
+});
+
+test("uygulama: outside, available shows the install button and installs on click", async () => {
+  const d = sahteMasaustu("available");
+  const dugme = sahteDugme();
+  await uygulamaKur(d, dugme, {});
+  assert.equal(dugme.hidden, false);
+  assert.equal(dugme.textContent, METIN.uygulama.kur);
+  await dugme.dinleyici();
+  assert.deepEqual(d.cagri, ["request"]);
+});
+
+test("uygulama: installed outside offers to open; unavailable and null stay hidden", async () => {
+  const d = sahteMasaustu("installed");
+  const dugme = sahteDugme();
+  await uygulamaKur(d, dugme, {});
+  assert.equal(dugme.hidden, false);
+  assert.equal(dugme.textContent, METIN.uygulama.ac);
+  await dugme.dinleyici();
+  assert.deepEqual(d.cagri, ["open"]);
+  for (const x of [sahteMasaustu("unavailable"), null, undefined, {}]) {
+    const g = sahteDugme();
+    await uygulamaKur(x, g, {});
+    assert.equal(g.hidden, true);
+  }
+});

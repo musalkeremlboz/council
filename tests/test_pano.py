@@ -72,3 +72,11 @@ def test_hidden_wins_over_display_rules(tmp_path):
 def test_multiline_import_is_refused():
     with pytest.raises(ValueError, match="import"):
         build.paketle({"metin": "export const a = 1;", "geometri": 'import {\n a\n} from "./metin.js";'})
+
+
+def test_no_test_hook_left(tmp_path):
+    assert "#masa-dene" not in _build(tmp_path)
+
+
+def test_no_desktop_permissions(tmp_path):
+    assert "claude-artifacts-manifest" not in _build(tmp_path)
