@@ -199,6 +199,17 @@ test("layout: every card inside the table and none on another, in every layout",
   assert.ok(sinandi > 20);
 });
 
+test("layout: a question from a lower seat puts the ring under the text, the line never climbs through it", () => {
+  for (const seat of [0, 1, 2, 3]) {
+    const y = masaYerlesimi({ W: 1280, H: 744, mod: "genis", kutular: kutular(4), ajanSayilari: [1, 1, 0, 0], soruSeat: seat });
+    const asagi = y.oturak[seat].y > y.cy;
+    assert.equal(y.soru.alt, asagi, `seat ${seat}`);
+    // the line leaves the ring away from the text: downwards when the ring is under it, upwards otherwise
+    if (asagi) assert.ok(y.soru.ip.y2 > y.soru.ip.y1 && y.soru.ip.y1 > y.cy, `seat ${seat}`);
+    else assert.ok(y.soru.ip.y2 < y.soru.ip.y1 && y.soru.ip.y1 < y.cy, `seat ${seat}`);
+  }
+});
+
 test("layout: the question line ends at its seat, none without a question", () => {
   const a = masaYerlesimi({ W: 1280, H: 744, mod: "genis", kutular: kutular(4), ajanSayilari: [1, 1, 0, 0], soruSeat: 2 });
   assert.ok(a.soru.ip);
@@ -318,7 +329,7 @@ test("try link only when https", () => {
   const yok = kagitHtml(dm(sayfaVerisi({ papers: [kagitVeri({ try_link: "javascript:alert(1)" })] })).kagitlar[0]);
   assert.ok(!yok.includes("<a "));
   const var_ = kagitHtml(dm(sayfaVerisi({ papers: [kagitVeri({ try_link: "https://ornek.test/a", try_text: "Kendin dene: <aç>" })] })).kagitlar[0]);
-  assert.ok(var_.includes('<a class="c-dugme c-dugme--ikincil" href="https://ornek.test/a" target="_blank" rel="noopener noreferrer"'));
+  assert.ok(var_.includes('<a class="c-dugme" href="https://ornek.test/a" target="_blank" rel="noopener noreferrer"'));
   assert.ok(var_.includes("Kendin dene: &lt;aç&gt;"));
 });
 

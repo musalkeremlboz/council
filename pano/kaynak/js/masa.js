@@ -166,8 +166,13 @@ export function masaYerlesimi({ W, H, mod, kutular, ajanSayilari, soruSeat }) {
 
   const sw = Math.max(220, Math.min(2 * R * 0.8, 440));
   const kucuk = Hm < 620 || R < 270;
-  const halkaY = cy - (mod === "uzun" ? Math.min(92, R * 0.28) : kucuk ? 60 : 92);
-  const soru = { x: cx - sw / 2, y: halkaY - 44, w: sw, kucuk, ipAci: -90, ip: null };
+  // The ring sits on the side of the waiting seat, so the ember line never crosses the question text:
+  // above the text for an upper seat, under it for a lower one (soru.y is then the block's bottom).
+  const halkaPay = mod === "uzun" ? Math.min(92, R * 0.28) : kucuk ? 60 : 92;
+  const alt = soruSeat >= 0 && !!oturak[soruSeat] && oturak[soruSeat].y > cy;
+  // Under the text the ring sits lower, so the text block keeps clear of the agents at the upper seats.
+  const halkaY = alt ? cy + (mod === "uzun" ? Math.min(120, R * 0.36) : kucuk ? 100 : 120) : cy - halkaPay;
+  const soru = { x: cx - sw / 2, y: alt ? halkaY + 44 : halkaY - 44, w: sw, kucuk, alt, ipAci: -90, ip: null };
   let bekleyen = null;
   if (soruSeat >= 0 && oturak[soruSeat]) {
     const { x: ax, y: ay } = oturak[soruSeat];
@@ -176,16 +181,18 @@ export function masaYerlesimi({ W, H, mod, kutular, ajanSayilari, soruSeat }) {
     const ux = (ax - cx) / L;
     const uy = (ay - halkaY) / L;
     soru.ip = { x1: cx + ux * 8, y1: halkaY + uy * 8, x2: ax - ux * 37, y2: ay - uy * 37 };
-    const px = ax - ux * 84;
-    const py = ay - uy * 84;
+    const yol = Math.min(118, L * 0.55); // far enough from the seat that the name clears its stage ring
+    const px = ax - ux * yol;
+    const py = ay - uy * yol;
     let dx = -uy;
     let dy = ux;
     if (dy < 0) [dx, dy] = [-dx, -dy];
-    bekleyen = { x: px - 52, y: py - 30, gx: px - dx * 64 - 22, gy: py - dy * 64 - 29, ka: null, kr: null, ters: false };
+    // the mascot steps off the line a little, so the line passes beside its name, not through it
+    bekleyen = { x: px + dx * 26 - 52, y: py + dy * 26 - 30, gx: px - dx * 64 - 22, gy: py - dy * 64 - 29, ka: null, kr: null, ters: false };
   }
   return {
     mod, cx, cy, R, H: Hm, oturak, kutu, bag, ajan, soru, bekleyen,
-    arsiv: { x: Math.min(cx + R - 1.5, W - 120), y: cy - 10 },
+    arsiv: { x: Math.min(cx + R - 1.5, W - 136), y: cy - 10 },
   };
 }
 
@@ -459,7 +466,8 @@ export function masaKur(kok, { defterAc }) {
       plan.innerHTML = planSvg(y);
       soruEl.style.width = `${f(y.soru.w)}px`;
       soruEl.classList.toggle("kucuk", y.soru.kucuk);
-      yerle(soruEl, y.soru.x, y.soru.y);
+      soruEl.classList.toggle("alt", y.soru.alt);
+      yerle(soruEl, y.soru.x, y.soru.alt ? y.soru.y - soruEl.offsetHeight : y.soru.y);
       halkaEl.innerHTML = korHalka(y.soru.ipAci, soruVar ? "kor" : "cizgi");
       m.koltuklar.forEach((k, i) => {
         const el = seatler[i];

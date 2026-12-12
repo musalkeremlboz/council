@@ -877,6 +877,7 @@ body[data-mod="dar"] .arsiv-liste { position: relative; margin-inline-start: 18p
 /* Soru: masanın ortası, Kerem'in yeri. Ekrandaki tek kor şey. */
 .soru { z-index: 4; display: grid; justify-items: center; text-align: center; }
 .soru__halka { inline-size: 88px; block-size: 88px; overflow: visible; }
+.mutlak .soru.alt .soru__halka { order: 1; margin-block-start: var(--ara-3); }
 .soru__ust { margin: var(--ara-3) 0 0; color: var(--murekkep-2); }
 .soru__metin { margin: var(--ara-2) 0 0; font: 500 34px/1.12 var(--font-display); letter-spacing: .04em; color: var(--murekkep); text-wrap: balance; }
 .soru__alt { margin: var(--ara-3) 0 0; font: 400 15px/22px var(--font-sans); color: var(--murekkep-2); }
@@ -1009,11 +1010,13 @@ body[data-mod="dar"] .defter__sahne { margin: 0; }
 body[data-mod="dar"] .sayfa { padding: var(--ara-6) var(--ara-4); border-inline: 0; }
 body[data-mod="dar"] .ozet-ust, body[data-mod="dar"] .ozet-alt { grid-template-columns: minmax(0, 1fr); }
 body[data-mod="dar"] .kanit-iki { gap: var(--ara-12); justify-content: flex-start; padding-inline-start: var(--ara-2); }
-body[data-mod="dar"] .ekran__cerceve { block-size: 250px; }
+body[data-mod="dar"] .ekran__cerceve:not(.kare) { block-size: 250px; }
+body[data-mod="dar"] .ekran__cerceve.kare img { max-block-size: 250px; }
 body[data-mod="dar"] .ekran__mercek { display: none; }
 body[data-mod="dar"] .adimlar { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--ara-6); }
 body[data-mod="dar"] .defter__alt .c-dugme { min-width: 0; }
 body[data-mod="dar"] .defter__alt .c-dugme span { display: none; }
+.defter__alt .c-dugme svg, .sayfa__alt .c-dugme svg { inline-size: 18px; block-size: 18px; flex: none; }
 
 /* The booklet is always light and opens a little slower than a menu */
 .defter { background: var(--zemin); }
@@ -2277,8 +2280,13 @@ function masaYerlesimi({ W, H, mod, kutular, ajanSayilari, soruSeat }) {
 
   const sw = Math.max(220, Math.min(2 * R * 0.8, 440));
   const kucuk = Hm < 620 || R < 270;
-  const halkaY = cy - (mod === "uzun" ? Math.min(92, R * 0.28) : kucuk ? 60 : 92);
-  const soru = { x: cx - sw / 2, y: halkaY - 44, w: sw, kucuk, ipAci: -90, ip: null };
+  // The ring sits on the side of the waiting seat, so the ember line never crosses the question text:
+  // above the text for an upper seat, under it for a lower one (soru.y is then the block's bottom).
+  const halkaPay = mod === "uzun" ? Math.min(92, R * 0.28) : kucuk ? 60 : 92;
+  const alt = soruSeat >= 0 && !!oturak[soruSeat] && oturak[soruSeat].y > cy;
+  // Under the text the ring sits lower, so the text block keeps clear of the agents at the upper seats.
+  const halkaY = alt ? cy + (mod === "uzun" ? Math.min(120, R * 0.36) : kucuk ? 100 : 120) : cy - halkaPay;
+  const soru = { x: cx - sw / 2, y: alt ? halkaY + 44 : halkaY - 44, w: sw, kucuk, alt, ipAci: -90, ip: null };
   let bekleyen = null;
   if (soruSeat >= 0 && oturak[soruSeat]) {
     const { x: ax, y: ay } = oturak[soruSeat];
@@ -2287,16 +2295,18 @@ function masaYerlesimi({ W, H, mod, kutular, ajanSayilari, soruSeat }) {
     const ux = (ax - cx) / L;
     const uy = (ay - halkaY) / L;
     soru.ip = { x1: cx + ux * 8, y1: halkaY + uy * 8, x2: ax - ux * 37, y2: ay - uy * 37 };
-    const px = ax - ux * 84;
-    const py = ay - uy * 84;
+    const yol = Math.min(118, L * 0.55); // far enough from the seat that the name clears its stage ring
+    const px = ax - ux * yol;
+    const py = ay - uy * yol;
     let dx = -uy;
     let dy = ux;
     if (dy < 0) [dx, dy] = [-dx, -dy];
-    bekleyen = { x: px - 52, y: py - 30, gx: px - dx * 64 - 22, gy: py - dy * 64 - 29, ka: null, kr: null, ters: false };
+    // the mascot steps off the line a little, so the line passes beside its name, not through it
+    bekleyen = { x: px + dx * 26 - 52, y: py + dy * 26 - 30, gx: px - dx * 64 - 22, gy: py - dy * 64 - 29, ka: null, kr: null, ters: false };
   }
   return {
     mod, cx, cy, R, H: Hm, oturak, kutu, bag, ajan, soru, bekleyen,
-    arsiv: { x: Math.min(cx + R - 1.5, W - 120), y: cy - 10 },
+    arsiv: { x: Math.min(cx + R - 1.5, W - 136), y: cy - 10 },
   };
 }
 
@@ -2570,7 +2580,8 @@ function masaKur(kok, { defterAc }) {
       plan.innerHTML = planSvg(y);
       soruEl.style.width = `${f(y.soru.w)}px`;
       soruEl.classList.toggle("kucuk", y.soru.kucuk);
-      yerle(soruEl, y.soru.x, y.soru.y);
+      soruEl.classList.toggle("alt", y.soru.alt);
+      yerle(soruEl, y.soru.x, y.soru.alt ? y.soru.y - soruEl.offsetHeight : y.soru.y);
       halkaEl.innerHTML = korHalka(y.soru.ipAci, soruVar ? "kor" : "cizgi");
       m.koltuklar.forEach((k, i) => {
         const el = seatler[i];
@@ -2867,6 +2878,9 @@ function dKanitlar(k, kanitlar) {
 }
 
 // A finished paper's page. No ember anywhere on it.
+// The arrow of a link that leaves the page (as on the "Sonraki" button).
+const OK_SAG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="4" y1="12" x2="20" y2="12"/><line x1="14" y1="6" x2="20" y2="12"/><line x1="14" y1="18" x2="20" y2="12"/></svg>`;
+
 function kagitHtml(k) {
   const kanitlar = k.kanitlar.filter((p) => p.image || p.text);
   const govde = kanitlar.length
@@ -2874,7 +2888,7 @@ function kagitHtml(k) {
     : `<p class="sayfa__cumle sayfa__cumle--b">${kac(k.cumle)}</p><p class="not-satir">${kac(METIN.defter.goruntuYok)}</p>`;
   const cumle = kanitlar.length ? `<p class="sayfa__cumle">${kac(k.cumle)}</p>` : "";
   const dene = k.dene
-    ? `<a class="c-dugme c-dugme--ikincil" href="${kac(k.dene.adres)}" target="_blank" rel="noopener noreferrer">${kac(k.dene.metin)}</a>`
+    ? `<a class="c-dugme" href="${kac(k.dene.adres)}" target="_blank" rel="noopener noreferrer"><span>${kac(k.dene.metin)}</span>${OK_SAG}</a>`
     : "";
   return `<article class="sayfa" aria-label="${kac(`${METIN.defter.kagit} ${k.no}`)}">`
     + `<p class="sayfa__ust"><span>${kac(k.ust)}</span>${kanitlar.length ? `<span>${METIN.defter.kanit}</span>` : ""}</p>`

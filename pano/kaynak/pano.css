@@ -98,6 +98,7 @@ body[data-mod="dar"] .arsiv-liste { position: relative; margin-inline-start: 18p
 /* Soru: masanın ortası, Kerem'in yeri. Ekrandaki tek kor şey. */
 .soru { z-index: 4; display: grid; justify-items: center; text-align: center; }
 .soru__halka { inline-size: 88px; block-size: 88px; overflow: visible; }
+.mutlak .soru.alt .soru__halka { order: 1; margin-block-start: var(--ara-3); }
 .soru__ust { margin: var(--ara-3) 0 0; color: var(--murekkep-2); }
 .soru__metin { margin: var(--ara-2) 0 0; font: 500 34px/1.12 var(--font-display); letter-spacing: .04em; color: var(--murekkep); text-wrap: balance; }
 .soru__alt { margin: var(--ara-3) 0 0; font: 400 15px/22px var(--font-sans); color: var(--murekkep-2); }
@@ -230,11 +231,13 @@ body[data-mod="dar"] .defter__sahne { margin: 0; }
 body[data-mod="dar"] .sayfa { padding: var(--ara-6) var(--ara-4); border-inline: 0; }
 body[data-mod="dar"] .ozet-ust, body[data-mod="dar"] .ozet-alt { grid-template-columns: minmax(0, 1fr); }
 body[data-mod="dar"] .kanit-iki { gap: var(--ara-12); justify-content: flex-start; padding-inline-start: var(--ara-2); }
-body[data-mod="dar"] .ekran__cerceve { block-size: 250px; }
+body[data-mod="dar"] .ekran__cerceve:not(.kare) { block-size: 250px; }
+body[data-mod="dar"] .ekran__cerceve.kare img { max-block-size: 250px; }
 body[data-mod="dar"] .ekran__mercek { display: none; }
 body[data-mod="dar"] .adimlar { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--ara-6); }
 body[data-mod="dar"] .defter__alt .c-dugme { min-width: 0; }
 body[data-mod="dar"] .defter__alt .c-dugme span { display: none; }
+.defter__alt .c-dugme svg, .sayfa__alt .c-dugme svg { inline-size: 18px; block-size: 18px; flex: none; }
 
 /* The booklet is always light and opens a little slower than a menu */
 .defter { background: var(--zemin); }

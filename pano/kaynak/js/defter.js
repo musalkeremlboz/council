@@ -95,6 +95,9 @@ function dKanitlar(k, kanitlar) {
 }
 
 // A finished paper's page. No ember anywhere on it.
+// The arrow of a link that leaves the page (as on the "Sonraki" button).
+const OK_SAG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="4" y1="12" x2="20" y2="12"/><line x1="14" y1="6" x2="20" y2="12"/><line x1="14" y1="18" x2="20" y2="12"/></svg>`;
+
 export function kagitHtml(k) {
   const kanitlar = k.kanitlar.filter((p) => p.image || p.text);
   const govde = kanitlar.length
@@ -102,7 +105,7 @@ export function kagitHtml(k) {
     : `<p class="sayfa__cumle sayfa__cumle--b">${kac(k.cumle)}</p><p class="not-satir">${kac(METIN.defter.goruntuYok)}</p>`;
   const cumle = kanitlar.length ? `<p class="sayfa__cumle">${kac(k.cumle)}</p>` : "";
   const dene = k.dene
-    ? `<a class="c-dugme c-dugme--ikincil" href="${kac(k.dene.adres)}" target="_blank" rel="noopener noreferrer">${kac(k.dene.metin)}</a>`
+    ? `<a class="c-dugme" href="${kac(k.dene.adres)}" target="_blank" rel="noopener noreferrer"><span>${kac(k.dene.metin)}</span>${OK_SAG}</a>`
     : "";
   return `<article class="sayfa" aria-label="${kac(`${METIN.defter.kagit} ${k.no}`)}">`
     + `<p class="sayfa__ust"><span>${kac(k.ust)}</span>${kanitlar.length ? `<span>${METIN.defter.kanit}</span>` : ""}</p>`
