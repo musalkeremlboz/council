@@ -1,3 +1,10 @@
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 from council import board, hook
@@ -60,3 +67,157 @@ def test_board_host(monkeypatch):
     assert hook.board_host(False) == "claude-code" and hook.board_host(True) == "antigravity"
     monkeypatch.setenv("OPENBOT_AGENT_PROCESS", "1")
     assert hook.board_host(False) == hook.board_host(True) == "openbot"
+
+
+import json, os, subprocess, sys, shutil
+from pathlib import Path
+
+S = "0a1b2c3d-1111-4222-8333-444455556666"
+ON = {"url": "https://m.example", "token": "t", "board": "on"}
+
+
+@pytest.fixture
+def sent(monkeypatch):
+    monkeypatch.setattr(hook, "load_config", lambda: dict(ON))
+    out = []
+    return out, lambda e, t: hook.board_event(e, send=lambda cfg, body: out.append(body), now=t)
+
+
+def ev(name, **kw):
+    return {"hook_event_name": name, "session_id": S, "transcript_path": "", **kw}
+
+
+def body(kind, family="", **kw):
+    return {"session": "0a1b2c3d", "host": "claude-code", "family": family, "kind": kind, **kw}
+
+
+def test_change_or_heartbeat(sent):
+    out, run = sent
+    run(ev("PreToolUse", tool_name="Read"), 0)
+    run(ev("PreToolUse", tool_name="Read"), 5)          # same kind, too soon
+    run(ev("PreToolUse", tool_name="Grep"), 6)          # changed
+    run(ev("PreToolUse", tool_name="Glob"), 26.1)       # same kind, BEAT passed
+    assert out == [body("read"), body("search"), body("search")]
+
+
+def test_message_and_stop_always_go(sent):
+    out, run = sent
+    for t in (0, 1):
+        run(ev("UserPromptSubmit", prompt="secret prompt words"), t)
+        run(ev("Stop"), t)
+    assert [b["kind"] for b in out] == ["think", "stopped", "think", "stopped"]
+
+
+def test_off_or_worker_sends_and_writes_nothing(monkeypatch, sent):
+    out, run = sent
+    monkeypatch.setattr(hook, "load_config", lambda: {"url": "https://m.example", "token": "t"})
+    run(ev("PreToolUse", tool_name="Read"), 0)
+    monkeypatch.setattr(hook, "load_config", lambda: dict(ON))
+    monkeypatch.setenv("COUNCIL_WORKER", "1")
+    run(ev("PreToolUse", tool_name="Read"), 0)
+    assert out == [] and not hook.STATE.exists()
+
+
+def test_the_board_tool_and_asking_send_nothing(sent):
+    out, run = sent
+    run(ev("PreToolUse", tool_name="mcp__council__council_board", tool_input={"action": "ask"}), 0)
+    run(ev("PreToolUse", tool_name="AskUserQuestion"), 1)
+    assert out == []
+
+
+def test_family_from_the_session_record(sent, tmp_path):
+    out, run = sent
+    record = tmp_path / "s.jsonl"
+    record.write_text(json.dumps({"type": "assistant", "message": {"model": "claude-opus-5-5"}}) + "\n", encoding="utf-8")
+    run(ev("PreToolUse", tool_name="Read", transcript_path=str(record)), 0)
+    record.unlink()  # read once, then kept in the state
+    run(ev("PreToolUse", tool_name="Edit", transcript_path=str(record)), 1)
+    assert [b["family"] for b in out] == ["claude", "claude"]
+
+
+def test_sub_agent_is_a_helper_and_its_tools_are_heartbeats(sent):
+    out, run = sent
+    run(ev("SubagentStart", agent_id="a1b2c3d4e5f60718", agent_type="general-purpose"), 0)
+    run(ev("PreToolUse", tool_name="Read", agent_id="a1b2c3d4e5f60718"), 1)
+    run(ev("PreToolUse", tool_name="Edit", agent_id="a1b2c3d4e5f60718"), 21)
+    run(ev("SubagentStop", agent_id="a1b2c3d4e5f60718"), 22)
+    helper = {"id": "a1b2c3d4e5f60718", "family": "claude"}
+    assert out == [body("delegate", helper={**helper, "state": "start"}), body(""),
+                   body("", helper={**helper, "state": "end"})]
+
+
+def test_gemini_workers_in_a_shell_command(sent):
+    out, run = sent
+    cmd = {"command": "COUNCIL_WORKER=1 agy -p a & COUNCIL_WORKER=1 agy -p b & wait"}
+    run(ev("PreToolUse", tool_name="Bash", tool_input=cmd, tool_use_id="toolu_01ExampleExample"), 0)
+    run(ev("PostToolUse", tool_name="Bash", tool_input=cmd, tool_use_id="toolu_01ExampleExample"), 9)
+    run(ev("PostToolUse", tool_name="Bash", tool_input={"command": "ls"}, tool_use_id="toolu_02"), 10)
+    run(ev("PreToolUse", tool_name="Bash", tool_input={**cmd, "run_in_background": True}, tool_use_id="toolu_03"), 40)
+    ids = [b["helper"]["id"] for b in out if "helper" in b]
+    states = [b["helper"]["state"] for b in out if "helper" in b]
+    assert ids == ["toolu_01ExampleExample:0", "toolu_01ExampleExample:1"] * 2 and states == ["start"] * 2 + ["end"] * 2
+    assert {b["helper"]["family"] for b in out if "helper" in b} == {"gemini"}
+    assert out[-1] == body("delegate")  # in the background: the kind, no helper
+
+
+def test_no_command_text_leaves(sent):
+    out, run = sent
+    run(ev("PreToolUse", tool_name="Bash", tool_input={"command": "API_KEY=supersecret42 pytest /home/someone/x.py"}), 0)
+    run(ev("PreToolUse", tool_name="Read", tool_input={"file_path": "/home/someone/diary.md"}), 1)
+    wire = json.dumps(out)
+    assert out and not any(word in wire for word in ("supersecret42", "someone", "diary", "pytest"))
+    for b in out:
+        assert set(b) <= {"session", "host", "family", "kind", "helper"} and len(json.dumps(b)) <= 4096
+
+
+def test_post_signal_never_raises():
+    for cfg in ({"url": "http://127.0.0.1:9", "token": "t"}, {}, {"url": "not a url", "token": "t"}, None):
+        assert hook.post_signal(cfg, {"session": "0a1b2c3d"}, timeout=0.5) is None
+
+
+def test_waiting_survives_the_hook_end_to_end(board_app, sent):
+    from test_board_api import call
+    c, store, mcp = board_app
+    out, run = sent
+    store.write("projects/ev/project.md", "# Ev\n")
+    call(mcp, "council_board", action="start", project="ev", topic="Kapı zili", kind="write", session_id=S)
+    call(mcp, "council_board", action="ask", question="Hangi renk?", session_id=S)
+    run(ev("PreToolUse", tool_name="mcp__council__council_board", tool_input={"action": "ask"}), 0)
+    run(ev("Stop"), 1)
+    for b in out:
+        assert c.post("/api/board/signal", json=b).json() == {}
+    assert call(mcp, "council_board_read")["projects"][0]["live"][0]["state"] == "waiting"
+    assert c.post("/api/board/signal", json=body("read")).json() == {}
+    assert call(mcp, "council_board_read")["projects"][0]["live"][0]["state"] == "working"
+
+
+def config_file(tmp_path, url="http://127.0.0.1:9"):
+    f = tmp_path / "cfg.json"
+    f.write_text(json.dumps({"url": url, "token": "t", "board": "on"}), encoding="utf-8")
+    return f
+
+
+def test_the_board_process_prints_nothing_and_exits_0(tmp_path):
+    env = {**os.environ, "COUNCIL_CONFIG": str(config_file(tmp_path)), "HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
+    env.pop("COUNCIL_WORKER", None)
+    for stdin in (json.dumps(ev("PreToolUse", tool_name="Read")), "not json", "[]"):
+        done = subprocess.run([sys.executable, hook.__file__, "board"], input=stdin.encode(), env=env,
+                              capture_output=True, timeout=20)
+        assert done.returncode == 0 and done.stdout == b"" and done.stderr == b""
+
+
+def test_the_lone_hook_file_runs(tmp_path):
+    lone = tmp_path / "lone" / "hook.py"
+    lone.parent.mkdir()
+    shutil.copyfile(hook.__file__, lone)
+    env = {"COUNCIL_CONFIG": str(config_file(tmp_path)), "HOME": str(tmp_path), "USERPROFILE": str(tmp_path),
+           "PATH": os.environ.get("PATH", ""), "SYSTEMROOT": os.environ.get("SYSTEMROOT", "")}
+    done = subprocess.run([sys.executable, "-I", str(lone), "board"], cwd=tmp_path / "lone",
+                          input=json.dumps(ev("Stop")).encode(), env=env, capture_output=True, timeout=20)
+    assert done.returncode == 0 and done.stderr == b""
+
+
+def test_no_argument_is_todays_hook(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["hook.py"])
+    monkeypatch.setattr(sys, "stdin", type("I", (), {"buffer": __import__("io").BytesIO(b'{"hook_event_name": "PreToolUse", "tool_name": "Read"}')})())
+    assert hook.main() == 0 and capsys.readouterr().out == ""

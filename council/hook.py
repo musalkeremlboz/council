@@ -4,6 +4,8 @@
 Usage in settings.json: ``python3 ~/.council/hook.py`` for SessionStart, UserPromptSubmit and Stop,
 for PreToolUse on Agent (sub-agent calls) and on the desktop app's start_session (sessions started from one),
 and for PostToolUse on the memory's council_skill, council_rule and council_unlearn (the line the user is shown).
+``python3 ~/.council/hook.py board`` is a separate, async entry that sends the board's live work signals (only
+when the config says ``"board": "on"``); ``board-send`` is its detached child for Antigravity.
 Config: ``~/.config/council/config.json`` -> {"url": "https://host", "token": "..."}; ``"token_file"`` names a
 file that holds the token instead, for hosts that keep secrets in a store of their own.
 """
@@ -867,6 +869,8 @@ def worker(event: dict) -> bool:
 
 
 def main() -> int:
+    if sys.argv[1:2] in ([BOARD_ARG], [SEND_ARG]):
+        return board_main(sys.argv[1:])
     try:  # bytes, decoded as UTF-8: a text stdin uses the locale's code page on some systems
         event = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     except (ValueError, OSError):  # bad JSON or bytes that are not UTF-8
@@ -1078,6 +1082,126 @@ def board_host(antigravity: bool) -> str:
     if os.environ.get(HOST_ENV):
         return "openbot"
     return "antigravity" if antigravity else "claude-code"
+
+
+def signal_body(session_id: str, host: str, family: str, kind: str, helper: dict | None = None) -> dict:
+    """What one signal says. No command, file name, prompt or path is ever part of it."""
+    body = {"session": session_id.strip()[:8], "host": host, "family": family, "kind": kind}
+    if helper:
+        body["helper"] = helper
+    return body
+
+
+def post_signal(cfg: dict, body: dict, timeout: float = BOARD_TIMEOUT) -> None:
+    """Send one signal. Whatever goes wrong (no network, no token, a 404 from a server without the board), nothing is raised."""
+    try:
+        req = urllib.request.Request(
+            cfg["url"].rstrip("/") + "/api/board/signal",
+            data=json.dumps(body).encode(),
+            headers={"Authorization": f"Bearer {token_of(cfg)}", "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=timeout, context=ssl_context()) as r:
+            r.read()
+    except Exception:
+        pass
+
+
+def _board_file(session_id: str) -> Path:
+    return STATE / f"{session_id[:16]}.board"
+
+
+def board_state(session_id: str) -> dict:
+    """What was last sent for a session: {"kind", "at", "family"}; {} when there is nothing or it cannot be read."""
+    try:
+        state = json.loads(_board_file(session_id).read_text(encoding="utf-8"))
+        return state if isinstance(state, dict) else {}
+    except Exception:
+        return {}
+
+
+def keep_board_state(session_id: str, state: dict) -> None:
+    try:
+        STATE.mkdir(parents=True, exist_ok=True)
+        _board_file(session_id).write_text(json.dumps(state), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _foreground_workers(event: dict) -> int:
+    """How many Gemini workers a foreground shell call launches (a background call's end cannot be seen)."""
+    tool_input = event.get("tool_input")
+    if event.get("tool_name") not in ("Bash", "PowerShell") or not isinstance(tool_input, dict) \
+            or tool_input.get("run_in_background"):
+        return 0
+    command = tool_input.get("command")
+    return worker_runs(command) if isinstance(command, str) else 0
+
+
+def board_event(event: dict, send=post_signal, now: float | None = None) -> None:
+    """One Claude Code event, as a signal when it is worth one: on a change of kind, as a heartbeat after BEAT
+    seconds, and always for the owner's message, the stop and a helper's start and end."""
+    cfg = load_config()
+    sid = str(event.get("session_id", "")).strip()
+    if not board_on(cfg) or not sid or worker(event):
+        return
+    now = time.time() if now is None else now
+    state = board_state(sid)
+    name = event.get("hook_event_name", "")
+    family = state.get("family") if isinstance(state.get("family"), str) else ""
+    if not family:
+        found = model_family(main_model(str(event.get("transcript_path", ""))))
+        family = "" if found == "other" else found
+    host = board_host(False)
+    last_kind = state.get("kind", "")
+    last_at = state.get("at", float("-inf"))
+    beat = not isinstance(last_at, (int, float)) or now - last_at >= BEAT
+    agent = event.get("agent_id")
+    tool_use = str(event.get("tool_use_id", ""))
+    sends: list[tuple[str, dict | None]] = []  # (kind, helper)
+    if name == "UserPromptSubmit":
+        sends.append(("think", None))
+    elif name == "Stop":
+        sends.append(("stopped", None))
+    elif name == "SubagentStart" and agent:
+        sends.append(("delegate", {"id": str(agent), "family": "claude", "state": "start"}))
+    elif name == "SubagentStop" and agent:
+        sends.append(("", {"id": str(agent), "family": "claude", "state": "end"}))
+    elif name == "PreToolUse" and agent:
+        if beat:
+            sends.append(("", None))
+    elif name == "PreToolUse":
+        kind = tool_kind(event.get("tool_name"), event.get("tool_input"))
+        if kind is not None and (kind != last_kind or beat):
+            sends.append((kind, None))
+        if kind is not None:
+            sends += [("delegate", {"id": f"{tool_use}:{i}", "family": "gemini", "state": "start"})
+                      for i in range(_foreground_workers(event))]
+    elif name == "PostToolUse":
+        sends += [("", {"id": f"{tool_use}:{i}", "family": "gemini", "state": "end"})
+                  for i in range(_foreground_workers(event))]
+    for kind, helper in sends:
+        send(cfg, signal_body(sid, host, family, kind, helper))
+        if kind:
+            last_kind = kind
+    if sends:
+        keep_board_state(sid, {"kind": last_kind, "at": now, "family": family})
+
+
+def board_main(argv: list[str]) -> int:
+    """The `board` and `board-send` entries: print nothing, fail nothing, always 0."""
+    try:
+        if argv[0] == SEND_ARG:
+            cfg = load_config()
+            if board_on(cfg):
+                post_signal(cfg, json.loads(argv[1]))
+        elif argv[0] == BOARD_ARG:
+            event = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+            if isinstance(event, dict):
+                board_event(event)
+    except Exception:
+        pass
+    return 0
 
 
 # ---------- Antigravity (Gemini) ----------
