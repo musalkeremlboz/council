@@ -1151,6 +1151,7 @@ const METIN = dondur({
   },
   soru: {
     etiket: "Seni bekleyen soru",
+    yanit: "yanıtını bekliyor",
     birDaha: "bir soru daha",
     ikiDaha: "iki soru daha",
     daha: "soru daha",
@@ -1313,10 +1314,229 @@ function kac(s) {
 }
 
 // ---- geometri ----
-// geometri: pure geometry - layout mode, seat angles, column de-overlap, arcs (Task 4).
+// geometri: pure geometry - layout mode, seat angles, column de-overlap, arcs.
+// Angles are in degrees, 0 = right, growing clockwise (SVG). The table's mouth is the open side of the C, -45..45.
+
+const KART_YUKSEKLIGI = 128; // one folder card plus the gap below it
+const BASLIK = 56; // the header above the table
+const SAG_ACILAR = [315, 45, 285, 75];
+const UZUN_ACILAR = [240, 300, 60, 120];
+
+const f = (n) => Math.round(n * 100) / 100;
+const rad = (a) => (a * Math.PI) / 180;
+const pol = (cx, cy, r, a) => [cx + r * Math.cos(rad(a)), cy + r * Math.sin(rad(a))];
+
+function yay(cx, cy, r, a0, a1) {
+  const [x0, y0] = pol(cx, cy, r, a0);
+  const [x1, y1] = pol(cx, cy, r, a1);
+  return `M${f(x0)} ${f(y0)}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${f(x1)} ${f(y1)}`;
+}
+
+// W and H are the window's inner size; the header takes its 56 px off the height before the cards are measured.
+function kip(W, H, n) {
+  if (W < 700) return "dar";
+  if (W >= 960 && H <= W && n <= 8 && Math.ceil(n / 2) * KART_YUKSEKLIGI + 40 <= H - BASLIK) return "genis";
+  if (n <= 4) return "uzun";
+  return "dar";
+}
+
+function koltukAcilari(mod, n) {
+  if (mod === "uzun") return UZUN_ACILAR.slice(0, n);
+  const sol = Math.min(Math.ceil(n / 2), 4);
+  const acilar = [];
+  for (let i = 0; i < sol; i++) acilar.push(sol === 1 ? 180 : 135 + (i * 90) / (sol - 1));
+  return acilar.concat(SAG_ACILAR.slice(0, Math.min(n - sol, 4)));
+}
+
+// Boxes are {y, h}; the result holds the new y of each, in the order given. Input order by y is kept.
+// Pushes down from the top, then back up from the bottom, so each box moves as little as the others allow.
+function sutunYerlestir(istekler, ust, alt, ara) {
+  const sira = istekler.map((_, i) => i).sort((a, b) => istekler[a].y - istekler[b].y || a - b);
+  const yler = new Array(istekler.length);
+  let alta = ust;
+  for (const i of sira) {
+    yler[i] = Math.max(istekler[i].y, alta);
+    alta = yler[i] + istekler[i].h + ara;
+  }
+  let ustu = alt;
+  for (let j = sira.length - 1; j >= 0; j--) {
+    const i = sira[j];
+    yler[i] = Math.min(yler[i], ustu - istekler[i].h);
+    ustu = yler[i] - ara;
+  }
+  return yler;
+}
 
 // ---- model ----
-// model: pure view models - table, seats, questions, motion, diff of two reads, booklet pages (Task 4).
+// model: pure view models - table, seats, questions, motion, diff of two reads, booklet pages.
+// Text from the record passes through untouched; escaping is the DOM modules' job.
+
+const KOLTUK_EN_COK = 8;
+const YARDIMCI_EN_COK = 3;
+
+const HAREKET = { write: "yaz", draw: "yaz", read: "tara", search: "tara", run: "don", test: "don", delegate: "don", think: "dusun" };
+const DUZENLER = ["side", "steps", "options"];
+const IS_DURUMU = { done: "bitti", doing: "yapiliyor" };
+
+function hareketi(kayit) {
+  return kayit.state === "working" ? HAREKET[kayit.kind] ?? "yok" : "yok";
+}
+
+function neYazisi(kayit, simdi) {
+  const kim = kimAdi(kayit);
+  if (kayit.state === "stopped") return `${METIN.is.stopped} · ${sureDir(simdi - kayit.touched)}`;
+  if (kayit.state === "waiting") return `${kim} · ${sureDir(simdi - kayit.asked)}`;
+  return `${kim} · ${sureDir(simdi - kayit.since)}`;
+}
+
+function ajanModeli(kayit, simdi, soruyor) {
+  const yardimcilar = (kayit.helpers ?? []).slice(0, YARDIMCI_EN_COK);
+  const fazla = (kayit.helpers ?? []).length - yardimcilar.length;
+  return {
+    kagit: kayit.paper, aile: kayit.family, kim: kimAdi(kayit), soz: isSozu(kayit.kind, kayit.state), hareket: hareketi(kayit),
+    durum: kayit.state, konu: kayit.topic, ne: neYazisi(kayit, simdi), soruyor,
+    yardimcilar, yardimciFazla: fazla <= 0 ? "" : fazla === 1 ? METIN.masa.veYardimci : `ve ${sayiYazi(fazla)} ${METIN.masa.yardimci}`,
+  };
+}
+
+function asamaModeli(asamalar, simdiki) {
+  if (!asamalar?.length || simdiki == null) return null;
+  const dil = 360 / asamalar.length;
+  const parcalar = asamalar.map((_, i) => {
+    const a0 = -90 + i * dil + 5;
+    return { a0, a1: a0 + dil - 10, durum: i < simdiki ? "bitti" : i === simdiki ? "simdi" : "sirada" };
+  });
+  return { parcalar, ad: asamalar[simdiki] ?? "" };
+}
+
+function masaModeli(tablo, simdi) {
+  const projeler = tablo.projects ?? [];
+  const sorular = [];
+  let calisan = 0;
+  for (const p of projeler) {
+    for (const k of p.live ?? []) {
+      if (k.state === "working") calisan += 1;
+      if (k.state === "waiting") {
+        sorular.push({
+          slug: p.slug, proje: p.name, metin: k.question, kim: kimAdi(k), paper: k.paper, asked: k.asked,
+          ne: `${METIN.soru.yanit}, ${sureDir(simdi - k.asked)}`,
+        });
+      }
+    }
+  }
+  sorular.sort((a, b) => a.asked - b.asked);
+  const merkez = sorular[0]?.paper;
+  const koltuklar = projeler.slice(0, KOLTUK_EN_COK).map((p) => {
+    const asama = asamaModeli(p.stages, p.current);
+    return {
+      slug: p.slug, ad: p.name, tanim: p.summary, sayi: p.papers, asama,
+      sakin: asama ? null : `${METIN.masa.sessizSonIs} ${sureOnce(simdi - p.changed)}`,
+      ajanlar: (p.live ?? []).map((k) => ajanModeli(k, simdi, k.state === "waiting" && k.paper !== merkez)),
+    };
+  });
+  return {
+    gun: { tarih: gunAdi(new Date(simdi * 1000)), satir: gunSatiri({ calisan, soru: sorular.length }) },
+    koltuklar,
+    fazla: projeler.slice(KOLTUK_EN_COK).map((p) => ({ slug: p.slug, name: p.name })),
+    arsiv: (tablo.archive ?? []).map((a) => ({ slug: a.slug, name: a.name })),
+    sorular: sorular.map(({ paper, ...soru }) => soru),
+    calisanVar: calisan > 0,
+  };
+}
+
+// "bir soru daha" under the centre question: how many more wait.
+function soruDaha(n) {
+  if (n === 1) return METIN.soru.birDaha;
+  if (n === 2) return METIN.soru.ikiDaha;
+  return `${sayiYazi(n)} ${METIN.soru.daha}`;
+}
+
+// "ve bir proje daha" for the projects that found no seat.
+function projeDaha(n) {
+  return n === 1 ? METIN.masa.veBirProjeDaha : `${METIN.masa.veProje} ${sayiYazi(n)} ${METIN.masa.projeDaha}`;
+}
+
+function degisimler(eski, yeni) {
+  if (!eski) return [];
+  const olaylar = [];
+  for (const koltuk of yeni.koltuklar) {
+    const onceki = eski.koltuklar.find((k) => k.slug === koltuk.slug);
+    if (!onceki) continue;
+    const simdiki = new Map(koltuk.ajanlar.map((a) => [a.kagit, a]));
+    const eskiler = new Map(onceki.ajanlar.map((a) => [a.kagit, a]));
+    for (const id of eskiler.keys()) {
+      if (!simdiki.has(id) && koltuk.sayi > onceki.sayi) olaylar.push({ tur: "dosyalandi", slug: koltuk.slug, kagit: id });
+    }
+    for (const [id, a] of simdiki) {
+      const once = eskiler.get(id);
+      if (!once) olaylar.push({ tur: "yeni", slug: koltuk.slug, kagit: id });
+      else if (once.hareket !== a.hareket) olaylar.push({ tur: "is", slug: koltuk.slug, kagit: id, hareket: a.hareket });
+    }
+  }
+  return olaylar;
+}
+
+function guvenliBaglanti(adres) {
+  if (typeof adres !== "string" || !adres.startsWith("https://")) return null;
+  try {
+    new URL(adres);
+  } catch {
+    return null;
+  }
+  return adres.length > "https://".length ? adres : null;
+}
+
+function kagitSayfasi(kagit, no, simdi) {
+  const adres = guvenliBaglanti(kagit.try_link);
+  return {
+    no,
+    ust: `${METIN.defter.kagit} ${no} · ${kagitZamani(kagit.finished, simdi)}`,
+    baslik: kagit.title,
+    cumle: kagit.sentence,
+    duzen: DUZENLER.includes(kagit.layout) ? kagit.layout : "side",
+    kanitlar: (kagit.proofs ?? []).map((p) => ({
+      image: p.image ?? null, text: p.text ?? "", caption: p.caption ?? "", mark: p.mark ?? null, chosen: p.chosen === true,
+    })),
+    bitti: `${kimAdi(kagit)} · ${kisaTarih(new Date(kagit.finished * 1000))}`,
+    dene: adres ? { metin: kagit.try_text || METIN.defter.kendinDene, adres } : null,
+  };
+}
+
+function ozetModeli(sayfa, simdi) {
+  const p = sayfa.project;
+  const asamalar = p.stages?.length
+    ? p.stages.map((ad, i) => ({ ad, durum: p.current == null || i > p.current ? "sirada" : i < p.current ? "bitti" : "simdi" }))
+    : null;
+  const calisanlar = Object.entries(p.workers ?? {});
+  const enCok = Math.max(0, ...calisanlar.map(([, c]) => c.papers));
+  const kimler = calisanlar
+    .map(([aile, c]) => ({ aile, kim: aileAdi(aile), kagit: c.papers, yardim: c.helps, oran: enCok ? c.papers / enCok : 0 }))
+    .sort((a, b) => b.kagit - a.kagit || a.kim.localeCompare(b.kim, "tr"));
+  return {
+    asamalar,
+    masada: (sayfa.live ?? []).map((k) => ajanModeli(k, simdi, false)),
+    isler: (p.tasks ?? []).map((t) => ({ metin: t.text, durum: IS_DURUMU[t.state] ?? "sirada" })),
+    kimler,
+  };
+}
+
+function defterModeli(sayfa, tabloKoltugu, simdi) {
+  const kagitlar = sayfa.papers ?? [];
+  const toplam = tabloKoltugu?.sayi ?? kagitlar.length;
+  return {
+    ad: sayfa.project.name,
+    tanim: sayfa.project.summary,
+    ozet: ozetModeli(sayfa, simdi),
+    kagitlar: kagitlar.map((k, i) => kagitSayfasi(k, toplam - i, simdi)),
+  };
+}
+
+function yapraklar(sayfaSayisi, ikili) {
+  const adim = ikili ? 2 : 1;
+  const yaprak = [];
+  for (let i = 0; i < sayfaSayisi; i += adim) yaprak.push(ikili && i + 1 < sayfaSayisi ? [i, i + 1] : [i]);
+  return yaprak;
+}
 
 // ---- ornek ----
 // ornek: built-in sample data, its tick script and sample proof images (Task 3).

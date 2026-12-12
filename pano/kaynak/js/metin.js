@@ -52,6 +52,7 @@ export const METIN = dondur({
   },
   soru: {
     etiket: "Seni bekleyen soru",
+    yanit: "yanıtını bekliyor",
     birDaha: "bir soru daha",
     ikiDaha: "iki soru daha",
     daha: "soru daha",
