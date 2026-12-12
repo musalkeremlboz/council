@@ -1,6 +1,7 @@
 import hashlib
 import threading
 import pytest
+from council.board.rules import shown
 from council.board.store import Board
 
 S = "0a1b2c3d"
@@ -174,3 +175,47 @@ def test_a_signal_on_a_closed_board_never_raises(tmp_path):
     board = Board(tmp_path / "data")
     board.close()
     board.signal(S, kind="read")
+
+
+def test_a_helper_started_before_the_paper_is_put_on_it(board, clock):
+    # The agent hands work to a helper first and opens its paper a moment later.
+    board.signal(S, host="claude-code", family="claude", kind="delegate",
+                 helper={"id": "h1", "family": "claude", "state": "start"})
+    board.signal(S, kind="delegate", helper={"id": "h2", "family": "gemini", "state": "start"})
+    clock["t"] = 1005.0
+    board.signal(S, helper={"id": "h2", "state": "end"})  # one ended before the paper: it is not carried
+    clock["t"] = 1010.0
+    p = board.start(S, "halka", "konu")
+    assert p["helpers"] == [{"id": digest("h1"), "family": "claude", "started": 1000.0, "ended": None}]
+    assert board.open_paper(S)["helpers"] == p["helpers"]
+    clock["t"] = 1300.0
+    board.signal(S, helper={"id": "h1", "state": "end"})
+    assert board.open_paper(S)["helpers"][0]["ended"] == 1300.0
+    board.finish(S, title="t", sentence="s")
+    assert board.workers("halka")["claude"] == {"papers": 1, "helps": 1}
+
+
+def test_a_helper_is_carried_to_one_paper_only(board):
+    board.signal(S, helper={"id": "h1", "family": "claude", "state": "start"})
+    board.start(S, "halka", "konu")
+    board.start(S, "halka", "yeni konu")  # the first paper is dropped; the helper was told once, to it
+    assert board.open_paper(S)["helpers"] == []
+    board.signal("ffffffff", helper={"id": "h1", "family": "claude", "state": "start"})
+    assert board.start("eeeeeeee", "halka", "başka oturum")["helpers"] == []  # never another session's
+
+
+def test_a_stop_while_a_helper_runs_keeps_the_job_working(board, clock):
+    board.start(S, "halka", "konu", family="claude")
+    board.signal(S, kind="delegate", helper={"id": "h1", "family": "claude", "state": "start"})
+    clock["t"] = 1020.0
+    board.signal(S, kind="stopped")  # the agent's turn ends; the helper goes on
+    before = board.rev()
+    clock["t"] = 1100.0
+    board.signal(S)  # the helper's heartbeat
+    p = board.open_paper(S)
+    assert (p["kind"], p["touched"], shown(p, 1100.0)) == ("stopped", 1100.0, "working")
+    assert board.rev() == before  # only the clock moved
+    clock["t"] = 1200.0
+    board.signal(S, helper={"id": "h1", "state": "end"})
+    p = board.open_paper(S)
+    assert shown(p, 1200.0) == "stopped" and board.rev() == before + 1

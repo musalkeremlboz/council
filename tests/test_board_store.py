@@ -92,3 +92,33 @@ def test_the_summary_of_a_folder_without_a_board_creates_nothing(tmp_path):
     assert summary(tmp_path / "nothing") is None and not (tmp_path / "nothing").exists()
     (tmp_path / "empty").mkdir()
     assert summary(tmp_path / "empty") is None and list((tmp_path / "empty").iterdir()) == []
+
+
+def test_a_helper_seen_before_the_paper_survives_reopening(tmp_path):
+    a = Board(tmp_path / "data", clock=lambda: 1000.0)
+    a.signal("0a1b2c3d", kind="delegate", helper={"id": "h1", "family": "claude", "state": "start"})
+    a.close()
+    b = Board(tmp_path / "data", clock=lambda: 1010.0)
+    assert [one["started"] for one in b.start("0a1b2c3d", "halka", "konu")["helpers"]] == [1000.0]
+    b.close()
+
+
+def test_a_board_written_before_early_helpers_opens_and_keeps_them(tmp_path):
+    import sqlite3
+    a = Board(tmp_path / "data"); a.put_project("halka", name="Halka"); a.close()
+    db = sqlite3.connect(tmp_path / "data" / "board.sqlite3")
+    db.execute("DROP TABLE early_helpers"); db.commit(); db.close()
+    b = Board(tmp_path / "data", clock=lambda: 1000.0)
+    b.signal("0a1b2c3d", helper={"id": "h1", "family": "claude", "state": "start"})
+    assert b.project("halka")["name"] == "Halka" and len(b.start("0a1b2c3d", "halka", "konu")["helpers"]) == 1
+    b.close()
+
+
+def test_helpers_seen_before_a_paper_that_never_comes_are_forgotten(tmp_path):
+    clock = {"t": 1000.0}
+    b = Board(tmp_path / "data", clock=lambda: clock["t"])
+    b.signal("0a1b2c3d", helper={"id": "h1", "family": "claude", "state": "start"})  # its end is lost
+    clock["t"] = 1000.0 + 7 * 86400 + 1
+    b.signal("ffffffff", helper={"id": "h2", "family": "claude", "state": "start"})
+    assert b.start("0a1b2c3d", "halka", "konu")["helpers"] == []
+    b.close()

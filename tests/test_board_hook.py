@@ -416,3 +416,33 @@ def test_reminder_keeps_the_other_state_keys(tmp_path, monkeypatch):
     hook.stop_check(event, session_info=lambda *a, **k: {"last_log": 0}, reply=lambda t: None)
     state = json.loads((hook.STATE / f"{S[:16]}.json").read_text())
     assert state["board"] is True and {"line", "review_line"} <= set(state)
+
+
+def test_a_background_helper_keeps_its_agent_on_the_board_end_to_end(board_app, sent):
+    # The order seen on the board: message, helper launched, paper opened, the agent's turn ends, the helper works on.
+    from test_board_api import call
+    c, store, mcp = board_app
+    out, run = sent
+    store.write("projects/ev/project.md", "# Ev\n")
+    helper = "a1b2c3d4e5f60718"
+
+    def deliver(*events):
+        del out[:]
+        for e, t in events:
+            run(e, t)
+        for b in out:
+            assert c.post("/api/board/signal", json=b).json() == {}
+
+    deliver((ev("UserPromptSubmit"), 0), (ev("PreToolUse", tool_name="Agent"), 70), (ev("SubagentStart", agent_id=helper), 77))
+    call(mcp, "council_board", action="start", project="ev", topic="Kapı zili", kind="delegate", session_id=S)
+    deliver((ev("Stop"), 107), (ev("PreToolUse", tool_name="Read", agent_id=helper), 130))
+    live = call(mcp, "council_board_read")["projects"][0]["live"][0]
+    assert (live["kind"], live["state"], live["helpers"]) == ("delegate", "working", ["claude"])
+    deliver((ev("SubagentStop", agent_id=helper), 200))
+    live = call(mcp, "council_board_read")["projects"][0]["live"][0]
+    assert (live["state"], live["helpers"]) == ("stopped", [])
+
+
+def test_the_note_asks_for_the_paper_before_anything_else():
+    # Seen on the board: a paper opened 90 seconds after the owner's message, after the helper had started.
+    assert "before you read, plan or start a helper" in hook.BOARD_NOTE

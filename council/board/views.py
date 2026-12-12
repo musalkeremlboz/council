@@ -8,7 +8,7 @@ from __future__ import annotations
 import zlib
 
 from . import PAGE_PAPERS
-from .rules import archived, shown
+from .rules import archived, shown, shown_kind
 from .store import Board
 
 _PAGE_PAPER = ("id", "title", "sentence", "layout", "proofs", "finished", "family", "agent", "try_link", "try_text")
@@ -74,7 +74,7 @@ def _live(papers: list[dict], now: float) -> list[dict]:
         if state == "dropped":
             continue
         entries.append({
-            "paper": paper["id"], "family": paper["family"], "agent": paper["agent"], "kind": paper["kind"],
+            "paper": paper["id"], "family": paper["family"], "agent": paper["agent"], "kind": shown_kind(paper),
             "state": state, "topic": paper["topic"], "since": paper["started"], "touched": paper["touched"],
             "question": paper["question"], "asked": paper["asked"],
             "helpers": [one["family"] for one in paper["helpers"] if one["ended"] is None],

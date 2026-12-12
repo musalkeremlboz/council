@@ -100,3 +100,21 @@ def test_the_first_question_sits_first_even_when_touched_last(board, clock):
     clock["t"] = 1200.0
     board.signal("aaaaaaaa", kind="stopped")
     assert [p["slug"] for p in views.table(board, 1210.0)["projects"]] == ["eski", "yeni"]
+
+
+def test_an_agent_whose_helper_works_on_is_shown_working_with_it(board, clock):
+    # Seen on the board: the agent launched a background helper, opened its paper, then ended its turn.
+    board.signal("aaaaaaaa", host="claude-code", family="claude", kind="delegate",
+                 helper={"id": "h1", "family": "claude", "state": "start"})
+    clock["t"] = 1009.0
+    board.start("aaaaaaaa", "halka", "Halka işi", kind="delegate")
+    clock["t"] = 1030.0
+    board.signal("aaaaaaaa", kind="stopped")
+    first = views.table(board, 1062.0)
+    live = seat(first, "halka")["live"][0]
+    assert (live["kind"], live["state"], live["helpers"]) == ("delegate", "working", ["claude"])
+    clock["t"] = 1100.0
+    board.signal("aaaaaaaa", helper={"id": "h1", "state": "end"})
+    later = views.table(board, 1101.0, since=first["mark"])
+    live = seat(later, "halka")["live"][0]
+    assert (live["kind"], live["state"], live["helpers"]) == ("stopped", "stopped", [])
