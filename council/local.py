@@ -462,14 +462,21 @@ class Setup:
             if settings is None:
                 lines.append(f"this computer: {self.settings} is not valid JSON, so the hook entries were left as they are")
             else:
-                backup = self.settings.with_name(self.settings.name + ".before-council-board")
-                if not backup.exists():
-                    shutil.copy2(self.settings, backup)
-                self.put_board_hooks(settings.setdefault("hooks", {}), on)
-                self._write_json(self.settings, settings)
-                if self.hook.exists():
-                    self.copy_hook()
-                lines.append(f"this computer: Claude Code hook entries {'added' if on else 'removed'}")
+                copied = True
+                if on:
+                    try:
+                        self.copy_hook()
+                    except OSError as e:
+                        copied = False
+                        lines.append(f"this computer: could not copy the hook to {self.hook} ({e}), "
+                                     "so the Claude Code hook entries were not added")
+                if copied:
+                    backup = self.settings.with_name(self.settings.name + ".before-council-board")
+                    if not backup.exists():
+                        shutil.copy2(self.settings, backup)
+                    self.put_board_hooks(settings.setdefault("hooks", {}), on)
+                    self._write_json(self.settings, settings)
+                    lines.append(f"this computer: Claude Code hook entries {'added' if on else 'removed'}")
         if on:
             lines.append("this computer: OpenBot agents get the entries with `council openbot connect`")
             lines.append("this computer: the claude.ai connector shows the board tools only after you disconnect it "

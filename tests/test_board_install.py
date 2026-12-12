@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 from conftest import make
 
@@ -141,6 +142,40 @@ def test_switch_on_a_client_computer(home):
     assert (home / ".claude" / "settings.json.before-council-board").exists()
     assert s.set_board(False) and "board" not in json.loads(s.config.read_text(encoding="utf-8"))
     assert not s.board_hooks_installed() and s.hooks_installed()
+
+
+def test_switch_on_copies_the_hook_before_writing_the_entries(home, monkeypatch):
+    s = make(home)
+    s.add_hooks(s.settings)
+    client(home)
+    s.hook.parent.mkdir(parents=True, exist_ok=True)
+    s.hook.write_text("# old hook\n", encoding="utf-8")
+    order = []
+    real_copy, real_write = local.Setup.copy_hook, local.Setup._write_json
+    monkeypatch.setattr(local.Setup, "copy_hook", lambda self: (order.append("copy"), real_copy(self))[1])
+    monkeypatch.setattr(local.Setup, "_write_json",
+                        lambda self, path, data, **kw: (order.append(path.name), real_write(self, path, data, **kw))[1])
+    s.set_board(True)
+    assert s.hook.read_bytes() == (Path(local.__file__).with_name("hook.py")).read_bytes()
+    assert s.board_hooks_installed()
+    assert order.index("copy") < order.index("settings.json")
+
+
+def test_switch_on_without_a_hook_copy_adds_no_entries(home, monkeypatch):
+    s = make(home)
+    s.add_hooks(s.settings)
+    client(home)
+    before = s.settings.read_bytes()
+
+    def boom(self):
+        raise OSError("locked")
+    monkeypatch.setattr(local.Setup, "copy_hook", boom)
+    lines = s.set_board(True)
+    assert s.settings.read_bytes() == before and not s.board_hooks_installed()
+    assert json.loads(s.config.read_text(encoding="utf-8"))["board"] == "on"
+    assert any("could not copy the hook" in line for line in lines)
+    assert not any("entries added" in line for line in lines)
+    assert any("openbot connect" in line for line in lines)
 
 
 def test_switch_without_claude_code_hooks_only_writes_the_key(home):
