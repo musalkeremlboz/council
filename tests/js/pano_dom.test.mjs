@@ -355,7 +355,7 @@ test("motion css is continuous and has a still twin", async () => {
   const css = fs.readFileSync(new URL("../../pano/kaynak/pano.css", import.meta.url), "utf8");
   assert.match(css, /\.ajan\[data-hal="yaz"\] \.kol\s*\{[^}]*infinite/);
   assert.match(css, /\.dusun-c\s*\{[^}]*infinite/);
-  const i = css.indexOf("prefers-reduced-motion");
+  const i = css.indexOf("@media (prefers-reduced-motion");
   const blok = css.slice(i, css.indexOf("\n}", i));
   assert.match(blok, /\.dusun-c[^{}]*\{[^}]*animation: none/);
   assert.match(blok, /\.kol[^{}]*\{[^}]*animation: none/);

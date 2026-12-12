@@ -215,6 +215,7 @@ export function masaKur(kok, { defterAc }) {
     kg.dataset.ucuyor = "1";
     S.beklet.add(slug);
     const el = S.koltuk.get(slug);
+    kg.querySelectorAll(".d").forEach((d) => d.classList.add("yazili")); // the last wave is complete: the paper never flies blank
     try {
       const mr = kok.getBoundingClientRect();
       const r0 = kg.getBoundingClientRect();
@@ -585,6 +586,19 @@ export function masaKur(kok, { defterAc }) {
   });
   ekle(belge, "keydown", (e) => { if (e.key === "Escape") { ipucuGizle(); listeKapat(); } });
   ekle(belge, "visibilitychange", zamanlayici);
+  ekle(azHareket, "change", () => {
+    zamanlayici();
+    if (!azHareket.matches) return;
+    // reduced motion just turned on: every working writing paper settles on the still twin
+    for (const k of S.model?.koltuklar ?? []) {
+      for (const a of k.ajanlar) {
+        if (a.hareket !== "yaz" || a.durum !== "working") continue;
+        const kg = bulK(kagitlar(S.koltuk.get(k.slug)), a.kagit);
+        kg?.querySelectorAll(".d").forEach((d, i) => d.classList.toggle("yazili", i < YAZILI_BASLANGIC));
+        S.yazili.set(a.kagit, YAZILI_BASLANGIC);
+      }
+    }
+  });
   ekle(duzenEl, "click", () => {
     depo.sil();
     S.kayit = Object.create(null);
