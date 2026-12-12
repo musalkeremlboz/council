@@ -3,7 +3,6 @@ import os
 import shutil
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 
@@ -68,9 +67,6 @@ def test_board_host(monkeypatch):
     monkeypatch.setenv("OPENBOT_AGENT_PROCESS", "1")
     assert hook.board_host(False) == hook.board_host(True) == "openbot"
 
-
-import json, os, subprocess, sys, shutil
-from pathlib import Path
 
 S = "0a1b2c3d-1111-4222-8333-444455556666"
 ON = {"url": "https://m.example", "token": "t", "board": "on"}
@@ -221,3 +217,107 @@ def test_no_argument_is_todays_hook(monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["hook.py"])
     monkeypatch.setattr(sys, "stdin", type("I", (), {"buffer": __import__("io").BytesIO(b'{"hook_event_name": "PreToolUse", "tool_name": "Read"}')})())
     assert hook.main() == 0 and capsys.readouterr().out == ""
+
+
+def test_helper_without_an_id_sends_only_the_kind(sent):
+    out, run = sent
+    cmd = {"command": "COUNCIL_WORKER=1 agy -p a"}
+    run(ev("PreToolUse", tool_name="Bash", tool_input=cmd), 0)
+    run(ev("PostToolUse", tool_name="Bash", tool_input=cmd, tool_use_id=""), 1)
+    run(ev("SubagentStart", agent_id=""), 2)
+    assert out == [body("delegate")]
+
+
+def test_helper_ids_are_clipped(sent):
+    out, run = sent
+    run(ev("SubagentStart", agent_id="x" * 200), 0)
+    assert len(out[0]["helper"]["id"]) == 64
+
+
+A = "0a1b2c3d-1111-4222-8333-444455556666"
+
+
+def agy(name, **kw):
+    return {"hookEventName": name, "conversationId": A, "rootConversationId": A, "modelName": "gemini-4-neon", **kw}
+
+
+@pytest.fixture
+def later(monkeypatch):
+    monkeypatch.setattr(hook, "load_config", lambda: dict(ON))
+    out = []
+    return out, lambda e, first, t: hook.board_turn(e, first, later=out.append, now=t)
+
+
+def test_turn_start_heartbeat_and_stop(later):
+    out, run = later
+    run(agy("PreInvocation", invocationNum=0), True, 0)
+    run(agy("PreInvocation", invocationNum=1), False, 5)
+    run(agy("PreInvocation", invocationNum=2), False, 25.5)
+    run(agy("Stop", terminationReason="MAX_TURNS"), False, 26)
+    g = {"session": "0a1b2c3d", "host": "antigravity", "family": "gemini"}
+    assert out == [{**g, "kind": "think"}, {**g, "kind": ""}, {**g, "kind": "stopped"}]
+
+
+@pytest.mark.parametrize("model,family", [("claude-sonnet-x", "claude"), ("", "gemini"), (None, "gemini"), ("gemini-3", "gemini")])
+def test_turn_family(later, model, family):
+    out, run = later
+    run(agy("PreInvocation", modelName=model), True, 0)
+    assert out[0]["family"] == family
+
+
+def test_turn_host_in_openbot(later, monkeypatch):
+    out, run = later
+    monkeypatch.setenv("OPENBOT_AGENT_PROCESS", "1")
+    run(agy("Stop"), False, 0)
+    assert out[0]["host"] == "openbot"
+
+
+def test_turn_off_sends_nothing(later, monkeypatch):
+    out, run = later
+    monkeypatch.setattr(hook, "load_config", lambda: {"url": "https://m.example", "token": "t"})
+    run(agy("PreInvocation"), True, 0)
+    assert out == []
+
+
+def test_turn_without_a_config_does_not_raise(monkeypatch):
+    def boom():
+        raise RuntimeError("no config")
+
+    monkeypatch.setattr(hook, "load_config", boom)
+    assert hook.board_turn(agy("Stop"), False, later=lambda b: 1 / 0) is None
+
+
+def test_antigravity_output_is_unchanged_and_the_signal_is_handed_off(monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(hook, "context_for", lambda *a, **k: "CTX")
+    monkeypatch.setattr(hook, "send_later", calls.append)
+    monkeypatch.setattr(hook, "load_config", lambda: {"url": "https://m.example", "token": "t"})
+    hook.antigravity(agy("PreInvocation", invocationNum=0, lastUserInput="merhaba"))
+    off = capsys.readouterr().out
+    monkeypatch.setattr(hook, "load_config", lambda: dict(ON))
+    hook.antigravity(agy("PreInvocation", invocationNum=0, lastUserInput="selam"))
+    assert capsys.readouterr().out == off  # the board prints nothing of its own
+    assert [b["kind"] for b in calls] == ["think"]
+
+
+def test_send_later_starts_a_detached_child(monkeypatch):
+    seen = {}
+
+    class FakePopen:
+        def __init__(self, argv, **kw):
+            seen.update(argv=argv, **kw)
+
+    monkeypatch.setattr(hook.subprocess, "Popen", FakePopen)
+    hook.send_later({"session": "0a1b2c3d", "kind": "think"})
+    assert seen["argv"][1:3] == [hook.__file__, "board-send"] and json.loads(seen["argv"][3])["kind"] == "think"
+    assert seen["stdin"] is seen["stdout"] is seen["stderr"] is hook.subprocess.DEVNULL
+    assert seen.get("start_new_session") is True or seen.get("creationflags")
+
+
+def test_board_send_posts_the_body(monkeypatch):
+    got = []
+    monkeypatch.setattr(hook, "load_config", lambda: dict(ON))
+    monkeypatch.setattr(hook, "post_signal", lambda cfg, b, timeout=3.0: got.append(b))
+    assert hook.board_main(["board-send", json.dumps({"session": "0a1b2c3d", "kind": "think"})]) == 0
+    assert hook.board_main(["board-send", "not json"]) == 0
+    assert got == [{"session": "0a1b2c3d", "kind": "think"}]

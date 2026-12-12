@@ -18,6 +18,7 @@ import os
 import re
 import shlex
 import ssl
+import subprocess
 import sys
 import tempfile
 import time
@@ -1138,6 +1139,18 @@ def _foreground_workers(event: dict) -> int:
     return worker_runs(command) if isinstance(command, str) else 0
 
 
+def _helper(ident: object, family: str, state: str) -> dict | None:
+    """A helper's start or end; None when there is no id to tell it by. The id is clipped to 64 characters."""
+    ident = str(ident or "").strip()
+    return {"id": ident[:64], "family": family, "state": state} if ident else None
+
+
+def _beat_due(state: dict, now: float) -> bool:
+    """Whether BEAT seconds have passed since the last signal sent for a session."""
+    last_at = state.get("at", float("-inf"))
+    return not isinstance(last_at, (int, float)) or now - last_at >= BEAT
+
+
 def board_event(event: dict, send=post_signal, now: float | None = None) -> None:
     """One Claude Code event, as a signal when it is worth one: on a change of kind, as a heartbeat after BEAT
     seconds, and always for the owner's message, the stop and a helper's start and end."""
@@ -1154,19 +1167,18 @@ def board_event(event: dict, send=post_signal, now: float | None = None) -> None
         family = "" if found == "other" else found
     host = board_host(False)
     last_kind = state.get("kind", "")
-    last_at = state.get("at", float("-inf"))
-    beat = not isinstance(last_at, (int, float)) or now - last_at >= BEAT
+    beat = _beat_due(state, now)
     agent = event.get("agent_id")
-    tool_use = str(event.get("tool_use_id", ""))
+    tool_use = str(event.get("tool_use_id") or "").strip()
     sends: list[tuple[str, dict | None]] = []  # (kind, helper)
     if name == "UserPromptSubmit":
         sends.append(("think", None))
     elif name == "Stop":
         sends.append(("stopped", None))
     elif name == "SubagentStart" and agent:
-        sends.append(("delegate", {"id": str(agent), "family": "claude", "state": "start"}))
+        sends.append(("delegate", _helper(agent, "claude", "start")))
     elif name == "SubagentStop" and agent:
-        sends.append(("", {"id": str(agent), "family": "claude", "state": "end"}))
+        sends.append(("", _helper(agent, "claude", "end")))
     elif name == "PreToolUse" and agent:
         if beat:
             sends.append(("", None))
@@ -1174,11 +1186,11 @@ def board_event(event: dict, send=post_signal, now: float | None = None) -> None
         kind = tool_kind(event.get("tool_name"), event.get("tool_input"))
         if kind is not None and (kind != last_kind or beat):
             sends.append((kind, None))
-        if kind is not None:
-            sends += [("delegate", {"id": f"{tool_use}:{i}", "family": "gemini", "state": "start"})
+        if kind is not None and tool_use:
+            sends += [("delegate", _helper(f"{tool_use}:{i}", "gemini", "start"))
                       for i in range(_foreground_workers(event))]
-    elif name == "PostToolUse":
-        sends += [("", {"id": f"{tool_use}:{i}", "family": "gemini", "state": "end"})
+    elif name == "PostToolUse" and tool_use:
+        sends += [("", _helper(f"{tool_use}:{i}", "gemini", "end"))
                   for i in range(_foreground_workers(event))]
     for kind, helper in sends:
         send(cfg, signal_body(sid, host, family, kind, helper))
@@ -1186,6 +1198,44 @@ def board_event(event: dict, send=post_signal, now: float | None = None) -> None
             last_kind = kind
     if sends:
         keep_board_state(sid, {"kind": last_kind, "at": now, "family": family})
+
+
+def send_later(body: dict) -> None:
+    """Hand one signal to a detached child (`hook.py board-send`) and go on: Antigravity's hooks are synchronous."""
+    try:
+        extra: dict = {"creationflags": 0x00000008 | 0x00000200 | 0x08000000} if os.name == "nt" \
+            else {"start_new_session": True}
+        subprocess.Popen([sys.executable, __file__, SEND_ARG, json.dumps(body)], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, **extra)
+    except Exception:
+        pass
+
+
+def board_turn(event: dict, first: bool, later=None, now: float | None = None) -> None:
+    """One Antigravity event as a signal: `think` when a turn opens, a heartbeat while it goes on, `stopped` at the end."""
+    try:
+        cfg = load_config()
+    except Exception:
+        return
+    sid = str(event.get("conversationId") or "").strip()
+    name = event.get("hookEventName", "")
+    if not board_on(cfg) or not sid or name not in ("PreInvocation", "Stop"):
+        return
+    now = time.time() if now is None else now
+    state = board_state(sid)
+    if name == "Stop":
+        kind = "stopped"
+    elif first:
+        kind = "think"
+    elif _beat_due(state, now):
+        kind = ""
+    else:
+        return
+    found = model_family(event.get("modelName"))
+    family = "gemini" if found == "other" else found
+    (later or send_later)(signal_body(sid, board_host(True), family, kind))
+    last_kind = kind or (state.get("kind") if isinstance(state.get("kind"), str) else "")
+    keep_board_state(sid, {"kind": last_kind, "at": now, "family": family})
 
 
 def board_main(argv: list[str]) -> int:
@@ -1243,16 +1293,28 @@ def hash_of(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:16]
 
 
+def _board_turn_safely(event: dict, first: bool) -> None:
+    try:
+        board_turn(event, first)
+    except Exception:
+        pass
+
+
 def antigravity(event: dict) -> int:
     name = event.get("hookEventName", "")
     sid = str(event.get("conversationId", ""))
     if name == "SessionStart":
         # the model tiers of the delegation note are Claude's; here the note would only mislead
         inject(context_for("SessionStart", sid, "", delegation=False, host=True))
-    elif name == "PreInvocation" and new_turn(sid, event):
-        words = str(event.get("lastUserInput", ""))
-        found = USER_REQUEST.search(words)
-        inject(context_for("UserPromptSubmit", sid, found.group(1) if found else words))
+    elif name == "PreInvocation":
+        first = new_turn(sid, event)
+        if first:
+            words = str(event.get("lastUserInput", ""))
+            found = USER_REQUEST.search(words)
+            inject(context_for("UserPromptSubmit", sid, found.group(1) if found else words))
+        else:
+            print("{}")
+        _board_turn_safely(event, first)
     elif name == "Stop" and event.get("terminationReason", "NO_TOOL_CALL") == "NO_TOOL_CALL":
         said = []
         stop_check({"stop_hook_active": bool(event.get("continuationActive")), "session_id": sid,
@@ -1260,6 +1322,8 @@ def antigravity(event: dict) -> int:
         print(json.dumps({"decision": "continue", "reason": said[0]} if said else {}))
     else:
         print("{}")
+    if name == "Stop":
+        _board_turn_safely(event, False)
     return 0
 
 
