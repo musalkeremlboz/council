@@ -52,7 +52,14 @@ function yukHatasi(metin) {
 }
 
 function yukAl(sonuc) {
-  const yuk = sonuc?.payload;
+  const nesne = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : null);
+  let yuk = nesne(sonuc?.payload) ?? nesne(sonuc?.structuredContent);
+  if (!yuk) {
+    const blok = Array.isArray(sonuc?.content) ? sonuc.content[0] : undefined;
+    if (blok && blok.type === "text" && typeof blok.text === "string") {
+      try { yuk = nesne(JSON.parse(blok.text)); } catch { yuk = null; }
+    }
+  }
   if (!yuk || typeof yuk !== "object") throw new KaynakHatasi("gecici", "empty answer");
   if (yuk.error !== undefined) throw yukHatasi(String(yuk.error));
   return yuk;
@@ -67,7 +74,7 @@ export function baglantiKaynagi(mcp) {
     }
   };
   const saklanan = new Map(); // proof id -> data URL, oldest first
-  const basarisiz = new Set();
+  const basarisiz = new Map(); // proof id -> first state, only for permanent failures (too large, missing, not an image)
   const yolda = new Map();
 
   const kanitIste = async (id) => {
@@ -87,7 +94,7 @@ export function baglantiKaynagi(mcp) {
     anlik: (since) => oku(since ? { since } : {}),
     sayfa: (slug) => oku({ project: slug }),
     async kanit(id) {
-      if (basarisiz.has(id)) throw new KaynakHatasi("buyuk", "proof failed before");
+      if (basarisiz.has(id)) throw new KaynakHatasi(basarisiz.get(id), "proof failed before");
       if (saklanan.has(id)) {
         const url = saklanan.get(id);
         saklanan.delete(id);
@@ -102,7 +109,11 @@ export function baglantiKaynagi(mcp) {
             while (saklanan.size > KANIT_SAKLA) saklanan.delete(saklanan.keys().next().value);
             return url;
           },
-          (e) => { yolda.delete(id); basarisiz.add(id); throw e; },
+          (e) => {
+            yolda.delete(id);
+            if (e.durum === "buyuk" || e.durum === "kapali") basarisiz.set(id, e.durum);
+            throw e;
+          },
         ));
       }
       return yolda.get(id);
@@ -130,7 +141,7 @@ export function ornekKaynagi(ornek) {
   };
 }
 
-// Seconds between reads; null while the page is hidden.
+// Milliseconds between reads; null while the page is hidden.
 export function bekleme({ calisanVar, sonDegisim, simdi, gizli }) {
   if (gizli) return null;
   return calisanVar || simdi - sonDegisim < 120 ? 4000 : 20000;

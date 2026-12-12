@@ -57,6 +57,37 @@ test("project page read", async () => {
   assert.equal(s.project.slug, "kitaplik");
 });
 
+test("the read falls back to structuredContent, then to the JSON text block", async () => {
+  const govde = { mark: "m1", changed: true, projects: [], archive: [] };
+  const a = baglantiKaynagi(sahteMcp([{ content: [], structuredContent: govde }]));
+  assert.deepEqual(await a.anlik(), govde);
+  const b = baglantiKaynagi(sahteMcp([{ content: [{ type: "text", text: JSON.stringify(govde) }] }]));
+  assert.deepEqual(await b.anlik(), govde);
+  const c = baglantiKaynagi(sahteMcp([{ content: [{ type: "text", text: JSON.stringify(govde) }], structuredContent: { mark: "s" }, payload: { mark: "p" } }]));
+  assert.equal((await c.anlik()).mark, "p");
+  const d = baglantiKaynagi(sahteMcp([{ content: [{ type: "text", text: JSON.stringify(govde) }], structuredContent: { mark: "s" } }]));
+  assert.equal((await d.anlik()).mark, "s");
+});
+
+test("a read with no object anywhere is gecici", async () => {
+  for (const sonuc of [
+    { content: [{ type: "text", text: "not json" }] },
+    { content: [{ type: "text", text: "[1,2]" }] },
+    { content: [{ type: "image", data: "A", mimeType: "image/png" }] },
+    { content: [] },
+    {},
+  ]) {
+    assert.equal(await durumu(baglantiKaynagi(sahteMcp([sonuc])).anlik()), "gecici");
+  }
+});
+
+test("a structuredContent or text error is read like a payload error", async () => {
+  const a = baglantiKaynagi(sahteMcp([{ content: [], structuredContent: { error: "board is off" } }]));
+  assert.equal(await durumu(a.anlik()), "kapali");
+  const b = baglantiKaynagi(sahteMcp([{ content: [{ type: "text", text: JSON.stringify({ error: "boom" }) }] }]));
+  assert.equal(await durumu(b.anlik()), "gecici");
+});
+
 test("payload error about the board is kapali", async () => {
   const mcp = sahteMcp([yuk({ error: "the board is unavailable: disk full" })]);
   assert.equal(await durumu(baglantiKaynagi(mcp).anlik()), "kapali");
@@ -124,6 +155,38 @@ test("a failed proof read is remembered as failed", async () => {
   const k = baglantiKaynagi(mcp);
   assert.equal(await durumu(k.kanit("bbbbbbbbbbbbbbbb")), "buyuk");
   assert.equal(await durumu(k.kanit("bbbbbbbbbbbbbbbb")), "buyuk");
+  assert.equal(mcp.calls.length, 1);
+});
+
+test("a transient proof failure is not remembered: the next call reads again", async () => {
+  for (const kod of ["sayfa_zaman_asimi", "server_not_connected", "approval_required", "needs_reauth"]) {
+    const mcp = sahteMcp([BEKLE({ code: kod, message: "x" }), resim]);
+    const k = baglantiKaynagi(mcp);
+    await durumu(k.kanit("cccccccccccccccc"));
+    assert.equal(await k.kanit("cccccccccccccccc"), "data:image/png;base64,AAA", kod);
+    assert.equal(mcp.calls.length, 2, kod);
+  }
+});
+
+test("a permanent proof failure rejects again at once with its first state", async () => {
+  for (const [yanit, durum] of [
+    [BEKLE({ code: "tool_error", message: "no such proof" }), "kapali"],
+    [BEKLE({ code: "response_too_large", message: "x" }), "buyuk"],
+    [{ content: [{ type: "text", text: "not an image" }] }, "buyuk"],
+  ]) {
+    const mcp = sahteMcp([yanit, resim]);
+    const k = baglantiKaynagi(mcp);
+    assert.equal(await durumu(k.kanit("dddddddddddddddd")), durum);
+    assert.equal(await durumu(k.kanit("dddddddddddddddd")), durum);
+    assert.equal(mcp.calls.length, 1);
+  }
+});
+
+test("proof reads in flight are shared", async () => {
+  const mcp = sahteMcp([resim]);
+  const k = baglantiKaynagi(mcp);
+  const [a, b] = await Promise.all([k.kanit("eeeeeeeeeeeeeeee"), k.kanit("eeeeeeeeeeeeeeee")]);
+  assert.equal(a, b);
   assert.equal(mcp.calls.length, 1);
 });
 
@@ -266,6 +329,28 @@ test("sample source wraps the sample with the same shape and rejects as KaynakHa
   assert.match(await k.kanit(id), /^data:image\/svg\+xml/);
   assert.equal(await durumu(k.sayfa("yok-boyle")), "gecici");
   assert.equal(await durumu(k.kanit("0000000000000000")), "buyuk");
+});
+
+test("sample: archived projects answer a quiet page", () => {
+  const o = ornekVeri();
+  for (const { slug, name } of o.anlik().archive) {
+    const s = o.sayfa(slug);
+    assert.equal(s.error, undefined, slug);
+    assert.equal(s.project.slug, slug);
+    assert.equal(s.project.name, name);
+    assert.deepEqual(s.live, []);
+    assert.ok(s.project.tasks.length > 0 && s.project.tasks.every((t) => t.state === "done"), slug);
+    for (const p of s.papers) assert.deepEqual(p.proofs, []);
+  }
+});
+
+test("sample: filed papers have no digit in their title and stay distinct", () => {
+  const o = ornekVeri();
+  for (let i = 0; i < 6 * 8; i++) o.anlik();
+  const basliklar = o.sayfa("kitaplik").papers.map((p) => p.title);
+  for (const b of basliklar) assert.ok(!/\d/.test(b), b);
+  const kimlikler = o.sayfa("kitaplik").papers.map((p) => p.id);
+  assert.equal(new Set(kimlikler).size, kimlikler.length);
 });
 
 test("sample uses only made-up names", () => {

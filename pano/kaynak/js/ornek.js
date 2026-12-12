@@ -54,6 +54,9 @@ function kagitNo(slug, n) {
   return a + b;
 }
 
+// Titles of papers the sample files while it runs (no digits: numbers in sentences are words).
+const BASLIKLAR = ["Raf sayfasının üst bölümü hazır", "Ödünç defterinin ilk sayfası yazıldı", "Kitap kartları yeniden dizildi", "Sayfa altındaki bağlantılar toparlandı"];
+
 const kanit = (image, text = "", caption = "", mark = null, chosen = false) => ({ image, text, caption, mark, chosen });
 
 export function ornekVeri() {
@@ -108,6 +111,28 @@ export function ornekVeri() {
     },
   };
 
+  // Archived projects: quiet pages in the same shape, nothing live, everything done.
+  const ARSIV = {
+    "eski-1": { name: "Eski defter", summary: "Eskiden tutulan ders notları.", tasks: ["Not başlıkları", "Dizin sayfası"], gun: 40, kagit: "Dizin sayfası yazıldı" },
+    "eski-2": { name: "Eski not defteri", summary: "Kapanmış bir not alma denemesi.", tasks: ["Not ekleme", "Silme düğmesi", "Arama"], gun: 55, kagit: null },
+    "eski-3": { name: "Eski plan", summary: "Tamamlanmış bir gezi planı.", tasks: ["Durak listesi"], gun: 70, kagit: "Durak listesi toplandı" },
+    "eski-4": { name: "Eski liste", summary: "Bitmiş bir alışveriş listesi sayfası.", tasks: ["Liste ekranı", "Üstünü çizme"], gun: 90, kagit: null },
+  };
+  function arsivSayfasi(slug) {
+    const a = ARSIV[slug];
+    const bitis = t0 - a.gun * GUN;
+    const papers = a.kagit ? [{
+      id: kagitNo(slug, 0), title: a.kagit, sentence: "Örnek veri: bu kâğıt eski bir projeden.", layout: "side", proofs: [],
+      finished: bitis, family: "claude", agent: "claude", try_link: "", try_text: "",
+    }] : [];
+    return {
+      project: { slug, name: a.name, summary: a.summary, stages: [], current: null,
+        tasks: a.tasks.map((text) => ({ text, state: "done" })), updated: bitis, workers: papers.length ? { claude: { papers: papers.length, helps: 0 } } : {} },
+      live: [],
+      papers,
+    };
+  }
+
   const surum = () => Math.floor(durum.tik / TIK_DEGISIM);
   const nokta = (ofset) => SIRA[(surum() + ofset) % SIRA.length];
   const kitaplikSayisi = () => tabanKitaplik().length + durum.dosyalanan.length;
@@ -144,8 +169,7 @@ export function ornekVeri() {
     return {
       mark: `o${surum()}`, changed: true, now: simdi,
       projects: sira.map((slug) => ({ ...proje(slug, simdi), papers: sayilar[slug], changed: degisim[slug](simdi), live: live[slug] })),
-      archive: [["eski-1", "Eski defter"], ["eski-2", "Eski not defteri"], ["eski-3", "Eski plan"], ["eski-4", "Eski liste"]]
-        .map(([slug, name]) => ({ slug, name })),
+      archive: Object.entries(ARSIV).map(([slug, a]) => ({ slug, name: a.name })),
     };
   }
 
@@ -154,10 +178,11 @@ export function ornekVeri() {
     if (durum.tik % TIK_KAGIT === 0) {
       const n = tabanKitaplik().length + durum.dosyalanan.length;
       const sekil = ["side", "steps", "options"][n % 3];
+      const baslik = BASLIKLAR[durum.dosyalanan.length % BASLIKLAR.length];
       const kanitlar = sekil === "side" ? [kanit(KANIT[n % KANIT.length], "", "Yeni sayfa")]
         : [kanit(KANIT[n % KANIT.length], "", "Birinci"), kanit(KANIT[(n + 1) % KANIT.length], "", "İkinci", null, sekil === "options")];
       durum.dosyalanan.push({
-        id: kagitNo("kitaplik", n), title: `Raf sayfasının ${n - 1}. bölümü hazır`, sentence: "Örnek veri: bu kâğıt kendiliğinden eklendi.",
+        id: kagitNo("kitaplik", n), title: baslik, sentence: "Örnek veri: bu kâğıt kendiliğinden eklendi.",
         layout: sekil, proofs: kanitlar, finished: simdi, family: "claude", agent: "claude", try_link: "", try_text: "",
       });
     }
@@ -173,6 +198,7 @@ export function ornekVeri() {
       return tablo(simdi);
     },
     sayfa(slug) {
+      if (Object.hasOwn(ARSIV, slug)) return arsivSayfasi(slug);
       const s = SAYFALAR[slug];
       if (!s) return { error: "no such project" };
       const simdi = Date.now() / 1000;
