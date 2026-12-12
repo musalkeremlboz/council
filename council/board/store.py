@@ -83,6 +83,14 @@ CREATE TABLE IF NOT EXISTS live (
     kind TEXT NOT NULL,
     touched REAL NOT NULL
 );
+-- Helpers a session started before it opened a paper; its next start puts the running ones on the paper.
+CREATE TABLE IF NOT EXISTS early_helpers (
+    session TEXT NOT NULL,
+    id TEXT NOT NULL,
+    family TEXT NOT NULL,
+    started REAL NOT NULL,
+    PRIMARY KEY (session, id)
+);
 """
 
 
@@ -195,6 +203,11 @@ class Board:
             paper["family"] = paper["family"] or live["family"] or "other"
             paper["host"] = paper["host"] or live["host"]
             self._db.execute("UPDATE papers SET state = 'dropped' WHERE session = ? AND state IN (?, ?)", (key, *_OPEN))
+            # A helper started before the paper is part of this job: the agent handed work out first.
+            early = self._db.execute("SELECT id, family, started FROM early_helpers WHERE session = ? ORDER BY started, id",
+                                     (key,)).fetchall()
+            paper["helpers"] = [{"id": i, "family": f, "started": t, "ended": None} for i, f, t in early]
+            self._db.execute("DELETE FROM early_helpers WHERE session = ?", (key,))
             if self._sheet_row(project) is None:
                 self._write_sheet({**_blank_sheet(project), "updated": now})
             self._write_paper(paper)
@@ -312,12 +325,25 @@ class Board:
             self._drop_stale(key, now)
             paper = self._open_or_none(key, now)
             if paper is None:
+                if helper:
+                    self._early_helper(key, helper, now)
                 return
             new = _signalled(paper, host, family, kind, helper, now)
             self._write_paper(new)
             # A paper quiet long enough to show as stopped shows as working again: a reader sees that too.
             if any(new[k] != paper[k] for k in _SEEN) or shown(new, now) != shown(paper, now):
                 self._bump()
+
+    def _early_helper(self, key: str, helper: dict, now: float) -> None:
+        """Keep a helper's start or end until the session opens a paper; call only inside a write transaction.
+
+        A start whose end was lost is forgotten after DROP_AFTER, as an open paper would be."""
+        if helper["state"] == "end":
+            self._db.execute("DELETE FROM early_helpers WHERE session = ? AND id = ?", (key, helper["id"]))
+            return
+        self._db.execute("DELETE FROM early_helpers WHERE ? - started > ?", (now, DROP_AFTER))
+        self._db.execute("INSERT OR IGNORE INTO early_helpers (session, id, family, started) VALUES (?, ?, ?, ?)",
+                         (key, helper["id"], helper["family"], now))
 
     def live(self, session: object) -> dict | None:
         """What the session's hook said last, with or without a paper."""

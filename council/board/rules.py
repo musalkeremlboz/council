@@ -63,7 +63,19 @@ def shown(paper: dict, now: float) -> str:
         return "dropped"
     if paper["state"] == "waiting":
         return "waiting"
-    return "stopped" if paper["kind"] == "stopped" or age > QUIET_AFTER else "working"
+    if age > QUIET_AFTER:
+        return "stopped"
+    return "stopped" if paper["kind"] == "stopped" and not helping(paper) else "working"
+
+
+def helping(paper: dict) -> bool:
+    """Whether a helper the agent started is still at work."""
+    return any(one["ended"] is None for one in paper.get("helpers", ()))
+
+
+def shown_kind(paper: dict) -> str:
+    """The kind a reader sees: an agent whose turn ended while its helper works on is delegating, not stopped."""
+    return "delegate" if paper["kind"] == "stopped" and helping(paper) else paper["kind"]
 
 
 def archived(changed: float, now: float) -> bool:

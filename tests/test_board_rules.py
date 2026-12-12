@@ -72,3 +72,20 @@ def test_a_session_key_may_be_an_mcp_connection_key():
 
 def test_clean_drops_c1_controls_and_invisible_format_marks():
     assert rules.clean("imza‮koyuyor\x9b bitti​﻿", 200, "topic") == "imza koyuyor bitti"
+
+
+def running(**kw):
+    return {"id": "h1", "family": "claude", "started": 1000.0, "ended": None, **kw}
+
+
+def test_a_stopped_agent_with_a_running_helper_shows_working_and_delegating():
+    # The agent ended its turn but its helper goes on: the job is still being done.
+    busy = paper(kind="stopped", helpers=[running()])
+    assert (rules.shown(busy, 1001), rules.shown_kind(busy)) == ("working", "delegate")
+    done = paper(kind="stopped", helpers=[running(ended=1001.0)])
+    assert (rules.shown(done, 1002), rules.shown_kind(done)) == ("stopped", "stopped")
+    # A helper never quiets the clock: no signal for QUIET_AFTER still shows stopped.
+    assert rules.shown(busy, 1000 + 121) == "stopped"
+    # An agent at work keeps its own kind, a helper or not.
+    assert rules.shown_kind(paper(kind="write", helpers=[running()])) == "write"
+    assert rules.shown(paper(kind="stopped", state="waiting", helpers=[running()]), 1001) == "waiting"

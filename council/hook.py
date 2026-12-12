@@ -963,11 +963,11 @@ def context_for(name: str, sid: str, prompt: str, delegation: bool = True, host:
 
 # ---------- the board (optional add-on) ----------
 BOARD_NOTE = (
-    "[Board] The owner follows the work on a live project board. Starting real work: council_board(action=\"start\", "
-    "project=<folder under projects/>, topic=<one plain sentence>, session_id=<yours>). Before waiting for the "
-    "owner's answer: action=\"ask\" with the question. Done: action=\"finish\" with a title, one plain sentence "
-    "and proofs, pictures of what the owner will see (`council board proof FILE` prints the id); nothing to see: "
-    "say how to check it. New plan or stage: action=\"project\"."
+    "[Board] The owner watches a live project board. Real work: open a paper first, before you read, "
+    "plan or start a helper: council_board(action=\"start\", project=<folder under projects/>, topic=<one plain "
+    "sentence>, session_id=<yours>). Before waiting for the owner's answer: action=\"ask\". Done: action=\"finish\" "
+    "with a title, one plain sentence and proofs, pictures the owner will see (`council board proof FILE` "
+    "prints the id); nothing to see: say how to check it. New plan or stage: action=\"project\"."
 )
 BOARD_NO_PAPER = (
     "Your work is not on the owner's board. If this finished a piece of work, open a paper with "
