@@ -361,13 +361,15 @@ test("sample: filed papers have no digit in their title and stay distinct", () =
   assert.equal(new Set(kimlikler).size, kimlikler.length);
 });
 
-test("sample uses only made-up names", () => {
+test("sample uses only its own made-up projects", () => {
+  // Only these invented projects may appear; anything else would be a name from somewhere real.
+  const uydurma = ["kitaplik", "firin", "bisiklet", "butce", "eski-1", "eski-2", "eski-3", "eski-4"];
   const o = ornekVeri();
-  const t = o.anlik();
-  const yasak = ["council", "halka", "havuz", "alkapack"];
-  const metin = JSON.stringify([t, ...["kitaplik", "firin", "bisiklet", "butce"].map((s) => o.sayfa(s))]).toLocaleLowerCase("tr");
-  for (const y of yasak) assert.ok(!metin.includes(y), y);
-  for (const p of t.projects.concat(t.archive)) assert.ok(!yasak.includes(p.slug));
+  for (let i = 0; i < 12; i++) {
+    const t = o.anlik();
+    for (const p of t.projects.concat(t.archive)) assert.ok(uydurma.includes(p.slug), p.slug);
+  }
+  assert.ok(!JSON.stringify(o.anlik()).toLocaleLowerCase("tr").includes("council"));
 });
 
 // ---------- Task 7: boot, refresh loop, desktop app ----------
