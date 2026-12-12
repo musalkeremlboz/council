@@ -304,6 +304,26 @@ handle {
 
 Panelin adresi `https://alan-adin/panel/` olur. Bir vekil sunucunun arkasında `Host` başlığı panele değişmeden ulaşmalıdır (Caddy'nin `reverse_proxy` komutu bunu kendiliğinden yapar). `Host` başlığını değiştiren bir vekil girişin 403 vermesine yol açar; çünkü panel isteğin Origin başlığını Host başlığıyla karşılaştırır.
 
+### Proje panosunu aç
+
+Pano isteğe bağlı bir eklentidir: yardımcılar neyin üzerinde çalıştıklarını bildirir, bitirdikleri işin resimlerini gösterir; hafıza bu kâğıtları notlarının yanında tutar. Sen açana kadar kapalıdır, kapalıyken servis eskisiyle birebir aynıdır.
+
+Hafızayı tutan bilgisayarda (sunucuda, hafıza kendi bilgisayarındaysa orada):
+
+```sh
+council board on
+```
+
+Sonra servisi yeniden başlat (sunucuda `sudo systemctl restart council`); anahtar servis başlarken okunur. `council board off` aynı şekilde kapatır. `council board status` pano açık mı söyler, açıksa kaç proje, açık kâğıt ve kanıt resmi olduğunu yazar; yalnız okur, servis çalışırken de kullanılabilir.
+
+Bir yardımcının kanıt olarak göstereceği resmi yüklemek için, hafızaya bağlı herhangi bir bilgisayarda:
+
+```sh
+council board proof ekran.png diger.jpg
+```
+
+Her dosya için bir kimlik yazar, her biri ayrı satırda; yardımcı resmi bu kimlikle anar. Resim PNG, JPEG ya da WebP olmalı ve en çok 300 KB olmalıdır: daha büyüğünü küçült (en çok 1200 piksel genişlik, JPEG). Bir dosya gönderilemezse komut adını ve nedenini yazıp hatayla durur; o ana kadar yazılan kimlikler geçerli kalır.
+
 ## 5. Komutlar
 
 | Komut | Ne yapar |
@@ -324,6 +344,8 @@ Panelin adresi `https://alan-adin/panel/` olur. Bir vekil sunucunun arkasında `
 | `council usage --days 7` | Hafızanın son günlerde neyi verdiğini özetler |
 | `council backup` | Notları `backup` adlı uzak depoya gönderir |
 | `council panel` | Salt okunur izleme panelini çalıştırır (`--host`, `--port`, `--base-path`, `--service-url`) |
+| `council board on` | Proje panosu eklentisini açar (`off` kapatır; sonra servisi yeniden başlat); `status` açık mı ve neyi tuttuğunu gösterir |
+| `council board proof DOSYA...` | Kanıt resimlerini bağlı herhangi bir bilgisayardan hafızaya yükler ve kimliklerini yazar |
 
 Veri klasörü varsayılan olarak `~/.council` olur. Başka bir klasör için `--data KLASÖR` ya da `COUNCIL_DATA`.
 

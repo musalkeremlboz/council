@@ -26,6 +26,43 @@ def remove_history(vault: Path) -> None:
 
 
 @pytest.fixture
+def api(tmp_path, monkeypatch):
+    from starlette.testclient import TestClient
+    from council.server import build
+
+    monkeypatch.setenv("COUNCIL_TOKEN", "t0k")
+    app, store = build(str(tmp_path / "data"))
+    with TestClient(app, base_url="http://127.0.0.1:8765", headers={"Authorization": "Bearer t0k"}) as c:
+        yield c, store
+
+
+def built(data: Path, monkeypatch):
+    """A server built on `data`: its app, its store and the MCPServer it made, kept so a test can call its tools."""
+    from council import server
+
+    made = []
+    real = server.MCPServer
+    monkeypatch.setattr(server, "MCPServer", lambda *a, **k: made.append(real(*a, **k)) or made[-1])
+    monkeypatch.setenv("COUNCIL_TOKEN", "t0k")
+    app, store = server.build(str(data))
+    return app, store, made[0]
+
+
+@pytest.fixture
+def board_app(tmp_path, monkeypatch):
+    """A server with the board on: a client that sends the token, the store and the MCPServer."""
+    from starlette.testclient import TestClient
+
+    from council.board import api
+
+    data = tmp_path / "data"
+    api.set_enabled(data, True)
+    app, store, mcp = built(data, monkeypatch)
+    with TestClient(app, base_url="http://127.0.0.1:8765", headers={"Authorization": "Bearer t0k"}) as c:
+        yield c, store, mcp
+
+
+@pytest.fixture
 def panel_data(tmp_path) -> Path:
     from council.oauth import hash_password
     from council.store import Store
