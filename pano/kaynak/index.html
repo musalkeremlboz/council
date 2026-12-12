@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Pano</title>
+<meta name="claude:search" content="Projelerinin canlı panosu. Her proje yuvarlak bir kurul masasının çevresinde bir klasör olarak durur, çalışan yardımcılar çizgi maskotlar olarak görünür ve seni bekleyen en eski soru masanın ortasında durur. Her projenin biten işlerini resimleriyle gösteren bir defteri vardır.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>document.documentElement.classList.add('js');</script>
+<style>
+{{CSS}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <clipPath id="kubbe-kes" clipPathUnits="userSpaceOnUse"><rect x="-10" y="-10" width="84" height="58"/></clipPath>
+  </defs>
+</svg>
+
+<header class="ust">
+  <p class="ust__satir" id="gun"></p>
+  <button class="c-dugme c-dugme--k c-dugme--ikincil" type="button" id="kur" hidden>Uygulama olarak kur</button>
+  <svg class="ust__amblem" viewBox="14 14 372 372" role="img" aria-label="COUNCIL">
+    <defs><mask id="amblem-kesik" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="400"><rect width="400" height="400" fill="#fff"/><path transform="translate(200 200)" d="M-56 0A56 56 0 0 1 56 0A56 56 0 0 0 168 0" fill="none" stroke="#000" stroke-width="48"/></mask></defs>
+    <g fill="none" stroke="currentColor" stroke-width="28"><circle cx="200" cy="200" r="112" mask="url(#amblem-kesik)"/><path transform="translate(200 200) rotate(45)" d="M168 0A168 168 0 1 1 0 -168"/><path transform="translate(200 200)" d="M-56 0A56 56 0 0 1 56 0A56 56 0 0 0 168 0"/></g>
+  </svg>
+</header>
+
+<main class="masa mutlak" id="masa" aria-label="Kurul masası">
+  <svg class="plan" id="plan" aria-hidden="true"></svg>
+
+  <section class="soru" id="soru" aria-labelledby="soru-metin" hidden>
+    <svg class="soru__halka" id="soru-halka" viewBox="-44 -44 88 88" aria-hidden="true"></svg>
+    <p class="soru__ust yazi-etiket"></p>
+    <h1 class="soru__metin" id="soru-metin"></h1>
+    <p class="soru__alt"></p>
+  </section>
+
+  <button class="arsiv" id="arsiv" type="button" hidden></button>
+  <div class="arsiv-liste" id="arsiv-liste" hidden></div>
+
+  <p class="taslak" id="ornek-isaret" hidden></p>
+  <div class="ipucu" id="ipucu" role="status" hidden></div>
+</main>
+
+<div class="defter c-panel acik" id="defter" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="defter-ad">
+  <div class="defter__ust">
+    <p class="defter__ad" id="defter-ad"><span class="yazi-etiket"></span><span></span></p>
+    <button class="c-dugme c-dugme--k c-dugme--ikincil" type="button" id="kapat">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>Kapat
+    </button>
+  </div>
+  <div class="defter__sahne" id="sahne" aria-live="polite"></div>
+  <div class="defter__alt">
+    <button class="c-dugme c-dugme--k c-dugme--ikincil" type="button" id="geri" aria-label="Önceki yaprak">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="20" y1="12" x2="4" y2="12"/><line x1="10" y1="6" x2="4" y2="12"/><line x1="10" y1="18" x2="4" y2="12"/></svg><span>Önceki</span>
+    </button>
+    <ol class="noktalar" id="noktalar" aria-label="Yapraklar"></ol>
+    <button class="c-dugme c-dugme--k c-dugme--ikincil" type="button" id="ileri" aria-label="Sonraki yaprak">
+      <span>Sonraki</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="4" y1="12" x2="20" y2="12"/><line x1="14" y1="6" x2="20" y2="12"/><line x1="14" y1="18" x2="20" y2="12"/></svg>
+    </button>
+  </div>
+</div>
+
+<div class="buyuk acik" id="buyuk" role="dialog" aria-modal="true" aria-label="Büyütülmüş görüntü" hidden></div>
+
+{{JS}}
+</body>
+</html>
