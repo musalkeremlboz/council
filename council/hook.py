@@ -785,6 +785,7 @@ def stop_check(event: dict, session_info=server_session, reply=block_stop) -> No
         reminded, reviewed = state.get("line", -1), state.get("review_line", -1)
     except (OSError, json.JSONDecodeError, AttributeError):
         reminded = reviewed = -1
+        state = {}
     review_line = reviewed  # where the previous review question stood: skills opened after it are asked about
 
     # Saving something on its own initiative is as good as a review.
@@ -815,11 +816,25 @@ def stop_check(event: dict, session_info=server_session, reply=block_stop) -> No
     if review_due:
         reviewed = max(i for i, _, _ in uses)
         parts.append(review_question(sid, [s for s in info.get("skills") or [] if isinstance(s, str)]))
+    board_told = False
+    if not (isinstance(state, dict) and state.get("board")) and any(n in FILE_TOOLS for _, n, _ in uses):
+        try:
+            if board_on(load_config()):
+                last = [a for a in board_actions(str(event.get("transcript_path", ""))) if a in ("start", "ask", "finish")]
+                text = BOARD_NO_PAPER if not last else BOARD_OPEN_PAPER if last[-1] == "start" else ""
+                if text:
+                    parts.append(text)
+                    board_told = True
+        except Exception:
+            pass
     if not parts:
         return
     try:
         STATE.mkdir(parents=True, exist_ok=True)
-        state_file.write_text(json.dumps({"line": reminded, "review_line": reviewed if review_due else review_line}))
+        saved = {"line": reminded, "review_line": reviewed if review_due else review_line}
+        if board_told or (isinstance(state, dict) and state.get("board")):
+            saved["board"] = True
+        state_file.write_text(json.dumps(saved))
     except OSError:
         pass
     reply("\n\n".join(parts))
@@ -933,6 +948,12 @@ def context_for(name: str, sid: str, prompt: str, delegation: bool = True, host:
     if event is not None and name == "UserPromptSubmit" and not machine_sent(prompt):
         if note := session_note(event):
             context += "\n\n" + note
+    if start:
+        try:
+            if board_on(load_config()):
+                context += "\n\n" + BOARD_NOTE
+        except Exception:  # no readable config: the board is off
+            pass
     try:
         context = start_piece(sid, context) if start else with_rest(sid, context)
     except Exception:  # the context is still given, whole, as it always was
@@ -941,6 +962,54 @@ def context_for(name: str, sid: str, prompt: str, delegation: bool = True, host:
 
 
 # ---------- the board (optional add-on) ----------
+BOARD_NOTE = (
+    "[Board] The owner follows the work on a live project board. Starting real work: council_board(action=\"start\", "
+    "project=<folder under projects/>, topic=<one plain sentence>, session_id=<yours>). Before waiting for the "
+    "owner's answer: action=\"ask\" with the question. Done: action=\"finish\" with a title, one plain sentence "
+    "and proofs, pictures of what the owner will see (`council board proof FILE` prints the id); nothing to see: "
+    "say how to check it. New plan or stage: action=\"project\"."
+)
+BOARD_NO_PAPER = (
+    "Your work is not on the owner's board. If this finished a piece of work, open a paper with "
+    "council_board(action=\"start\", ...) and close it with action=\"finish\": a title, one plain sentence and a "
+    "proof picture of what the owner will see (`council board proof FILE` prints its id)."
+)
+BOARD_OPEN_PAPER = (
+    "Your paper on the owner's board is still open. If the work is done, close it with "
+    "council_board(action=\"finish\"): a title, one plain sentence and a proof picture of what the owner will see "
+    "(`council board proof FILE` prints its id). If you wait for the owner, use action=\"ask\"."
+)
+
+
+def board_actions(transcript: str) -> list[str]:
+    """The `action` of every council_board call in a session record, in order."""
+    out: list[str] = []
+    try:
+        with open(transcript, encoding="utf-8") as fh:
+            for line in fh:
+                if "council_board" not in line:
+                    continue
+                try:
+                    entry = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(entry, dict):
+                    continue
+                for name, args, _ in calls_of(entry):
+                    if not name.endswith("council_board"):
+                        continue
+                    if isinstance(args, str):
+                        try:
+                            args = json.loads(args)
+                        except json.JSONDecodeError:
+                            continue
+                    if isinstance(args, dict) and isinstance(args.get("action"), str):
+                        out.append(args["action"])
+    except OSError:
+        pass
+    return out
+
+
 # Pano, the live project board. The hook sends only what a work signal may carry: a short session id, the host,
 # the model family and one kind of work. Nothing typed, run or opened ever leaves. This file is copied alone to
 # ~/.council/hook.py, so the constants below are copies of council.board's, kept equal by a test.
@@ -1145,6 +1214,12 @@ def _helper(ident: object, family: str, state: str) -> dict | None:
     return {"id": ident[:64], "family": family, "state": state} if ident else None
 
 
+def _worker_id(tool_use: str, i: int) -> str:
+    """A worker's helper id: the tool use id clipped first, then `:i`, so the suffix is never cut (64 at most)."""
+    suffix = f":{i}"
+    return tool_use[:64 - len(suffix)] + suffix
+
+
 def _beat_due(state: dict, now: float) -> bool:
     """Whether BEAT seconds have passed since the last signal sent for a session."""
     last_at = state.get("at", float("-inf"))
@@ -1168,7 +1243,7 @@ def board_event(event: dict, send=post_signal, now: float | None = None) -> None
     host = board_host(False)
     last_kind = state.get("kind", "")
     beat = _beat_due(state, now)
-    agent = event.get("agent_id")
+    agent = str(event.get("agent_id") or "").strip()  # only blanks counts as none
     tool_use = str(event.get("tool_use_id") or "").strip()
     sends: list[tuple[str, dict | None]] = []  # (kind, helper)
     if name == "UserPromptSubmit":
@@ -1187,10 +1262,10 @@ def board_event(event: dict, send=post_signal, now: float | None = None) -> None
         if kind is not None and (kind != last_kind or beat):
             sends.append((kind, None))
         if kind is not None and tool_use:
-            sends += [("delegate", _helper(f"{tool_use}:{i}", "gemini", "start"))
+            sends += [("delegate", _helper(_worker_id(tool_use, i), "gemini", "start"))
                       for i in range(_foreground_workers(event))]
     elif name == "PostToolUse" and tool_use:
-        sends += [("", _helper(f"{tool_use}:{i}", "gemini", "end"))
+        sends += [("", _helper(_worker_id(tool_use, i), "gemini", "end"))
                   for i in range(_foreground_workers(event))]
     for kind, helper in sends:
         send(cfg, signal_body(sid, host, family, kind, helper))
@@ -1219,7 +1294,7 @@ def board_turn(event: dict, first: bool, later=None, now: float | None = None) -
         return
     sid = str(event.get("conversationId") or "").strip()
     name = event.get("hookEventName", "")
-    if not board_on(cfg) or not sid or name not in ("PreInvocation", "Stop"):
+    if not board_on(cfg) or not sid or name not in ("PreInvocation", "Stop") or worker(event):
         return
     now = time.time() if now is None else now
     state = board_state(sid)

@@ -321,3 +321,98 @@ def test_board_send_posts_the_body(monkeypatch):
     assert hook.board_main(["board-send", json.dumps({"session": "0a1b2c3d", "kind": "think"})]) == 0
     assert hook.board_main(["board-send", "not json"]) == 0
     assert got == [{"session": "0a1b2c3d", "kind": "think"}]
+
+
+def test_turn_does_nothing_for_a_worker(later):
+    out, run = later
+    run(agy("PreInvocation", rootConversationId="9f9f9f9f-0000-4000-8000-000000000000"), True, 0)
+    run(agy("Stop", rootConversationId="9f9f9f9f-0000-4000-8000-000000000000"), False, 1)
+    assert out == [] and not hook.STATE.exists()
+
+
+def test_worker_helper_id_keeps_its_suffix(sent):
+    out, run = sent
+    cmd = {"command": "COUNCIL_WORKER=1 agy -p a && COUNCIL_WORKER=1 agy -p b"}
+    run(ev("PreToolUse", tool_name="Bash", tool_input=cmd, tool_use_id="t" * 200), 0)
+    ids = [b["helper"]["id"] for b in out if "helper" in b]
+    assert len(ids) == 2 and all(len(i) <= 64 for i in ids) and [i[-2:] for i in ids] == [":0", ":1"]
+
+
+def test_a_blank_agent_id_is_missing(sent):
+    out, run = sent
+    run(ev("SubagentStart", agent_id="   "), 0)
+    run(ev("SubagentStop", agent_id="  "), 1)
+    assert all("helper" not in b for b in out)
+
+
+def test_note_is_short_and_only_with_the_board_on(monkeypatch):
+    assert len(hook.BOARD_NOTE) <= 500
+    monkeypatch.setattr(hook, "fetch", lambda cfg, payload, timeout=8.0: "MEMORY")
+    monkeypatch.setattr(hook, "load_config", lambda: {"url": "https://m.example", "token": "t"})
+    off = hook.context_for("SessionStart", S, "")
+    monkeypatch.setattr(hook, "load_config", lambda: dict(ON))
+    on = hook.context_for("SessionStart", S, "")
+    assert "[Board]" not in off and on == off + "\n\n" + hook.BOARD_NOTE
+    assert "[Board]" not in hook.context_for("UserPromptSubmit", S, "selam")
+    assert hook.BOARD_NOTE in hook.context_for("SessionStart", S, "", delegation=False, host=True)
+
+
+def record(tmp_path, calls, flavour="claude"):
+    f = tmp_path / "rec.jsonl"
+    lines = []
+    for name, args in calls:
+        if flavour == "claude":
+            lines.append({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": name, "input": args}]}})
+        else:
+            lines.append({"tool_calls": [{"name": name, "args": json.dumps(args)}]})
+    f.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
+    return str(f)
+
+
+B = "mcp__council__council_board"
+
+
+@pytest.mark.parametrize("calls,expected", [
+    ([("Edit", {})], "not on the owner's board"),
+    ([(B, {"action": "start"}), ("Edit", {})], "still open"),
+    ([(B, {"action": "start"}), ("Edit", {}), (B, {"action": "ask"})], None),
+    ([(B, {"action": "start"}), ("Edit", {}), (B, {"action": "finish"})], None),
+    ([(B, {"action": "start"}), (B, {"action": "project"})], None),  # no file changed
+])
+def test_reminder(tmp_path, monkeypatch, calls, expected):
+    monkeypatch.setattr(hook, "load_config", lambda: dict(ON))
+    said = []
+    event = {"session_id": S, "transcript_path": record(tmp_path, calls)}
+    hook.stop_check(event, session_info=lambda *a, **k: {"last_log": 9e12}, reply=said.append)
+    text = "\n".join(said)
+    assert (expected in text) if expected else ("owner's board" not in text)
+
+
+def test_reminder_once_per_session_and_never_when_off(tmp_path, monkeypatch):
+    said = []
+    event = {"session_id": S, "transcript_path": record(tmp_path, [("Edit", {})])}
+    info = lambda *a, **k: {"last_log": 9e12}
+    monkeypatch.setattr(hook, "load_config", lambda: {"url": "https://m.example", "token": "t"})
+    hook.stop_check(event, session_info=info, reply=said.append)
+    monkeypatch.setattr(hook, "load_config", lambda: dict(ON))
+    hook.stop_check(event, session_info=info, reply=said.append)
+    hook.stop_check(event, session_info=info, reply=said.append)
+    assert sum("owner's board" in s for s in said) == 1
+
+
+def test_reminder_reads_an_antigravity_record(tmp_path, monkeypatch):
+    monkeypatch.setattr(hook, "load_config", lambda: dict(ON))
+    path = record(tmp_path, [(B, {"action": "start"}), ("write_file", {})], flavour="agy")
+    assert hook.board_actions(path) == ["start"]
+    said = []
+    hook.stop_check({"session_id": S, "transcript_path": path}, session_info=lambda *a, **k: {"last_log": 9e12},
+                    reply=said.append)
+    assert "still open" in "\n".join(said)
+
+
+def test_reminder_keeps_the_other_state_keys(tmp_path, monkeypatch):
+    monkeypatch.setattr(hook, "load_config", lambda: dict(ON))
+    event = {"session_id": S, "transcript_path": record(tmp_path, [("Edit", {})])}
+    hook.stop_check(event, session_info=lambda *a, **k: {"last_log": 0}, reply=lambda t: None)
+    state = json.loads((hook.STATE / f"{S[:16]}.json").read_text())
+    assert state["board"] is True and {"line", "review_line"} <= set(state)
