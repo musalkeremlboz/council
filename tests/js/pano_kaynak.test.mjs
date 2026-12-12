@@ -168,6 +168,14 @@ test("a transient proof failure is not remembered: the next call reads again", a
   }
 });
 
+test("the board being off while a proof is read is not remembered", async () => {
+  const mcp = sahteMcp([BEKLE({ code: "tool_error", message: "the board is unavailable: restarting" }), resim]);
+  const k = baglantiKaynagi(mcp);
+  assert.equal(await durumu(k.kanit("ffffffffffffffff")), "kapali");
+  assert.equal(await k.kanit("ffffffffffffffff"), "data:image/png;base64,AAA");
+  assert.equal(mcp.calls.length, 2);
+});
+
 test("a permanent proof failure rejects again at once with its first state", async () => {
   for (const [yanit, durum] of [
     [BEKLE({ code: "tool_error", message: "no such proof" }), "kapali"],

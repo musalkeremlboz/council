@@ -111,7 +111,8 @@ export function baglantiKaynagi(mcp) {
           },
           (e) => {
             yolda.delete(id);
-            if (e.durum === "buyuk" || e.durum === "kapali") basarisiz.set(id, e.durum);
+            // "no such proof" stays missing; the board being off for a moment does not.
+            if (e.durum === "buyuk" || /no such proof/i.test(e.message)) basarisiz.set(id, e.durum);
             throw e;
           },
         ));
