@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Pano</title>
-<meta name="claude:search" content="Projelerinin canlı panosu. Her proje yuvarlak bir kurul masasının çevresinde bir klasör olarak durur, çalışan yardımcılar çizgi maskotlar olarak görünür ve seni bekleyen en eski soru masanın ortasında durur. Her projenin biten işlerini resimleriyle gösteren bir defteri vardır.">
+<meta name="claude:search" content="Projelerinin canlı panosu. Her proje koyu bir tahtada sürüklenebilir bir klasör olarak durur; yanında çalışan ajanlar çizgi maskotlar ve kâğıtlar olarak görünür, seni bekleyen en eski soru tahtanın tepesinde durur. Klasörün yeri bu cihazda hatırlanır. Her projenin biten işlerini resimleriyle gösteren bir defteri vardır.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script>document.documentElement.classList.add('js');</script>
 <style>
@@ -26,7 +26,7 @@
   </svg>
 </header>
 
-<main class="masa mutlak" id="masa" aria-label="Kurul masası">
+<main class="masa mutlak" id="masa" aria-label="Pano">
   <svg class="plan" id="plan" aria-hidden="true"></svg>
 
   <section class="soru" id="soru" aria-labelledby="soru-metin" hidden>
@@ -38,6 +38,7 @@
 
   <button class="arsiv" id="arsiv" type="button" hidden></button>
   <div class="arsiv-liste" id="arsiv-liste" hidden></div>
+  <button class="c-dugme c-dugme--k c-dugme--hayalet" type="button" id="duzen" hidden></button>
 
   <p class="taslak" id="ornek-isaret" hidden></p>
   <div class="ipucu" id="ipucu" role="status" hidden></div>

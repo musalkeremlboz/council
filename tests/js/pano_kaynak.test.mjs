@@ -234,7 +234,7 @@ test("bekleme", () => {
 
 // ---- the sample ----
 
-test("sample: four projects, one waiting question, two working, four archived", () => {
+test("sample: four projects, one waiting question, three working, four archived", () => {
   const o = ornekVeri();
   const t = o.anlik();
   assert.equal(t.changed, true);
@@ -243,12 +243,13 @@ test("sample: four projects, one waiting question, two working, four archived", 
   assert.deepEqual(t.projects.map((p) => p.slug).sort(), ["bisiklet", "butce", "firin", "kitaplik"]);
   const live = t.projects.flatMap((p) => p.live);
   assert.equal(live.filter((l) => l.state === "waiting").length, 1);
-  assert.equal(live.filter((l) => l.state === "working").length, 2);
+  assert.equal(live.filter((l) => l.state === "working").length, 3);
   const w = live.find((l) => l.state === "waiting");
   assert.equal(w.question, "Ana sayfadaki fotoğrafı hangisinden alayım?");
   assert.ok(Math.abs(t.now - w.asked - 1200) < 5, "asked twenty minutes before");
   const kit = t.projects.find((p) => p.slug === "kitaplik");
   assert.ok(kit.live.some((l) => l.family === "claude" && l.state === "working" && l.helpers.includes("gemini")));
+  assert.ok(kit.live.some((l) => l.family === "gemini" && l.kind === "read" && l.state === "working"), "a second agent stacks under the first");
   const butce = t.projects.find((p) => p.slug === "butce");
   assert.deepEqual(butce.stages, []);
   assert.equal(butce.live.length, 0);

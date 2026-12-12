@@ -5,12 +5,11 @@ import {
   maskotSvg, kagitSvg, asamaSvg, kagitlarSvg, korHalka, yolSvg, amblemSvg,
 } from "../../pano/kaynak/js/cizim.js";
 import {
-  koltukHtml, soruHtml, ajanHtml, arsivModeli, masaYerlesimi, planSvg, masaKur,
+  koltukHtml, soruHtml, ajanHtml, arsivModeli, tahtaSvg, masaKur,
 } from "../../pano/kaynak/js/masa.js";
 import { masaModeli, defterModeli } from "../../pano/kaynak/js/model.js";
 import { ozetHtml, kagitHtml, defterKur } from "../../pano/kaynak/js/defter.js";
-import { kip } from "../../pano/kaynak/js/geometri.js";
-import { siraSozu } from "../../pano/kaynak/js/metin.js";
+import { siraSozu, METIN } from "../../pano/kaynak/js/metin.js";
 import { ornekVeri } from "../../pano/kaynak/js/ornek.js";
 
 const SIMDI = 1800000000;
@@ -174,56 +173,30 @@ test("archive: button, rings, list", () => {
   assert.equal(arsivModeli([], []), null);
 });
 
-const kutular = (n, w = 272, h = 118) => Array.from({ length: n }, () => ({ w, h }));
-const kesisir = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-
-test("layout: every card inside the table and none on another, in every layout", () => {
-  const ekranlar = [[820, 1180], [1280, 800], [1920, 1080], [1000, 900], [960, 960], [700, 1000], [1280, 600]];
-  let sinandi = 0;
-  for (const [W, Hw] of ekranlar) {
-    for (let n = 0; n <= 8; n++) {
-      const mod = kip(W, Hw, n);
-      if (mod === "dar") { assert.equal(masaYerlesimi({ W, H: Hw - 56, mod, kutular: kutular(n), ajanSayilari: [], soruSeat: -1 }).mod, "dar"); continue; }
-      const y = masaYerlesimi({ W, H: Hw - 56, mod, kutular: kutular(n), ajanSayilari: Array(n).fill(2), soruSeat: n ? 0 : -1 });
-      sinandi += 1;
-      assert.equal(y.kutu.length, n);
-      y.kutu.forEach((k, i) => {
-        assert.ok(k.x >= 0 && k.x + k.w <= W, `${W}x${Hw} n=${n} card ${i} x=${k.x}`);
-        assert.ok(k.y >= 0 && k.y + k.h <= y.H, `${W}x${Hw} n=${n} card ${i} y=${k.y} of ${y.H}`);
-        for (let j = 0; j < i; j++) assert.ok(!kesisir(k, y.kutu[j]), `${W}x${Hw} n=${n} cards ${i}/${j} overlap`);
-      });
-      assert.equal(y.ajan.length, n);
-      for (const liste of y.ajan) assert.equal(liste.length, 2);
-    }
-  }
-  assert.ok(sinandi > 20);
+test("a seat is one unit holding ring, folder, agents and papers", () => {
+  const h = koltukHtml(koltuk({ ajanlar: [ajan(), ajan({ kagit: "1a2b3c4d5e6f7081", aile: "gemini", kim: "Gemini", hareket: "tara" })] }));
+  assert.equal((h.match(/class="koltuk birim"/g) ?? []).length, 1);
+  const tut = h.slice(h.indexOf('class="birim__tut"'), h.indexOf('class="is"'));
+  assert.ok(tut.includes('class="asama"') && tut.includes('class="klasor '));
+  const is = h.slice(h.indexOf('class="is"'));
+  assert.equal((is.match(/<button class="kagit"/g) ?? []).length, 2);
+  assert.equal((is.match(/<div class="ajan"/g) ?? []).length, 2);
+  assert.ok(!h.slice(0, h.indexOf('class="is"')).includes('class="kagit"'));
 });
 
-test("layout: a question from a lower seat puts the ring under the text, the line never climbs through it", () => {
-  for (const seat of [0, 1, 2, 3]) {
-    const y = masaYerlesimi({ W: 1280, H: 744, mod: "genis", kutular: kutular(4), ajanSayilari: [1, 1, 0, 0], soruSeat: seat });
-    const asagi = y.oturak[seat].y > y.cy;
-    assert.equal(y.soru.alt, asagi, `seat ${seat}`);
-    // the line leaves the ring away from the text: downwards when the ring is under it, upwards otherwise
-    if (asagi) assert.ok(y.soru.ip.y2 > y.soru.ip.y1 && y.soru.ip.y1 > y.cy, `seat ${seat}`);
-    else assert.ok(y.soru.ip.y2 < y.soru.ip.y1 && y.soru.ip.y1 < y.cy, `seat ${seat}`);
-  }
+test("board drawing: ember only with a line", () => {
+  const yok = tahtaSvg({ W: 1280, H: 744, ip: null });
+  assert.ok(!yok.includes("--kor"));
+  assert.ok(yok.includes('class="kenar"'));
+  assert.ok(yok.includes('class="rehber"'));
+  const var_ = tahtaSvg({ W: 1280, H: 744, ip: { x1: 640, y1: 120, x2: 300, y2: 400 } });
+  assert.equal((var_.match(/var\(--kor\)/g) ?? []).length, 1);
+  assert.match(var_, /<line class="ip" style="stroke:var\(--kor\)" x1="640"/);
 });
 
-test("layout: the question line ends at its seat, none without a question", () => {
-  const a = masaYerlesimi({ W: 1280, H: 744, mod: "genis", kutular: kutular(4), ajanSayilari: [1, 1, 0, 0], soruSeat: 2 });
-  assert.ok(a.soru.ip);
-  assert.ok(Math.hypot(a.soru.ip.x2 - a.oturak[2].x, a.soru.ip.y2 - a.oturak[2].y) < 45);
-  const b = masaYerlesimi({ W: 1280, H: 744, mod: "genis", kutular: kutular(4), ajanSayilari: [1, 1, 0, 0], soruSeat: -1 });
-  assert.equal(b.soru.ip, null);
-  assert.ok(!planSvg(b).includes("--kor"));
-  assert.ok(planSvg(a).includes("var(--kor)"));
-  assert.ok(a.bekleyen, "a waiting-agent spot on the line");
-});
-
-test("layout: a short window grows the table instead of cutting it", () => {
-  const y = masaYerlesimi({ W: 820, H: 400, mod: "uzun", kutular: kutular(4), ajanSayilari: [0, 0, 0, 0], soruSeat: -1 });
-  assert.ok(y.H >= 2 * y.R + 360 - 1);
+test("the reset and carry words come from METIN", () => {
+  assert.equal(METIN.masa.duzenSifirla, "düzeni sıfırla");
+  assert.equal(METIN.masa.tasiIpucu, "Taşımak için tut ve çek; klavyede Alt ve oklar");
 });
 
 test("masaKur is exported and needs a document", () => {

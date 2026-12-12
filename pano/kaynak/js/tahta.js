@@ -6,6 +6,7 @@ export const TAHTA_KENAR = 8;
 const TAHTA_ADIM = 8; // the lattice the free-spot search walks
 const TAHTA_ANAHTAR = "pano.tahta.1";
 const TAHTA_EN_COK = 50;
+const TAHTA_FY_EN_COK = 20; // a unit may sit below the visible height (the board grows); fx never leaves 0..1
 
 const sinirla = (n, a, b) => Math.min(b, Math.max(a, n));
 const sekizle = (n) => Math.ceil(n / TAHTA_ADIM) * TAHTA_ADIM;
@@ -72,7 +73,8 @@ export function tahtaDuzeni({ W, Hg, ust, birimler, kayitli, engeller }) {
     dolu.push({ x: yer.x, y: yer.y, w: b.w, h: b.h });
     alt = Math.max(alt, yer.y + b.h + TAHTA_KENAR);
   };
-  const kayitlilar = birimler.filter((b) => kendiMi(kayitli, b.slug));
+  const gecerli = (k) => k != null && Number.isFinite(k.fx) && Number.isFinite(k.fy);
+  const kayitlilar = birimler.filter((b) => kendiMi(kayitli, b.slug) && gecerli(kayitli[b.slug]));
   for (const b of kayitlilar) {
     const k = kayitli[b.slug];
     const istek = {
@@ -90,12 +92,12 @@ export function tahtaDuzeni({ W, Hg, ust, birimler, kayitli, engeller }) {
   return { yerler, H: Math.max(Hg, alt) };
 }
 
-const dortOndalik = (n) => Math.round(sinirla(n, 0, 1) * 10000) / 10000;
+const dortOndalik = (n, en) => Math.round(sinirla(n, 0, en) * 10000) / 10000;
 
-// Positions as fractions of the board's width and visible height: the shape that is stored.
+// Positions as fractions of the board's width (0..1) and visible height (0..20): the shape that is stored.
 export function kaydiOranla(yerler, W, Hg) {
   const kayit = {};
-  for (const [slug, p] of yerler) kayit[slug] = { fx: dortOndalik(p.x / W), fy: dortOndalik(p.y / Hg) };
+  for (const [slug, p] of yerler) kayit[slug] = { fx: dortOndalik(p.x / W, 1), fy: dortOndalik(p.y / Hg, TAHTA_FY_EN_COK) };
   return kayit;
 }
 
@@ -115,7 +117,7 @@ export function kaydiCoz(metin) {
     const k = ham[slug];
     if (slug === "__proto__" || k === null || typeof k !== "object") continue;
     if (typeof k.fx !== "number" || typeof k.fy !== "number" || !Number.isFinite(k.fx) || !Number.isFinite(k.fy)) continue;
-    sonuc[slug] = { fx: sinirla(k.fx, 0, 1), fy: sinirla(k.fy, 0, 1) };
+    sonuc[slug] = { fx: sinirla(k.fx, 0, 1), fy: sinirla(k.fy, 0, TAHTA_FY_EN_COK) };
     sayi++;
   }
   return sonuc;

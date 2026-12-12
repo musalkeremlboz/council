@@ -87,6 +87,25 @@ test("saved layout parser rejects junk", () => {
   for (let i = 0; i < 60; i++) cok["k" + i] = { fx: 0.5, fy: 0.5 };
   assert.equal(Object.keys(kaydiCoz(JSON.stringify(cok))).length, 50);
   assert.deepEqual({ ...kaydiCoz('{"a":{"fx":3,"fy":-1}}') }, { a: { fx: 1, fy: 0 } });
+  assert.deepEqual({ ...kaydiCoz('{"a":{"fx":0.5,"fy":25}}') }, { a: { fx: 0.5, fy: 20 } });
+});
+
+test("a unit below the visible height comes back there", () => {
+  const b = [birim("a")];
+  const kayit = kaydiOranla(new Map([["a", { x: 40, y: 900 }]]), 1000, 600); // y = 1.5 x Hg
+  assert.equal(kayit.a.fy, 1.5);
+  const geri = kaydiCoz(JSON.stringify(kayit));
+  assert.equal(geri.a.fy, 1.5);
+  const d = tahtaDuzeni({ W: 1000, Hg: 600, ust: 100, birimler: b, kayitli: geri, engeller: [] });
+  assert.equal(d.yerler.get("a").y, 900);
+  assert.ok(d.H >= 900 + b[0].h);
+});
+
+test("a non-finite saved entry counts as unsaved", () => {
+  const b = [birim("a")];
+  const d = tahtaDuzeni({ W: 1000, Hg: 600, ust: 100, birimler: b, kayitli: { a: { fx: Infinity, fy: NaN } }, engeller: [] });
+  const e = tahtaDuzeni({ W: 1000, Hg: 600, ust: 100, birimler: b, kayitli: {}, engeller: [] });
+  assert.deepEqual(d.yerler.get("a"), e.yerler.get("a"));
 });
 
 test("storage wrapper survives a throwing store", () => {
