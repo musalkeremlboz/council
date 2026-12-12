@@ -923,7 +923,7 @@ body[data-mod="dar"] .soru::after { content: ""; position: absolute; left: 33px;
 body[data-mod="dar"] .birim__tut { display: contents; }
 body[data-mod="dar"] .asama { grid-column: 1; grid-row: 1; justify-self: center; position: relative; z-index: 3; }
 body[data-mod="dar"] .klasor { grid-column: 2; grid-row: 1; inline-size: 100%; }
-body[data-mod="dar"] .is { grid-column: 2; grid-row: 2; display: flex; align-items: center; gap: var(--ara-3); margin-block-start: var(--ara-4); }
+body[data-mod="dar"] .is { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; min-inline-size: 0; align-items: center; gap: var(--ara-3); margin-block-start: var(--ara-4); }
 body[data-mod="dar"] .ajan { inline-size: auto; justify-items: start; }
 body[data-mod="dar"] .arsiv { position: relative; margin-inline-start: 18px; grid-template-columns: auto; padding-block-start: var(--ara-2); }
 body[data-mod="dar"] .arsiv svg { background: var(--zemin); }
@@ -1525,6 +1525,22 @@ function kaydiOranla(yerler, W, Hg) {
   const kayit = {};
   for (const [slug, p] of yerler) kayit[slug] = { fx: dortOndalik(p.x / W, 1), fy: dortOndalik(p.y / Hg, TAHTA_FY_EN_COK) };
   return kayit;
+}
+
+// The record after a move: what was saved stays (the owner never touched those units), the moved unit takes its new spot,
+// an on-board unit with no saved spot gets its current one, and projects that are away keep their entries.
+// Over the cap, entries of absent projects go first; the moved unit is never the one dropped.
+function kaydiBirlestir(eski, yerler, tasinan, W, Hg) {
+  const simdi = kaydiOranla(yerler, W, Hg);
+  const sonuc = Object.create(null);
+  for (const slug of Object.keys(eski ?? {})) if (slug !== "__proto__") sonuc[slug] = { fx: eski[slug].fx, fy: eski[slug].fy };
+  for (const slug of Object.keys(simdi)) if (slug === tasinan || !kendiMi(sonuc, slug)) sonuc[slug] = simdi[slug];
+  const anahtarlar = () => Object.keys(sonuc);
+  while (anahtarlar().length > TAHTA_EN_COK) {
+    const at = anahtarlar().find((k) => !yerler.has(k)) ?? anahtarlar().find((k) => k !== tasinan);
+    delete sonuc[at];
+  }
+  return sonuc;
 }
 
 // Reads the stored text back; anything unexpected gives an empty layout. The result has no prototype.
@@ -2585,10 +2601,13 @@ function masaKur(kok, { defterAc }) {
 
   // ----- placing everything -----
   const gorunur = (el) => !el.hidden && el.offsetWidth > 0;
-  const birimKutular = (haric) => [...S.yerler].filter(([slug]) => slug !== haric).map(([slug, p]) => {
-    const el = S.koltuk.get(slug);
-    return { x: p.x, y: p.y, w: el.offsetWidth, h: el.offsetHeight };
-  });
+  const birimKutular = (haric) => {
+    for (const slug of [...S.yerler.keys()]) if (!S.koltuk.has(slug)) S.yerler.delete(slug); // a project that left during a drag
+    return [...S.yerler].filter(([slug]) => slug !== haric).map(([slug, p]) => {
+      const el = S.koltuk.get(slug);
+      return { x: p.x, y: p.y, w: el.offsetWidth, h: el.offsetHeight };
+    });
+  };
 
   // The ember line runs from the middle of the question ring to the stage ring of the asking unit.
   function ipHesapla(soruVar) {
@@ -2693,8 +2712,8 @@ function masaKur(kok, { defterAc }) {
   }
 
   // ----- keeping where the units sit -----
-  function yerleriKaydet() {
-    S.kayit = kaydiOranla(S.yerler, S.W, S.Hg);
+  function yerleriKaydet(tasinan) {
+    S.kayit = kaydiBirlestir(S.kayit, S.yerler, tasinan, S.W, S.Hg);
     depo.yaz(S.kayit);
   }
   const sinir = (n, a, b) => Math.min(b, Math.max(a, n));
@@ -2707,7 +2726,7 @@ function masaKur(kok, { defterAc }) {
     const istek = { x: Math.round(sinir(x, TAHTA_KENAR, Math.max(TAHTA_KENAR, S.W - w - TAHTA_KENAR))), y: Math.max(TAHTA_KENAR, Math.round(y)), w, h };
     const dolu = [...S.engeller, ...birimKutular(slug)];
     S.yerler.set(slug, dolu.some((d) => ustUsteMi(istek, d)) ? bosYer(istek, dolu, S.W, "yakin") : { x: istek.x, y: istek.y });
-    yerleriKaydet();
+    yerleriKaydet(slug);
     yerlestir();
   }
 
@@ -2941,7 +2960,7 @@ function masaKur(kok, { defterAc }) {
         S.notEl.hidden = !S.not;
         S.notEl.textContent = S.not ?? "";
       }
-      if (S.model) merkezGoster();
+      if (S.model) { merkezGoster(); yerlestir(); }
       else { soruEl.hidden = true; baslikEl.hidden = false; }
     },
     ornekIsaret(metin) {

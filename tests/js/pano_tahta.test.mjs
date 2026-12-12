@@ -1,7 +1,7 @@
 // Pure board placement and the storage wrapper.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TAHTA_ARA, TAHTA_KENAR, tahtaDuzeni, bosYer, ustUsteMi, kaydiOranla, kaydiCoz, tahtaDeposu } from "../../pano/kaynak/js/tahta.js";
+import { TAHTA_ARA, TAHTA_KENAR, tahtaDuzeni, bosYer, ustUsteMi, kaydiOranla, kaydiBirlestir, kaydiCoz, tahtaDeposu } from "../../pano/kaynak/js/tahta.js";
 
 const kutu = (y, b) => ({ x: y.x, y: y.y, w: b.w, h: b.h });
 const birim = (slug, w = 300, h = 140) => ({ slug, w, h });
@@ -125,4 +125,25 @@ test("storage wrapper survives a throwing store", () => {
   assert.deepEqual({ ...bozuk.oku() }, {});
   bozuk.yaz({}); bozuk.sil();
   assert.equal(TAHTA_ARA, 12);
+});
+
+test("a move merges into the saved record", () => {
+  const eski = { a: { fx: 0.1, fy: 0.1 }, gone: { fx: 0.9, fy: 0.9 } };
+  const yerler = new Map([["a", { x: 700, y: 300 }], ["b", { x: 100, y: 60 }], ["c", { x: 500, y: 120 }]]);
+  const r = kaydiBirlestir(eski, yerler, "c", 1000, 600);
+  assert.deepEqual(r.a, { fx: 0.1, fy: 0.1 }); // untouched and already saved: keeps its home
+  assert.deepEqual(r.b, { fx: 0.1, fy: 0.1 }); // unsaved: its current spot
+  assert.deepEqual(r.c, { fx: 0.5, fy: 0.2 }); // moved
+  assert.deepEqual(r.gone, { fx: 0.9, fy: 0.9 }); // absent project survives
+  const m = kaydiBirlestir(eski, yerler, "a", 1000, 600);
+  assert.deepEqual(m.a, { fx: 0.7, fy: 0.5 });
+});
+
+test("the merged record stays under the cap and keeps the moved unit", () => {
+  const eski = {};
+  for (let i = 0; i < 50; i++) eski["x" + i] = { fx: 0.5, fy: 0.5 };
+  const r = kaydiBirlestir(eski, new Map([["n", { x: 10, y: 10 }]]), "n", 1000, 600);
+  assert.equal(Object.keys(r).length, 50);
+  assert.ok(r.n);
+  assert.ok(!("x0" in r));
 });

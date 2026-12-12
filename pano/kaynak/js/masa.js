@@ -3,7 +3,7 @@
 // Every value from the record reaches markup through kac() and reaches the DOM through textContent or setAttribute.
 import { METIN, kac, sayiYazi } from "./metin.js";
 import { f, kip } from "./geometri.js";
-import { TAHTA_ARA, TAHTA_KENAR, tahtaDuzeni, bosYer, ustUsteMi, kaydiOranla, tahtaDeposu } from "./tahta.js";
+import { TAHTA_ARA, TAHTA_KENAR, tahtaDuzeni, bosYer, ustUsteMi, kaydiBirlestir, tahtaDeposu } from "./tahta.js";
 import { soruDaha, projeDaha } from "./model.js";
 import { maskotSvg, kagitSvg, asamaSvg, kagitlarSvg, korHalka, asamaEtiketi } from "./cizim.js";
 
@@ -318,10 +318,13 @@ export function masaKur(kok, { defterAc }) {
 
   // ----- placing everything -----
   const gorunur = (el) => !el.hidden && el.offsetWidth > 0;
-  const birimKutular = (haric) => [...S.yerler].filter(([slug]) => slug !== haric).map(([slug, p]) => {
-    const el = S.koltuk.get(slug);
-    return { x: p.x, y: p.y, w: el.offsetWidth, h: el.offsetHeight };
-  });
+  const birimKutular = (haric) => {
+    for (const slug of [...S.yerler.keys()]) if (!S.koltuk.has(slug)) S.yerler.delete(slug); // a project that left during a drag
+    return [...S.yerler].filter(([slug]) => slug !== haric).map(([slug, p]) => {
+      const el = S.koltuk.get(slug);
+      return { x: p.x, y: p.y, w: el.offsetWidth, h: el.offsetHeight };
+    });
+  };
 
   // The ember line runs from the middle of the question ring to the stage ring of the asking unit.
   function ipHesapla(soruVar) {
@@ -426,8 +429,8 @@ export function masaKur(kok, { defterAc }) {
   }
 
   // ----- keeping where the units sit -----
-  function yerleriKaydet() {
-    S.kayit = kaydiOranla(S.yerler, S.W, S.Hg);
+  function yerleriKaydet(tasinan) {
+    S.kayit = kaydiBirlestir(S.kayit, S.yerler, tasinan, S.W, S.Hg);
     depo.yaz(S.kayit);
   }
   const sinir = (n, a, b) => Math.min(b, Math.max(a, n));
@@ -440,7 +443,7 @@ export function masaKur(kok, { defterAc }) {
     const istek = { x: Math.round(sinir(x, TAHTA_KENAR, Math.max(TAHTA_KENAR, S.W - w - TAHTA_KENAR))), y: Math.max(TAHTA_KENAR, Math.round(y)), w, h };
     const dolu = [...S.engeller, ...birimKutular(slug)];
     S.yerler.set(slug, dolu.some((d) => ustUsteMi(istek, d)) ? bosYer(istek, dolu, S.W, "yakin") : { x: istek.x, y: istek.y });
-    yerleriKaydet();
+    yerleriKaydet(slug);
     yerlestir();
   }
 
@@ -674,7 +677,7 @@ export function masaKur(kok, { defterAc }) {
         S.notEl.hidden = !S.not;
         S.notEl.textContent = S.not ?? "";
       }
-      if (S.model) merkezGoster();
+      if (S.model) { merkezGoster(); yerlestir(); }
       else { soruEl.hidden = true; baslikEl.hidden = false; }
     },
     ornekIsaret(metin) {

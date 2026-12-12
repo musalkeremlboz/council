@@ -101,6 +101,22 @@ export function kaydiOranla(yerler, W, Hg) {
   return kayit;
 }
 
+// The record after a move: what was saved stays (the owner never touched those units), the moved unit takes its new spot,
+// an on-board unit with no saved spot gets its current one, and projects that are away keep their entries.
+// Over the cap, entries of absent projects go first; the moved unit is never the one dropped.
+export function kaydiBirlestir(eski, yerler, tasinan, W, Hg) {
+  const simdi = kaydiOranla(yerler, W, Hg);
+  const sonuc = Object.create(null);
+  for (const slug of Object.keys(eski ?? {})) if (slug !== "__proto__") sonuc[slug] = { fx: eski[slug].fx, fy: eski[slug].fy };
+  for (const slug of Object.keys(simdi)) if (slug === tasinan || !kendiMi(sonuc, slug)) sonuc[slug] = simdi[slug];
+  const anahtarlar = () => Object.keys(sonuc);
+  while (anahtarlar().length > TAHTA_EN_COK) {
+    const at = anahtarlar().find((k) => !yerler.has(k)) ?? anahtarlar().find((k) => k !== tasinan);
+    delete sonuc[at];
+  }
+  return sonuc;
+}
+
 // Reads the stored text back; anything unexpected gives an empty layout. The result has no prototype.
 export function kaydiCoz(metin) {
   const sonuc = Object.create(null);
