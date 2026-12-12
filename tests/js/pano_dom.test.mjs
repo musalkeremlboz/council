@@ -336,3 +336,27 @@ test("try link has noopener noreferrer", () => {
   const h = kagitHtml(dm(sayfaVerisi({ papers: [kagitVeri({ try_link: "https://ornek.test/a" })] })).kagitlar[0]);
   assert.ok(h.includes('rel="noopener noreferrer"'));
 });
+
+test("a stopped mascot has its eyes closed", () => {
+  for (const aile of ["claude", "gemini", "diger"]) {
+    const s = maskotSvg(aile, "dur");
+    assert.ok(s.includes("goz-kapali"), aile);
+    assert.ok(!s.includes('class="goz"'), aile);
+  }
+  assert.ok(maskotSvg("claude", "yaz").includes('class="goz"'));
+});
+
+test("a thinking mascot's C turns", () => {
+  assert.ok(maskotSvg("gemini", "dusun").includes("dusun-c"));
+});
+
+test("motion css is continuous and has a still twin", async () => {
+  const fs = await import("node:fs");
+  const css = fs.readFileSync(new URL("../../pano/kaynak/pano.css", import.meta.url), "utf8");
+  assert.match(css, /\.ajan\[data-hal="yaz"\] \.kol\s*\{[^}]*infinite/);
+  assert.match(css, /\.dusun-c\s*\{[^}]*infinite/);
+  const i = css.indexOf("prefers-reduced-motion");
+  const blok = css.slice(i, css.indexOf("\n}", i));
+  assert.match(blok, /\.dusun-c[^{}]*\{[^}]*animation: none/);
+  assert.match(blok, /\.kol[^{}]*\{[^}]*animation: none/);
+});

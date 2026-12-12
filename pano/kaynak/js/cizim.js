@@ -12,7 +12,7 @@ export function maskotSvg(aile, hal, boy = 60) {
     ? '<path class="cizim" d="M46 41H57V21"/>'
     : hal === "dur" ? "" : '<g class="kol" style="transform-origin:58px 50px"><line class="cizim" x1="52" y1="27" x2="58.5" y2="50"/></g>';
   const arka = hal === "bekliyor" ? '<circle class="arka" cx="30" cy="38" r="18"/><rect class="arka" x="12" y="38" width="36" height="10"/>' : "";
-  const dusun = hal === "dusun" ? `<path class="cizim" d="${yay(50, 11, 6, -30, 270)}"/>` : "";
+  const dusun = hal === "dusun" ? `<path class="cizim dusun-c" d="${yay(50, 11, 6, -30, 270)}"/>` : "";
   const don = hal === "don" ? `<path class="don" d="${yay(56, 30, 5, -30, 270)}"/>` : "";
   let beden;
   if (aile === "claude") {
@@ -26,6 +26,10 @@ export function maskotSvg(aile, hal, boy = 60) {
     beden = `${arka}<path class="cizim" d="${yay(30, 38, 16, -22.5, 292.5)}"/>
       <line class="cizim" x1="30" y1="14" x2="30" y2="7"/>
       <circle class="goz" cx="25.5" cy="38" r="2.6"/><circle class="goz" cx="34.5" cy="38" r="2.6"/>`;
+  }
+  if (hal === "dur") {
+    beden = beden.replace(/<circle class="goz" cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"\/>/g,
+      (_, x, y, r) => `<line class="cizim goz-kapali" x1="${+x - +r}" y1="${y}" x2="${+x + +r}" y2="${y}"/>`);
   }
   const olcu = Number.isFinite(boy) ? f(boy) : 60;
   const yar = olcu < 60 ? " maskot--yar" : "";

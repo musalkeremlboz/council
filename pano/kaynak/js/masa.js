@@ -10,7 +10,7 @@ import { maskotSvg, kagitSvg, asamaSvg, kagitlarSvg, korHalka, asamaEtiketi } fr
 const DERECE = 180 / Math.PI;
 const YAZILI_BASLANGIC = 2;
 const YAZILI_EN_COK = 4;
-const DALGA_MS = 2000;
+const DALGA_MS = 1200;
 const TASIMA_MS = 840;
 const SURUKLEME_ESIK = 5; // pointer moves under this many pixels are a click
 const KLAVYE_ADIM = 24;
@@ -489,7 +489,7 @@ export function masaKur(kok, { defterAc }) {
     birimiBirak(el.dataset.p, p.x + yon[0] * KLAVYE_ADIM, p.y + yon[1] * KLAVYE_ADIM);
   }
 
-  // ----- motion: waves on the paper, one more every two seconds while someone writes -----
+  // ----- motion: waves on the paper, one more every tick while someone writes, cleared after the fourth -----
   function dalgaYaz() {
     if (!S.model) return;
     for (const k of S.model.koltuklar) {
@@ -497,18 +497,16 @@ export function masaKur(kok, { defterAc }) {
       for (const a of k.ajanlar) {
         if (a.hareket !== "yaz" || a.durum !== "working") continue;
         const n = S.yazili.get(a.kagit) ?? YAZILI_BASLANGIC;
-        if (n >= YAZILI_EN_COK) continue;
         const kg = bulK(kagitlar(el), a.kagit);
+        if (n >= YAZILI_EN_COK) {
+          kg?.querySelectorAll(".d").forEach((d) => d.classList.remove("yazili"));
+          S.yazili.set(a.kagit, 0);
+          continue;
+        }
         const d = kg?.querySelectorAll(".d")[n];
         if (!d) continue;
         d.classList.add("yazili");
         S.yazili.set(a.kagit, n + 1);
-        const aj = bulK(ajanlar(el), a.kagit);
-        if (aj) {
-          aj.classList.remove("yaziyor");
-          void aj.offsetWidth;
-          aj.classList.add("yaziyor");
-        }
       }
     }
   }

@@ -72,7 +72,8 @@ body[data-mod="dar"] { overflow: auto; height: auto; }
 .ajan__ad { margin: 0; display: flex; align-items: center; gap: 6px; font: 400 12px/16px var(--font-mono); color: var(--murekkep-2); white-space: nowrap; }
 .ajan__ad b { font-weight: 500; color: var(--murekkep); }
 .kol { transform-box: view-box; }
-.ajan.yaziyor .kol { animation: kalem 1100ms linear; }
+.ajan[data-hal="yaz"] .kol { animation: kalem 1100ms linear infinite; }
+.dusun-c { transform-box: fill-box; transform-origin: center; animation: don-c 4000ms linear infinite; }
 @keyframes kalem { 0%,100% { transform: rotate(0deg); } 20% { transform: rotate(-9deg); } 40% { transform: rotate(5deg); } 60% { transform: rotate(-7deg); } 80% { transform: rotate(4deg); } }
 .mercek { animation: tara 6400ms linear infinite; }
 @keyframes tara {
@@ -283,7 +284,8 @@ button.arsiv:focus-visible { outline: 2px solid var(--kor-metin); outline-offset
 @media (prefers-reduced-motion: reduce) {
   .mercek { transform: translate(-14px, -12px); }
   .maskot .don { animation: none; }
-  .mercek, .ajan.yaziyor .kol, .kagit.gel, .ipucu.gel, .yaprak.gel-ileri, .yaprak.gel-geri { animation: none; }
+  .dusun-c, .ajan[data-hal="yaz"] .kol { animation: none; }
+  .mercek, .kagit.gel, .ipucu.gel, .yaprak.gel-ileri, .yaprak.gel-geri { animation: none; }
   .kagit .d.yazili, .asama .simdi-p { transition: none; }
 }
 
