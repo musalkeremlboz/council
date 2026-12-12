@@ -299,3 +299,4 @@ button.arsiv:focus-visible { outline: 2px solid var(--kor-metin); outline-offset
 .sayfa .bolum-ad, .sayfa p { overflow-wrap: anywhere; }
 .izin-dugme { position: absolute; left: 50%; top: calc(50% + 64px); transform: translateX(-50%); z-index: 4; }
 body[data-mod="dar"] .izin-dugme { position: static; transform: none; display: block; margin: 0 auto var(--ara-8); }
+.kimler .not-satir { grid-column: 2; margin-block-start: var(--ara-1); }

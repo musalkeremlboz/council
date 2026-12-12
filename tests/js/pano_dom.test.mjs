@@ -318,7 +318,7 @@ test("try link only when https", () => {
   const yok = kagitHtml(dm(sayfaVerisi({ papers: [kagitVeri({ try_link: "javascript:alert(1)" })] })).kagitlar[0]);
   assert.ok(!yok.includes("<a "));
   const var_ = kagitHtml(dm(sayfaVerisi({ papers: [kagitVeri({ try_link: "https://ornek.test/a", try_text: "Kendin dene: <aç>" })] })).kagitlar[0]);
-  assert.ok(var_.includes('<a class="c-dugme c-dugme--ikincil" href="https://ornek.test/a" target="_blank" rel="noopener"'));
+  assert.ok(var_.includes('<a class="c-dugme c-dugme--ikincil" href="https://ornek.test/a" target="_blank" rel="noopener noreferrer"'));
   assert.ok(var_.includes("Kendin dene: &lt;aç&gt;"));
 });
 
@@ -339,4 +339,16 @@ test("paper numbers never reach zero", () => {
 
 test("defterKur is exported and needs a document", () => {
   assert.equal(typeof defterKur, "function");
+});
+
+test("summary top line: name and the date", () => {
+  const m = dm(sayfaVerisi());
+  assert.match(m.tarih, /^\d{1,2} [A-ZÇĞİÖŞÜ][a-zçğıöşü]+$/);
+  const h = ozetHtml(m);
+  assert.ok(h.includes(`<span>${m.tarih}</span>`));
+});
+
+test("try link has noopener noreferrer", () => {
+  const h = kagitHtml(dm(sayfaVerisi({ papers: [kagitVeri({ try_link: "https://ornek.test/a" })] })).kagitlar[0]);
+  assert.ok(h.includes('rel="noopener noreferrer"'));
 });

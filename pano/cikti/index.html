@@ -1078,6 +1078,7 @@ button.arsiv:focus-visible { outline: 2px solid var(--kor-metin); outline-offset
 .sayfa .bolum-ad, .sayfa p { overflow-wrap: anywhere; }
 .izin-dugme { position: absolute; left: 50%; top: calc(50% + 64px); transform: translateX(-50%); z-index: 4; }
 body[data-mod="dar"] .izin-dugme { position: static; transform: none; display: block; margin: 0 auto var(--ara-8); }
+.kimler .not-satir { grid-column: 2; margin-block-start: var(--ara-1); }
 
 </style>
 </head>
@@ -1591,6 +1592,7 @@ function defterModeli(sayfa, tabloKoltugu, simdi) {
   const toplam = Math.max(tabloKoltugu?.sayi ?? kagitlar.length, kagitlar.length);
   return {
     ad: sayfa.project.name,
+    tarih: kisaTarih(new Date(simdi * 1000)),
     tanim: sayfa.project.summary,
     ozet: ozetModeli(sayfa, simdi),
     kagitlar: kagitlar.map((k, i) => kagitSayfasi(k, toplam - i, simdi)),
@@ -2821,7 +2823,7 @@ function ozetHtml(m) {
   const kimler = o.kimler.length ? `<ul class="kimler">${o.kimler.map(dKim).join("")}</ul>` : "";
   const kagitYok = m.kagitlar.length ? "" : `<p class="not-satir">${kac(METIN.defter.kagitYok)}</p>`;
   return `<article class="sayfa" aria-label="${kac(METIN.defter.ozet)}">`
-    + `<p class="sayfa__ust"><span>${kac(m.ad)} · ${kac(METIN.defter.ozet)}</span></p>`
+    + `<p class="sayfa__ust"><span>${kac(m.ad)} · ${kac(METIN.defter.ozet)}</span><span>${kac(m.tarih)}</span></p>`
     + `<div><h2 class="sayfa__baslik sayfa__baslik--b">${kac(m.ad)}</h2><p class="sayfa__cumle">${kac(m.tanim)}</p></div>`
     + `<div class="ozet-ust"><section><h3 class="bolum-ad yazi-etiket">${METIN.defter.neredeyiz}</h3>${yol}</section>`
     + `<section class="masada"><h3 class="bolum-ad yazi-etiket">${METIN.defter.suAnMasada}</h3>${masada}</section></div>`
@@ -2872,7 +2874,7 @@ function kagitHtml(k) {
     : `<p class="sayfa__cumle sayfa__cumle--b">${kac(k.cumle)}</p><p class="not-satir">${kac(METIN.defter.goruntuYok)}</p>`;
   const cumle = kanitlar.length ? `<p class="sayfa__cumle">${kac(k.cumle)}</p>` : "";
   const dene = k.dene
-    ? `<a class="c-dugme c-dugme--ikincil" href="${kac(k.dene.adres)}" target="_blank" rel="noopener">${kac(k.dene.metin)}</a>`
+    ? `<a class="c-dugme c-dugme--ikincil" href="${kac(k.dene.adres)}" target="_blank" rel="noopener noreferrer">${kac(k.dene.metin)}</a>`
     : "";
   return `<article class="sayfa" aria-label="${kac(`${METIN.defter.kagit} ${k.no}`)}">`
     + `<p class="sayfa__ust"><span>${kac(k.ust)}</span>${kanitlar.length ? `<span>${METIN.defter.kanit}</span>` : ""}</p>`
@@ -2897,17 +2899,27 @@ function defterKur(kok, kaynak) {
 
   const S = {
     slug: null, model: null, sayfa: 0, ikili: false, acik: false, sonOdak: null, imza: "",
-    kanit: new Map(), istek: new Set(), oturum: 0, buyukOdak: null, rz: 0,
+    kanit: new Map(), bozuk: new Set(), istek: new Set(), yer: -1, oturum: 0, buyukOdak: null, rz: 0,
   };
   const ikiliMi = () => pencere.innerWidth >= IKILI_GENISLIK;
   const sayfalar = () => [ozetHtml(S.model), ...S.model.kagitlar.map(kagitHtml)];
   const yapraklariBul = (n) => yapraklar(n, S.ikili);
 
   // ----- proofs, on demand -----
+  function cerceveHata(cerceve) {
+    cerceve.querySelector(".kare__ac")?.remove();
+    cerceve.querySelector(".ekran__halka")?.remove();
+    cerceve.querySelector(".kare__bos")?.remove();
+    const p = belge.createElement("p");
+    p.className = "kare__metin";
+    p.textContent = METIN.defter.goruntuAcilamadi;
+    cerceve.insertBefore(p, cerceve.firstChild);
+  }
   function cerceveDoldur(cerceve, giris) {
     if (cerceve.dataset.dolu) return;
     cerceve.dataset.dolu = "1";
     cerceve.querySelector(".kare__bos")?.remove();
+    if (giris.url && S.bozuk.has(cerceve.dataset.kanit)) giris = { hata: true };
     if (giris.url) {
       const dugme = belge.createElement("button");
       dugme.type = "button";
@@ -2917,22 +2929,23 @@ function defterKur(kok, kaynak) {
       img.setAttribute("src", giris.url);
       img.setAttribute("alt", cerceve.dataset.alt || METIN.defter.kanitAlt);
       dugme.appendChild(img);
+      img.addEventListener("error", () => {
+        S.bozuk.add(cerceve.dataset.kanit);
+        cerceveHata(cerceve);
+      });
       dugme.addEventListener("click", () => buyukAc(giris.url, img.getAttribute("alt"), dugme));
       cerceve.insertBefore(dugme, cerceve.firstChild);
     } else {
-      const p = belge.createElement("p");
-      p.className = "kare__metin";
-      p.textContent = METIN.defter.goruntuAcilamadi;
-      cerceve.insertBefore(p, cerceve.firstChild);
+      cerceveHata(cerceve);
     }
   }
-  function kanitlariDoldur(id) {
-    for (const c of sahne.querySelectorAll("[data-kanit]")) if (c.dataset.kanit === id && S.kanit.has(id)) cerceveDoldur(c, S.kanit.get(id));
+  function kanitlariDoldur(id, giris) {
+    for (const c of sahne.querySelectorAll("[data-kanit]")) if (c.dataset.kanit === id) cerceveDoldur(c, giris);
   }
   function kanitlariIste(kapsam) {
     for (const c of kapsam.querySelectorAll("[data-kanit]")) {
       const id = c.dataset.kanit;
-      if (S.kanit.has(id)) { cerceveDoldur(c, S.kanit.get(id)); continue; }
+      if (S.kanit.has(id) || S.bozuk.has(id)) { cerceveDoldur(c, S.kanit.get(id) ?? { hata: true }); continue; }
       if (S.istek.has(id)) continue;
       S.istek.add(id);
       const oturum = S.oturum;
@@ -2942,8 +2955,9 @@ function defterKur(kok, kaynak) {
       ).then((giris) => {
         if (oturum !== S.oturum) return;
         S.istek.delete(id);
-        S.kanit.set(id, giris);
-        kanitlariDoldur(id);
+        // Only a good answer is kept: a failure is not remembered here, the source decides what is permanent.
+        if (giris.url) S.kanit.set(id, giris);
+        kanitlariDoldur(id, giris);
       });
     }
   }
@@ -2960,6 +2974,12 @@ function defterKur(kok, kaynak) {
     const img = belge.createElement("img");
     img.setAttribute("src", url);
     img.setAttribute("alt", alt);
+    img.addEventListener("error", () => {
+      const p = belge.createElement("p");
+      p.className = "kare__metin";
+      p.textContent = METIN.defter.goruntuAcilamadi;
+      img.replaceWith(p);
+    });
     buyuk.append(kapat, img);
     buyuk.hidden = false;
     kapat.focus({ preventScroll: true });
@@ -2996,6 +3016,10 @@ function defterKur(kok, kaynak) {
     const imza = `${S.ikili}|${yer}|${html.join("")}`;
     if (!yon && imza === S.imza) return;
     S.imza = imza;
+    const odak = belge.activeElement;
+    const ayniYaprak = !yon && yer === S.yer;
+    const kaydirma = ayniYaprak ? [...sahne.querySelectorAll(".sayfa")].map((e) => e.scrollTop) : [];
+    S.yer = yer;
     const odakNo = [...sahne.querySelectorAll("button, a[href]")].indexOf(belge.activeElement);
     const y = belge.createElement("div");
     y.className = `yaprak${S.ikili ? "" : " tek"}`;
@@ -3009,6 +3033,9 @@ function defterKur(kok, kaynak) {
     noktalariCiz(yaprak, yer);
     geri.disabled = yer === 0;
     ileri.disabled = yer >= yaprak.length - 1;
+    kaydirma.forEach((t, i) => { const e = y.querySelectorAll(".sayfa")[i]; if (e) e.scrollTop = t; });
+    if (odak === geri && geri.disabled) ileri.focus({ preventScroll: true });
+    else if (odak === ileri && ileri.disabled) geri.focus({ preventScroll: true });
     kanitlariIste(y);
     if (odakNo >= 0) [...y.querySelectorAll("button, a[href]")][odakNo]?.focus({ preventScroll: true });
   }
@@ -3034,7 +3061,9 @@ function defterKur(kok, kaynak) {
       else if (e.key === "Tab") { e.preventDefault(); buyuk.querySelector("button")?.focus({ preventScroll: true }); }
       return;
     }
+    const tusluk = e.altKey || e.metaKey || e.ctrlKey;
     if (e.key === "Escape") { e.preventDefault(); kapa(); }
+    else if (tusluk && e.key !== "Tab") return;
     else if (e.key === "ArrowRight") { e.preventDefault(); cevir(1); }
     else if (e.key === "ArrowLeft") { e.preventDefault(); cevir(-1); }
     else if (e.key === "Tab") {
@@ -3061,6 +3090,8 @@ function defterKur(kok, kaynak) {
   function ac(slug, model) {
     S.oturum++;
     S.kanit = new Map();
+    S.bozuk = new Set();
+    S.yer = -1;
     S.istek = new Set();
     S.slug = slug;
     S.model = model;

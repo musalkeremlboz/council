@@ -156,6 +156,7 @@ export function defterModeli(sayfa, tabloKoltugu, simdi) {
   const toplam = Math.max(tabloKoltugu?.sayi ?? kagitlar.length, kagitlar.length);
   return {
     ad: sayfa.project.name,
+    tarih: kisaTarih(new Date(simdi * 1000)),
     tanim: sayfa.project.summary,
     ozet: ozetModeli(sayfa, simdi),
     kagitlar: kagitlar.map((k, i) => kagitSayfasi(k, toplam - i, simdi)),
