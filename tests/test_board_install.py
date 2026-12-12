@@ -81,3 +81,101 @@ def test_openbot_folders_get_them_and_stay_connected(home, tmp_path):
     assert openbot.connect(s, root) == 0
     ws = root / "helper-one"
     assert openbot.connected(s, ws) and s.board_hooks_installed(openbot.settings_of(ws))
+
+
+def test_a_config_that_is_not_an_object_means_off(home):
+    s = make(home)
+    s.config.parent.mkdir(parents=True)
+    for text in ("[]", '"on"', "7", "null"):
+        s.config.write_text(text, encoding="utf-8")
+        assert s.board_wanted() is False
+
+
+def test_the_tool_hook_is_added_beside_the_board_entries(home):
+    s = make(home)
+    switch(s, True)
+    s.add_hooks(s.settings)
+    data = settings(home)
+    for event in local.TOOL_HOOKS:  # an installation made before the tool hook existed
+        data["hooks"][event] = [e for e in data["hooks"][event] if not any(local.is_ours(h) for h in e["hooks"])]
+    s._write_json(s.settings, data)
+    before = board_entries(home)
+    assert not s.tool_hooks_installed() and s.hooks_installed()
+    assert s.ensure_tool_hooks() is True
+    assert s.tool_hooks_installed() and board_entries(home) == before and s.board_hooks_installed()
+
+
+def test_openbot_status_connected_with_board_entries(home, tmp_path, monkeypatch):
+    monkeypatch.setattr(openbot, "reachable", lambda url: "9.9.9")
+    lines = []
+    s = make(home)
+    s.say = lines.append
+    switch(s, True)
+    root = tmp_path / "Agents"
+    (root / "helper-one").mkdir(parents=True)
+    openbot.connect(s, root)
+    lines.clear()
+    assert openbot.status(s, root) == 0
+    assert any("helper-one" in line and "not connected" not in line and "connected" in line for line in lines)
+
+
+from council import cli  # noqa: E402
+
+
+def client(home, board=None):
+    cfg = home / ".config" / "council" / "config.json"
+    cfg.parent.mkdir(parents=True, exist_ok=True)
+    cfg.write_text(json.dumps({"url": "https://m.example", "token": "t", **({"board": board} if board else {})}),
+                   encoding="utf-8")
+    return cfg
+
+
+def test_switch_on_a_client_computer(home):
+    s = make(home)
+    s.add_hooks(s.settings)  # installed before the board existed
+    client(home)
+    lines = s.set_board(True)
+    assert json.loads(s.config.read_text(encoding="utf-8"))["board"] == "on" and s.board_hooks_installed()
+    assert all(line.startswith("this computer: ") for line in lines)
+    assert any("connector" in line for line in lines) and any("openbot connect" in line for line in lines)
+    assert (home / ".claude" / "settings.json.before-council-board").exists()
+    assert s.set_board(False) and "board" not in json.loads(s.config.read_text(encoding="utf-8"))
+    assert not s.board_hooks_installed() and s.hooks_installed()
+
+
+def test_switch_without_claude_code_hooks_only_writes_the_key(home):
+    s = make(home)
+    client(home)
+    s.set_board(True)
+    assert not (home / ".claude" / "settings.json").exists()
+
+
+def test_no_client_config_means_none(home):
+    assert make(home).set_board(True) is None and make(home).board_status() is None
+
+
+def test_status_lines(home):
+    s = make(home)
+    client(home, "on")
+    agy = home / ".gemini" / "config" / "hooks.json"
+    agy.parent.mkdir(parents=True)
+    agy.write_text(json.dumps({"council": {e: [] for e in ("SessionStart", "PreInvocation", "Stop")}}), encoding="utf-8")
+    lines = s.board_status()
+    assert lines[0] == "this computer: on" and "not registered" in lines[1] and "found in" in lines[2]
+
+
+def test_cli_on_a_client_only_computer(tmp_path, capsys):
+    from pathlib import Path
+    home = Path.home()  # the isolated fake home
+    client(home)
+    data = tmp_path / "no-memory-here"
+    assert cli.main(["--data", str(data), "board", "on"]) == 0
+    assert "this computer: " in capsys.readouterr().out and not data.exists()
+    assert cli.main(["--data", str(data), "board", "status"]) == 0
+    assert "this computer: on" in capsys.readouterr().out
+
+
+def test_cli_with_neither_memory_nor_config(tmp_path, capsys):
+    data = tmp_path / "none"
+    assert cli.main(["--data", str(data), "board", "on"]) == 2
+    assert "no memory at" in capsys.readouterr().err and not data.exists()

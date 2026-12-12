@@ -43,6 +43,7 @@ BOARD_HOOKS: dict[str, str | None] = {  # event -> matcher (None: the entry has 
     "Stop": None,
 }
 BOARD_TIMEOUT = 10
+AGY_USER_HOOKS = (".gemini", "config", "hooks.json")  # the user-level Antigravity hooks, under the home folder
 
 
 def is_board(h: dict) -> bool:
@@ -439,6 +440,52 @@ class Setup:
                 entry = {"matcher": matcher} if matcher is not None else {}
                 entry["hooks"] = [{"type": "command", "command": command, "async": True, "timeout": BOARD_TIMEOUT}]
                 hooks.setdefault(event, []).append(entry)
+
+    def _client_url(self) -> bool:
+        cfg = self._read_json(self.config)
+        return bool(cfg) and bool(cfg.get("url"))
+
+    def set_board(self, on: bool) -> list[str] | None:
+        """Switch the board on this computer: the client config key and, where ours are installed, the Claude Code
+        hook entries. None when there is no readable client config with an address; else the lines to print."""
+        if not self._client_url():
+            return None
+        cfg = self._read_json(self.config)
+        if on:
+            cfg["board"] = "on"
+        else:
+            cfg.pop("board", None)
+        self._write_json(self.config, cfg, mode=0o600)
+        lines = [f"this computer: board {'on' if on else 'off'}"]
+        if self.hooks_installed():
+            settings = self._read_json(self.settings)
+            if settings is None:
+                lines.append(f"this computer: {self.settings} is not valid JSON, so the hook entries were left as they are")
+            else:
+                backup = self.settings.with_name(self.settings.name + ".before-council-board")
+                if not backup.exists():
+                    shutil.copy2(self.settings, backup)
+                self.put_board_hooks(settings.setdefault("hooks", {}), on)
+                self._write_json(self.settings, settings)
+                if self.hook.exists():
+                    self.copy_hook()
+                lines.append(f"this computer: Claude Code hook entries {'added' if on else 'removed'}")
+        if on:
+            lines.append("this computer: OpenBot agents get the entries with `council openbot connect`")
+            lines.append("this computer: the claude.ai connector shows the board tools only after you disconnect it "
+                         "and connect it again once")
+        return lines
+
+    def board_status(self) -> list[str] | None:
+        """Three lines on what this computer does for the board; None when there is no client config with an address."""
+        if not self._client_url():
+            return None
+        agy = (self._read_json(self.home.joinpath(*AGY_USER_HOOKS)) or {}).get("council")
+        found = isinstance(agy, dict) and all(e in agy for e in ("SessionStart", "PreInvocation", "Stop"))
+        return [f"this computer: {'on' if self.board_wanted() else 'off'}",
+                "Claude Code: board hooks " + ("registered" if self.board_hooks_installed() else "not registered"),
+                "Antigravity (run directly): COUNCIL hooks " + ("found" if found else "not found")
+                + " in ~/.gemini/config/hooks.json"]
 
     def board_hooks_installed(self, path: Path | None = None) -> bool:
         settings = self._read_json(path or self.settings) or {}

@@ -316,6 +316,30 @@ council board on
 
 Sonra servisi yeniden başlat (sunucuda `sudo systemctl restart council`); anahtar servis başlarken okunur. `council board off` aynı şekilde kapatır. `council board status` pano açık mı söyler, açıksa kaç proje, açık kâğıt ve kanıt resmi olduğunu yazar; yalnız okur, servis çalışırken de kullanılabilir.
 
+Agent'ların çalıştığı her bilgisayarda panoyu orada da aç:
+
+```sh
+council board on
+```
+
+Bu, bağlantı ayarlarına tek bir anahtar (`"board": "on"`) yazar; COUNCIL'ın kancaları Claude Code'un ayarlarında varsa pano kancalarını da oraya ekler, önce o dosyanın bir kopyasını `settings.json.before-council-board` adıyla saklar. `council board off` bunu geri alır. Kendi hafızası olmayan bir bilgisayarda yalnız bu kısım yapılır.
+
+OpenBot'un çalıştırdığı agent'lar kancaları `council openbot connect` komutunu yeniden çalıştırınca alır. Antigravity'de doğrudan çalışan bir agent için `~/.gemini/config/hooks.json` dosyasında bir `council` girişi gerekir:
+
+```json
+{
+  "council": {
+    "SessionStart": [{"type": "command", "command": "python3 ~/.council/hook.py", "timeout": 10}],
+    "PreInvocation": [{"type": "command", "command": "python3 ~/.council/hook.py", "timeout": 10}],
+    "Stop": [{"type": "command", "command": "python3 ~/.council/hook.py", "timeout": 10}]
+  }
+}
+```
+
+`council board status` panonun bu bilgisayarda açık olup olmadığını ve bu kancaların bulunup bulunmadığını söyler.
+
+Panoyu sunucuda açtıktan sonra Claude'daki COUNCIL bağlantısını bir kez kapatıp yeniden bağla; yoksa araç listesi eski kalır ve pano araçları görünmez.
+
 Bir yardımcının kanıt olarak göstereceği resmi yüklemek için, hafızaya bağlı herhangi bir bilgisayarda:
 
 ```sh
@@ -345,6 +369,7 @@ Her dosya için bir kimlik yazar, her biri ayrı satırda; yardımcı resmi bu k
 | `council backup` | Notları `backup` adlı uzak depoya gönderir |
 | `council panel` | Salt okunur izleme panelini çalıştırır (`--host`, `--port`, `--base-path`, `--service-url`) |
 | `council board on` | Proje panosu eklentisini açar (`off` kapatır; sonra servisi yeniden başlat); `status` açık mı ve neyi tuttuğunu gösterir |
+| `council board on` (agent'ın bilgisayarında) | Panoyu orada da açar: bağlantı ayarlarına bir anahtar ve Claude Code ayarlarına pano kancaları yazar; `off` geri alır, `status` neyin ayarlı olduğunu gösterir |
 | `council board proof DOSYA...` | Kanıt resimlerini bağlı herhangi bir bilgisayardan hafızaya yükler ve kimliklerini yazar |
 
 Veri klasörü varsayılan olarak `~/.council` olur. Başka bir klasör için `--data KLASÖR` ya da `COUNCIL_DATA`.
