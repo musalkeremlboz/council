@@ -14,6 +14,7 @@ import datetime as dt
 import json
 import os
 import re
+import shlex
 import ssl
 import sys
 import tempfile
@@ -932,6 +933,151 @@ def context_for(name: str, sid: str, prompt: str, delegation: bool = True, host:
     except Exception:  # the context is still given, whole, as it always was
         pass
     return context
+
+
+# ---------- the board (optional add-on) ----------
+# Pano, the live project board. The hook sends only what a work signal may carry: a short session id, the host,
+# the model family and one kind of work. Nothing typed, run or opened ever leaves. This file is copied alone to
+# ~/.council/hook.py, so the constants below are copies of council.board's, kept equal by a test.
+BOARD_KINDS = ("think", "read", "search", "write", "run", "test", "draw", "delegate", "stopped")
+BOARD_HOSTS = ("claude-code", "antigravity", "openbot", "other")
+BOARD_FAMILIES = ("claude", "gemini", "other")
+BEAT = 20  # seconds between signals while the kind stays the same
+BOARD_TIMEOUT = 3.0  # seconds a signal may take; it is sent in the background, so nobody waits for it
+BOARD_ARG = "board"  # `hook.py board`: the entry that sends signals
+SEND_ARG = "board-send"  # `hook.py board-send`: the detached child that sends one signal for Antigravity
+
+_CLAUDE_NAMES = ("claude", "opus", "sonnet", "haiku", "fable", "mythos")
+_SEGMENTS = re.compile(r"&&|\|\||[;|&\n]")
+_ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+_WRAPPERS = ("sudo", "time", "env", "nice", "exec", "command")
+_RUN_PREFIX = ("uv", "poetry", "pipenv")  # followed by `run`
+_RUN_ALONE = ("npx", "bunx")
+_PYTHONS = re.compile(r"python[0-9.]*|py")
+_RUNNERS = ("pytest", "py.test", "tox", "nox", "jest", "vitest", "mocha", "playwright", "unittest")
+_TOOLS_WITH_TEST = ("npm", "pnpm", "yarn", "bun", "go", "cargo", "swift", "dotnet", "deno", "mvn", "gradle",
+                    "gradlew", "make", "xcodebuild")
+_WORKER_PROGRAMS = ("agy", "gemini")
+
+_KIND_BY_TOOL = {
+    **dict.fromkeys(("Read", "NotebookRead", "WebFetch", "BashOutput", "TaskOutput", "LS"), "read"),
+    **dict.fromkeys(("Grep", "Glob", "WebSearch", "ToolSearch"), "search"),
+    **dict.fromkeys(("Edit", "Write", "MultiEdit", "NotebookEdit"), "write"),
+    **dict.fromkeys(("Agent", "Task"), "delegate"),
+    **dict.fromkeys(("TodoWrite", "ExitPlanMode", "EnterPlanMode"), "think"),
+}
+_KIND_BY_MCP = {"start_session": "delegate", **dict.fromkeys(("update_plan", "wrap_up", "mark_chapter"), "think")}
+# Checked in this order against the part of an MCP tool name after its last `__`.
+_MCP_WORDS = (
+    ("draw", ("image", "draw", "diagram", "chart", "canvas", "widget")),
+    ("search", ("search", "find", "query")),
+    ("read", ("read", "get", "list", "fetch", "view", "context", "open")),
+    ("write", ("write", "edit", "create", "update", "upload", "publish", "delete", "log", "session", "rule",
+               "skill", "save", "set")),
+)
+
+
+def board_on(cfg: object) -> bool:
+    """The board is on for this computer only when the client config says exactly "on"."""
+    return isinstance(cfg, dict) and cfg.get("board") == "on"
+
+
+def model_family(model: object) -> str:
+    """The family a model name belongs to; the server uses the same rule."""
+    name = model.lower() if isinstance(model, str) else ""
+    if any(word in name for word in _CLAUDE_NAMES):
+        return "claude"
+    return "gemini" if "gemini" in name else "other"
+
+
+def _base(word: str) -> str:
+    """A program's name without its folder or `.exe`."""
+    name = re.split(r"[\\/]", word)[-1].lower()
+    return name[:-4] if name.endswith(".exe") else name
+
+
+def _words(segment: str) -> tuple[dict, list[str]]:
+    """The environment a command segment sets and its words, with wrappers and runner prefixes peeled off."""
+    try:
+        words = shlex.split(segment)
+    except ValueError:  # an unfinished quote: plain words are still enough to tell
+        words = segment.split()
+    env: dict = {}
+    while words:
+        first, base = words[0], _base(words[0])
+        if _ASSIGN.match(first):
+            name, _, value = first.partition("=")
+            env[name] = value
+            words = words[1:]
+        elif base in _WRAPPERS:
+            words = words[1:]
+        elif (base in _RUN_PREFIX and words[1:2] == ["run"]) or (base == "pnpm" and words[1:2] == ["exec"]) \
+                or (_PYTHONS.fullmatch(base) and words[1:2] == ["-m"]):
+            words = words[2:]
+        elif base in _RUN_ALONE:
+            words = words[1:]
+        else:
+            break
+    return env, words
+
+
+def _segments(command: str) -> list[tuple[dict, list[str]]]:
+    return [_words(part) for part in _SEGMENTS.split(command if isinstance(command, str) else "")]
+
+
+def _tests(words: list[str]) -> bool:
+    if not words:
+        return False
+    base = _base(words[0])
+    if base in _RUNNERS:
+        return True
+    if base in _TOOLS_WITH_TEST:
+        return "test" in words[1:3]
+    return base == "node" and "--test" in words[1:3]
+
+
+def shell_kind(command: str) -> str:
+    """"test" when any part of a shell command runs a test runner, else "run"."""
+    return "test" if any(_tests(words) for _, words in _segments(command)) else "run"
+
+
+def worker_runs(command: str) -> int:
+    """How many parts of a shell command launch a worker: `COUNCIL_WORKER=1` before agy or gemini, or `council delegate`."""
+    count = 0
+    for env, words in _segments(command):
+        if not words:
+            continue
+        base = _base(words[0])
+        if (base in _WORKER_PROGRAMS and env.get("COUNCIL_WORKER") == "1") or (base == "council" and words[1:2] == ["delegate"]):
+            count += 1
+    return count
+
+
+def tool_kind(tool: str, tool_input: object) -> str | None:
+    """The kind of work a Claude Code tool call is; None means send nothing (the board tool, a question to the owner)."""
+    if not isinstance(tool, str) or tool.endswith("council_board") or tool == "AskUserQuestion":
+        return None
+    if tool in ("Bash", "PowerShell"):
+        command = tool_input.get("command") if isinstance(tool_input, dict) else ""
+        command = command if isinstance(command, str) else ""
+        return "delegate" if worker_runs(command) else shell_kind(command)
+    if tool in _KIND_BY_TOOL:
+        return _KIND_BY_TOOL[tool]
+    if "__" in tool:
+        part = tool.rsplit("__", 1)[-1].lower()
+        if part in _KIND_BY_MCP:
+            return _KIND_BY_MCP[part]
+        for kind, words in _MCP_WORDS:
+            if any(word in part for word in words):
+                return kind
+    return "run"
+
+
+def board_host(antigravity: bool) -> str:
+    """The program the session runs in: OpenBot when its marker is set, else by which hook called."""
+    if os.environ.get(HOST_ENV):
+        return "openbot"
+    return "antigravity" if antigravity else "claude-code"
 
 
 # ---------- Antigravity (Gemini) ----------

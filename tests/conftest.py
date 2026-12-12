@@ -15,6 +15,17 @@ def outside_a_host_app(monkeypatch):
     monkeypatch.delenv("OPENBOT_AGENT_PROCESS", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def isolated_home(tmp_path, monkeypatch):
+    """No test reads or writes the real home folder, client config or hook state."""
+    home = tmp_path / "fake-home"
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    from council import hook
+
+    monkeypatch.setattr(hook, "CONFIG", home / ".config" / "council" / "config.json")
+    monkeypatch.setattr(hook, "STATE", home / ".council" / "state")
+
+
 def remove_history(vault: Path) -> None:
     """Delete a vault's .git folder. Git marks its object files read-only, and Windows refuses to delete those."""
 
