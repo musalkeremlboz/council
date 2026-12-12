@@ -370,6 +370,12 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         got = request.headers.get("authorization", "")
         return hmac.compare_digest(got.encode(), f"Bearer {token}".encode())
 
+    # The optional board: with its flag off the server is exactly what it was without it.
+    from .board import api as board_api
+
+    if board_api.enabled(store.data):
+        board_api.register(mcp, store, authorized, caller)
+
     @mcp.custom_route("/api/context", methods=["POST"])
     async def api_context(request: Request):
         if not authorized(request):

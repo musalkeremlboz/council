@@ -304,6 +304,26 @@ handle {
 
 The panel's address is `https://your-domain/panel/`. Behind a proxy, the `Host` header must reach the panel unchanged (Caddy's `reverse_proxy` does this by default). A proxy that rewrites `Host` makes sign-in answer 403, because the panel compares the request's Origin with its Host.
 
+### Turn on the project board
+
+The board is an optional add-on: agents report what they work on and show pictures of what they finished, and the memory keeps those papers beside your notes. It is off until you switch it on, and with it off the service is exactly as it was.
+
+On the computer that holds the memory (the server, or your own computer if the memory is there):
+
+```sh
+council board on
+```
+
+Restart the service afterwards (`sudo systemctl restart council` on a server); the switch is read when the service starts. `council board off` turns it off the same way. `council board status` says whether it is on and, when it is, how many projects, open papers and proof pictures it holds; it only reads and can run while the service is up.
+
+To upload a picture an agent will show as proof, run this on any computer that is connected to the memory:
+
+```sh
+council board proof screenshot.png other.jpg
+```
+
+It prints one id per file, each on its own line; the agent names the picture by that id. A picture must be PNG, JPEG or WebP and at most 300 KB: shrink anything larger (at most 1200 pixels wide, JPEG). A file that cannot be sent is named with the reason and the command stops with an error; ids already printed stay valid.
+
 ## 5. Commands
 
 | Command | What it does |
@@ -324,6 +344,8 @@ The panel's address is `https://your-domain/panel/`. Behind a proxy, the `Host` 
 | `council usage --days 7` | Summarizes what the memory handed out lately |
 | `council backup` | Pushes the notes to the remote named `backup` |
 | `council panel` | Runs the read-only monitoring panel (`--host`, `--port`, `--base-path`, `--service-url`) |
+| `council board on` | Turns the project board add-on on (`off` turns it off; restart the service afterwards); `status` shows whether it is on and what it holds |
+| `council board proof FILE...` | Uploads proof pictures to the memory from any connected computer and prints their ids |
 
 The data folder is `~/.council` by default. For another folder use `--data FOLDER` or `COUNCIL_DATA`.
 

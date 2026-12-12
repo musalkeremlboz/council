@@ -18,6 +18,79 @@ NEEDS_MEMORY = {"context", "search", "check", "reindex", "usage", "backup", "wat
 READS_ONLY = {"context", "search", "check", "reindex", "usage"}
 
 
+def _read_proof(path: Path) -> tuple[bytes, str]:
+    """A proof file's bytes and image type; ValueError says why it is not sent, OSError that it cannot be read."""
+    from .board import MAX_PROOF_BYTES, rules
+
+    size = path.stat().st_size  # looked at before reading, so a huge file is never loaded
+    if size == 0:
+        raise ValueError("the file is empty")
+    if size > MAX_PROOF_BYTES:
+        raise ValueError(f"{size} bytes is over the {MAX_PROOF_BYTES} limit; shrink it: at most 1200 pixels wide, JPEG")
+    raw = path.read_bytes()
+    mime = rules.sniff(raw)
+    if not mime:
+        raise ValueError("it is not a PNG, JPEG or WebP picture")
+    return raw, mime
+
+
+def _board_proof(files: list[str]) -> int:
+    from . import hook
+    from .board import api
+
+    if not files:
+        print("council board proof: give at least one picture file", file=sys.stderr)
+        return 2
+    try:
+        cfg = hook.load_config()
+    except (OSError, ValueError):
+        print("council board proof: this computer is not connected to a memory (no readable client configuration)",
+              file=sys.stderr)
+        return 1
+    # Both are found once, before any file is read, so a broken connection is never blamed on a picture.
+    url = cfg.get("url") if isinstance(cfg, dict) else None
+    try:
+        token = hook.token_of(cfg)
+    except (OSError, KeyError, TypeError, AttributeError):
+        token = ""
+    missing = [what for what, value in (("url", url), ("token", token)) if not value or not isinstance(value, str)]
+    if missing:
+        print(f"council board proof: this computer's connection to the memory is incomplete (no readable "
+              f"{' and no readable '.join(missing)} in the client configuration)", file=sys.stderr)
+        return 1
+    for name in files:
+        try:
+            raw, mime = _read_proof(Path(name).expanduser())
+            print(api.upload({"url": url, "token": token}, raw, mime), flush=True)
+        except (OSError, ValueError) as e:
+            print(f"council board proof: {name}: {e.strerror if isinstance(e, OSError) and e.strerror else e}",
+                  file=sys.stderr)
+            return 1
+    return 0
+
+
+def _board(a, data: Path) -> int:
+    if a.action == "proof":
+        return _board_proof(a.files)
+    from .board import api, rules, store
+
+    if a.action in ("on", "off"):
+        api.set_enabled(data, a.action == "on")
+        print(f"board: {a.action} (restart the service for this to take effect)")
+        return 0
+    state = "on" if api.enabled(data) else "off"
+    try:
+        counts = store.summary(data) or {"projects": 0, "open": 0, "proofs": 0}
+    except rules.BoardError as e:  # the server would answer "unavailable": the status must not say all is well
+        print(f"board: {state} (the board file cannot be read: {e})")
+        return 0
+    if state == "off":
+        print("board: off")
+        return 0
+    print(f"board: on\nprojects: {counts['projects']}\nopen papers: {counts['open']}\nproofs: {counts['proofs']}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="council", description="COUNCIL memory system")
     ap.add_argument("--data", default=DEFAULT_DATA, help="data directory (default: $COUNCIL_DATA or ~/.council)")
@@ -109,9 +182,14 @@ def main(argv: list[str] | None = None) -> int:
     ob.add_argument("--unskip", action="append", default=[], metavar="AGENT",
                     help="with connect: connect an agent folder that was left out (repeatable)")
 
+    bd = sub.add_parser("board", help="the optional project board: on | off | status on the memory's computer, proof FILE... from any")
+    bd.add_argument("action", choices=["on", "off", "status", "proof"])
+    bd.add_argument("files", nargs="*", metavar="FILE", help="with proof: the PNG, JPEG or WebP pictures to upload")
+
     a = ap.parse_args(argv)
     data = Path(a.data).expanduser()
-    if a.cmd in NEEDS_MEMORY and not (data / "vault").is_dir():
+    # `board proof` runs on any computer and talks to the server; the other board actions need the memory itself.
+    if (a.cmd in NEEDS_MEMORY or (a.cmd == "board" and a.action != "proof")) and not (data / "vault").is_dir():
         print(f"council: no memory at {data} (no vault folder there); check --data or COUNCIL_DATA", file=sys.stderr)
         return 2
 
@@ -133,6 +211,9 @@ def main(argv: list[str] | None = None) -> int:
             return openbot.connect(setup, root, url=a.url, token_file=a.token_file, timezone=a.timezone,
                                    skip=a.skip, unskip=a.unskip)
         return openbot.status(setup, root) if a.action == "status" else openbot.disconnect(setup, root)
+
+    if a.cmd == "board":  # the switch and the status touch only the flag and the board file: no data folder is made
+        return _board(a, data)
 
     data.mkdir(parents=True, exist_ok=True)
 
