@@ -1,6 +1,6 @@
 # Pano
 
-Pano, projelerini tek bakışta gösteren canlı bir sayfa. Her proje yuvarlak bir masanın çevresinde bir klasör olarak durur, çalışan yardımcılar küçük çizgi figürler olarak görünür, seni bekleyen en eski soru masanın ortasında durur. Bir projeye dokunursan bitmiş işlerini resimleriyle gösteren defteri açılır.
+Pano, projelerini tek bakışta gösteren canlı bir sayfa. Projeler koyu bir tahtanın üzerinde birer klasör olarak durur; her klasörün yanında çalışan yardımcılar küçük çizgi figürler olarak görünür, seni bekleyen en eski soru tahtada ayrı bir blok olarak durur. Bir klasörü basılı tutup sürükleyerek istediğin yere taşıyabilirsin; klasöre kısaca dokunursan bitmiş işlerini resimleriyle gösteren defteri açılır. Klasörlerin yerleri yalnız bu tarayıcıda saklanır, başka yere gönderilmez; "düzeni sıfırla" dersen klasörler başlangıçtaki sıralarına döner.
 
 ## Nasıl açarsın
 
@@ -34,7 +34,7 @@ Sonra tarayıcıda `http://localhost:8000/#ornek` aç. `#ornek` sayfayı gömül
 2. Artifact'a bağlantıyı bildir: `mcp` için `{servers: [{server: "COUNCIL", tools: ["council_board_read", "council_board_proof"]}]}` ve `desktop: {}` (uygulama izni istenmez, sayfada izin etiketi yoktur).
 3. Bağlayıcının görünen adı "COUNCIL" değilse `pano/kaynak/js/kaynak.js` içindeki `SUNUCU` değerini değiştirip yeniden derle.
 
-Sayfa yalnız `council_board_read` ve `council_board_proof` araçlarını çağırır; hiçbir şey yazmaz, depolama kullanmaz.
+Sayfa yalnız `council_board_read` ve `council_board_proof` araçlarını çağırır; hiçbir şey yazmaz. Tek sakladığı şey klasörlerin yerleridir: bu tarayıcının `localStorage` alanında `pano.tahta.1` anahtarıyla durur, başka hiçbir yere gitmez; depolama kapalıysa sayfa yine çalışır, yalnız yerleri unutur.
 
 ## Nasıl yenilenir
 

@@ -12,7 +12,7 @@ const js = new URL("../../pano/kaynak/js/", import.meta.url);
 
 test("every module of the page source loads", async () => {
   const adlar = readdirSync(js).filter((a) => a.endsWith(".js"));
-  assert.equal(adlar.length, 10);
+  assert.equal(adlar.length, 11);
   for (const ad of adlar) await import(new URL(ad, js).href);
 });
 

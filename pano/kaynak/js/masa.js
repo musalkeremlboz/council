@@ -1,16 +1,21 @@
-// masa: the table DOM - render, place, tooltip, motion, filing, centre question, archive, rail.
-// Pure parts (markup strings, layout numbers) are exported for tests; masaKur does the DOM work.
+// masa: the board DOM - render, place, drag, tooltip, motion, filing, top question, archive, rail.
+// Pure parts (markup strings, the drawing) are exported for tests; masaKur does the DOM work.
 // Every value from the record reaches markup through kac() and reaches the DOM through textContent or setAttribute.
 import { METIN, kac, sayiYazi } from "./metin.js";
-import { f, pol, kip, koltukAcilari, sutunYerlestir } from "./geometri.js";
+import { f, kip } from "./geometri.js";
+import { TAHTA_ARA, TAHTA_KENAR, tahtaDuzeni, bosYer, ustUsteMi, kaydiBirlestir, tahtaDeposu } from "./tahta.js";
 import { soruDaha, projeDaha } from "./model.js";
 import { maskotSvg, kagitSvg, asamaSvg, kagitlarSvg, korHalka, asamaEtiketi } from "./cizim.js";
 
 const DERECE = 180 / Math.PI;
 const YAZILI_BASLANGIC = 2;
 const YAZILI_EN_COK = 4;
-const DALGA_MS = 2000;
+const DALGA_MS = 1200;
 const TASIMA_MS = 840;
+const SURUKLEME_ESIK = 5; // pointer moves under this many pixels are a click
+const KLAVYE_ADIM = 24;
+const SORU_EN = 560;
+const OKLAR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const KESIK_MS = 260;
 
 // ---------- Markup strings ----------
@@ -53,10 +58,10 @@ function asamaHtml(k) {
   return k.asama ? asamaSvg(k.asama.parcalar, asamaEtiketi(k.asama.parcalar, k.asama.ad)) : asamaSvg(null, METIN.masa.adimYok);
 }
 
-// A whole seat: stage ring, folder, agents with their papers. yazili: Map paper -> waves written.
+// A whole unit: stage ring and folder (the handle), then the agents with their papers beside them. yazili: Map paper -> waves written.
 export function koltukHtml(k, yazili = new Map()) {
   const ajanlar = (k.ajanlar ?? []).map((a) => ajanHtml(a, yazili.get(a.kagit) ?? YAZILI_BASLANGIC)).join("");
-  return `<section class="koltuk" data-p="${kac(k.slug)}" aria-label="${kac(k.ad)}">${asamaHtml(k)}${klasorHtml(k)}<div class="is">${ajanlar}</div></section>`;
+  return `<section class="koltuk birim" data-p="${kac(k.slug)}" aria-label="${kac(k.ad)}"><div class="birim__tut">${asamaHtml(k)}${klasorHtml(k)}</div><div class="is">${ajanlar}</div></section>`;
 }
 
 // The centre question's text lines (the ring is drawn apart because it turns). Empty when nobody asks.
@@ -80,147 +85,21 @@ export function arsivModeli(arsiv, fazla) {
   };
 }
 
-// ---------- Layout (pure) ----------
+// ---------- The drawing (pure) ----------
 
-// W, H: the table's own size. kutular: measured folder sizes. ajanSayilari: agents per seat. soruSeat: index of the seat that is asked, or -1.
-export function masaYerlesimi({ W, H, mod, kutular, ajanSayilari, soruSeat }) {
-  if (mod === "dar") return { mod };
-  const n = kutular.length;
-  let Hm = H;
-  let R;
-  if (mod === "genis") R = Math.max(110, Math.min(Hm / 2 - 30, W / 2 - 340, 290));
-  else {
-    R = Math.min(W / 2 - 90, (Hm - 360) / 2, 310);
-    if (R < 220) {
-      R = 220;
-      Hm = 2 * R + 360;
-    }
-  }
-  const cx = W / 2;
-  const cy = Hm / 2;
-  const acilar = koltukAcilari(mod, n);
-  const oturak = acilar.map((aci) => {
-    const [x, y] = pol(cx, cy, R, aci);
-    return { x, y, aci };
-  });
-
-  const kutu = oturak.map((o, i) => {
-    const { w, h } = kutular[i];
-    let x;
-    let y;
-    if (mod === "genis") {
-      const sol = Math.cos((o.aci * Math.PI) / 180) < 0;
-      x = sol ? o.x - 52 - w : o.x + 52;
-      y = o.y - h / 2 + (o.y < cy ? -14 : 14);
-      y = Math.max(8, Math.min(Hm - h - 8, y));
-      x = Math.max(8, Math.min(W - w - 8, x));
-    } else {
-      x = o.x - w / 2 + (o.x < cx ? -24 : 24);
-      x = o.x < cx ? Math.min(x, cx - w - 8) : Math.max(x, cx + 8);
-      y = o.y < cy ? o.y - 46 - h : o.y + 46;
-      x = Math.max(16, Math.min(W - w - 16, x));
-    }
-    return { x, y, w, h };
-  });
-  // De-overlap: in the wide layout each side is a column, in the tall layout each row is a line.
-  const gruplar = new Map();
-  oturak.forEach((o, i) => {
-    const anahtar = mod === "genis" ? (o.x < cx ? "sol" : "sag") : o.y < cy ? "ust" : "alt";
-    if (!gruplar.has(anahtar)) gruplar.set(anahtar, []);
-    gruplar.get(anahtar).push(i);
-  });
-  for (const idler of gruplar.values()) {
-    if (mod === "genis") {
-      const yler = sutunYerlestir(idler.map((i) => ({ y: kutu[i].y, h: kutu[i].h })), 8, Hm - 8, 8);
-      idler.forEach((i, j) => { kutu[i].y = yler[j]; });
-    } else {
-      const xler = sutunYerlestir(idler.map((i) => ({ y: kutu[i].x, h: kutu[i].w })), 16, W - 16, 12);
-      idler.forEach((i, j) => { kutu[i].x = xler[j]; });
-    }
-  }
-
-  const bag = oturak.map((o, i) => {
-    const k = kutu[i];
-    if (mod === "genis") {
-      const sol = k.x < o.x;
-      return { x1: o.x + (sol ? -40 : 40), y1: o.y, x2: sol ? k.x + k.w : k.x, y2: Math.max(k.y + 14, Math.min(k.y + k.h - 14, o.y)) };
-    }
-    const ust = k.y < o.y;
-    return { x1: o.x, y1: o.y + (ust ? -40 : 40), x2: Math.max(k.x + 14, Math.min(k.x + k.w - 14, o.x)), y2: ust ? k.y + k.h : k.y };
-  });
-
-  // Agents and papers sit between the seat and the centre; a second agent of the same project goes 22 degrees further along.
-  const ajan = oturak.map((o, i) => {
-    const a = ((o.aci % 360) + 360) % 360;
-    const hedef = a < 180 ? 90 : 270;
-    const yon0 = a === hedef ? 1 : Math.sign(hedef - a);
-    const yon = mod === "genis" ? yon0 : -yon0;
-    return Array.from({ length: ajanSayilari[i] ?? 0 }, (_, j) => {
-      const ka = a + yon * (14 + j * 22);
-      const kagitAci = a + yon * (38 + j * 22);
-      const [mx, my] = pol(cx, cy, R - 60, ka);
-      const [gx, gy] = pol(cx, cy, R - 66, kagitAci);
-      return { x: mx - 52, y: my - 30, gx: gx - 22, gy: gy - 29, ka: kagitAci, kr: R - 66, ters: gx < mx };
-    });
-  });
-
-  const sw = Math.max(220, Math.min(2 * R * 0.8, 440));
-  const kucuk = Hm < 620 || R < 270;
-  // The ring sits on the side of the waiting seat, so the ember line never crosses the question text:
-  // above the text for an upper seat, under it for a lower one (soru.y is then the block's bottom).
-  const halkaPay = mod === "uzun" ? Math.min(92, R * 0.28) : kucuk ? 60 : 92;
-  const alt = soruSeat >= 0 && !!oturak[soruSeat] && oturak[soruSeat].y > cy;
-  // Under the text the ring sits lower, so the text block keeps clear of the agents at the upper seats.
-  const halkaY = alt ? cy + (mod === "uzun" ? Math.min(120, R * 0.36) : kucuk ? 100 : 120) : cy - halkaPay;
-  const soru = { x: cx - sw / 2, y: alt ? halkaY + 44 : halkaY - 44, w: sw, kucuk, alt, ipAci: -90, ip: null };
-  let bekleyen = null;
-  if (soruSeat >= 0 && oturak[soruSeat]) {
-    const { x: ax, y: ay } = oturak[soruSeat];
-    soru.ipAci = (Math.atan2(ay - halkaY, ax - cx) * DERECE);
-    const L = Math.hypot(ax - cx, ay - halkaY) || 1;
-    const ux = (ax - cx) / L;
-    const uy = (ay - halkaY) / L;
-    soru.ip = { x1: cx + ux * 8, y1: halkaY + uy * 8, x2: ax - ux * 37, y2: ay - uy * 37 };
-    const yol = Math.min(118, L * 0.55); // far enough from the seat that the name clears its stage ring
-    const px = ax - ux * yol;
-    const py = ay - uy * yol;
-    let dx = -uy;
-    let dy = ux;
-    if (dy < 0) [dx, dy] = [-dx, -dy];
-    // the mascot steps off the line a little, so the line passes beside its name, not through it
-    bekleyen = { x: px + dx * 26 - 52, y: py + dy * 26 - 30, gx: px - dx * 64 - 22, gy: py - dy * 64 - 29, ka: null, kr: null, ters: false };
-  }
-  return {
-    mod, cx, cy, R, H: Hm, oturak, kutu, bag, ajan, soru, bekleyen,
-    arsiv: { x: Math.min(cx + R - 1.5, W - 136), y: cy - 10 },
-  };
-}
-
-// The drawn table: guide rings, ruler, the wave, the C rim, seat hollows, links, the ember line. Numbers only.
-export function planSvg(y) {
-  if (y.mod === "dar") return "";
-  const { cx, cy, R } = y;
+// The board's background: faint rings round the middle, the big open C at the bottom right with its mouth facing out,
+// and the one ember line from the question ring to its unit (ip = {x1, y1, x2, y2}). W, H: the board's width and visible height.
+export function tahtaSvg({ W, H, ip }) {
+  const m = Math.min(W, H);
   let s = "";
-  [R * 0.36, (R * 2) / 3, R + 64, R + 150, R + 270, R + 420].forEach((r) => { s += `<circle class="rehber" cx="${f(cx)}" cy="${f(cy)}" r="${f(r)}"/>`; });
-  for (let a = 0; a < 360; a += 7.5) {
-    const uzun = a % 45 === 0;
-    const [x0, y0] = pol(cx, cy, R + 16, a);
-    const [x1, y1] = pol(cx, cy, R + (uzun ? 34 : 24), a);
-    s += `<line class="${uzun ? "cetvel-uzun" : "cetvel"}" x1="${f(x0)}" y1="${f(y0)}" x2="${f(x1)}" y2="${f(y1)}"/>`;
-  }
-  const w = R / 3;
-  s += `<path class="dalga" d="M${f(cx - w)} ${f(cy)}A${f(w)} ${f(w)} 0 0 1 ${f(cx + w)} ${f(cy)}A${f(w)} ${f(w)} 0 0 0 ${f(cx + 3 * w)} ${f(cy)}"/>`;
-  s += `<path class="kenar" transform="translate(${f(cx)} ${f(cy)}) rotate(45)" d="M${f(R)} 0A${f(R)} ${f(R)} 0 1 1 0 ${f(-R)}"/>`;
-  for (const o of y.oturak) s += `<circle class="oyuk" cx="${f(o.x)}" cy="${f(o.y)}" r="40"/>`;
-  for (const b of y.bag) s += `<line class="bag" x1="${f(b.x1)}" y1="${f(b.y1)}" x2="${f(b.x2)}" y2="${f(b.y2)}"/>`;
-  if (y.soru.ip) {
-    const p = y.soru.ip;
-    s += `<line class="ip" style="stroke:var(--kor)" x1="${f(p.x1)}" y1="${f(p.y1)}" x2="${f(p.x2)}" y2="${f(p.y2)}"/>`;
-  }
+  [0.22, 0.4, 0.62, 0.88, 1.2].forEach((o) => { s += `<circle class="rehber" cx="${f(W / 2)}" cy="${f(H / 2)}" r="${f(m * o)}"/>`; });
+  const R = m * 0.34;
+  s += `<path class="kenar" transform="translate(${f(W - R * 0.45)} ${f(H - R * 0.45)}) rotate(90)" d="M${f(R)} 0A${f(R)} ${f(R)} 0 1 1 0 ${f(-R)}"/>`;
+  if (ip) s += `<line class="ip" style="stroke:var(--kor)" x1="${f(ip.x1)}" y1="${f(ip.y1)}" x2="${f(ip.x2)}" y2="${f(ip.y2)}"/>`;
   return s;
 }
 
-// ---------- The table ----------
+// ---------- The board ----------
 
 export function masaKur(kok, { defterAc }) {
   const belge = kok.ownerDocument;
@@ -232,16 +111,21 @@ export function masaKur(kok, { defterAc }) {
   const halkaEl = bul("#soru-halka");
   const arsivEl = bul("#arsiv");
   const listeEl = bul("#arsiv-liste");
+  const duzenEl = bul("#duzen");
   const isaretEl = bul("#ornek-isaret");
   const ipucu = bul("#ipucu");
   const baslikEl = belge.createElement("h1");
   baslikEl.className = "gizli";
   baslikEl.textContent = METIN.masa.baslik;
   kok.insertBefore(baslikEl, kok.firstChild);
+  duzenEl.textContent = METIN.masa.duzenSifirla;
+  const depo = tahtaDeposu(pencere);
 
   const S = {
-    model: null, yer: null, koltuk: new Map(), yazili: new Map(), konum: new Map(), beklet: new Set(),
+    model: null, mod: "", koltuk: new Map(), yazili: new Map(), beklet: new Set(),
     dalga: null, rz: 0, not: null, notEl: null, ipucuSahibi: null, zamanlar: new Set(), arsivImza: "", soruImza: "", durdu: false,
+    W: 0, Hg: 0, H: 0, yerler: new Map(), engeller: [], arsivYer: null,
+    kayit: depo.oku(), tut: null, yutZaman: -Infinity,
   };
 
   const parcala = (html) => {
@@ -312,10 +196,16 @@ export function masaKur(kok, { defterAc }) {
       kg.dataset.bekleyen = a.durum === "waiting" && !a.soruyor ? "1" : "";
     }
     const var_ = new Set(k.ajanlar.map((a) => a.kagit));
-    for (const a of ajanlar(el)) if (!var_.has(a.dataset.k)) a.remove();
+    for (const a of ajanlar(el)) {
+      if (var_.has(a.dataset.k)) continue;
+      // a paper about to fly stays where it is: out of the unit's flow, so the others do not shift under it
+      const kg = bulK(kagitlar(el), a.dataset.k);
+      if (kg && S.mod === "tahta" && ucacaklar.has(kg.dataset.k)) { kg.style.left = `${kg.offsetLeft}px`; kg.style.top = `${kg.offsetTop}px`; kg.classList.add("havada"); }
+      a.remove();
+    }
     for (const kg of kagitlar(el)) {
       if (var_.has(kg.dataset.k) || kg.dataset.ucuyor) continue;
-      if (ucacaklar.has(kg.dataset.k) && !azHareket.matches && !belge.hidden && S.yer?.mod) ucur(k.slug, kg);
+      if (ucacaklar.has(kg.dataset.k) && !azHareket.matches && !belge.hidden && S.mod) ucur(k.slug, kg);
       else kg.remove();
     }
   }
@@ -325,6 +215,7 @@ export function masaKur(kok, { defterAc }) {
     kg.dataset.ucuyor = "1";
     S.beklet.add(slug);
     const el = S.koltuk.get(slug);
+    kg.querySelectorAll(".d").forEach((d) => d.classList.add("yazili")); // the last wave is complete: the paper never flies blank
     try {
       const mr = kok.getBoundingClientRect();
       const r0 = kg.getBoundingClientRect();
@@ -333,21 +224,11 @@ export function masaKur(kok, { defterAc }) {
       const kr = el.querySelector(".klasor").getBoundingClientRect();
       const hx = kr.left - mr.left + 50;
       const hy = kr.top - mr.top;
-      const kf = [];
-      const konum = S.konum.get(kg.dataset.k);
-      const sira = S.model.koltuklar.findIndex((k) => k.slug === slug);
-      if (S.yer.mod !== "dar" && konum && S.yer.oturak[sira]) {
-        const { cx, cy } = S.yer;
-        const a1 = S.yer.oturak[sira].aci;
-        let fark = ((a1 - konum.ka) % 360 + 540) % 360 - 180;
-        for (let i = 0; i <= 10; i++) {
-          const [x, y] = pol(cx, cy, konum.kr, konum.ka + (fark * i) / 10);
-          kf.push({ transform: `translate(${f(x - x0)}px, ${f(y - y0)}px)`, offset: (0.62 * i) / 10, easing: "linear" });
-        }
-      } else kf.push({ transform: "translate(0,0)", offset: 0, easing: "linear" });
-      kf.push({ transform: `translate(${f(hx - x0)}px, ${f(hy - 34 - y0)}px)`, offset: 0.82, easing: "cubic-bezier(.4,0,1,1)" });
-      kf.push({ transform: `translate(${f(hx - x0)}px, ${f(hy + 40 - y0)}px)`, offset: 1 });
-      kf[0].offset = 0;
+      const kf = [
+        { transform: "translate(0,0)", offset: 0, easing: "linear" },
+        { transform: `translate(${f(hx - x0)}px, ${f(hy - 34 - y0)}px)`, offset: 0.82, easing: "cubic-bezier(.4,0,1,1)" },
+        { transform: `translate(${f(hx - x0)}px, ${f(hy + 40 - y0)}px)`, offset: 1 },
+      ];
       const an = kg.animate(kf, { duration: TASIMA_MS, fill: "forwards" });
       await an.finished;
       kg.style.visibility = "hidden";
@@ -421,11 +302,13 @@ export function masaKur(kok, { defterAc }) {
     }
   }
   function listeKonumla() {
-    if (!S.yer || S.yer.mod === "dar") { listeEl.style.left = ""; listeEl.style.top = ""; return; }
-    const W = kok.clientWidth;
-    const x = Math.max(8, Math.min(W - 216, S.yer.arsiv.x));
-    let y = S.yer.arsiv.y + 36;
-    if (y + listeEl.offsetHeight > S.yer.H - 8) y = Math.max(8, S.yer.arsiv.y - listeEl.offsetHeight - 8);
+    if (S.mod !== "tahta" || !S.arsivYer) { listeEl.style.left = ""; listeEl.style.top = ""; return; }
+    const lw = listeEl.offsetWidth;
+    const lh = listeEl.offsetHeight;
+    const a = S.arsivYer;
+    const x = Math.max(TAHTA_KENAR, Math.min(S.W - lw - TAHTA_KENAR, a.x + a.w - lw));
+    let y = a.y - lh - TAHTA_KENAR; // above the button: it sits at the bottom of the board
+    if (y < TAHTA_KENAR) y = a.y + a.h + TAHTA_KENAR;
     yerle(listeEl, x, y);
   }
   function listeKapat() {
@@ -434,65 +317,183 @@ export function masaKur(kok, { defterAc }) {
   }
 
   // ----- placing everything -----
+  const gorunur = (el) => !el.hidden && el.offsetWidth > 0;
+  const birimKutular = (haric) => {
+    for (const slug of [...S.yerler.keys()]) if (!S.koltuk.has(slug)) S.yerler.delete(slug); // a project that left during a drag
+    return [...S.yerler].filter(([slug]) => slug !== haric).map(([slug, p]) => {
+      const el = S.koltuk.get(slug);
+      return { x: p.x, y: p.y, w: el.offsetWidth, h: el.offsetHeight };
+    });
+  };
+
+  // The ember line runs from the middle of the question ring to the stage ring of the asking unit.
+  function ipHesapla(soruVar) {
+    const slug = S.model.sorular[0]?.slug;
+    const asama = soruVar && S.koltuk.get(slug)?.querySelector(".asama");
+    if (!asama || soruEl.hidden) return null;
+    const mr = kok.getBoundingClientRect();
+    const a = halkaEl.getBoundingClientRect();
+    const b = asama.getBoundingClientRect();
+    const x1 = a.left - mr.left + a.width / 2;
+    const y1 = a.top - mr.top + a.height / 2;
+    const x2 = b.left - mr.left + b.width / 2;
+    const y2 = b.top - mr.top + b.height / 2;
+    const L = Math.hypot(x2 - x1, y2 - y1);
+    if (L < 90) return null;
+    const ux = (x2 - x1) / L;
+    const uy = (y2 - y1) / L;
+    return { x1: x1 + ux * 36, y1: y1 + uy * 36, x2: x2 - ux * 40, y2: y2 - uy * 40, aci: Math.atan2(uy, ux) * DERECE };
+  }
+
+  function dar() {
+    for (const e of kok.querySelectorAll(".birim, .soru, .arsiv, .arsiv-liste, #duzen, .taslak")) { e.style.left = ""; e.style.top = ""; e.style.width = ""; e.style.maxWidth = ""; }
+    for (const k of kok.querySelectorAll(".klasor")) { k.removeAttribute("title"); k.removeAttribute("aria-description"); }
+    plan.textContent = "";
+    duzenEl.hidden = true;
+    halkaEl.innerHTML = korHalka(90, S.model.sorular.length ? "kor" : "cizgi");
+    S.yerler = new Map();
+    S.engeller = [];
+    S.arsivYer = null;
+  }
+
   function yerlestir() {
     const m = S.model;
     if (!m) return;
-    const mod = kip(pencere.innerWidth, pencere.innerHeight, m.koltuklar.length);
+    if (S.tut?.surdu) return; // a unit in the hand is not moved under the pointer; the drop places everything again
+    const mod = kip(pencere.innerWidth);
+    S.mod = mod;
     belge.body.dataset.mod = mod;
-    kok.classList.toggle("mutlak", mod !== "dar");
-    kok.style.height = "";
-    belge.body.style.overflow = "";
+    kok.classList.toggle("mutlak", mod === "tahta");
+    if (mod === "dar") { kok.style.height = ""; belge.body.style.overflow = ""; dar(); listeKonumla(); belge.documentElement.classList.add("hazir"); return; }
+
     const soruVar = m.sorular.length > 0;
-    const secili = (e) => !e.dataset.ucuyor;
-    if (mod === "dar") {
-      for (const e of kok.querySelectorAll(".asama, .klasor, .ajan, .kagit, .soru, .arsiv, .arsiv-liste")) if (secili(e)) { e.style.left = ""; e.style.top = ""; }
-      soruEl.style.width = "";
-      plan.textContent = "";
-      halkaEl.innerHTML = korHalka(90, soruVar ? "kor" : "cizgi");
-      S.yer = { mod };
-    } else {
+    // The visible height comes from the window, so a grown board is never collapsed to measure it (that would reset the scroll).
+    const Hg = Math.max(200, pencere.innerHeight - kok.offsetTop);
+    for (let tur = 0; tur < 3; tur++) {
       const W = kok.clientWidth || pencere.innerWidth;
-      const H = kok.clientHeight || pencere.innerHeight - 56;
-      const seatler = m.koltuklar.map((k) => S.koltuk.get(k.slug));
-      const y = masaYerlesimi({
-        W, H, mod,
-        kutular: seatler.map((e) => { const k = e.querySelector(".klasor"); return { w: k.offsetWidth, h: k.offsetHeight }; }),
-        ajanSayilari: m.koltuklar.map((k) => k.ajanlar.length),
-        soruSeat: soruVar ? m.koltuklar.findIndex((k) => k.slug === m.sorular[0].slug) : -1,
-      });
-      S.yer = y;
-      if (y.H !== H) { kok.style.height = `${f(y.H)}px`; belge.body.style.overflow = "auto"; }
-      plan.setAttribute("viewBox", `0 0 ${f(W)} ${f(y.H)}`);
-      plan.innerHTML = planSvg(y);
-      soruEl.style.width = `${f(y.soru.w)}px`;
-      soruEl.classList.toggle("kucuk", y.soru.kucuk);
-      soruEl.classList.toggle("alt", y.soru.alt);
-      yerle(soruEl, y.soru.x, y.soru.alt ? y.soru.y - soruEl.offsetHeight : y.soru.y);
-      halkaEl.innerHTML = korHalka(y.soru.ipAci, soruVar ? "kor" : "cizgi");
-      m.koltuklar.forEach((k, i) => {
-        const el = seatler[i];
-        const o = y.oturak[i];
-        yerle(el.querySelector(".asama"), o.x - 36, o.y - 36);
-        yerle(el.querySelector(".klasor"), y.kutu[i].x, y.kutu[i].y);
-        const ajs = ajanlar(el);
-        const kgs = kagitlar(el);
-        k.ajanlar.forEach((a, j) => {
-          const yer = (a.durum === "waiting" && !a.soruyor && y.bekleyen && m.sorular[0]?.slug === k.slug) ? y.bekleyen : y.ajan[i][j];
-          const aj = bulK(ajs, a.kagit);
-          const kg = bulK(kgs, a.kagit);
-          if (!yer || !aj || !kg) return;
-          if (secili(aj)) { yerle(aj, yer.x, yer.y); aj.classList.toggle("ajan--ters", yer.ters); }
-          if (secili(kg)) yerle(kg, yer.gx, yer.gy);
-          if (yer.ka != null) S.konum.set(a.kagit, { ka: yer.ka, kr: yer.kr });
-        });
-      });
-      yerle(arsivEl, y.arsiv.x, y.arsiv.y);
+      const engeller = [];
+      let ust = TAHTA_KENAR;
+      // the question: top centre, an obstacle
+      if (!soruEl.hidden) {
+        const sw = Math.min(SORU_EN, W - 32);
+        soruEl.style.width = `${f(sw)}px`;
+        soruEl.classList.toggle("kucuk", Hg < 700);
+        yerle(soruEl, Math.round((W - sw) / 2), TAHTA_KENAR);
+        const q = { x: Math.round((W - sw) / 2), y: TAHTA_KENAR, w: sw, h: soruEl.offsetHeight };
+        engeller.push(q);
+        ust = q.y + q.h + TAHTA_ARA;
+      }
+      // the archive button: bottom right of the visible board; the reset button: bottom left
+      S.arsivYer = null;
+      duzenEl.hidden = Object.keys(S.kayit).length === 0;
+      let yanlar = 0;
+      for (const [el, sag] of [[arsivEl, true], [duzenEl, false]]) {
+        if (!gorunur(el)) continue;
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        const kutu = { x: sag ? W - w - TAHTA_KENAR : TAHTA_KENAR, y: Hg - h - TAHTA_KENAR, w, h };
+        yerle(el, kutu.x, kutu.y);
+        engeller.push(kutu);
+        if (sag) S.arsivYer = kutu;
+        yanlar = Math.max(yanlar, w);
+      }
+      // the sample note: bottom centre, between the two buttons
+      if (!isaretEl.hidden) {
+        isaretEl.style.maxWidth = `${f(Math.max(160, W - 2 * (yanlar + 40)))}px`;
+        const w = isaretEl.offsetWidth;
+        const h = isaretEl.offsetHeight;
+        const kutu = { x: Math.round((W - w) / 2), y: Hg - h - TAHTA_KENAR, w, h };
+        yerle(isaretEl, kutu.x, kutu.y);
+        engeller.push(kutu);
+      }
+      const birimler = m.koltuklar.map((k) => { const e = S.koltuk.get(k.slug); return { slug: k.slug, w: e.offsetWidth, h: e.offsetHeight }; });
+      const { yerler, H } = tahtaDuzeni({ W, Hg, ust, birimler, kayitli: S.kayit, engeller });
+      for (const [slug, p] of yerler) yerle(S.koltuk.get(slug), p.x, p.y);
+      Object.assign(S, { W, Hg, H, yerler, engeller });
+      const yukseklik = H > Hg ? `${f(H)}px` : "";
+      if (kok.style.height !== yukseklik) kok.style.height = yukseklik;
+      belge.body.style.overflow = H > Hg ? "auto" : "";
+      if ((kok.clientWidth || W) === W) break; // a scrollbar that just appeared narrows the board: place again
+    }
+
+    const ip = ipHesapla(soruVar);
+    halkaEl.innerHTML = korHalka(ip ? ip.aci : 90, ip ? "kor" : "cizgi");
+    plan.setAttribute("viewBox", `0 0 ${f(S.W)} ${f(S.H)}`);
+    plan.innerHTML = tahtaSvg({ W: S.W, H: S.Hg, ip });
+    for (const kl of kok.querySelectorAll(".klasor")) {
+      kl.title = METIN.masa.tasiIpucu;
+      kl.setAttribute("aria-description", METIN.masa.tasiIpucu);
     }
     listeKonumla();
     belge.documentElement.classList.add("hazir");
   }
 
-  // ----- motion: waves on the paper, one more every two seconds while someone writes -----
+  // ----- keeping where the units sit -----
+  function yerleriKaydet(tasinan) {
+    S.kayit = kaydiBirlestir(S.kayit, S.yerler, tasinan, S.W, S.Hg);
+    depo.yaz(S.kayit);
+  }
+  const sinir = (n, a, b) => Math.min(b, Math.max(a, n));
+  // Puts a unit near (x, y): into the nearest free spot, kept and saved.
+  function birimiBirak(slug, x, y) {
+    const el = S.koltuk.get(slug);
+    if (!el) { S.tut = null; yerlestir(); return; } // the project left the board mid-move
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const istek = { x: Math.round(sinir(x, TAHTA_KENAR, Math.max(TAHTA_KENAR, S.W - w - TAHTA_KENAR))), y: Math.max(TAHTA_KENAR, Math.round(y)), w, h };
+    const dolu = [...S.engeller, ...birimKutular(slug)];
+    S.yerler.set(slug, dolu.some((d) => ustUsteMi(istek, d)) ? bosYer(istek, dolu, S.W, "yakin") : { x: istek.x, y: istek.y });
+    yerleriKaydet(slug);
+    yerlestir();
+  }
+
+  // ----- dragging: handles are the folder and the stage ring -----
+  function surukleBasla(e) {
+    if (S.mod !== "tahta" || e.button !== 0 || !e.isPrimary) return;
+    const tut = e.target.closest?.(".klasor, .asama");
+    const el = tut?.closest(".birim");
+    const p = el && S.yerler.get(el.dataset.p);
+    if (!p) return;
+    S.tut = { el, slug: el.dataset.p, id: e.pointerId, x0: e.clientX, y0: e.clientY, bx: p.x, by: p.y, x: p.x, y: p.y, surdu: false };
+    try { tut.setPointerCapture(e.pointerId); } catch { /* the drag still works without capture */ }
+  }
+  function surukle(e) {
+    const t = S.tut;
+    if (!t || e.pointerId !== t.id) return;
+    const dx = e.clientX - t.x0;
+    const dy = e.clientY - t.y0;
+    if (!t.surdu) {
+      if (Math.hypot(dx, dy) < SURUKLEME_ESIK) return;
+      t.surdu = true;
+      t.el.classList.add("tasiniyor");
+      ipucuGizle();
+      listeKapat();
+    }
+    t.x = Math.round(sinir(t.bx + dx, TAHTA_KENAR, Math.max(TAHTA_KENAR, S.W - t.el.offsetWidth - TAHTA_KENAR)));
+    t.y = Math.round(sinir(t.by + dy, TAHTA_KENAR, Math.max(TAHTA_KENAR, S.H - t.el.offsetHeight - TAHTA_KENAR)));
+    yerle(t.el, t.x, t.y);
+  }
+  function surukleBitir(e, iptal) {
+    const t = S.tut;
+    if (!t || e.pointerId !== t.id) return;
+    S.tut = null;
+    if (!t.surdu) return;
+    t.el.classList.remove("tasiniyor");
+    if (!t.el.isConnected) { yerlestir(); return; }
+    S.yutZaman = pencere.performance.now(); // the click that follows a drag must not open the booklet
+    if (iptal) { yerle(t.el, t.bx, t.by); yerlestir(); } else birimiBirak(t.slug, t.x, t.y);
+  }
+  function klavyeTasi(e) {
+    const yon = OKLAR[e.key];
+    const kl = e.target.closest?.(".klasor");
+    const el = kl?.closest(".birim");
+    const p = el && S.yerler.get(el.dataset.p);
+    if (!e.altKey || !yon || !p || S.mod !== "tahta" || S.tut) return;
+    e.preventDefault();
+    birimiBirak(el.dataset.p, p.x + yon[0] * KLAVYE_ADIM, p.y + yon[1] * KLAVYE_ADIM);
+  }
+
+  // ----- motion: waves on the paper, one more every tick while someone writes, cleared after the fourth -----
   function dalgaYaz() {
     if (!S.model) return;
     for (const k of S.model.koltuklar) {
@@ -500,18 +501,16 @@ export function masaKur(kok, { defterAc }) {
       for (const a of k.ajanlar) {
         if (a.hareket !== "yaz" || a.durum !== "working") continue;
         const n = S.yazili.get(a.kagit) ?? YAZILI_BASLANGIC;
-        if (n >= YAZILI_EN_COK) continue;
         const kg = bulK(kagitlar(el), a.kagit);
+        if (n >= YAZILI_EN_COK) {
+          kg?.querySelectorAll(".d").forEach((d) => d.classList.remove("yazili"));
+          S.yazili.set(a.kagit, 0);
+          continue;
+        }
         const d = kg?.querySelectorAll(".d")[n];
         if (!d) continue;
         d.classList.add("yazili");
         S.yazili.set(a.kagit, n + 1);
-        const aj = bulK(ajanlar(el), a.kagit);
-        if (aj) {
-          aj.classList.remove("yaziyor");
-          void aj.offsetWidth;
-          aj.classList.add("yaziyor");
-        }
       }
     }
   }
@@ -563,7 +562,15 @@ export function masaKur(kok, { defterAc }) {
   ekle(kok, "pointerout", (e) => { const g = kagidi(e); if (g && !g.contains(e.relatedTarget)) ipucuGizle(g); });
   ekle(kok, "focusin", (e) => { const g = kagidi(e); if (g) ipucuGoster(g); });
   ekle(kok, "focusout", (e) => { const g = kagidi(e); if (g) ipucuGizle(g); });
+  ekle(kok, "pointerdown", surukleBasla);
+  ekle(kok, "pointermove", surukle);
+  ekle(kok, "pointerup", (e) => surukleBitir(e, false));
+  ekle(kok, "pointercancel", (e) => surukleBitir(e, true));
+  ekle(kok, "lostpointercapture", (e) => surukleBitir(e, true)); // a pointerup that never came ends the drag too
+  ekle(pencere, "blur", () => { if (S.tut) surukleBitir({ pointerId: S.tut.id }, true); });
+  ekle(kok, "keydown", klavyeTasi);
   ekle(kok, "click", (e) => {
+    if (pencere.performance.now() - S.yutZaman < 400) { e.stopPropagation(); e.preventDefault(); S.yutZaman = -Infinity; return; }
     const g = kagidi(e);
     if (g && (S.ipucuSahibi !== g || ipucu.hidden)) ipucuGoster(g);
     const kl = e.target?.closest?.(".klasor");
@@ -582,6 +589,28 @@ export function masaKur(kok, { defterAc }) {
   });
   ekle(belge, "keydown", (e) => { if (e.key === "Escape") { ipucuGizle(); listeKapat(); } });
   ekle(belge, "visibilitychange", zamanlayici);
+  ekle(azHareket, "change", () => {
+    zamanlayici();
+    if (!azHareket.matches) return;
+    // reduced motion just turned on: every working writing paper settles on the still twin
+    for (const k of S.model?.koltuklar ?? []) {
+      for (const a of k.ajanlar) {
+        if (a.hareket !== "yaz" || a.durum !== "working") continue;
+        const kg = bulK(kagitlar(S.koltuk.get(k.slug)), a.kagit);
+        kg?.querySelectorAll(".d").forEach((d, i) => d.classList.toggle("yazili", i < YAZILI_BASLANGIC));
+        S.yazili.set(a.kagit, YAZILI_BASLANGIC);
+      }
+    }
+  });
+  ekle(duzenEl, "click", () => {
+    depo.sil();
+    S.kayit = Object.create(null);
+    yerlestir();
+  });
+  belge.fonts?.ready.then(() => { if (!S.durdu) yerlestir(); }, () => {});
+  // The board's own width is what the layout works from: whatever changes it (a window drag, a scrollbar) places again.
+  const gozcu = pencere.ResizeObserver ? new pencere.ResizeObserver(() => { if (S.mod === "tahta" && kok.clientWidth !== S.W) yerlestir(); }) : null;
+  gozcu?.observe(kok);
   ekle(pencere, "resize", () => {
     pencere.cancelAnimationFrame(S.rz);
     S.rz = pencere.requestAnimationFrame(() => { yerlestir(); ipucuGizle(); });
@@ -626,7 +655,7 @@ export function masaKur(kok, { defterAc }) {
       ref = el;
     }
     const kagitVar = new Set(model.koltuklar.flatMap((k) => k.ajanlar.map((a) => a.kagit)));
-    for (const id of [...S.yazili.keys()]) if (!kagitVar.has(id) && ![...kok.querySelectorAll(".kagit")].some((e) => e.dataset.k === id)) { S.yazili.delete(id); S.konum.delete(id); }
+    for (const id of [...S.yazili.keys()]) if (!kagitVar.has(id) && ![...kok.querySelectorAll(".kagit")].some((e) => e.dataset.k === id)) S.yazili.delete(id);
 
     soruYaz();
     arsivYaz();
@@ -648,12 +677,13 @@ export function masaKur(kok, { defterAc }) {
         S.notEl.hidden = !S.not;
         S.notEl.textContent = S.not ?? "";
       }
-      if (S.model) merkezGoster();
+      if (S.model) { merkezGoster(); yerlestir(); }
       else { soruEl.hidden = true; baslikEl.hidden = false; }
     },
     ornekIsaret(metin) {
       isaretEl.textContent = metin ?? "";
       isaretEl.hidden = !metin;
+      if (S.model) yerlestir();
     },
     sureleriYenile(model) {
       ciz(model, []);
@@ -665,6 +695,7 @@ export function masaKur(kok, { defterAc }) {
       for (const z of S.zamanlar) clearTimeout(z);
       S.zamanlar.clear();
       pencere.cancelAnimationFrame(S.rz);
+      gozcu?.disconnect();
       for (const [h, t, fn] of dinle) h.removeEventListener(t, fn);
     },
   };

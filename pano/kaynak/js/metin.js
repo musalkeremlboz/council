@@ -50,7 +50,7 @@ export const METIN = dondur({
     veProje: "ve",
     projeDaha: "proje daha",
     veBirProjeDaha: "ve bir proje daha",
-    baslik: "Kurul masası",
+    baslik: "Pano",
     proje: "proje",
     adim: "adım",
     adimin: "adımın",
@@ -58,6 +58,8 @@ export const METIN = dondur({
     bitti: "bitti",
     kagitEtiket: "kâğıdı",
     defteriAc: "defterini aç",
+    duzenSifirla: "düzeni sıfırla",
+    tasiIpucu: "Taşımak için tut ve çek; klavyede Alt ve oklar",
   },
   soru: {
     etiket: "Seni bekleyen soru",

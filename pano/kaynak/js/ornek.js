@@ -142,7 +142,10 @@ export function ornekVeri() {
     const kitaplikKagit = kagitNo("kitaplik", kitaplikSayisi());
     return {
       kitaplik: [{ paper: kitaplikKagit, family: "claude", agent: "claude", kind: nokta(0), state: "working", topic: "Raf sayfasını yazıyor",
-        since: t0 - 600, touched: simdi - 4, question: "", asked: 0, helpers: ["gemini"] }],
+        since: t0 - 600, touched: simdi - 4, question: "", asked: 0, helpers: ["gemini"] },
+      // a second agent at the same project, so the sample shows stacked agents; its paper keeps one id for good
+      { paper: kagitNo("kitaplik-okur", 0), family: "gemini", agent: "gemini", kind: "read", state: "working", topic: "Kitap kartlarını okuyor",
+        since: t0 - 420, touched: simdi - 5, question: "", asked: 0, helpers: [] }],
       firin: [{ paper: kagitNo("firin", 1), family: "claude", agent: "claude", kind: "think", state: "waiting", topic: "Ana sayfa fotoğrafı",
         since: t0 - 1500, touched: t0 - 1200, question: "Ana sayfadaki fotoğrafı hangisinden alayım?", asked: t0 - 1200, helpers: [] }],
       bisiklet: [{ paper: kagitNo("bisiklet", 1), family: "gemini", agent: "gemini", kind: nokta(1), state: "working", topic: "Sürüş takvimine bakıyor",
