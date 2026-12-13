@@ -7,7 +7,7 @@
     },
     {
       "n": 2,
-      "name": "İşlerden öğrenme",
+      "name": "Kişisel gelişim",
       "state": "measured"
     },
     {
@@ -35,7 +35,7 @@
       "date": "06.12.2026",
       "summary": "Yardımcı işlerden öğreniyor, işi alt yardımcılara dağıtıyor, hafıza kendini denetleyebiliyor.",
       "added": [
-        "İşlerden öğrenme",
+        "Kişisel gelişim: işlerden öğrenme",
         "İş tarifi dizini ve işaret",
         "Model kademesi: alt yardımcılar oturumun modelinin en çok bir kademe altında çalışır",
         "Modellere göre harcama raporu",
