@@ -266,17 +266,6 @@ def test_relevant_skips_what_the_session_already_got(store):
     assert "değişti" in relevant(store, "vardiya", seen=seen)  # a changed note is news again
 
 
-@pytest.fixture
-def api(tmp_path, monkeypatch):
-    from starlette.testclient import TestClient
-    from council.server import build
-
-    monkeypatch.setenv("COUNCIL_TOKEN", "t0k")
-    app, store = build(str(tmp_path / "data"))
-    with TestClient(app, base_url="http://127.0.0.1:8765", headers={"Authorization": "Bearer t0k"}) as c:
-        yield c, store
-
-
 def test_api_does_not_repeat_notes_within_a_session(api):
     c, store = api
     store.write("projects/x/project.md", "# X\n\nvardiya planı")

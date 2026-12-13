@@ -304,6 +304,50 @@ handle {
 
 The panel's address is `https://your-domain/panel/`. Behind a proxy, the `Host` header must reach the panel unchanged (Caddy's `reverse_proxy` does this by default). A proxy that rewrites `Host` makes sign-in answer 403, because the panel compares the request's Origin with its Host.
 
+### Turn on the project board
+
+The board is an optional add-on: agents report what they work on and show pictures of what they finished, and the memory keeps those papers beside your notes. It is off until you switch it on, and with it off the service is exactly as it was.
+
+On the computer that holds the memory (the server, or your own computer if the memory is there):
+
+```sh
+council board on
+```
+
+Restart the service afterwards (`sudo systemctl restart council` on a server); the switch is read when the service starts. `council board off` turns it off the same way. `council board status` says whether it is on and, when it is, how many projects, open papers and proof pictures it holds; it only reads and can run while the service is up.
+
+On each computer where agents run, switch the board on there too:
+
+```sh
+council board on
+```
+
+This writes one key (`"board": "on"`) into the connection settings and, when COUNCIL's hooks are in Claude Code's settings, adds the board's hook entries there, after saving a copy of that file as `settings.json.before-council-board`. `council board off` undoes it. On a computer that has no memory of its own, only this part is done.
+
+Agents run by OpenBot get the entries when you run `council openbot connect` again. An agent run directly in Antigravity needs a `council` entry in `~/.gemini/config/hooks.json`:
+
+```json
+{
+  "council": {
+    "SessionStart": [{"type": "command", "command": "python3 ~/.council/hook.py", "timeout": 10}],
+    "PreInvocation": [{"type": "command", "command": "python3 ~/.council/hook.py", "timeout": 10}],
+    "Stop": [{"type": "command", "command": "python3 ~/.council/hook.py", "timeout": 10}]
+  }
+}
+```
+
+`council board status` says whether the board is on here and whether those hooks are found.
+
+After you switch the board on at the server, disconnect the COUNCIL connector in Claude and connect it again once; otherwise its tool list stays the old one and the board tools do not appear.
+
+To upload a picture an agent will show as proof, run this on any computer that is connected to the memory:
+
+```sh
+council board proof screenshot.png other.jpg
+```
+
+It prints one id per file, each on its own line; the agent names the picture by that id. A picture must be PNG, JPEG or WebP and at most 300 KB: shrink anything larger (at most 1200 pixels wide, JPEG). A file that cannot be sent is named with the reason and the command stops with an error; ids already printed stay valid.
+
 ## 5. Commands
 
 | Command | What it does |
@@ -324,6 +368,9 @@ The panel's address is `https://your-domain/panel/`. Behind a proxy, the `Host` 
 | `council usage --days 7` | Summarizes what the memory handed out lately |
 | `council backup` | Pushes the notes to the remote named `backup` |
 | `council panel` | Runs the read-only monitoring panel (`--host`, `--port`, `--base-path`, `--service-url`) |
+| `council board on` | Turns the project board add-on on (`off` turns it off; restart the service afterwards); `status` shows whether it is on and what it holds |
+| `council board on` (on an agent's computer) | Also switches the board on there: one key in the connection settings and the hook entries in Claude Code's settings; `off` undoes it, `status` shows what is set |
+| `council board proof FILE...` | Uploads proof pictures to the memory from any connected computer and prints their ids |
 
 The data folder is `~/.council` by default. For another folder use `--data FOLDER` or `COUNCIL_DATA`.
 
