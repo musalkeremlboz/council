@@ -178,7 +178,7 @@
       ]);
     });
     return el("section", { class: "kart", "aria-labelledby": "benzer-baslik" },
-      [el("div", { class: "kart-ust" }, head)].concat(body, [el("p", { class: "not" }, t.similar_rule_note)]));
+      [el("div", { class: "kart-ust" }, head)].concat(body, [el("p", { class: "not benzer-not" }, t.similar_rule_note)]));
   }
 
   function draw(root, d) {
