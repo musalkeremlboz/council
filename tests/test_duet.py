@@ -18,9 +18,19 @@ def test_the_text_is_plain_and_says_what_matters(project, lang):
     assert len(t) <= 1500
 
 
-def test_the_front_desk_text_names_the_three_jobs():
+def test_the_front_desk_text_names_the_two_jobs():
     t = duet.text("", "en").lower()
-    assert "remind" in t and "answer" in t and "waiting" in t
+    assert "two jobs" in t and "remind" in t and "summarize" in t
+    assert "first," in t and "second," in t and "third" not in t
+    tr = duet.text("", "tr")
+    assert "İki işin var" in tr and "Birincisi" in tr and "İkincisi" in tr and "Üçüncüsü" not in tr
+
+
+def test_no_board_in_the_text():
+    for lang in duet.LANGS:
+        for project in ("", "garden"):
+            t = duet.text(project, lang).lower()
+            assert "board" not in t and "pano" not in t and "panoda" not in t
 
 
 def test_turkish_is_turkish():

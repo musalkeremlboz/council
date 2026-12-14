@@ -52,6 +52,25 @@ def test_install_twice_does_not_duplicate(home):
     assert threads.count("Bring the user's existing memory over") == 1
 
 
+def test_install_strips_old_board_hooks_and_keeps_the_others(home):
+    mine = "python3 /h/.council/hook.py"
+    board = {"type": "command", "command": mine + " board", "async": True, "timeout": 10}
+    (home / ".claude" / "settings.json").write_text(json.dumps({"hooks": {
+        "SubagentStart": [{"hooks": [board]}],  # only the board's: the entry and the event go
+        "Stop": [{"hooks": [board, {"type": "command", "command": "other-tool"}]}],
+        "PreToolUse": [{"matcher": "*", "hooks": [board]}]}}), encoding="utf-8")
+    cfg = home / ".config/council/config.json"
+    cfg.parent.mkdir(parents=True)
+    cfg.write_text(json.dumps({"url": "http://127.0.0.1:8799", "board": "on"}), encoding="utf-8")
+    local.install(make(home))
+    settings = json.loads((home / ".claude/settings.json").read_text(encoding="utf-8"))
+    assert "SubagentStart" not in settings["hooks"]
+    assert not any(local.is_board(h) for es in settings["hooks"].values() for e in es for h in e["hooks"])
+    assert hook_commands(home, "Stop")[0] == "other-tool" and ".council/hook.py" in hook_commands(home, "Stop")[1]
+    assert all(e["hooks"] for es in settings["hooks"].values() for e in es)
+    assert "board" not in json.loads(cfg.read_text(encoding="utf-8"))
+
+
 def test_install_refuses_to_replace_another_memory(home):
     cfg = home / ".config/council/config.json"
     cfg.parent.mkdir(parents=True)

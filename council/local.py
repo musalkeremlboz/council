@@ -38,16 +38,11 @@ TOOL_HOOKS: dict[str, tuple[str, int]] = {  # event -> (matcher, timeout)
     "PostToolUse": ("^mcp__.*__council_(skill|rule|unlearn)$", 5),  # whatever name the memory's server has here
 }
 HOOK_MARK = ".council/hook.py"
-BOARD_HOOKS: dict[str, str | None] = {  # event -> matcher (None: the entry has no matcher key)
-    "UserPromptSubmit": None, "PreToolUse": "*", "PostToolUse": "Bash", "SubagentStart": None, "SubagentStop": None,
-    "Stop": None,
-}
-BOARD_TIMEOUT = 10
-AGY_USER_HOOKS = (".gemini", "config", "hooks.json")  # the user-level Antigravity hooks, under the home folder
 
 
 def is_board(h: dict) -> bool:
-    """Whether a hook entry is the board's (our hook.py called with ``board``) and not our sub-agent or memory one."""
+    """Whether a hook entry is a leftover of the removed board add-on (our hook.py called with ``board``): it is
+    taken out whenever our hooks are written, and never counts as ours."""
     words = str(h.get("command", "")).split()
     return HOOK_MARK in str(h.get("command", "")) and bool(words) and words[-1] == "board"
 
@@ -320,8 +315,8 @@ class Setup:
     def connect(self) -> list[str]:
         """Point this computer's Claude Code at the local memory. Returns what could not be done."""
         problems = []
-        self._write_json(self.config, {**(self._read_json(self.config) or {}), "url": self.url, "token": self.token()},
-                         mode=0o600)
+        old = {k: v for k, v in (self._read_json(self.config) or {}).items() if k != "board"}  # "board": a leftover
+        self._write_json(self.config, {**old, "url": self.url, "token": self.token()}, mode=0o600)
         self.copy_hook()
         if not self.has_claude_code():
             return ["Claude Code was not found on this computer. Run `council install` again after installing it."]
@@ -357,7 +352,7 @@ class Setup:
             else:
                 entries.append({"hooks": [{"type": "command", "command": command, "timeout": timeout}]})
         self._register_tool_hooks(hooks, command)
-        self.put_board_hooks(hooks, self.board_wanted())
+        self.drop_board_hooks(hooks)  # entries the removed board add-on left
         self._backup_once(path)
         self._write_json(path, settings)
         return None
@@ -405,16 +400,10 @@ class Setup:
             if not own:
                 entries.append({"matcher": matcher, "hooks": [{"type": "command", "command": command, "timeout": timeout}]})
 
-    def board_command(self) -> str:
-        return self._hook_command() + " board"
-
-    def board_wanted(self) -> bool:
-        """Whether the client config says the board is on for this computer."""
-        return (self._read_json(self.config) or {}).get("board") == "on"
-
-    def put_board_hooks(self, hooks: dict, on: bool) -> None:
-        """In place: with ``on``, each board event gets exactly one entry of its own, refreshed when it is there;
-        without, every board hook is taken out. Ours and the user's hooks are left as they are."""
+    @staticmethod
+    def drop_board_hooks(hooks: dict) -> None:
+        """In place: take every leftover board hook entry out (the add-on is gone), drop the entries and events that
+        are empty because of it. Ours and the user's other hooks are left as they are."""
         for event in list(hooks):
             entries = hooks[event]
             if not isinstance(entries, list):
@@ -434,70 +423,6 @@ class Setup:
                 hooks[event] = kept
             else:
                 del hooks[event]
-        if on:
-            command = self.board_command()
-            for event, matcher in BOARD_HOOKS.items():
-                entry = {"matcher": matcher} if matcher is not None else {}
-                entry["hooks"] = [{"type": "command", "command": command, "async": True, "timeout": BOARD_TIMEOUT}]
-                hooks.setdefault(event, []).append(entry)
-
-    def _client_url(self) -> bool:
-        cfg = self._read_json(self.config)
-        return bool(cfg) and bool(cfg.get("url"))
-
-    def set_board(self, on: bool) -> list[str] | None:
-        """Switch the board on this computer: the client config key and, where ours are installed, the Claude Code
-        hook entries. None when there is no readable client config with an address; else the lines to print."""
-        if not self._client_url():
-            return None
-        cfg = self._read_json(self.config)
-        if on:
-            cfg["board"] = "on"
-        else:
-            cfg.pop("board", None)
-        self._write_json(self.config, cfg, mode=0o600)
-        lines = [f"this computer: board {'on' if on else 'off'}"]
-        if self.hooks_installed():
-            settings = self._read_json(self.settings)
-            if settings is None:
-                lines.append(f"this computer: {self.settings} is not valid JSON, so the hook entries were left as they are")
-            else:
-                copied = True
-                if on:
-                    try:
-                        self.copy_hook()
-                    except OSError as e:
-                        copied = False
-                        lines.append(f"this computer: could not copy the hook to {self.hook} ({e}), "
-                                     "so the Claude Code hook entries were not added")
-                if copied:
-                    backup = self.settings.with_name(self.settings.name + ".before-council-board")
-                    if not backup.exists():
-                        shutil.copy2(self.settings, backup)
-                    self.put_board_hooks(settings.setdefault("hooks", {}), on)
-                    self._write_json(self.settings, settings)
-                    lines.append(f"this computer: Claude Code hook entries {'added' if on else 'removed'}")
-        if on:
-            lines.append("this computer: OpenBot agents get the entries with `council openbot connect`")
-            lines.append("this computer: the claude.ai connector shows the board tools only after you disconnect it "
-                         "and connect it again once")
-        return lines
-
-    def board_status(self) -> list[str] | None:
-        """Three lines on what this computer does for the board; None when there is no client config with an address."""
-        if not self._client_url():
-            return None
-        agy = (self._read_json(self.home.joinpath(*AGY_USER_HOOKS)) or {}).get("council")
-        found = isinstance(agy, dict) and all(e in agy for e in ("SessionStart", "PreInvocation", "Stop"))
-        return [f"this computer: {'on' if self.board_wanted() else 'off'}",
-                "Claude Code: board hooks " + ("registered" if self.board_hooks_installed() else "not registered"),
-                "Antigravity (run directly): COUNCIL hooks " + ("found" if found else "not found")
-                + " in ~/.gemini/config/hooks.json"]
-
-    def board_hooks_installed(self, path: Path | None = None) -> bool:
-        settings = self._read_json(path or self.settings) or {}
-        return all(any(is_board(h) for e in settings.get("hooks", {}).get(event, []) for h in e.get("hooks", []))
-                   for event in BOARD_HOOKS)
 
     def disconnect(self) -> None:
         self.remove_hooks(self.settings)

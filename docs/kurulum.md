@@ -228,6 +228,18 @@ echo '{"hook_event_name":"SessionStart","session_id":"deneme"}' | python3 ~/.cou
 
 Çıktıda `COUNCIL session=deneme` ile başlayan bir bağlam görünmeli.
 
+Antigravity'de doğrudan çalışan bir agent için `~/.gemini/config/hooks.json` dosyasında bir `council` girişi gerekir:
+
+```json
+{
+  "council": {
+    "SessionStart": [{"type": "command", "command": "python3 ~/.council/hook.py", "timeout": 10}],
+    "PreInvocation": [{"type": "command", "command": "python3 ~/.council/hook.py", "timeout": 10}],
+    "Stop": [{"type": "command", "command": "python3 ~/.council/hook.py", "timeout": 10}]
+  }
+}
+```
+
 ### claude.ai'yi ve telefonu bağla
 
 1. claude.ai'de Ayarlar → Bağlayıcılar → Özel bağlayıcı ekle.
@@ -236,7 +248,7 @@ echo '{"hook_event_name":"SessionStart","session_id":"deneme"}' | python3 ~/.cou
 
 Bağlayıcı aynı hesapla açtığın masaüstü ve telefon uygulamalarında da görünür. Bu yardımcılarda hook yoktur; hafızayı oturum başında bir araç çağrısıyla kendileri yükler.
 
-Claude Duet de aynı bağlayıcıyı kullanır. `council duet` komutunu çalıştır (bir projenin kanalı için `council duet PROJE`) ve çıkan metni kanalın yönergesine yapıştır. Metin düz yazıdır; Duet'e hafızayı yüklerken kendini tanıtmasını, bekleyen soruları sahibe sormasını ve hatırlatmaları nottan okumasını söyler. Ön büro metninin bekleyen soruları taşıma işi için proje panosunun açık olması gerekir (`council board on`).
+Claude Duet de aynı bağlayıcıyı kullanır. `council duet` komutunu çalıştır (bir projenin kanalı için `council duet PROJE`) ve çıkan metni kanalın yönergesine yapıştır. Metin düz yazıdır; Duet'e hafızayı yüklerken kendini tanıtmasını ve hatırlatmaları nottan okumasını söyler.
 
 ### Yedeği kur
 
@@ -306,50 +318,6 @@ handle {
 
 Panelin adresi `https://alan-adin/panel/` olur. Bir vekil sunucunun arkasında `Host` başlığı panele değişmeden ulaşmalıdır (Caddy'nin `reverse_proxy` komutu bunu kendiliğinden yapar). `Host` başlığını değiştiren bir vekil girişin 403 vermesine yol açar; çünkü panel isteğin Origin başlığını Host başlığıyla karşılaştırır.
 
-### Proje panosunu aç
-
-Pano isteğe bağlı bir eklentidir: yardımcılar neyin üzerinde çalıştıklarını bildirir, bitirdikleri işin resimlerini gösterir; hafıza bu kâğıtları notlarının yanında tutar. Sen açana kadar kapalıdır, kapalıyken servis eskisiyle birebir aynıdır.
-
-Hafızayı tutan bilgisayarda (sunucuda, hafıza kendi bilgisayarındaysa orada):
-
-```sh
-council board on
-```
-
-Sonra servisi yeniden başlat (sunucuda `sudo systemctl restart council`); anahtar servis başlarken okunur. `council board off` aynı şekilde kapatır. `council board status` pano açık mı söyler, açıksa kaç proje, açık kâğıt ve kanıt resmi olduğunu yazar; yalnız okur, servis çalışırken de kullanılabilir.
-
-Agent'ların çalıştığı her bilgisayarda panoyu orada da aç:
-
-```sh
-council board on
-```
-
-Bu, bağlantı ayarlarına tek bir anahtar (`"board": "on"`) yazar; COUNCIL'ın kancaları Claude Code'un ayarlarında varsa pano kancalarını da oraya ekler, önce o dosyanın bir kopyasını `settings.json.before-council-board` adıyla saklar. `council board off` bunu geri alır. Kendi hafızası olmayan bir bilgisayarda yalnız bu kısım yapılır.
-
-OpenBot'un çalıştırdığı agent'lar kancaları `council openbot connect` komutunu yeniden çalıştırınca alır. Antigravity'de doğrudan çalışan bir agent için `~/.gemini/config/hooks.json` dosyasında bir `council` girişi gerekir:
-
-```json
-{
-  "council": {
-    "SessionStart": [{"type": "command", "command": "python3 ~/.council/hook.py", "timeout": 10}],
-    "PreInvocation": [{"type": "command", "command": "python3 ~/.council/hook.py", "timeout": 10}],
-    "Stop": [{"type": "command", "command": "python3 ~/.council/hook.py", "timeout": 10}]
-  }
-}
-```
-
-`council board status` panonun bu bilgisayarda açık olup olmadığını ve bu kancaların bulunup bulunmadığını söyler.
-
-Panoyu sunucuda açtıktan sonra Claude'daki COUNCIL bağlantısını bir kez kapatıp yeniden bağla; yoksa araç listesi eski kalır ve pano araçları görünmez.
-
-Bir yardımcının kanıt olarak göstereceği resmi yüklemek için, hafızaya bağlı herhangi bir bilgisayarda:
-
-```sh
-council board proof ekran.png diger.jpg
-```
-
-Her dosya için bir kimlik yazar, her biri ayrı satırda; yardımcı resmi bu kimlikle anar. Resim PNG, JPEG ya da WebP olmalı ve en çok 300 KB olmalıdır: daha büyüğünü küçült (en çok 1200 piksel genişlik, JPEG). Bir dosya gönderilemezse komut adını ve nedenini yazıp hatayla durur; o ana kadar yazılan kimlikler geçerli kalır.
-
 ## 5. Komutlar
 
 | Komut | Ne yapar |
@@ -370,9 +338,6 @@ Her dosya için bir kimlik yazar, her biri ayrı satırda; yardımcı resmi bu k
 | `council usage --days 7` | Hafızanın son günlerde neyi verdiğini özetler |
 | `council backup` | Notları `backup` adlı uzak depoya gönderir |
 | `council panel` | Salt okunur izleme panelini çalıştırır (`--host`, `--port`, `--base-path`, `--service-url`) |
-| `council board on` | Proje panosu eklentisini açar (`off` kapatır; sonra servisi yeniden başlat); `status` açık mı ve neyi tuttuğunu gösterir |
-| `council board on` (agent'ın bilgisayarında) | Panoyu orada da açar: bağlantı ayarlarına bir anahtar ve Claude Code ayarlarına pano kancaları yazar; `off` geri alır, `status` neyin ayarlı olduğunu gösterir |
-| `council board proof DOSYA...` | Kanıt resimlerini bağlı herhangi bir bilgisayardan hafızaya yükler ve kimliklerini yazar |
 | `council duet [PROJE]` | Claude Duet kanalının yönergesine yapıştırılacak düz metni yazdırır (`--lang tr` Türkçe); hafıza klasörü istemez |
 
 Veri klasörü varsayılan olarak `~/.council` olur. Başka bir klasör için `--data KLASÖR` ya da `COUNCIL_DATA`.

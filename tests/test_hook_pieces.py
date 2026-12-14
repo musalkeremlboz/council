@@ -170,3 +170,13 @@ def test_fit_gives_back_every_character():
         assert taken
         pieces += 1
     assert pieces < 8
+
+
+@pytest.mark.parametrize("entry", ["board", "board-send"])
+def test_leftover_board_entries_exit_quietly(monkeypatch, capsys, entry):
+    # Claude Code settings written before the board was removed still call these two.
+    monkeypatch.setattr(hook.sys, "argv", ["hook.py", entry])
+    monkeypatch.setattr(hook.sys, "stdin", io.TextIOWrapper(io.BytesIO(b'{"hook_event_name": "Stop"}'), encoding="utf-8"))
+    assert hook.main() == 0
+    out = capsys.readouterr()
+    assert out.out == "" and out.err == ""
