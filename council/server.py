@@ -91,9 +91,10 @@ def compact(hits: list[dict], query: str) -> list[dict]:
     """
     out = []
     for i, h in enumerate(hits):
-        if i >= SEARCH_KEEP and h["score"] < SEARCH_KEEP_SCORE * hits[0]["score"]:
+        via = h.get("via")  # a synonym brought it: kept whatever its score, cut around the synonym
+        if not via and i >= SEARCH_KEEP and h["score"] < SEARCH_KEEP_SCORE * hits[0]["score"]:
             continue
-        text = excerpt(h["text"], query, SEARCH_FULL_MAX if i < SEARCH_FULL else SEARCH_EXCERPT)
+        text = excerpt(h["text"], via or query, SEARCH_FULL_MAX if i < SEARCH_FULL else SEARCH_EXCERPT)
         out.append(h if text == h["text"] else {**h, "text": text, "excerpt": True})
     return out
 
@@ -271,7 +272,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         words, not meaning: when the answer is not in `hits`, or a `hint` says the match is weak, search
         again with the words the note itself would use (a synonym, the technical or product name, the topic)."""
         prefix = path.strip().lstrip("/") if isinstance(path, str) else ""
-        hits = run(lambda: store.index.search(query, limit=max(1, min(limit, 25)), prefix=prefix))
+        hits = run(lambda: store.index.search(query, limit=max(1, min(limit, 25)), prefix=prefix, synonyms=True))
         if not isinstance(hits, list):
             return hits
         usage.record("search", caller(ctx, session_id), query=query, top=hits[0]["score"] if hits else None, hits=hits)
