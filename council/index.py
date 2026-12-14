@@ -176,12 +176,13 @@ def _note_stem(w: str) -> str:
 SYNONYMS_NOTE = "knowledge/esanlamlar.md"
 SYNONYM_EXTRA = 3
 SHORT_TERM = 3  # a term this short or shorter matches only the whole word: "iş" must not find "istiyorum"
+SYNONYM_TERM_WORDS = 3  # a longer "term" is a sentence that holds "=", not a synonym
 
 
 def parse_synonyms(text: str) -> list[list[str]]:
     """The groups of a synonyms note, each a list of folded terms in the order written. A line is a group
-    when ``=`` separates at least two terms; headings, code blocks and other lines are left out. Groups that
-    share a term are one group."""
+    when ``=`` separates at least two terms of at most SYNONYM_TERM_WORDS words each; headings, code blocks and
+    other lines (a sentence that happens to hold ``=``) are left out. Groups that share a term are one group."""
     groups: list[list[str]] = []
     in_fence = False
     for line in text.splitlines():
@@ -192,7 +193,7 @@ def parse_synonyms(text: str) -> list[list[str]]:
             continue
         body = _ITEM.sub("", line.strip())
         terms = list(dict.fromkeys(t for t in (" ".join(_WORD.findall(fold(x))) for x in body.split("=")) if t))
-        if len(terms) < 2:
+        if len(terms) < 2 or any(len(t.split()) > SYNONYM_TERM_WORDS for t in terms):
             continue
         merged = [g for g in groups if set(g) & set(terms)]
         for g in merged:
