@@ -30,6 +30,22 @@
   ],
   "versions": [
     {
+      "version": "0.4.0",
+      "state": "released",
+      "date": "14.12.2026",
+      "summary": "Hafıza üzerinden OpenBot ajanına iş gönderilebiliyor; yanlış not işaretlenebiliyor, arama eş anlamlıları da buluyor.",
+      "added": [
+        "OpenBot ajanına hafıza üzerinden iş gönderme ve cevabını okuma",
+        "Kancası olmayan uygulamalar kendini tanıtır ve sahibinin cevabını taşır",
+        "Eş anlamlılar notu: yalnız eş anlamlıyla bulunanlar sonuçlara eklenir",
+        "Yanlış ya da eskimiş notu işaretleme; metni değişene kadar uyarı görünür",
+        "Benzer beceri ve kurallar yan yana: panelde ve haftada bir oturum başında",
+        "Büyük not önce başlıklarıyla açılır; tek bölüm okuma, not içinde arama",
+        "Windows'ta council komutu her yeni terminalde çalışır",
+        "Giriş sayfasında Enter onaylar"
+      ]
+    },
+    {
       "version": "0.3.0",
       "state": "released",
       "date": "06.12.2026",
