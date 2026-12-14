@@ -22,7 +22,7 @@ from starlette.requests import Request
 from mcp.types import Icon
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 
-from . import __version__
+from . import __version__, apps
 from .context import (MIN_SCORE_SECTIONS, START_BUDGET, SessionSeen, bootstrap, relevant, skills_block,
                       skills_index)
 from .index import excerpt, find_section, outline
@@ -121,12 +121,13 @@ def load_token(data_dir: Path) -> str:
     return f.read_text().strip() if f.exists() else ""
 
 
-def own_stamp() -> str:
+def own_stamp(session: str = "") -> str:
     """First line of council_context. An agent with hooks is told the time and its session id by the hook; one
-    without (a phone app, an agent whose host runs no hooks) has neither, so the tool gives it both."""
+    without (a phone app, an agent whose host runs no hooks) has neither, so the tool gives it both: `session`
+    when the server already made one for it, a fresh id otherwise."""
     now = dt.datetime.now().astimezone()
     return (f"COUNCIL now={now:%Y-%m-%d %H:%M %z}. If nothing earlier in this conversation gave you a COUNCIL "
-            f"session id, yours is {secrets.token_hex(4)}: pass it as session_id from now on.")
+            f"session id, yours is {session or secrets.token_hex(4)}: pass it as session_id from now on.")
 
 
 def caller(ctx, session_id: str = "") -> str:
@@ -231,6 +232,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         mcp.custom_route("/login", methods=["GET", "POST"])(provider.login_page)
 
     seen = SessionSeen()
+    sessions = apps.Sessions()  # which app a session named; the board reads it to signal for it
     learning = Learning(store)
     usage = Usage(store.data / "usage.sqlite3")
 
@@ -240,11 +242,55 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         except StoreError as e:
             return {"error": str(e)}
 
+    def authorized(request: Request) -> bool:
+        got = request.headers.get("authorization", "")
+        return hmac.compare_digest(got.encode(), f"Bearer {token}".encode())
+
+    # The optional board: with its flag off the server is exactly what it was without it, and the memory's
+    # tools hold a wiring that does nothing. Registered before those tools so that they can signal through it.
+    from .board import api as board_api
+
+    wiring = board_api.register(mcp, store, authorized, caller, sessions) if board_api.enabled(store.data) \
+        else board_api.OFF
+
+    def beat(ctx, session_id: str, tool: str) -> None:
+        """Tell the board a session is at work, for an app without hooks (the last bookkeeping of a tool)."""
+        who = caller(ctx, session_id)
+        if who and not who.startswith("m:"):
+            quietly("board beat not sent", lambda: wiring.beat(who, tool))
+
+    def told(session: str, text: str) -> str:
+        """``text`` after the owner's answers waiting for this session, a line each; ``text`` itself when none."""
+        found = []
+        if session:
+            quietly("board answers not given", lambda: found.append(wiring.answers(session)))
+        lines = found[0] if found else ""
+        if not lines:
+            return text
+        return lines + "\n" + text if text else lines
+
     @mcp.tool()
-    def council_context(query: str = "", session_id: str = "", ctx: Context = None) -> str:
+    def council_context(query: str = "", session_id: str = "", app: str = "", ctx: Context = None) -> str:
         """Load the user's memory: profile, rules, active threads, latest sessions and notes relevant to `query`.
-        Call once at the start of a conversation."""
-        return own_stamp() + "\n" + context_for_tool(store, learning, usage, query, caller(ctx, session_id))
+        Call once at the start of a conversation. In an app without hooks pass `app`: "duet" in Claude Duet,
+        "claude" in the Claude app."""
+        who = caller(ctx, session_id)
+        name = apps.known(app)
+        given = ""
+        if name and (not who or who.startswith("m:")):
+            # An app's first call carries no id of its own: the id the stamp hands out is the one it will pass
+            # from now on, so it is named and on the board (where a restart finds it) before it is handed out.
+            who = given = secrets.token_hex(4)
+        if name and who:
+            sessions.put(who, name)
+        if given:
+            quietly("board beat not sent", lambda: wiring.beat(given, "council_context"))
+        else:
+            beat(ctx, session_id, "council_context")
+        text = context_for_tool(store, learning, usage, query, who)
+        if name:
+            text = apps.note(name, wiring is not board_api.OFF) + "\n" + text
+        return own_stamp(given) + "\n" + told(who, text)
 
     @mcp.tool()
     def council_search(query: str, limit: int = 8, path: str = "", session_id: str = "", ctx: Context = None) -> dict:
@@ -275,6 +321,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
                 out["hint"] = hint
         except Exception:  # the search is done: this extra is not worth failing it over
             logging.getLogger("council").exception("search hint left out")
+        beat(ctx, session_id, "council_search")
         return out
 
     @mcp.tool()
@@ -309,6 +356,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
                 learning.note_opened(note["path"])
             except Exception:  # the note was read: a log line is not worth failing the read over
                 logging.getLogger("council").exception("skill open not recorded")
+        beat(ctx, session_id, "council_read")
         return out
 
     @mcp.tool()
@@ -332,12 +380,16 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
     def council_session(session_id: str, label: str, body: str) -> dict:
         """Write or rewrite this session's card at the top of sessions.md (only your own card is touched).
         Body: what we did, why, decisions, what is still open, next step, source notes."""
-        return run(lambda: {"path": (n := store.upsert_session(session_id, label, body)).path, "sha": n.sha})
+        out = run(lambda: {"path": (n := store.upsert_session(session_id, label, body)).path, "sha": n.sha})
+        beat(None, session_id, "council_session")
+        return out
 
     @mcp.tool()
     def council_log(summary: str, refs: list[str], session_id: str = "", agent: str = "") -> dict:
         """Record the outcome of a piece of work with links (`refs`) to the notes it changed. Call last."""
-        return run(lambda: {"path": store.append_log(summary, refs, session_id, agent)})
+        out = run(lambda: {"path": store.append_log(summary, refs, session_id, agent)})
+        beat(None, session_id, "council_log")
+        return out
 
     @mcp.tool()
     def council_skill(name: str, when: str, steps: str, learned_from: str, pitfalls: str = "",
@@ -346,35 +398,33 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         `steps` what to do, `learned_from` what happened. Only from what the user said and you did; never secrets.
         The name should name the work itself, most important words first (the first 60 characters become the
         path agents choose by)."""
-        return run(lambda: learning.write_skill(name, when, steps, learned_from, pitfalls, project,
-                                                expected_sha, session_id))
+        out = run(lambda: learning.write_skill(name, when, steps, learned_from, pitfalls, project,
+                                               expected_sha, session_id))
+        beat(None, session_id, "council_skill")
+        return out
 
     @mcp.tool()
     def council_rule(text: str, project: str = "", session_id: str = "") -> dict:
         """Record a user correction as one dated line in rules.md (or the project's rules.md)."""
-        return run(lambda: learning.add_rule(text, project, session_id))
+        out = run(lambda: learning.add_rule(text, project, session_id))
+        beat(None, session_id, "council_rule")
+        return out
 
     @mcp.tool()
     def council_skill_feedback(name: str, outcome: str, project: str = "", session_id: str = "") -> dict:
         """Say whether a skill you opened worked: outcome is `helped`, `not_helped` or `wrong`. `name` is the
         skill's path (e.g. `skills/x.md`, `projects/p/skills/x.md`; `project` is then not needed) or its title."""
-        return run(lambda: learning.feedback(name, outcome, session_id, project))
+        out = run(lambda: learning.feedback(name, outcome, session_id, project))
+        beat(None, session_id, "council_skill_feedback")
+        return out
 
     @mcp.tool()
     def council_unlearn(session_id: str = "") -> dict:
         """Undo the last thing learned in this session (a rule or a skill). Pass your session id: with an empty
         one, the latest learning of any session is undone."""
-        return run(lambda: learning.unlearn(session_id))
-
-    def authorized(request: Request) -> bool:
-        got = request.headers.get("authorization", "")
-        return hmac.compare_digest(got.encode(), f"Bearer {token}".encode())
-
-    # The optional board: with its flag off the server is exactly what it was without it.
-    from .board import api as board_api
-
-    if board_api.enabled(store.data):
-        board_api.register(mcp, store, authorized, caller)
+        out = run(lambda: learning.unlearn(session_id))
+        beat(None, session_id, "council_unlearn")
+        return out
 
     @mcp.custom_route("/api/context", methods=["POST"])
     async def api_context(request: Request):
@@ -403,7 +453,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
             if index := skills_index(learning):
                 text += "\n" + index
             usage.record("start", sid, chars=len(text))
-        return JSONResponse({"context": text})
+        return JSONResponse({"context": told(sid, text)})
 
     @mcp.custom_route("/api/session", methods=["POST"])
     async def api_session(request: Request):

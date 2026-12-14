@@ -236,6 +236,8 @@ The output should contain a context starting with `COUNCIL session=test`.
 
 The connector also appears in the desktop and phone apps signed in to the same account. These agents have no hooks; they load the memory themselves with a tool call at the start of a session.
 
+Claude Duet uses the same connector. Run `council duet` (or `council duet PROJECT` for one project's channel) and paste the text it prints into the channel's instructions. The text is plain; it tells Duet to name itself when it loads the memory, to put waiting questions to the owner and to read reminders from the note. The front-desk text's job of carrying waiting questions needs the project board to be on (`council board on`).
+
 ### Set up the backup
 
 Your notes are already a git repository. The backup pushes that repository to a private remote of yours.
@@ -371,6 +373,7 @@ It prints one id per file, each on its own line; the agent names the picture by 
 | `council board on` | Turns the project board add-on on (`off` turns it off; restart the service afterwards); `status` shows whether it is on and what it holds |
 | `council board on` (on an agent's computer) | Also switches the board on there: one key in the connection settings and the hook entries in Claude Code's settings; `off` undoes it, `status` shows what is set |
 | `council board proof FILE...` | Uploads proof pictures to the memory from any connected computer and prints their ids |
+| `council duet [PROJECT]` | Prints the plain text to paste into a Claude Duet channel's instructions (`--lang tr` for Turkish); needs no memory folder |
 
 The data folder is `~/.council` by default. For another folder use `--data FOLDER` or `COUNCIL_DATA`.
 
