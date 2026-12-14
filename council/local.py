@@ -296,6 +296,16 @@ class Setup:
                 break
             time.sleep(0.3)
 
+    def service_report(self) -> list[str]:
+        """What the service manager says about the job, for the installer's failure message."""
+        if self.system != "Darwin":
+            return []
+        out = self.run(["launchctl", "print", f"{self._domain()}/{SERVICE}"])
+        text = (out.stdout or out.stderr or "").strip()
+        keep = ("state", "pid", "last exit", "runs", "program", "spawn", "domain", "error")
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip().lower().startswith(keep)] or text.splitlines()[:5]
+        return [f"launchd {self._domain()}: " + ("job loaded" if out.returncode == 0 else "job not loaded")] + lines[:12]
+
     def _bootout(self, label: str) -> None:
         """Unload a launchd job and wait until it is really gone; unloading returns before it is."""
         target = f"{self._domain()}/{label}"
@@ -594,8 +604,14 @@ def install(s: Setup, auto_update: bool = True, do_import: bool = True, sources:
         say(f"    You can still run it by hand: {' '.join(s.python)} serve")
         return 1
     version = s.healthy(wait=20)
+    if not version and s.system == "Darwin":
+        # launchd sometimes loads the job without ever starting it (seen on fresh macOS CI runners): start it again.
+        s.run(["launchctl", "kickstart", "-k", f"{s._domain()}/{SERVICE}"])
+        version = s.healthy(wait=20)
     if not version:
         say(f"2/4 service       did not answer on {s.url}. See {s.data / 'service.log'}")
+        for line in s.service_report():
+            say("    " + line)
         return 1
     say(f"2/4 service       running on {s.url}, starts by itself at login")
     problems = s.connect()
