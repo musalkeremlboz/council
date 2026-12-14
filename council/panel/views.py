@@ -15,7 +15,7 @@ import threading
 from importlib import resources
 from pathlib import Path
 
-from .. import __version__, check, context, learn
+from .. import __version__, check, context, learn, similar
 from ..learn import Learning, is_skill
 from ..store import CORE, LOG_DIR, RULES, SEED, SESSIONS, THREADS
 from . import mechanism, reader, text_tr
@@ -393,6 +393,21 @@ def _check_totals(sampler) -> dict | None:
     return {"questions": questions, "auto": auto, "search": search}
 
 
+def _similar(store, data_dir, head) -> list[dict]:
+    """Groups of alike skills and rules, by path only: a skill is its path, a rule its note and date. Kept until
+    the vault's HEAD moves. Nothing of a rule's text or the shared words leaves here."""
+    def build():
+        try:
+            found = similar.groups(store)
+        except Exception:
+            log.exception("similar groups left out")
+            return None
+        return [{"members": [{"kind": m["kind"], "path": m["path"]} if m["kind"] == "skill" else
+                             {"kind": "rule", "path": m["path"], "date": m["label"].split(":", 1)[0]}
+                             for m in g["members"]]} for g in found]
+    return _CACHE.get(data_dir, "similar", head, build) or []
+
+
 def health(data_dir, now: dt.datetime, sampler) -> dict:
     """The state now, the last 30 days per component, the newest check runs and the numbers (1-based) of the
     questions the newest run missed by itself or by search. Questions appear by number only."""
@@ -404,7 +419,9 @@ def health(data_dir, now: dt.datetime, sampler) -> dict:
         summary["questions"], _, _, summary["both"] = _measured(newest)
         missing = [i + 1 for i, (a, s) in enumerate(zip(newest["auto"], newest["search"]))
                    if a is not None and s is not None and not (a and s)]
-    return {"summary": summary, "days": sampler.days(now), "runs": runs, "missing": missing}
+    with _memory(data_dir) as store:
+        alike = _similar(store, data_dir, reader.vault_head(store))
+    return {"summary": summary, "days": sampler.days(now), "runs": runs, "missing": missing, "similar": alike}
 
 
 # ---------- notes ----------

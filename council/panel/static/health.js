@@ -162,11 +162,30 @@
     ]);
   }
 
+  // ---------- alike skills and rules ----------
+
+  function alike(d) {
+    var groups = d.similar || [];
+    var head = el("div", {}, [el("h2", { class: "gosterim", id: "benzer-baslik" }, upper(t.similar_title)),
+      el("p", { class: "on-cumle" }, t.similar_lede)]);
+    var body = !groups.length ? [el("p", { class: "bos" }, t.similar_empty)] : groups.map(function (g, gi) {
+      return el("div", { class: "benzer-grup" }, [
+        el("p", { class: "etiket" }, upper(P.fill(t.similar_group, { n: gi + 1, count: g.members.length }))),
+        el("ul", { class: "benzer-liste" }, g.members.map(function (m) {
+          return el("li", {}, [el("span", { class: "benzer-tur " + m.kind }, m.kind === "skill" ? t.similar_skill : t.similar_rule),
+            el("span", { class: "mono" }, m.kind === "skill" ? m.path : P.fill(t.similar_rule_line, { path: m.path, date: m.date }))]);
+        }))
+      ]);
+    });
+    return el("section", { class: "kart", "aria-labelledby": "benzer-baslik" },
+      [el("div", { class: "kart-ust" }, head)].concat(body, [el("p", { class: "not" }, t.similar_rule_note)]));
+  }
+
   function draw(root, d) {
     P.rebuild(root, function () {
       root.appendChild(el("div", { class: "saglik" }, [
         el("div", { class: "saglik-ust" }, [el("h1", { class: "gosterim buyuk" }, upper(t.health_title)), sentence(d)]),
-        history(d), grid(d)
+        history(d), grid(d), alike(d)
       ]));
     });
   }

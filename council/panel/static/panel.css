@@ -508,6 +508,11 @@ button:disabled, button:disabled:hover { cursor: default; background: var(--saki
 .gecmis-not, .kacanlar { border-top: 1px solid var(--kil); padding-top: 12px; margin-top: 16px; font-size: 14px; }
 .kacanlar { display: flex; flex-direction: column; gap: 6px; }
 .kacan-liste { font-weight: 600; }
+.benzer-grup { border-top: 1px solid var(--kil); padding-top: 12px; margin-top: 12px; }
+.benzer-liste { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.benzer-liste li { display: flex; align-items: baseline; gap: 10px; font-size: 13px; overflow-wrap: anywhere; }
+.benzer-tur { flex: 0 0 52px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--ikincil); }
+.benzer-tur.rule { color: var(--vurgu); }
 
 .izgara-kutu { overflow-x: auto; }
 .izgara { display: grid; align-items: center; justify-items: center; row-gap: 4px; width: max-content; }
