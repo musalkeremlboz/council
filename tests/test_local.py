@@ -465,3 +465,55 @@ def test_the_service_starts_even_when_adding_the_hook_fails(home, monkeypatch):
     monkeypatch.setattr("uvicorn.run", lambda *a, **k: started.append(True))
     assert cli.main(["--data", str(home / ".council"), "serve", "--port", "8799"]) == 0
     assert started == [True]
+
+
+# ---------------------------------------------------------------- the `council` command on Windows
+
+@pytest.mark.parametrize("path, add, expected", [
+    (r"C:\a;C:\b", True, r"C:\a;C:\b;C:\c"),
+    ("", True, r"C:\c"),
+    (r"C:\a;c:\C\;C:\b", True, r"C:\a;c:\C\;C:\b"),  # already there, spelled otherwise: untouched
+    (r"C:\a;C:\c;C:\b", False, r"C:\a;C:\b"),
+    (r"C:\a;;C:\b", False, r"C:\a;;C:\b"),  # nothing to take out: untouched, empty entry and all
+])
+def test_path_with(path, add, expected):
+    assert local.path_with(path, r"C:\c", add) == expected
+
+
+def test_windows_install_puts_council_on_the_users_path_and_uninstall_takes_it_off(home, monkeypatch):
+    user_path = {"value": "C:\\Tools"}
+
+    def fake_path(self, value=None):
+        if value is not None:
+            user_path["value"] = value
+        return user_path["value"]
+
+    monkeypatch.setattr(local.Setup, "_win_user_path", fake_path)
+    monkeypatch.setattr(local.Setup, "_win_run_value", lambda self, command: bool(command))
+    said = []
+    s = make(home, system="Windows", spawn=lambda argv: None)
+    s.say = said.append
+    assert local.install(s) == 0
+    launcher = s.data / "bin" / "council.cmd"
+    text = launcher.read_bytes().decode("utf-8")
+    assert "council" in text and "--data" in text and str(s.data) in text and text.endswith("%*\r\n")
+    assert user_path["value"] == "C:\\Tools;" + str(s.data / "bin")
+    assert any("new terminal" in line for line in said)
+    assert local.install(s) == 0  # a second install adds nothing
+    assert user_path["value"].count(str(s.data / "bin")) == 1
+    s.healthy = lambda wait=0: None
+    local.uninstall(s)
+    assert user_path["value"] == "C:\\Tools" and not launcher.parent.exists()
+
+
+def test_windows_install_names_the_launcher_when_path_cannot_be_written(home, monkeypatch):
+    def refused(self, value=None):
+        raise PermissionError(5, "Access is denied")
+
+    monkeypatch.setattr(local.Setup, "_win_user_path", refused)
+    monkeypatch.setattr(local.Setup, "_win_run_value", lambda self, command: bool(command))
+    said = []
+    s = make(home, system="Windows", spawn=lambda argv: None)
+    s.say = said.append
+    assert local.install(s) == 0
+    assert any("council.cmd" in line and "could not be put on PATH" in line for line in said)

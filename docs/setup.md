@@ -66,7 +66,7 @@ If this computer is already connected to another COUNCIL memory, setup stops wit
 ~/.council/venv/bin/council status
 ```
 
-On Windows the command is at `%USERPROFILE%\.council\venv\Scripts\council.exe`.
+On Windows the installer puts `council` on the user's PATH: in any terminal opened after the install, typing `council` is enough. The window that ran the install does not see it yet; there, use the full path `%USERPROFILE%\.council\venv\Scripts\council.exe`.
 
 ```text
 version      0.3.0
