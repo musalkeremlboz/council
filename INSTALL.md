@@ -12,7 +12,7 @@ Talk to your user in their own language. As you go, keep them posted in one shor
 - Never pass `--force`. If the installer stops because this computer is already connected to another COUNCIL memory, tell the user that and stop.
 - If a step fails, show the user the exact error and stop. Do not work around a failure by editing settings files by hand.
 
-The `council` command is not on the PATH. Call it by its full path, here written as `COUNCIL`:
+In the shell you install from, the `council` command is not on the PATH (on Windows the installer adds it for terminals opened later). Call it by its full path, here written as `COUNCIL`:
 
 - macOS and Linux: `~/.council/venv/bin/council`
 - Windows: `& "$HOME\.council\venv\Scripts\council.exe"`

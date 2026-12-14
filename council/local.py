@@ -32,6 +32,7 @@ UPDATER = "ai.council.update"
 WIN_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 WIN_RUN_NAME = "COUNCIL Memory"
 WIN_TASK = "COUNCIL Update"
+WIN_ENV_KEY = "Environment"  # the user's own variables, under HKEY_CURRENT_USER
 HOOKS = {"SessionStart": 10, "UserPromptSubmit": 8, "Stop": 5}
 TOOL_HOOKS: dict[str, tuple[str, int]] = {  # event -> (matcher, timeout)
     "PreToolUse": ("Agent|Task|mcp__ccd_session__start_session", 5),
@@ -230,6 +231,59 @@ class Setup:
                 return True
             except OSError:
                 return False
+
+    # Windows: the `council` command. The venv's Scripts folder is not put on PATH (its python.exe and
+    # pip.exe would shadow the user's own); a folder holding only a council.cmd launcher is.
+    def _win_bin(self) -> Path:
+        return self.data / "bin"
+
+    def _win_user_path(self, value: str | None = None) -> str:
+        """The user's own PATH from the registry; given a value, write it first. Raises OSError when refused."""
+        import winreg
+
+        access = winreg.KEY_QUERY_VALUE | (winreg.KEY_SET_VALUE if value is not None else 0)
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, WIN_ENV_KEY, 0, access) as key:
+            try:
+                old, kind = winreg.QueryValueEx(key, "Path")
+            except FileNotFoundError:
+                old, kind = "", winreg.REG_EXPAND_SZ
+            if value is None:
+                return old
+            winreg.SetValueEx(key, "Path", 0, kind, value)
+        _broadcast_environment()
+        return value
+
+    def link_command(self) -> str:
+        """Make `council` work in every new terminal. Returns a line for the user."""
+        exe = Path(sys.executable).with_name("council.exe" if self.system == "Windows" else "council")
+        if self.system != "Windows":
+            return f"run it as {exe}"
+        folder = self._win_bin()
+        folder.mkdir(parents=True, exist_ok=True)
+        # cmd.exe reads a .cmd file in the console's code page, not UTF-8: a name like "Müşerref" must survive
+        line = f'@"{exe}" --data "{self.data}" %*\r\n'
+        (folder / "council.cmd").write_bytes(line.encode("oem" if sys.platform == "win32" else "utf-8", "replace"))
+        try:
+            old = self._win_user_path()
+            new = path_with(old, str(folder), add=True)
+            if new != old:
+                self._win_user_path(new)
+        except (OSError, ImportError):  # refused, or no registry at all
+            return f"could not be put on PATH here; run it as {folder / 'council.cmd'}"
+        return "type `council` in a new terminal"
+
+    def unlink_command(self) -> None:
+        if self.system != "Windows":
+            return
+        folder = self._win_bin()
+        try:
+            old = self._win_user_path()
+            new = path_with(old, str(folder), add=False)
+            if new != old:
+                self._win_user_path(new)
+        except (OSError, ImportError):
+            pass
+        shutil.rmtree(folder, ignore_errors=True)
 
     def _win_stop(self) -> None:
         try:
@@ -464,6 +518,28 @@ class SetupError(Exception):
     """Something the user has to know about; the message is shown as is."""
 
 
+def path_with(path: str, folder: str, add: bool) -> str:
+    """A Windows PATH value with ``folder`` added at the end (once) or taken out; other entries keep their order."""
+    same = lambda entry: entry.strip().rstrip("\\/").lower() == folder.rstrip("\\/").lower()  # noqa: E731
+    entries = path.split(";")
+    if add == any(same(e) for e in entries):
+        return path  # already as asked: leave the value exactly as it was
+    kept = [e for e in entries if e and not same(e)]
+    return ";".join(kept + [folder] if add else kept)
+
+
+def _broadcast_environment() -> None:
+    """Tell Windows the user's variables changed, so terminals opened from now on see the new PATH."""
+    try:
+        import ctypes
+
+        HWND_BROADCAST, WM_SETTINGCHANGE, SMTO_ABORTIFHUNG = 0xFFFF, 0x001A, 0x0002
+        ctypes.windll.user32.SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, "Environment",
+                                                 SMTO_ABORTIFHUNG, 2000, None)
+    except Exception:  # not Windows, or no desktop session: the next sign-in picks the PATH up anyway
+        pass
+
+
 def _spawn_detached(argv: list[str]) -> None:
     """Start a process that outlives this one and shows no window (Windows)."""
     flags = 0x00000008 | 0x00000200 | 0x08000000  # DETACHED_PROCESS, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW
@@ -530,13 +606,14 @@ def install(s: Setup, auto_update: bool = True, do_import: bool = True, sources:
     say("")
     say("Done. Open a new Claude Code session and say hello: it already knows what is in the memory.")
     say(f"Your notes are plain files in {store.vault}")
-    say(f"The command, for later: {Path(sys.executable).with_name('council.exe' if s.system == 'Windows' else 'council')}")
+    say(f"The command, for later: {s.link_command()}")
     return 0
 
 
 def uninstall(s: Setup) -> int:
     s.remove_service()
     s.disconnect()
+    s.unlink_command()
     s.say("COUNCIL was removed from this computer: service, update check, hooks and MCP tools.")
     s.say(f"Your notes were not touched: {s.data / 'vault'}")
     return 0

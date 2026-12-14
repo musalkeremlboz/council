@@ -66,7 +66,7 @@ Bu bilgisayar zaten başka bir COUNCIL hafızasına bağlıysa kurulum hiçbir �
 ~/.council/venv/bin/council status
 ```
 
-Windows'ta komut `%USERPROFILE%\.council\venv\Scripts\council.exe` yolundadır.
+Windows'ta kurulum `council` komutunu kullanıcının PATH'ine ekler: kurulumdan sonra açılan her terminalde `council` yazmak yeter. Kurulumu yapan pencerede komut henüz bulunmaz; orada tam yolu kullan: `%USERPROFILE%\.council\venv\Scripts\council.exe`.
 
 ```text
 version      0.3.0
