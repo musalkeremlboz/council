@@ -69,8 +69,8 @@ If this computer is already connected to another COUNCIL memory, setup stops wit
 On Windows the installer puts `council` on the user's PATH: in any terminal opened after the install, typing `council` is enough. The window that ran the install does not see it yet; there, use the full path `%USERPROFILE%\.council\venv\Scripts\council.exe`.
 
 ```text
-version      0.3.0
-service      running on http://127.0.0.1:8765 (0.3.0)
+version      0.4.0
+service      running on http://127.0.0.1:8765 (0.4.0)
 hooks        installed
 auto-update  on
 notes        /Users/you/.council/vault
