@@ -325,6 +325,20 @@ def test_single_file_can_be_imported_and_repeating_adds_nothing(home, tmp_path):
     assert migrate.run(store, [{"kind": "file", "path": str(f)}], say=said.append, explicit=True) == 0
 
 
+def test_install_gives_a_new_service_a_minute_to_answer(home, monkeypatch):
+    """A fresh macOS runner took more than 20 seconds (14.12.2026); the installer must not give up that soon."""
+    assert local.SERVICE_START_WAIT >= 60
+    s = make(home)
+    waits = []
+    s.healthy = lambda wait=0: waits.append(wait) or None
+    monkeypatch.setattr(local, "_port_taken", lambda port: False)
+    said = []
+    s.say = said.append
+    assert local.install(s) == 1
+    assert local.SERVICE_START_WAIT in waits
+    assert any("did not answer" in line for line in said)
+
+
 def test_install_stops_when_the_port_belongs_to_another_program(home, monkeypatch):
     s = make(home)
     s.healthy = lambda wait=0: None

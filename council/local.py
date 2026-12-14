@@ -34,6 +34,9 @@ WIN_RUN_NAME = "COUNCIL Memory"
 WIN_TASK = "COUNCIL Update"
 WIN_ENV_KEY = "Environment"  # the user's own variables, under HKEY_CURRENT_USER
 HOOKS = {"SessionStart": 10, "UserPromptSubmit": 8, "Stop": 5}
+# Seconds the installer waits for a new service to answer. A fresh macOS runner on GitHub took longer than 20
+# (14.12.2026: the one-line install failed twice with an empty service log, then passed when run again).
+SERVICE_START_WAIT = 60
 TOOL_HOOKS: dict[str, tuple[str, int]] = {  # event -> (matcher, timeout)
     "PreToolUse": ("Agent|Task|mcp__ccd_session__start_session", 5),
     "PostToolUse": ("^mcp__.*__council_(skill|rule|unlearn)$", 5),  # whatever name the memory's server has here
@@ -593,7 +596,7 @@ def install(s: Setup, auto_update: bool = True, do_import: bool = True, sources:
         say(f"2/4 service       FAILED: {e}")
         say(f"    You can still run it by hand: {' '.join(s.python)} serve")
         return 1
-    version = s.healthy(wait=20)
+    version = s.healthy(wait=SERVICE_START_WAIT)
     if not version:
         say(f"2/4 service       did not answer on {s.url}. See {s.data / 'service.log'}")
         return 1
