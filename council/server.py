@@ -27,6 +27,7 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 from . import __version__, apps, openbot_api
 from .context import (MIN_SCORE_SECTIONS, START_BUDGET, SessionSeen, bootstrap, relevant, skills_block,
                       skills_index)
+from .flags import Flags, flag_lines, warning
 from .index import excerpt, find_section, outline
 from .learn import Learning
 from .oauth import OwnerOAuthProvider
@@ -57,7 +58,9 @@ your reply with that line exactly as it is (plain text; no panel, HTML or reword
 the app has shown it already. The start context lists saved skills by path.
 When the work asked for is the work one names, open it with council_read and follow it, and afterwards
 report with council_skill_feedback (name = its path) whether it helped. Pass your session id to all four learning tools,
-and as `session_id` to council_search and council_read when you have one."""
+and as `session_id` to council_search and council_read when you have one.
+A note you find wrong or out of date: fix it when you know the truth; when you cannot, mark it with
+council_flag so the next agent is warned. A part marked ⚠ was flagged: check it before relying on it."""
 
 # council_search says so when its best section scores below this: on the 84 test questions (2026-12-05) that
 # was 18 of the 28 searches that missed the answer and 6 of the 56 that had it. Scores grow with the memory,
@@ -284,6 +287,8 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
             logging.getLogger("council").exception("words not in memory left out")
             not_found = []
         hint_for = hits
+        for i, lines in flag_lines(store, hits).items():  # matched on the whole section, before it is shortened
+            hits[i] = {**hits[i], "flags": lines}
         try:
             hits = compact(hits, query)
         except Exception:  # the search is done: full sections are better than none
@@ -320,7 +325,13 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
                        "subsections": found["subsections"], "chars": len(note["text"])}
         elif not full and not skill and len(note["text"]) >= READ_OUTLINE_FROM:  # a skill is followed whole
             out = {**head, "chars": len(note["text"]), "outline": outline(note["text"]), "hint": READ_HINT}
-        sent = len(out["text"]) if "text" in out else len(json.dumps(out["outline"], ensure_ascii=False))
+        try:
+            part = out.get("section") if "section" in out else None
+            if marked := Flags(store).in_note(note["path"], note["text"], part):
+                out = {**out, "flags": [warning(f) for f in marked]}
+        except Exception:  # the note was read: a warning is not worth failing the read over
+            logging.getLogger("council").exception("flag warnings left out")
+        sent = len(out["text"]) if "text" in out else len(json.dumps(out.get("outline", ""), ensure_ascii=False))
         usage.record("read", caller(ctx, session_id), hits=[head], chars=sent)
         if skill:  # opening a skill is what later asks for feedback on it
             try:
@@ -329,6 +340,14 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
             except Exception:  # the note was read: a log line is not worth failing the read over
                 logging.getLogger("council").exception("skill open not recorded")
         return out
+
+    @mcp.tool()
+    def council_flag(path: str, why: str = "", section: str = "", kind: str = "stale", session_id: str = "") -> dict:
+        """Mark a note, or one `section` of it, that you found wrong or out of date and cannot fix yourself
+        (if you know the truth, fix the note with council_edit instead). `kind` is `wrong` or `stale`; `why` says
+        what is wrong and what you know instead. Agents that are handed that text again see the warning; it drops
+        once the text changes. `kind` = `clear` takes a flag off."""
+        return run(lambda: Flags(store).set(path, section, kind, why, session_id))
 
     @mcp.tool()
     def council_list(prefix: str = "") -> list[str]:

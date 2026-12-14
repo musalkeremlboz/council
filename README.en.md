@@ -75,6 +75,7 @@ In agents that can hook into session events, these three moments happen by thems
 | `council_search` | Full-text search across all notes, or with `path` inside one note or folder; also reports the words no note contains and says when the match is weak |
 | `council_read` | Reads a note and its version fingerprint; a large note gives its outline of headings first, one section with `section`, all of it with `full` |
 | `council_list` | Lists note paths |
+| `council_flag` | Marks a note (or one section) found wrong or out of date; agents handed that text again see a warning, which drops once the text changes |
 | `council_write` | Writes a new note or replaces a whole note |
 | `council_edit` | Changes part of a note |
 | `council_session` | Writes the session's card |

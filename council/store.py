@@ -38,7 +38,7 @@ BACKUP_GRACE = 2 * 86400  # a backup that has not succeeded for this long is rep
 # copy of each is kept in this folder of the vault. Its name starts with a dot: nothing in it is listed,
 # indexed or served as a note.
 MIRROR_DIR = ".council"
-MIRRORED = ("questions.json",)
+MIRRORED = ("questions.json", "flags.json")
 KEEP_CARDS = 10  # sessions.md holds this many cards; older ones move to sessions/<YYYY-MM>.md
 
 SEED = {

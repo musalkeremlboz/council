@@ -75,6 +75,7 @@ Oturum olaylarına bağlanabilen yardımcılarda bu üç an kendiliğinden gerç
 | `council_search` | Bütün notlarda ya da `path` ile tek bir notun ya da klasörün içinde tam metin arar; hiçbir notta geçmeyen sözcükleri ve eşleşmenin zayıf olduğunu da bildirir |
 | `council_read` | Bir notu ve sürüm özetini okur; büyük notta önce başlık dökümünü verir, `section` ile tek bölümü, `full` ile tamamını |
 | `council_list` | Not yollarını listeler |
+| `council_flag` | Yanlış ya da eskimiş bulunan bir notu (ya da bir bölümünü) işaretler; o metin yeniden verildiğinde ajan uyarıyı görür, metin değişince işaret düşer |
 | `council_write` | Yeni not yazar ya da bir notu bütünüyle değiştirir |
 | `council_edit` | Bir notun bir bölümünü değiştirir |
 | `council_session` | Oturumun kartını yazar |
