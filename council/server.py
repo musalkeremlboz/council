@@ -258,6 +258,16 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         if who and not who.startswith("m:"):
             quietly("board beat not sent", lambda: wiring.beat(who, tool))
 
+    def told(session: str, text: str) -> str:
+        """``text`` after the owner's answers waiting for this session, a line each; ``text`` itself when none."""
+        found = []
+        if session:
+            quietly("board answers not given", lambda: found.append(wiring.answers(session)))
+        lines = found[0] if found else ""
+        if not lines:
+            return text
+        return lines + "\n" + text if text else lines
+
     @mcp.tool()
     def council_context(query: str = "", session_id: str = "", app: str = "", ctx: Context = None) -> str:
         """Load the user's memory: profile, rules, active threads, latest sessions and notes relevant to `query`.
@@ -270,8 +280,8 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         beat(ctx, session_id, "council_context")
         text = context_for_tool(store, learning, usage, query, who)
         if name:
-            return own_stamp() + "\n" + apps.note(name, board_api.enabled(store.data)) + "\n" + text
-        return own_stamp() + "\n" + text
+            text = apps.note(name, board_api.enabled(store.data)) + "\n" + text
+        return own_stamp() + "\n" + told(who, text)
 
     @mcp.tool()
     def council_search(query: str, limit: int = 8, path: str = "", session_id: str = "", ctx: Context = None) -> dict:
@@ -434,7 +444,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
             if index := skills_index(learning):
                 text += "\n" + index
             usage.record("start", sid, chars=len(text))
-        return JSONResponse({"context": text})
+        return JSONResponse({"context": told(sid, text)})
 
     @mcp.custom_route("/api/session", methods=["POST"])
     async def api_session(request: Request):

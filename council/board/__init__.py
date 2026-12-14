@@ -13,6 +13,7 @@ TASK_STATES = ("todo", "doing", "done")
 
 MAX_TEXT = 200  # topic, title, sentence, question
 MAX_NAME = 60  # stage and task names
+MAX_ANSWER = 1000  # the owner's answer another session carries to a question
 MAX_PROOFS = 8  # per paper
 MAX_PROOF_BYTES = 300_000
 MIMES = {"image/png": "png", "image/jpeg": "jpeg", "image/webp": "webp"}

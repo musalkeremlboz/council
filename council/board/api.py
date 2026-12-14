@@ -18,7 +18,7 @@ from typing import Callable, NamedTuple
 
 from . import FLAG, MAX_PROOF_BYTES, MIMES
 
-ACTIONS = ("start", "ask", "finish", "project")
+ACTIONS = ("start", "ask", "finish", "answer", "project")
 SHOWN_NAMES = 30  # project names an unknown-project error lists
 MAX_SIGNAL_BYTES = 4096  # a signal is a few short fields; anything longer is not one
 
@@ -151,24 +151,41 @@ def register(mcp, store, authorized, caller, sessions) -> Wiring:
         except Exception:
             log.exception("board beat not sent")
 
+    def answers(session: str) -> str:
+        """The owner's answers that other sessions carried to this session's questions, each given once: a line
+        apiece to put before what a tool or a hook gives it, or "". Never raises."""
+        if broken:
+            return ""
+        try:
+            taken = board.take_answers(session)
+        except Exception:
+            log.exception("board answers not given")
+            return ""
+        lines = []
+        for one in taken:
+            through = f" through {one['by']}" if one["by"] else ""
+            lines.append(f"[Board] The owner answered your question{through}: {one['question']} → {one['answer']}")
+        return "\n".join(lines)
+
     @mcp.tool()
     def council_board(action: str, project: str = "", topic: str = "", kind: str = "", agent: str = "",
                       question: str = "", title: str = "", sentence: str = "", layout: str = "side",
                       proofs: list[dict] | None = None, try_link: str = "", try_text: str = "",
                       done_tasks: list[str] | None = None, name: str = "", summary: str = "",
                       stages: list[str] | None = None, current: int | None = None, tasks: list[dict] | None = None,
-                      session_id: str = "", ctx: Context = None) -> dict:
+                      paper: str = "", answer: str = "", session_id: str = "", ctx: Context = None) -> dict:
         """Show the owner your work on the project board; pass your session_id. Call `start` when you begin
         real work: `project` (a folder under projects/ in memory), `topic` (one sentence anyone understands).
         Call `ask` with a `question` when you wait for the owner's answer. Call `finish` when done: `title`,
         one `sentence`, `proofs` [{"image": id, "caption": ...}], `done_tasks`; a proof is a picture of what
         the owner will see, uploaded with `council board proof FILE`, which prints its id. Call `project` when
         a plan is made or the stage changes: `name`, `summary`, `stages`, `current`, `tasks`; empty fields
-        stay as they are."""
+        stay as they are. Call `answer` with a `paper` id from council_board_read and the owner's `answer` when
+        you carry the owner's reply to another session's question."""
         if broken:
             return {"error": broken}
         if action not in ACTIONS:
-            return {"error": "action must be start, ask, finish or project"}
+            return {"error": "action must be start, ask, finish, answer or project"}
         session = caller(ctx, session_id)
         if action != "project" and not session:
             return {"error": "pass your session_id"}
@@ -186,6 +203,8 @@ def register(mcp, store, authorized, caller, sessions) -> Wiring:
                 out = {"ok": True, "paper": paper["id"]}
             elif action == "ask":
                 out = {"ok": True, "paper": board.ask(session, question)["id"]}
+            elif action == "answer":
+                out = {"ok": True, "paper": board.answer(paper, answer, by=agent)["id"]}
             else:
                 paper = board.finish(session, title=title, sentence=sentence, layout=layout, proofs=proofs or (),
                                      try_link=try_link, try_text=try_text, done_tasks=done_tasks or ())
@@ -257,4 +276,4 @@ def register(mcp, store, authorized, caller, sessions) -> Wiring:
         except BoardError as e:  # empty, or the bytes are not the type declared
             return JSONResponse({"error": str(e)}, status_code=415)
 
-    return Wiring(beat, OFF.answers)
+    return Wiring(beat, answers)

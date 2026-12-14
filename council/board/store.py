@@ -17,8 +17,8 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from . import (DB, DROP_AFTER, FAMILIES, HOSTS, KINDS, LAYOUTS, MAX_NAME, MAX_PROOF_BYTES, MAX_PROOFS, MAX_TEXT, MIMES,
-               PAGE_PAPERS, PROOFS, TASK_STATES)
+from . import (DB, DROP_AFTER, FAMILIES, HOSTS, KINDS, LAYOUTS, MAX_ANSWER, MAX_NAME, MAX_PROOF_BYTES, MAX_PROOFS,
+               MAX_TEXT, MIMES, PAGE_PAPERS, PROOFS, TASK_STATES)
 from .rules import UNSEEN, BoardError, clean, session_key, shown, sniff
 
 VERSION = 1
@@ -91,6 +91,19 @@ CREATE TABLE IF NOT EXISTS early_helpers (
     started REAL NOT NULL,
     PRIMARY KEY (session, id)
 );
+-- The owner's answers to questions, written by another session and given once to the session that asked.
+-- Only that session ever reads them: no page shows this table.
+CREATE TABLE IF NOT EXISTS answers (
+    id INTEGER PRIMARY KEY,
+    paper TEXT NOT NULL,
+    session TEXT NOT NULL,
+    question TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    "by" TEXT NOT NULL,
+    at REAL NOT NULL,
+    delivered INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS answers_session ON answers (session, delivered);
 """
 
 
@@ -257,6 +270,42 @@ class Board:
                     self._write_sheet({**sheet, "tasks": tasks, "updated": now})
                 self._bump()
         return {**paper, "unknown_tasks": unknown}
+
+    def answer(self, paper_id: str, answer: str, by: str = "") -> dict:
+        """Put the owner's answer to a waiting paper, carried by another session, where the asker gets it; the
+        paper goes back to work, as it would when the asker went on. Returns the paper."""
+        answer = clean(answer, MAX_ANSWER, "answer")
+        by = clean(by, MAX_NAME, "agent") if by else ""
+        with self._lock:
+            now = self._clock()
+            row = self._db.execute(f"SELECT {', '.join(_PAPER)} FROM papers WHERE id = ?",
+                                   (paper_id if isinstance(paper_id, str) else "",)).fetchone()
+            if row is None:
+                raise BoardError("no such paper")
+            paper = _paper(row)
+            if paper["state"] != "waiting" or now - paper["touched"] > DROP_AFTER:
+                raise BoardError("this paper is not waiting for an answer")
+            with self._db:
+                self._db.execute('INSERT INTO answers (paper, session, question, answer, "by", at) VALUES (?, ?, ?, ?, ?, ?)',
+                                 (paper["id"], paper["session"], paper["question"], answer, by, now))
+                paper.update(state="working", question="", asked=None, touched=now)
+                self._write_paper(paper)
+                self._bump()
+        return paper
+
+    def take_answers(self, session: object) -> list[dict]:
+        """The answers waiting for the session, oldest first; each is given once. One nobody came for in
+        DROP_AFTER is forgotten, as an open paper would be."""
+        key = session_key(session)
+        if not key:
+            return []
+        with self._lock, self._db:
+            now = self._clock()
+            self._db.execute("DELETE FROM answers WHERE delivered = 0 AND ? - at > ?", (now, DROP_AFTER))
+            rows = self._db.execute('SELECT id, question, answer, "by" FROM answers WHERE session = ? AND delivered = 0'
+                                    " ORDER BY id", (key,)).fetchall()
+            self._db.executemany("UPDATE answers SET delivered = 1 WHERE id = ?", [(row[0],) for row in rows])
+        return [{"question": q, "answer": a, "by": by} for _, q, a, by in rows]
 
     def open_paper(self, session: str) -> dict | None:
         with self._lock:

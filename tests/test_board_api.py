@@ -60,7 +60,7 @@ def test_tools_without_a_session_or_with_a_wrong_action(board_app):
     _, store, mcp = board_app
     store.write("projects/halka/project.md", "# Halka\n")
     assert call(mcp, "council_board", action="start", project="halka", topic="konu")["error"] == "pass your session_id"
-    assert "start, ask, finish or project" in call(mcp, "council_board", action="delete", session_id=S)["error"]
+    assert "start, ask, finish, answer or project" in call(mcp, "council_board", action="delete", session_id=S)["error"]
 
 
 def test_the_routes_need_the_token(board_app):
