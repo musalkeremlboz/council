@@ -137,6 +137,16 @@ class Setup:
             self._launchd_domain = gui if self.run(["launchctl", "print", gui]).returncode == 0 else f"user/{uid}"
         return self._launchd_domain
 
+    def service_state(self) -> list[str]:
+        """What launchd says about the memory job, for a failed install (macOS only; empty elsewhere)."""
+        if self.system != "Darwin":
+            return []
+        r = self.run(["launchctl", "print", f"{self._domain()}/{SERVICE}"])
+        keep = ("state", "last exit", "runs", "pid", "program", "domain", "spawn", "job state", "reason")
+        lines = [ln.strip() for ln in (r.stdout or r.stderr or "").splitlines()]
+        found = [ln for ln in lines if ln.lower().startswith(keep)]
+        return [f"launchd {self._domain()}: " + (", ".join(found[:8]) or (lines[0] if lines else "no answer"))]
+
     def install_service(self, auto_update: bool) -> None:
         log = str(self.data / "service.log")
         if self.system == "Darwin":
@@ -599,6 +609,8 @@ def install(s: Setup, auto_update: bool = True, do_import: bool = True, sources:
     version = s.healthy(wait=SERVICE_START_WAIT)
     if not version:
         say(f"2/4 service       did not answer on {s.url}. See {s.data / 'service.log'}")
+        for line in s.service_state():
+            say(f"    {line}")
         return 1
     say(f"2/4 service       running on {s.url}, starts by itself at login")
     problems = s.connect()
