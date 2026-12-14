@@ -27,6 +27,8 @@ class FakeOpenBot:
         self.requests = 0
         self.unauthorized = 0
         self.refuse: tuple[int, dict] | None = None  # answer every POST with this
+        self.restart_on_drop = True  # a drop also rewrites the files; False: they stay as they were
+        self.fail_pending = False  # answer /pending with HTTP 500
         self.drop_first_post = False  # record the message, then drop the connection, as a restart would
         self.heal_on_401 = False  # on a wrong key, write the right one into the folder (OpenBot restarted)
         self.folder = None
@@ -84,6 +86,8 @@ def make_handler(fake: FakeOpenBot):
                     body["error"] = fake.error
                 return self.reply(200, body)
             if len(parts) == 4 and parts[3] == "pending":
+                if fake.fail_pending:
+                    return self.reply(500, {"error": "boom"})
                 return self.reply(200, fake.pending)
             self.reply(404, {"error": "Not found."})
 
@@ -100,7 +104,8 @@ def make_handler(fake: FakeOpenBot):
                 fake.by_message_id[mid] = f"d{fake.messages_queued}"
             if fake.drop_first_post:
                 fake.drop_first_post = False
-                fake.restart()
+                if fake.restart_on_drop:
+                    fake.restart()
                 self.close_connection = True
                 return  # nothing is written: the client sees the connection die
             agent_id = self.path.strip("/").split("/")[2]
@@ -198,6 +203,29 @@ def test_retry_after_restart_reuses_the_message_id(door, fake):
     assert out["status"] == "done"
     assert len(fake.bodies) == 2
     assert len({b["clientMessageId"] for b in fake.bodies}) == 1 and fake.messages_queued == 1
+
+
+def test_a_dropped_connection_is_retried_even_if_the_files_did_not_change(door, fake):
+    fake.drop_first_post = True
+    fake.restart_on_drop = False
+    fake.statuses["d1"] = ["completed"]
+    out = door.send("Hephaistos", "bir kez")
+    assert out == {"status": "done", "agent": "Hephaistos", "answer": "tamam"}
+    assert fake.messages_queued == 1 and len({b["clientMessageId"] for b in fake.bodies}) == 1
+
+
+def test_an_agent_without_a_name_does_not_break_the_list(door, fake):
+    fake.agents.append({"id": "agent-2", "name": None, "routines": []})
+    assert door.agents() == [{"id": "agent-1", "name": "Hephaistos"}, {"id": "agent-2", "name": ""}]
+    assert door.send("Hephaistos", "x", sender="COUNCIL")["agent"] == "Hephaistos"
+
+
+def test_a_failing_pending_look_keeps_the_wait_going(door, fake):
+    fake.fail_pending = True
+    fake.statuses["d1"] = ["running", "running", "completed"]
+    assert door.send("Hephaistos", "x") == {"status": "done", "agent": "Hephaistos", "answer": "tamam"}
+    fake.statuses["d1"] = ["running"]
+    assert door.reply("Hephaistos", "d1")["status"] == "working"
 
 
 def test_files_are_read_trimmed(door, fake, folder):

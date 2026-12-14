@@ -126,12 +126,12 @@ class Door:
         target = self._target()
         try:
             code, data = self._once(*target, method, path, body)
-            retry = code == 401
         except (OSError, http.client.HTTPException):
-            code, data, retry = 0, None, True
-        if retry:
+            code, data = 0, None
+        if code in (0, 401):
             again = self._target()  # OpenBot may have restarted with a new address and key
-            if again != target:
+            # No answer: always one more try. A wrong key: only if the files hold another one now.
+            if code == 0 or again != target:
                 try:
                     code, data = self._once(*again, method, path, body)
                 except (OSError, http.client.HTTPException):
@@ -148,7 +148,7 @@ class Door:
         data = self._request("GET", "/v1/agents")
         if not isinstance(data, list):
             raise OpenBotError("OpenBot's list of agents was not understood.")
-        return [{"id": a["id"], "name": a.get("name", "")} for a in data if isinstance(a, dict) and "id" in a]
+        return [{"id": a["id"], "name": a.get("name") or ""} for a in data if isinstance(a, dict) and "id" in a]
 
     def _find(self, agent: str) -> dict:
         wanted = str(agent).strip().casefold()
@@ -200,7 +200,10 @@ class Door:
         if status in FAILED:
             error = d.get("error") or f"The agent's turn ended as {status}."
             return {"status": "failed", "agent": name, "error": str(error)}
-        pending = self._request("GET", f"/v1/agents/{aid}/pending")
+        try:
+            pending = self._request("GET", f"/v1/agents/{aid}/pending")
+        except OpenBotError:
+            pending = None  # the delivery state is known; a failed side look does not end the wait
         if isinstance(pending, dict) and any(pending.get(k) for k in ASKS):
             return {"status": "waiting_for_owner", "agent": name, "delivery": delivery, "hint": HINT_OWNER}
         return {"status": "working", "agent": name, "delivery": delivery, "hint": HINT_WORKING}
