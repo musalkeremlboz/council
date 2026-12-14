@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 
+from .flags import flag_lines
 from .learn import INDEX_BUDGET, POINTER_WHEN_CHARS, Learning, is_retired, more_line, parse_skill
 from .local import update_notice
 from .store import CORE, RULES, SESSIONS, THREADS, Store, StoreError
@@ -115,11 +116,13 @@ def relevant(store: Store, query: str, budget: int = MESSAGE_BUDGET, limit: int 
     if not hits:
         return ""
     parts, used = ["[COUNCIL · notes relevant to this message]"], 0
-    for h in hits:
+    warned = flag_lines(store, hits)
+    for i, h in enumerate(hits):
         room = budget - used
         if room < MIN_ROOM:
             break
         head = f"- {h['path']}" + (f" › {h['heading']}" if h["heading"] else "")
+        head += "".join("\n  " + w for w in warned.get(i, []))
         block = head + "\n" + _clip(h["text"], min(SECTION_CLIP, room - len(head) - 10))
         parts.append(block)
         used += len(block)
@@ -262,11 +265,13 @@ def bootstrap(store: Store, query: str = "", budget: int = START_BUDGET, cards: 
         hits = store.index.search(query, limit=START_RELEVANT_LIMIT, exclude=shown, content_only=True, where=_ordinary(store))
         if hits:
             parts.append("[Relevant notes]")
-            for h in hits:
+            warned = flag_lines(store, hits)
+            for i, h in enumerate(hits):
                 room = budget - used
                 if room < MIN_ROOM:
                     break
                 head = f"- {h['path']}" + (f" › {h['heading']}" if h["heading"] else "")
+                head += "".join("\n  " + w for w in warned.get(i, []))
                 block = head + "\n" + _clip(h["text"], min(START_RELEVANT_CLIP, room - len(head) - 10)) + "\n"
                 parts.append(block)
                 used += len(block)
