@@ -1,8 +1,9 @@
-"""The board's switch and its doors: the flag, the three MCP tools and the two hook routes.
+"""The board's switch and its doors: the flag, the three MCP tools, the two hook routes and the wiring
+the memory's own tools signal through.
 
 `council/server.py` calls `register` only when the flag is on, so with the add-on off none of this
-exists. The board machinery (store, views) and the SDK and Starlette names are imported inside `register`,
-so checking the flag needs the standard library alone: a server with the add-on off never depends on them.
+exists: the server's tools then hold `OFF`, which does nothing. The board machinery (store, views) and the
+SDK and Starlette names are imported inside `register`, so checking the flag needs the standard library alone: a server with the add-on off never depends on them.
 """
 
 # No `from __future__ import annotations`: the tool's annotations name classes imported inside `register`,
@@ -13,12 +14,23 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from typing import Callable, NamedTuple
 
 from . import FLAG, MAX_PROOF_BYTES, MIMES
 
 ACTIONS = ("start", "ask", "finish", "project")
 SHOWN_NAMES = 30  # project names an unknown-project error lists
 MAX_SIGNAL_BYTES = 4096  # a signal is a few short fields; anything longer is not one
+
+
+class Wiring(NamedTuple):
+    """What the memory's tools call on the board without knowing its insides."""
+
+    beat: Callable[[str, str], None]  # (session id, tool name): a session of a hook-less app is at work
+    answers: Callable[[str], str]  # session id -> text to put before a tool's answer, "" when none
+
+
+OFF = Wiring(lambda session, tool: None, lambda session: "")
 
 
 def enabled(data: Path) -> bool:
@@ -88,8 +100,9 @@ async def read_body(request, limit: int) -> bytes | None:
     return bytes(body)
 
 
-def register(mcp, store, authorized, caller) -> None:
-    """Add the board's tools and routes to the server; never raises into the server's build."""
+def register(mcp, store, authorized, caller, sessions) -> Wiring:
+    """Add the board's tools and routes to the server and answer the wiring its tools signal through; never
+    raises into the server's build. `sessions` is the server's `apps.Sessions`: which app a session named."""
     # Imported here so that a server with the add-on off never loads the board's machinery.
     import sqlite3
 
@@ -100,8 +113,9 @@ def register(mcp, store, authorized, caller) -> None:
     from starlette.requests import Request
     from starlette.responses import JSONResponse
 
+    from .. import apps
     from . import views
-    from .rules import BoardError, family_of
+    from .rules import BoardError, family_of, session_key
     from .store import Board
 
     log = logging.getLogger("council")
@@ -114,6 +128,28 @@ def register(mcp, store, authorized, caller) -> None:
 
     def known(project: str) -> bool:
         return project in slugs(store) or board.project(project) is not None
+
+    def beat(session: str, tool: str) -> None:
+        """A memory call of a session whose app has no hook to signal for it: the board shows it at work.
+
+        The app is the one the session named to council_context; after a restart, the host its live row
+        already carries. A hooked session is left alone: its hook signals. A caller known only by its
+        connection (`m:`) is no session an app named. Never raises, never fails a call."""
+        if broken:
+            return
+        try:
+            key = session_key(session)
+            if not key or key.startswith("m:"):
+                return
+            if app := sessions.get(key):
+                host = apps.APPS[app].host
+            else:
+                row = board.live(key)
+                host = row["host"] if row and row["host"] in apps.APP_HOSTS else ""
+            if host:
+                board.signal(key, host=host, family="claude", kind=apps.kind_of(tool))
+        except Exception:
+            log.exception("board beat not sent")
 
     @mcp.tool()
     def council_board(action: str, project: str = "", topic: str = "", kind: str = "", agent: str = "",
@@ -142,22 +178,24 @@ def register(mcp, store, authorized, caller) -> None:
             if action == "project":
                 board.put_project(project, name=name or None, summary=summary or None, stages=stages,
                                   current=current, tasks=tasks)
-                return {"ok": True, "project": project}
-            if action == "start":
+                out = {"ok": True, "project": project}
+            elif action == "start":
                 family = family_of(agent) if agent else ""
                 paper = board.start(session, project, topic, kind=kind or "think", agent=agent,
                                     family="" if family == "other" else family)
+                out = {"ok": True, "paper": paper["id"]}
             elif action == "ask":
-                paper = board.ask(session, question)
+                out = {"ok": True, "paper": board.ask(session, question)["id"]}
             else:
                 paper = board.finish(session, title=title, sentence=sentence, layout=layout, proofs=proofs or (),
                                      try_link=try_link, try_text=try_text, done_tasks=done_tasks or ())
-                return {"ok": True, "paper": paper["id"], "unknown_tasks": paper["unknown_tasks"]}
-            return {"ok": True, "paper": paper["id"]}
+                out = {"ok": True, "paper": paper["id"], "unknown_tasks": paper["unknown_tasks"]}
         except BoardError as e:
             return {"error": str(e)}
         except sqlite3.Error as e:  # a full disk or a locked file: an answer the agent can read, not a traceback
             return {"error": f"the board is unavailable: {str(e) or type(e).__name__}"}
+        beat(session, "council_board")
+        return out
 
     @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
     def council_board_read(since: str = "", project: str = "") -> dict:
@@ -217,3 +255,5 @@ def register(mcp, store, authorized, caller) -> None:
             return JSONResponse({"id": await anyio.to_thread.run_sync(board.add_proof, data, mime)})
         except BoardError as e:  # empty, or the bytes are not the type declared
             return JSONResponse({"error": str(e)}, status_code=415)
+
+    return Wiring(beat, OFF.answers)

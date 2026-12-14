@@ -1014,7 +1014,7 @@ def board_actions(transcript: str) -> list[str]:
 # the model family and one kind of work. Nothing typed, run or opened ever leaves. This file is copied alone to
 # ~/.council/hook.py, so the constants below are copies of council.board's, kept equal by a test.
 BOARD_KINDS = ("think", "read", "search", "write", "run", "test", "draw", "delegate", "stopped")
-BOARD_HOSTS = ("claude-code", "antigravity", "openbot", "other")
+BOARD_HOSTS = ("claude-code", "antigravity", "openbot", "duet", "claude-app", "other")
 BOARD_FAMILIES = ("claude", "gemini", "other")
 BEAT = 20  # seconds between signals while the kind stays the same
 BOARD_TIMEOUT = 3.0  # seconds a signal may take; it is sent in the background, so nobody waits for it

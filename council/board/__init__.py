@@ -7,7 +7,7 @@ limits and timings live in one place.
 KINDS = ("think", "read", "search", "write", "run", "test", "draw", "delegate", "stopped")
 FAMILIES = ("claude", "gemini", "other")
 # The programs a session may run in; a signal names one of these or none, so no free text reaches the record.
-HOSTS = ("claude-code", "antigravity", "openbot", "other")
+HOSTS = ("claude-code", "antigravity", "openbot", "duet", "claude-app", "other")
 LAYOUTS = ("side", "steps", "options")
 TASK_STATES = ("todo", "doing", "done")
 
