@@ -169,6 +169,69 @@ def _note_stem(w: str) -> str:
     return _stem(w)[:NOTE_STEM]
 
 
+# ---------- synonyms ----------
+# One note holds lines like "- iş = memur = görev". A search finds what it finds today, in the same order; when a
+# word of the query is in such a line, the sections its synonyms find are added after those, at most
+# SYNONYM_EXTRA, each marked with the synonym that brought it ("via").
+SYNONYMS_NOTE = "knowledge/esanlamlar.md"
+SYNONYM_EXTRA = 3
+SHORT_TERM = 3  # a term this short or shorter matches only the whole word: "iş" must not find "istiyorum"
+
+
+def parse_synonyms(text: str) -> list[list[str]]:
+    """The groups of a synonyms note, each a list of folded terms in the order written. A line is a group
+    when ``=`` separates at least two terms; headings, code blocks and other lines are left out. Groups that
+    share a term are one group."""
+    groups: list[list[str]] = []
+    in_fence = False
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence or line.lstrip().startswith("#") or "=" not in line:
+            continue
+        body = _ITEM.sub("", line.strip())
+        terms = list(dict.fromkeys(t for t in (" ".join(_WORD.findall(fold(x))) for x in body.split("=")) if t))
+        if len(terms) < 2:
+            continue
+        merged = [g for g in groups if set(g) & set(terms)]
+        for g in merged:
+            groups.remove(g)
+        groups.append(list(dict.fromkeys([t for g in merged for t in g] + terms)))
+    return groups
+
+
+def _term_in(term: str, words: list[str]) -> bool:
+    """Is ``term`` (folded, one or more words) among ``words`` the way search would match it."""
+    parts = term.split()
+
+    def same(w: str, t: str) -> bool:
+        return w == t if len(t) <= SHORT_TERM else w.startswith(_note_stem(t))
+
+    return any(all(same(words[i + j], t) for j, t in enumerate(parts)) for i in range(len(words) - len(parts) + 1))
+
+
+def _term_query(term: str) -> str:
+    parts = term.split()
+    if len(parts) > 1:
+        return '"' + " ".join(parts) + '"'
+    return f'"{term}"' if len(term) <= SHORT_TERM else f'"{_note_stem(term)}"*'
+
+
+def synonyms_for(q: str, groups: list[list[str]], content_only: bool = False) -> list[str]:
+    """The synonyms of the words of ``q`` that ``q`` does not already hold, in the order written.
+
+    Every word of ``q`` is looked up, stop words too: folded, "iş" is the stop word "is", and a term in the
+    note was put there on purpose. ``content_only`` is accepted for symmetry with ``note_query``.
+    """
+    about = [w for w in _WORD.findall(fold(q)) if len(w) >= 2]
+    out: list[str] = []
+    for g in groups:
+        if any(_term_in(t, about) for t in g):
+            out.extend(t for t in g if not _term_in(t, about) and t not in out)
+    return out
+
+
 def excerpt(text: str, q: str, size: int) -> str:
     """At most ``size`` characters of ``text``: the stretch where most different words of ``q`` occur.
 
@@ -210,6 +273,7 @@ class Index:
         """``readonly`` opens an existing index as it is: nothing is created, reset or written."""
         self.path = Path(path)
         self._lock = threading.Lock()
+        self._synonyms: tuple[str | None, list[list[str]]] = (None, [])
         if readonly:
             if not self.path.is_file():
                 raise FileNotFoundError(str(self.path))
@@ -266,11 +330,54 @@ class Index:
             changed += 1
         return changed
 
+    def synonym_groups(self) -> list[list[str]]:
+        """The groups of the synonyms note as the index holds it; read again only when the note changed."""
+        with self._lock:
+            row = self.db.execute("SELECT sha FROM files WHERE path=?", (SYNONYMS_NOTE,)).fetchone()
+            sha = row[0] if row else None
+            if sha == self._synonyms[0]:
+                return self._synonyms[1]
+            bodies = [b for (b,) in self.db.execute("SELECT body FROM chunks WHERE path=? ORDER BY rowid",
+                                                    (SYNONYMS_NOTE,))] if sha else []
+        groups = parse_synonyms("\n".join(bodies))
+        self._synonyms = (sha, groups)
+        return groups
+
     def search(self, q: str, limit: int = 8, exclude: set[str] | None = None,
                content_only: bool = False, where: Callable[[str], bool] | None = None,
-               prefix: str = "") -> list[dict]:
-        """``prefix`` keeps the search inside one note or folder: only paths that start with it."""
-        fts = note_query(q, content_only)
+               prefix: str = "", synonyms: bool = False) -> list[dict]:
+        """``prefix`` keeps the search inside one note or folder: only paths that start with it.
+
+        The synonyms note itself comes back only to a search inside it.
+        ``synonyms`` adds, after the hits (whose order it leaves as it is), at most SYNONYM_EXTRA sections that
+        only a synonym of a word of ``q`` finds, each with ``via``: the synonym.
+        """
+        if not prefix.startswith(SYNONYMS_NOTE):  # the note lists words, it says nothing about them
+            exclude = (exclude or set()) | {SYNONYMS_NOTE}
+        hits = self._search(note_query(q, content_only), limit, exclude, where, prefix)
+        if not synonyms:
+            return hits
+        terms = synonyms_for(q, self.synonym_groups(), content_only)
+        if not terms:
+            return hits
+        # Each synonym takes its turn, in the order the note writes them: a word found in many notes must not
+        # fill every place on its own.
+        seen = {(h["path"], h["text"]) for h in hits}
+        found = [[{**h, "via": t} for h in self._search(_term_query(t), SYNONYM_EXTRA + len(hits), exclude, where, prefix)]
+                 for t in terms]
+        extra: list[dict] = []
+        while len(extra) < SYNONYM_EXTRA and any(found):
+            for queue in found:
+                while queue and (queue[0]["path"], queue[0]["text"]) in seen:
+                    queue.pop(0)
+                if queue and len(extra) < SYNONYM_EXTRA:
+                    h = queue.pop(0)
+                    seen.add((h["path"], h["text"]))
+                    extra.append(h)
+        return hits + extra
+
+    def _search(self, fts: str, limit: int, exclude: set[str] | None, where: Callable[[str], bool] | None,
+                prefix: str) -> list[dict]:
         if not fts:
             return []
         exclude = exclude or set()

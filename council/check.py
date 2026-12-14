@@ -127,7 +127,7 @@ def search_report(store: Store) -> dict:
         trace: dict = {}
         relevant(store, q["question"], trace=trace)
         came = _paths(trace.get("shown", []))
-        found = _paths(store.index.search(q["question"], limit=SEARCH_LIMIT))
+        found = _paths(store.index.search(q["question"], limit=SEARCH_LIMIT, synonyms=True))
         auto = any(p in FIXED or p in came for p in expect)
         search = any(p in found for p in expect)
         out["measured"] += 1

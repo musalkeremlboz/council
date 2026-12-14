@@ -238,8 +238,8 @@ def main(argv: list[str] | None = None) -> int:
 
         sys.stdout.write(bootstrap(store, a.query))
     elif a.cmd == "search":
-        for h in store.index.search(a.query, limit=a.limit):
-            print(f"{h['path']} › {h['heading']}  ({h['score']})")
+        for h in store.index.search(a.query, limit=a.limit, synonyms=True):
+            print(f"{h['path']} › {h['heading']}  ({h['score']})" + (f"  via {h['via']}" if h.get("via") else ""))
         if absent := store.index.absent(a.query):
             print(f"no note contains: {', '.join(absent)}")
     elif a.cmd == "check":
