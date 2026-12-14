@@ -236,7 +236,7 @@ echo '{"hook_event_name":"SessionStart","session_id":"deneme"}' | python3 ~/.cou
 
 Bağlayıcı aynı hesapla açtığın masaüstü ve telefon uygulamalarında da görünür. Bu yardımcılarda hook yoktur; hafızayı oturum başında bir araç çağrısıyla kendileri yükler.
 
-Claude Duet de aynı bağlayıcıyı kullanır. `council duet` komutunu çalıştır (bir projenin kanalı için `council duet PROJE`) ve çıkan metni kanalın yönergesine yapıştır. Metin düz yazıdır; Duet'e hafızayı yüklerken kendini tanıtmasını, bekleyen soruları sahibe sormasını ve hatırlatmaları nottan okumasını söyler.
+Claude Duet de aynı bağlayıcıyı kullanır. `council duet` komutunu çalıştır (bir projenin kanalı için `council duet PROJE`) ve çıkan metni kanalın yönergesine yapıştır. Metin düz yazıdır; Duet'e hafızayı yüklerken kendini tanıtmasını, bekleyen soruları sahibe sormasını ve hatırlatmaları nottan okumasını söyler. Ön büro metninin bekleyen soruları taşıma işi için proje panosunun açık olması gerekir (`council board on`).
 
 ### Yedeği kur
 

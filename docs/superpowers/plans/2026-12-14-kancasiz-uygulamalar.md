@@ -21,7 +21,7 @@
 - Answer text: at most 1000 characters (`MAX_ANSWER = 1000` in `council/board/__init__.py`). Undelivered answers older than `DROP_AFTER` are deleted.
 - Code, comments, tool text and commit messages in English, in the style of the files around them (docstrings that say why; commit subjects like `feat(apps): ...`). No version bump.
 - The repository is public: test data uses invented names only; no real person, address, health or work detail.
-- Run tests from the worktree root with `/Users/musakeremllboz/Projects/council/.venv/bin/python -m pytest` (the `-m` form puts the worktree first on the path; check once with `python -c "import council; print(council.__file__)"` that it is the worktree's copy).
+- Run tests from the worktree root with `.venv/bin/python -m pytest` (the main checkout's virtual environment) (the `-m` form puts the worktree first on the path; check once with `python -c "import council; print(council.__file__)"` that it is the worktree's copy).
 
 ## Review Focus
 

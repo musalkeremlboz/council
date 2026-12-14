@@ -236,7 +236,7 @@ The output should contain a context starting with `COUNCIL session=test`.
 
 The connector also appears in the desktop and phone apps signed in to the same account. These agents have no hooks; they load the memory themselves with a tool call at the start of a session.
 
-Claude Duet uses the same connector. Run `council duet` (or `council duet PROJECT` for one project's channel) and paste the text it prints into the channel's instructions. The text is plain; it tells Duet to name itself when it loads the memory, to put waiting questions to the owner and to read reminders from the note.
+Claude Duet uses the same connector. Run `council duet` (or `council duet PROJECT` for one project's channel) and paste the text it prints into the channel's instructions. The text is plain; it tells Duet to name itself when it loads the memory, to put waiting questions to the owner and to read reminders from the note. The front-desk text's job of carrying waiting questions needs the project board to be on (`council board on`).
 
 ### Set up the backup
 

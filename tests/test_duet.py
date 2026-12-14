@@ -14,6 +14,7 @@ def test_the_text_is_plain_and_says_what_matters(project, lang):
     assert not re.search(r"[*#`\[\]<>_]|https?:|\.md\b|\d{1,2}:\d{2}|\b20\d\d\b", t)   # no formatting, link, extension, time or year
     assert "council_context" not in t and "duet" in t.lower() and "COUNCIL" in t
     assert ("garden" in t) == bool(project)
+    assert {"en": "say that the app is duet", "tr": "uygulamanın duet olduğunu"}[lang] in t
     assert len(t) <= 1500
 
 
