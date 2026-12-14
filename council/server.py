@@ -22,7 +22,7 @@ from starlette.requests import Request
 from mcp.types import Icon
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 
-from . import __version__
+from . import __version__, apps
 from .context import (MIN_SCORE_SECTIONS, START_BUDGET, SessionSeen, bootstrap, relevant, skills_block,
                       skills_index)
 from .index import excerpt, find_section, outline
@@ -231,6 +231,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         mcp.custom_route("/login", methods=["GET", "POST"])(provider.login_page)
 
     seen = SessionSeen()
+    sessions = apps.Sessions()  # which app a session named; the board reads it to signal for it
     learning = Learning(store)
     usage = Usage(store.data / "usage.sqlite3")
 
@@ -241,10 +242,18 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
             return {"error": str(e)}
 
     @mcp.tool()
-    def council_context(query: str = "", session_id: str = "", ctx: Context = None) -> str:
+    def council_context(query: str = "", session_id: str = "", app: str = "", ctx: Context = None) -> str:
         """Load the user's memory: profile, rules, active threads, latest sessions and notes relevant to `query`.
-        Call once at the start of a conversation."""
-        return own_stamp() + "\n" + context_for_tool(store, learning, usage, query, caller(ctx, session_id))
+        Call once at the start of a conversation. In an app without hooks pass `app`: "duet" in Claude Duet,
+        "claude" in the Claude app."""
+        who = caller(ctx, session_id)
+        name = apps.known(app)
+        if name and who:
+            sessions.put(who, name)
+        text = context_for_tool(store, learning, usage, query, who)
+        if name:
+            return own_stamp() + "\n" + apps.note(name, board_api.enabled(store.data)) + "\n" + text
+        return own_stamp() + "\n" + text
 
     @mcp.tool()
     def council_search(query: str, limit: int = 8, path: str = "", session_id: str = "", ctx: Context = None) -> dict:
