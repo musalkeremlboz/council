@@ -101,20 +101,6 @@ def built(data: Path, monkeypatch):
 
 
 @pytest.fixture
-def board_app(tmp_path, monkeypatch):
-    """A server with the board on: a client that sends the token, the store and the MCPServer."""
-    from starlette.testclient import TestClient
-
-    from council.board import api
-
-    data = tmp_path / "data"
-    api.set_enabled(data, True)
-    app, store, mcp = built(data, monkeypatch)
-    with TestClient(app, base_url="http://127.0.0.1:8765", headers={"Authorization": "Bearer t0k"}) as c:
-        yield c, store, mcp
-
-
-@pytest.fixture
 def panel_data(tmp_path) -> Path:
     from council.oauth import hash_password
     from council.store import Store
