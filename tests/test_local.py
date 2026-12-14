@@ -517,3 +517,21 @@ def test_windows_install_names_the_launcher_when_path_cannot_be_written(home, mo
     s.say = said.append
     assert local.install(s) == 0
     assert any("council.cmd" in line and "could not be put on PATH" in line for line in said)
+
+
+def test_install_on_macos_starts_the_job_again_and_reports_launchd_when_it_never_answers(home):
+    s = make(home)
+    s.healthy = lambda wait=0: None
+    said = []
+    s.say = said.append
+    assert local.install(s) == 1
+    assert s.run.ran("launchctl", "kickstart")
+    assert any("did not answer" in line for line in said) and any("launchd" in line for line in said)
+
+
+def test_install_on_macos_survives_a_job_that_only_starts_after_the_kick(home):
+    s = make(home)
+    answers = iter([None, "0.4.0"])
+    s.healthy = lambda wait=0: next(answers, "0.4.0") if wait else None
+    assert local.install(s) == 0
+    assert s.run.ran("launchctl", "kickstart")
