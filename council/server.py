@@ -121,12 +121,13 @@ def load_token(data_dir: Path) -> str:
     return f.read_text().strip() if f.exists() else ""
 
 
-def own_stamp() -> str:
+def own_stamp(session: str = "") -> str:
     """First line of council_context. An agent with hooks is told the time and its session id by the hook; one
-    without (a phone app, an agent whose host runs no hooks) has neither, so the tool gives it both."""
+    without (a phone app, an agent whose host runs no hooks) has neither, so the tool gives it both: `session`
+    when the server already made one for it, a fresh id otherwise."""
     now = dt.datetime.now().astimezone()
     return (f"COUNCIL now={now:%Y-%m-%d %H:%M %z}. If nothing earlier in this conversation gave you a COUNCIL "
-            f"session id, yours is {secrets.token_hex(4)}: pass it as session_id from now on.")
+            f"session id, yours is {session or secrets.token_hex(4)}: pass it as session_id from now on.")
 
 
 def caller(ctx, session_id: str = "") -> str:
@@ -275,13 +276,21 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         "claude" in the Claude app."""
         who = caller(ctx, session_id)
         name = apps.known(app)
+        given = ""
+        if name and (not who or who.startswith("m:")):
+            # An app's first call carries no id of its own: the id the stamp hands out is the one it will pass
+            # from now on, so it is named and on the board (where a restart finds it) before it is handed out.
+            who = given = secrets.token_hex(4)
         if name and who:
             sessions.put(who, name)
-        beat(ctx, session_id, "council_context")
+        if given:
+            quietly("board beat not sent", lambda: wiring.beat(given, "council_context"))
+        else:
+            beat(ctx, session_id, "council_context")
         text = context_for_tool(store, learning, usage, query, who)
         if name:
-            text = apps.note(name, board_api.enabled(store.data)) + "\n" + text
-        return own_stamp() + "\n" + told(who, text)
+            text = apps.note(name, wiring is not board_api.OFF) + "\n" + text
+        return own_stamp(given) + "\n" + told(who, text)
 
     @mcp.tool()
     def council_search(query: str, limit: int = 8, path: str = "", session_id: str = "", ctx: Context = None) -> dict:

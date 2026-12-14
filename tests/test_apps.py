@@ -60,3 +60,12 @@ def test_with_the_board_on_the_note_has_its_lines(board_app):
     _, _, mcp = board_app
     text = "\n".join(context(mcp, session_id="0a1b2c3d", app="duet"))
     assert 'action="answer"' in text and "council_board_read" in text
+
+
+def test_the_note_follows_the_tools_the_server_registered_not_the_flag_file(tmp_path, monkeypatch):
+    from council.board import api
+
+    _, store, mcp = built(tmp_path / "data", monkeypatch)  # the board is off at build time
+    api.set_enabled(store.data, True)
+    text = "\n".join(context(mcp, session_id="0a1b2c3d", app="duet"))
+    assert text.count("[App]") == 1 and "council_board" not in text

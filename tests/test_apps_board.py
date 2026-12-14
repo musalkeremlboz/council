@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 
 from starlette.testclient import TestClient
 
@@ -103,3 +104,35 @@ def test_a_board_that_cannot_read_its_live_row_never_fails_the_tool(board_app, m
     monkeypatch.setattr(Board, "live", boom)  # a session no app named: beat reads the live row
     out = call(mcp, "council_search", query="x", session_id=S)
     assert "hits" in out and "not_found" in out
+
+
+def stamped_id(text: str) -> str:
+    """The session id council_context hands out on its first line."""
+    found = re.search(r"yours is (\S+): pass it", text.split("\n")[0])
+    assert found, text.split("\n")[0]
+    return found.group(1)
+
+
+def test_an_app_that_names_itself_without_an_id_is_remembered_by_the_id_it_is_given(board_app):
+    _, store, mcp = board_app
+    text = call(mcp, "council_context", app="duet")
+    given = stamped_id(text)
+    assert live(store, given)["host"] == "duet"  # the row exists before the next call
+    call(mcp, "council_search", query="x", session_id=given)
+    row = live(store, given)
+    assert (row["host"], row["family"], row["kind"]) == ("duet", "claude", "search")
+
+
+def test_an_app_without_an_id_and_the_board_off_gets_the_note_and_no_error(tmp_path, monkeypatch):
+    _, _, mcp = built(tmp_path / "data", monkeypatch)
+    text = call(mcp, "council_context", app="duet")
+    assert text.split("\n")[1].startswith("[App] You run in Claude Duet")
+    out = call(mcp, "council_search", query="x", session_id=stamped_id(text))
+    assert "hits" in out and "error" not in out
+
+
+def test_no_app_and_no_id_registers_nothing(board_app):
+    _, store, mcp = board_app
+    given = stamped_id(call(mcp, "council_context"))
+    call(mcp, "council_search", query="x", session_id=given)
+    assert live(store, given) is None
