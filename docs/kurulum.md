@@ -236,6 +236,8 @@ echo '{"hook_event_name":"SessionStart","session_id":"deneme"}' | python3 ~/.cou
 
 Bağlayıcı aynı hesapla açtığın masaüstü ve telefon uygulamalarında da görünür. Bu yardımcılarda hook yoktur; hafızayı oturum başında bir araç çağrısıyla kendileri yükler.
 
+Claude Duet de aynı bağlayıcıyı kullanır. `council duet` komutunu çalıştır (bir projenin kanalı için `council duet PROJE`) ve çıkan metni kanalın yönergesine yapıştır. Metin düz yazıdır; Duet'e hafızayı yüklerken kendini tanıtmasını, bekleyen soruları sahibe sormasını ve hatırlatmaları nottan okumasını söyler.
+
 ### Yedeği kur
 
 Notların zaten bir git deposudur. Yedek, bu depoyu senin özel bir uzak depona gönderir.
@@ -371,6 +373,7 @@ Her dosya için bir kimlik yazar, her biri ayrı satırda; yardımcı resmi bu k
 | `council board on` | Proje panosu eklentisini açar (`off` kapatır; sonra servisi yeniden başlat); `status` açık mı ve neyi tuttuğunu gösterir |
 | `council board on` (agent'ın bilgisayarında) | Panoyu orada da açar: bağlantı ayarlarına bir anahtar ve Claude Code ayarlarına pano kancaları yazar; `off` geri alır, `status` neyin ayarlı olduğunu gösterir |
 | `council board proof DOSYA...` | Kanıt resimlerini bağlı herhangi bir bilgisayardan hafızaya yükler ve kimliklerini yazar |
+| `council duet [PROJE]` | Claude Duet kanalının yönergesine yapıştırılacak düz metni yazdırır (`--lang tr` Türkçe); hafıza klasörü istemez |
 
 Veri klasörü varsayılan olarak `~/.council` olur. Başka bir klasör için `--data KLASÖR` ya da `COUNCIL_DATA`.
 

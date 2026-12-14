@@ -1,4 +1,4 @@
-"""Command line: `council install | status | update | uninstall | openbot | import | serve | token | context | search | ...`."""
+"""Command line: `council install | status | update | uninstall | openbot | duet | import | serve | token | context | search | ...`."""
 
 from __future__ import annotations
 
@@ -204,12 +204,27 @@ def main(argv: list[str] | None = None) -> int:
     bd.add_argument("action", choices=["on", "off", "status", "proof"])
     bd.add_argument("files", nargs="*", metavar="FILE", help="with proof: the PNG, JPEG or WebP pictures to upload")
 
+    du = sub.add_parser("duet", help="print the plain text to paste into a Claude Duet channel's instructions")
+    du.add_argument("project", nargs="?", default="", metavar="PROJECT",
+                    help="the project folder the channel belongs to; without it, the front-desk text")
+    du.add_argument("--lang", choices=["en", "tr"], default="en")
+
     a = ap.parse_args(argv)
     data = Path(a.data).expanduser()
     # `board proof` runs on any computer and talks to the server; the other board actions need the memory itself.
     if a.cmd in NEEDS_MEMORY and not (data / "vault").is_dir():
         print(f"council: no memory at {data} (no vault folder there); check --data or COUNCIL_DATA", file=sys.stderr)
         return 2
+
+    if a.cmd == "duet":  # only prints: it needs no memory and no settings, and creates no data folder
+        from . import duet
+
+        try:
+            print(duet.text(a.project, a.lang))
+        except ValueError as e:
+            print(f"council duet: {e}", file=sys.stderr)
+            return 2
+        return 0
 
     if a.cmd == "delegation":  # read-only: it creates no data folder
         from . import delegation
