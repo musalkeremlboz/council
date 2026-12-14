@@ -1,4 +1,7 @@
 import json
+import os
+import sys
+import types
 import threading
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -28,6 +31,7 @@ class FakeOpenBot:
         self.unauthorized = 0
         self.refuse: tuple[int, dict] | None = None  # answer every POST with this
         self.restart_on_drop = True  # a drop also rewrites the files; False: they stay as they were
+        self.redirect = False  # answer every GET with a 302
         self.fail_pending = False  # answer /pending with HTTP 500
         self.drop_first_post = False  # record the message, then drop the connection, as a restart would
         self.heal_on_401 = False  # on a wrong key, write the right one into the folder (OpenBot restarted)
@@ -72,6 +76,12 @@ def make_handler(fake: FakeOpenBot):
 
         def do_GET(self):
             if not self.allowed():
+                return
+            if fake.redirect:
+                self.send_response(302)
+                self.send_header("Location", fake.url + "/elsewhere")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
                 return
             parts = self.path.strip("/").split("/")
             if parts == ["v1", "agents"]:
@@ -333,7 +343,7 @@ def test_automation_dir_order(tmp_path, monkeypatch):
             raise KeyError(name)
         return type("Pw", (), {"pw_dir": str(server)})()
 
-    monkeypatch.setattr(openbot_api.pwd, "getpwnam", user)
+    monkeypatch.setattr(openbot_api, "pwd", types.SimpleNamespace(getpwnam=user))
     assert openbot_api.automation_dir() is None  # nothing exists
 
     own = mine / "OpenBot" / "automation"
@@ -352,7 +362,7 @@ def test_automation_dir_order(tmp_path, monkeypatch):
     assert openbot_api.automation_dir() is None  # a variable that points nowhere is not second-guessed
 
     monkeypatch.delenv(openbot_api.ENV)
-    monkeypatch.setattr(openbot_api.pwd, "getpwnam", lambda n: (_ for _ in ()).throw(KeyError(n)))
+    monkeypatch.setattr(openbot_api, "pwd", types.SimpleNamespace(getpwnam=lambda n: (_ for _ in ()).throw(KeyError(n))))
     assert openbot_api.automation_dir() == own  # no openbot user at all
 
 
@@ -360,7 +370,83 @@ def test_automation_dir_on_a_mac(tmp_path, monkeypatch):
     monkeypatch.setattr(openbot_api.sys, "platform", "darwin")
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
     monkeypatch.delenv(openbot_api.ENV, raising=False)
-    monkeypatch.setattr(openbot_api.pwd, "getpwnam", lambda n: (_ for _ in ()).throw(KeyError(n)))
+    monkeypatch.setattr(openbot_api, "pwd", types.SimpleNamespace(getpwnam=lambda n: (_ for _ in ()).throw(KeyError(n))))
     path = tmp_path / "Library" / "Application Support" / "OpenBot" / "automation"
     path.mkdir(parents=True)
     assert openbot_api.automation_dir() == path
+
+
+def test_no_pwd_module_is_fine(tmp_path, monkeypatch):  # Windows has none
+    monkeypatch.setattr(openbot_api, "pwd", None)
+    monkeypatch.setattr(openbot_api.sys, "platform", "linux")
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.delenv(openbot_api.ENV, raising=False)
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    assert openbot_api.automation_dir() is None
+    own = tmp_path / ".config" / "OpenBot" / "automation"
+    own.mkdir(parents=True)
+    assert openbot_api.automation_dir() == own
+
+
+def test_the_server_imports_without_pwd():
+    import subprocess
+
+    code = "import sys; sys.modules['pwd'] = None; import council.server, council.openbot_api as m; assert m.pwd is None"
+    run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=Path(__file__).parent.parent)
+    assert run.returncode == 0, run.stderr
+
+
+def test_automation_dir_on_windows(tmp_path, monkeypatch):
+    monkeypatch.setattr(openbot_api, "pwd", None)
+    monkeypatch.setattr(openbot_api.sys, "platform", "win32")
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.delenv(openbot_api.ENV, raising=False)
+    monkeypatch.delenv("APPDATA", raising=False)
+    roaming = tmp_path / "AppData" / "Roaming" / "OpenBot" / "automation"
+    roaming.mkdir(parents=True)
+    assert openbot_api.automation_dir() == roaming  # APPDATA unset: ~/AppData/Roaming
+    other = tmp_path / "appdata" / "OpenBot" / "automation"
+    other.mkdir(parents=True)
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    assert openbot_api.automation_dir() == other
+
+
+def test_home_that_cannot_be_found_is_no_candidate(monkeypatch):
+    def broken(cls):
+        raise RuntimeError("no home")
+
+    monkeypatch.setattr(openbot_api, "pwd", None)
+    monkeypatch.setattr(Path, "home", classmethod(broken))
+    monkeypatch.delenv(openbot_api.ENV, raising=False)
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    assert openbot_api.automation_dir() is None
+
+
+@pytest.mark.skipif(sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0), reason="needs real permissions")
+def test_an_unreadable_folder_is_skipped_and_a_plain_error(tmp_path, monkeypatch):
+    locked = tmp_path / "locked"
+    (locked / ".config" / "OpenBot" / "automation").mkdir(parents=True)
+    locked.chmod(0)
+    try:
+        monkeypatch.setattr(openbot_api, "pwd", types.SimpleNamespace(getpwnam=lambda n: types.SimpleNamespace(pw_dir=str(locked))))
+        monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path / "nohome"))
+        monkeypatch.delenv(openbot_api.ENV, raising=False)
+        assert openbot_api.automation_dir() is None
+        with pytest.raises(OpenBotError):
+            Door().agents()
+        files = tmp_path / "files"
+        files.mkdir()
+        (files / "url").write_text("http://127.0.0.1:9")
+        (files / "token").write_text(TOKEN)
+        (files / "token").chmod(0)
+        with pytest.raises(OpenBotError):
+            Door(files).agents()
+    finally:
+        locked.chmod(0o700)
+
+
+def test_a_redirect_is_not_followed(door, fake):
+    fake.redirect = True
+    with pytest.raises(OpenBotError, match="HTTP 302"):
+        door.agents()
+    assert fake.requests == 1
