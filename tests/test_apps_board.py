@@ -80,3 +80,26 @@ def test_a_broken_board_never_fails_the_tool(board_app, monkeypatch):
     monkeypatch.setattr(Board, "signal", boom)
     out = call(mcp, "council_search", query="x", session_id=S)
     assert "hits" in out and "not_found" in out
+
+
+def test_an_apps_question_and_kind_stay_on_the_board(board_app):
+    _, store, mcp = board_app
+    store.write("projects/halka/project.md", "# Halka\n")
+    call(mcp, "council_context", app="duet", session_id=S)
+    call(mcp, "council_board", action="start", project="halka", topic="Giriş ekranı", kind="write",
+         agent="Claude Duet", session_id=S)
+    call(mcp, "council_board", action="ask", question="Logoyu hangi dosyadan alayım?", session_id=S)
+    row = call(mcp, "council_board_read")["projects"][0]["live"][0]
+    assert (row["state"], row["kind"]) == ("waiting", "write")
+    assert row["question"] == "Logoyu hangi dosyadan alayım?"
+
+
+def test_a_board_that_cannot_read_its_live_row_never_fails_the_tool(board_app, monkeypatch):
+    _, _, mcp = board_app
+
+    def boom(*a, **k):
+        raise RuntimeError("the board broke")
+
+    monkeypatch.setattr(Board, "live", boom)  # a session no app named: beat reads the live row
+    out = call(mcp, "council_search", query="x", session_id=S)
+    assert "hits" in out and "not_found" in out

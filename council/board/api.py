@@ -194,7 +194,8 @@ def register(mcp, store, authorized, caller, sessions) -> Wiring:
             return {"error": str(e)}
         except sqlite3.Error as e:  # a full disk or a locked file: an answer the agent can read, not a traceback
             return {"error": f"the board is unavailable: {str(e) or type(e).__name__}"}
-        beat(session, "council_board")
+        if action not in ("start", "ask"):  # start touches the paper itself; a beat would clear an ask's question
+            beat(session, "council_board")
         return out
 
     @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
