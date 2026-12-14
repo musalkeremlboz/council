@@ -56,3 +56,10 @@ def test_the_command_needs_no_memory_folder(tmp_path, capsys):
     assert cli.main(["--data", str(data), "duet"]) == 0
     assert "COUNCIL" in capsys.readouterr().out
     assert not data.exists()
+
+
+def test_the_front_desk_text_passes_work_to_agents():
+    en = duet.text("", "en").lower()
+    assert "openbot" in en and "agent" in en and "answer in openbot" in en
+    tr = duet.text("", "tr")
+    assert "OpenBot" in tr and "OpenBot'ta cevaplamasını" in tr

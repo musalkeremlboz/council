@@ -14,6 +14,8 @@ import os
 import secrets
 from pathlib import Path
 
+import anyio.to_thread
+
 from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
 from mcp.server.mcpserver import Context, MCPServer
@@ -22,7 +24,7 @@ from starlette.requests import Request
 from mcp.types import Icon
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 
-from . import __version__, apps
+from . import __version__, apps, openbot_api
 from .context import (MIN_SCORE_SECTIONS, START_BUDGET, SessionSeen, bootstrap, relevant, skills_block,
                       skills_index)
 from .index import excerpt, find_section, outline
@@ -387,6 +389,34 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         one, the latest learning of any session is undone."""
         out = run(lambda: learning.unlearn(session_id))
         return out
+
+    async def at_the_door(fn):
+        """Run a call to OpenBot in a thread (it may wait up to 45 s) on a Door made now, as OpenBot may
+        have started after this server."""
+        def work():
+            try:
+                door = openbot_api.Door(openbot_api.automation_dir(), wait=openbot_api.WAIT, poll=openbot_api.POLL)
+                return fn(door)
+            except openbot_api.OpenBotError as e:
+                return {"error": str(e)}
+        return await anyio.to_thread.run_sync(work)
+
+    @mcp.tool()
+    async def council_agents() -> dict:
+        """List the OpenBot agents on this machine that accept work (the owner turned on Local scripts for them)."""
+        return await at_the_door(lambda door: {"agents": [a["name"] for a in door.agents()]})
+
+    @mcp.tool()
+    async def council_agent_send(agent: str, text: str, app: str = "") -> dict:
+        """Send work to an OpenBot agent and wait up to 45 s for its answer. Pass `app` as in council_context. If it is still working you get a delivery number: ask later with council_agent_reply. If it waits for the owner, tell the owner to answer in OpenBot; never answer for them."""
+        key = apps.known(app)
+        sender = apps.APPS[key].name if key else "COUNCIL"
+        return await at_the_door(lambda door: door.send(agent, text, sender=sender))
+
+    @mcp.tool()
+    async def council_agent_reply(agent: str, delivery: str) -> dict:
+        """The state and answer of work sent earlier with council_agent_send. Does not wait."""
+        return await at_the_door(lambda door: door.reply(agent, delivery))
 
     @mcp.custom_route("/api/context", methods=["POST"])
     async def api_context(request: Request):
