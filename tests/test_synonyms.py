@@ -104,3 +104,9 @@ def test_the_synonyms_note_itself_is_found_only_by_a_search_inside_it(store):
     assert SYNONYMS_NOTE not in paths(store.index.search("memur görev"))
     assert SYNONYMS_NOTE not in paths(store.index.search("memur görev", synonyms=True))
     assert paths(store.index.search("memur", prefix=SYNONYMS_NOTE)) == [SYNONYMS_NOTE]
+
+
+def test_a_sentence_that_holds_an_equals_sign_is_not_a_group():
+    text = ("Arama bir satırdaki sözcükleri aynı sayar. Bir satır: `- sözcük = sözcük = sözcük`. Kısa olanlar birebir.\n"
+            "- iş = işi = memur\n- yapay zeka = yapay zekâ = ai\n")
+    assert parse_synonyms(text) == [["is", "isi", "memur"], ["yapay zeka", "ai"]]

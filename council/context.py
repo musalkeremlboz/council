@@ -8,6 +8,7 @@ import re
 from .flags import flag_lines
 from .learn import INDEX_BUDGET, POINTER_WHEN_CHARS, Learning, is_retired, more_line, parse_skill
 from .local import update_notice
+from .similar import weekly_line
 from .store import CORE, RULES, SESSIONS, THREADS, Store, StoreError
 
 # Budgets and limits of what is put in front of the agent (characters unless noted).
@@ -230,6 +231,8 @@ def start_plan(store: Store, budget: int = START_BUDGET, cards: int = START_CARD
         notices.append(problem + " Tell the user once.")
     if announce and (news := update_notice(store.data)):
         notices.append(news)
+    if announce and (alike := weekly_line(store)):
+        notices.append(alike)
     used = len(HEADER) + 1 + 1  # the header line and the blank line after it
     if notices:
         used += len("[COUNCIL maintenance] " + " ".join(notices)) + 1
