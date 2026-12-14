@@ -163,8 +163,9 @@ def register(mcp, store, authorized, caller, sessions) -> Wiring:
             return ""
         lines = []
         for one in taken:
-            through = f" through {one['by']}" if one["by"] else ""
-            lines.append(f"[Board] The owner answered your question{through}: {one['question']} → {one['answer']}")
+            said = f"{one['question']} → {one['answer']}"
+            lines.append(f"[Board] {one['by']} brought the owner's answer to your question: {said}" if one["by"]
+                         else f"[Board] The owner's answer to your question: {said}")
         return "\n".join(lines)
 
     @mcp.tool()
@@ -198,17 +199,17 @@ def register(mcp, store, authorized, caller, sessions) -> Wiring:
                 out = {"ok": True, "project": project}
             elif action == "start":
                 family = family_of(agent) if agent else ""
-                paper = board.start(session, project, topic, kind=kind or "think", agent=agent,
-                                    family="" if family == "other" else family)
-                out = {"ok": True, "paper": paper["id"]}
+                opened = board.start(session, project, topic, kind=kind or "think", agent=agent,
+                                     family="" if family == "other" else family)
+                out = {"ok": True, "paper": opened["id"]}
             elif action == "ask":
                 out = {"ok": True, "paper": board.ask(session, question)["id"]}
             elif action == "answer":
                 out = {"ok": True, "paper": board.answer(paper, answer, by=agent)["id"]}
             else:
-                paper = board.finish(session, title=title, sentence=sentence, layout=layout, proofs=proofs or (),
-                                     try_link=try_link, try_text=try_text, done_tasks=done_tasks or ())
-                out = {"ok": True, "paper": paper["id"], "unknown_tasks": paper["unknown_tasks"]}
+                done = board.finish(session, title=title, sentence=sentence, layout=layout, proofs=proofs or (),
+                                    try_link=try_link, try_text=try_text, done_tasks=done_tasks or ())
+                out = {"ok": True, "paper": done["id"], "unknown_tasks": done["unknown_tasks"]}
         except BoardError as e:
             return {"error": str(e)}
         except sqlite3.Error as e:  # a full disk or a locked file: an answer the agent can read, not a traceback
