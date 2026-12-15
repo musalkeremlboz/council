@@ -248,3 +248,22 @@ img, svg { max-inline-size: 100%; }
 .s-sss summary:focus { outline: none; }
 .s-sss summary:focus-visible { outline: 2px solid var(--kor-metin); outline-offset: -2px; }
 .s-sss details p { margin: 0 0 var(--ara-6); max-inline-size: 64ch; color: var(--murekkep-2); }
+
+/* The static list remains readable without scripts and with reduced motion. */
+.akis { display:flex; align-items:center; gap:10px; margin:22px 0 4px; width:100%; min-width:0; flex:none; color:var(--murekkep-2); }
+.akis-pencere { min-width:0; flex:1; }
+.akis-bant > div { display:flex; align-items:center; gap:12px 24px; flex-wrap:wrap; }
+.akis-bant > div[aria-hidden], .akis button { display:none; }
+.akis span { display:inline-flex; align-items:center; gap:8px; white-space:nowrap; font:500 14px/1.3 var(--font-sans); }
+.akis img { width:32px; height:32px; object-fit:contain; }
+@keyframes logo-akisi { to { transform:translateX(-50%); } }
+@media (prefers-reduced-motion: no-preference) {
+  .akis.hazir .akis-pencere { overflow:hidden; mask-image:linear-gradient(90deg,transparent,currentColor 5%,currentColor 95%,transparent); }
+  .akis.hazir .akis-bant { display:flex; width:max-content; animation:logo-akisi 36s linear infinite; }
+  .akis.hazir .akis-bant > div { display:flex; flex-wrap:nowrap; gap:32px; padding-inline-end:32px; }
+  .akis.durdu .akis-bant, .akis-pencere:hover .akis-bant { animation-play-state:paused; }
+  .akis.hazir button { display:grid; place-items:center; background:none; color:inherit; width:36px; height:36px; padding:0; border:1px solid var(--cizgi-guclu); border-radius:50%; cursor:pointer; }
+  .akis button::before { content:""; width:4px; height:12px; border-inline:2px solid; box-sizing:content-box; }
+  .akis.durdu button::before { width:0; height:0; border:6px solid transparent; border-left:9px solid; margin-left:8px; }
+  .akis button:is(:hover,:focus-visible) { color:var(--kor-metin); border-color:currentColor; }
+}

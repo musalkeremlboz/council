@@ -52,5 +52,15 @@ if (globalThis.document) {
   denetimKur(document);
   yaziKur(document);
   kopyaKur(document);
+  const akis = document.querySelector(".akis");
+  if (akis) {
+    document.querySelector("#giris .kur")?.before(akis);
+    const button = akis.querySelector("button");
+    button.hidden = false;
+    button.addEventListener("click", () => {
+      button.setAttribute("aria-pressed", String(akis.classList.toggle("durdu")));
+    });
+    akis.classList.add("hazir");
+  }
   masa(document);
 }

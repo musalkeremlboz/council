@@ -183,7 +183,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
 
     public_hosts = public_hosts or []
     if public_hosts:
-        # Public deployment: full OAuth so hosted Claude apps (web, desktop, mobile) can connect.
+        # Public deployment: full OAuth so ChatGPT and hosted Claude apps can connect.
         base = f"https://{public_hosts[0]}"
         provider = OwnerOAuthProvider(store.data, base, token)
         auth_kwargs = dict(
@@ -255,7 +255,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
     def council_context(query: str = "", session_id: str = "", app: str = "", ctx: Context = None) -> str:
         """Load the user's memory: profile, rules, active threads, latest sessions and notes relevant to `query`.
         Call once at the start of a conversation. In an app without hooks pass `app`: "duet" in Claude Duet,
-        "claude" in the Claude app."""
+        "claude" in the Claude app, "chatgpt" in ChatGPT."""
         who = caller(ctx, session_id)
         name = apps.known(app)
         given = ""

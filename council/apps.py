@@ -1,4 +1,4 @@
-"""Apps that reach the memory only through the connector (Claude Duet, the Claude app).
+"""Apps that reach the memory only through the connector (ChatGPT, Claude Duet, the Claude app).
 
 A hooked agent is loaded, stamped and reminded by its hooks; an app without hooks has none of that. Such an app
 names itself to ``council_context`` with ``app``, and is told in a short ``[App]`` note what a hook would have
@@ -17,6 +17,7 @@ class App(NamedTuple):
 APPS: dict[str, App] = {
     "duet": App("Claude Duet"),
     "claude": App("Claude"),
+    "chatgpt": App("ChatGPT"),
 }
 
 _COMMON = """[App] You run in {name}, an app without hooks: nothing loads the memory, stamps the session or reminds you.

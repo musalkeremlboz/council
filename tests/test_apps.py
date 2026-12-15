@@ -7,7 +7,7 @@ from council import apps
 
 def test_known_apps_fold_case_and_space():
     assert [apps.known(v) for v in ("Duet", " duet ", "DUET", "claude")] == ["duet", "duet", "duet", "claude"]
-    assert [apps.known(v) for v in ("chatgpt", "", None, 7)] == ["", "", "", ""]
+    assert [apps.known(v) for v in ("unknown", "", None, 7)] == ["", "", "", ""]
 
 
 def test_the_note_says_what_a_hook_would():
@@ -20,7 +20,7 @@ def test_the_note_says_what_a_hook_would():
 
 
 def test_the_note_mentions_no_board():
-    for app in ("duet", "claude"):
+    for app in ("duet", "claude", "chatgpt"):
         assert "council_board" not in apps.note(app)
 
 
@@ -32,7 +32,7 @@ def context(mcp, **args) -> list[str]:
 def test_council_context_without_app_is_what_it_was(tmp_path, monkeypatch):
     _, _, mcp = built(tmp_path / "data", monkeypatch)
     plain = context(mcp, query="vardiya", session_id="0a1b2c3d")
-    other = context(mcp, query="vardiya", session_id="0a1b2c3d", app="chatgpt")
+    other = context(mcp, query="vardiya", session_id="0a1b2c3d", app="unknown")
     assert plain[0].startswith("COUNCIL now=") and plain[1:] == other[1:]
     assert not any("[App]" in line for line in plain + other)
 
@@ -43,4 +43,11 @@ def test_council_context_with_app_puts_the_note_after_the_stamp(tmp_path, monkey
     assert lines[0].startswith("COUNCIL now=") and lines[1].startswith("[App] You run in Claude Duet")
     assert not any("council_board" in line for line in lines)
     tool = next(t for t in asyncio.run(mcp.list_tools()) if t.name == "council_context")
-    assert "duet" in tool.description and "claude" in tool.description
+    assert "duet" in tool.description and "claude" in tool.description and "chatgpt" in tool.description
+
+
+def test_chatgpt_context(tmp_path, monkeypatch):
+    _, _, mcp = built(tmp_path / "data", monkeypatch)
+    lines = context(mcp, query="vardiya", app=" ChatGPT ")
+    assert lines[1].startswith("[App] You run in ChatGPT")
+    assert 'agent="ChatGPT"' in "\n".join(lines)

@@ -134,6 +134,7 @@ def glif_altkumesi(sayfalar_html: list[str]) -> str:
 def _varliklar() -> list[tuple[str, Path]]:
     """(path under varlik/<ozet>/, source) for every copied asset; css/ and font/ stay siblings for ../font/ urls."""
     secim = [
+        ("logolar", VERI / "logolar", ["*.png"]),
         ("css", BRAND / "css", ["*.css"]),
         ("font", BRAND / "font", ["*.woff2", "*.ttf", "OFL-*.txt"]),
         ("logo", BRAND / "logo", ["*.svg", "*.png"]),
@@ -400,6 +401,7 @@ def ana_govde(dil: str, m: dict, ozet: str) -> str:
         varlik=varlik,
         etiket=_e(m["ana"]["etiket"]), surum=_e(_doldur(m["ana"]["surum"], {"surum": surum()})),
         h1=_slogan_satirlari(m["sayfalar"]["ana"]["h1"]), tanim=_e(m["ana"]["tanim"]),
+        logo_seridi=logo_seridi(dil, varlik),
         kur_cumlesi=_e(kur["cumle"]), kur_onu=_e(kur["onu"]), kopyala=_e(kur["kopyala"]), kopyalandi=_e(kur["kopyalandi"]),
         secin=_e(kur["secin"]), komut=_e(kur["komut"]), unix_etiket=_e(kur["unix"]), windows_etiket=_e(kur["windows"]),
         kur_unix=_e(KUR_UNIX), kur_windows=_e(KUR_WINDOWS), komut_kopyala=_e(kur["komutKopyala"]), komut_secin=_e(kur["komutSecin"]),
@@ -474,6 +476,22 @@ def _yol_kutusu(kimlik: str, baslik_kimlik: str, baslik: str, notu: str, kod: st
             f'aria-live="polite" hidden>{_e(kur["kopyala"])}</button></div>')
 
 
+def logo_seridi(dil: str, varlik: str) -> str:
+    labels = ("Entegrasyonlar", "Akışı duraklat") if dil == "tr" else ("Integrations", "Pause scrolling")
+    items = []
+    for row in _json(VERI / "yardimcilar.json"):
+        for name in row["logolar"]:
+            icon = name.removesuffix(" CLI").replace(" ", "")
+            if not (VERI / "logolar" / f"{icon}.png").is_file():
+                raise ValueError(icon)
+            items.append(f'<span><img src="{varlik}logolar/{icon}.png" width="32" height="32" alt="">{_e(name)}</span>')
+    group = "".join(items)
+    return (f'<div class="akis" role="group" aria-label="{labels[0]}">'
+            f'<div class="akis-pencere"><div class="akis-bant"><div>{group}</div>'
+            f'<div aria-hidden="true">{group}</div></div></div>'
+            f'<button type="button" aria-pressed="false" aria-label="{labels[1]}" hidden></button></div>')
+
+
 def yardimcilar(dil: str, yol: Path = VERI / "yardimcilar.json") -> list[dict]:
     """The supported-assistant rows in one language as {"ad", "destek", "durum"} (veri/yardimcilar.json)."""
     out = []
@@ -533,6 +551,7 @@ def hafiza_govde(dil: str, m: dict, ozet: str) -> str:
         olcumler_araclar=_e(_doldur(olc["araclar"], {"surum": surum(), "temel": temel, "ogrenme": ogrenme})),
         fark_id=fark["id"], fark_baslik=_e(fark["baslik"]), fark_maddeler=maddeler,
         yardimcilar_id=yar["id"], yardimcilar_baslik=_e(yar["baslik"]), yardimcilar_onu=_e(yar["onu"]),
+        logo_seridi=logo_seridi(dil, varlik),
         yardimcilar_tablo=_tablo([yar["sutunlar"]["yardimci"], yar["sutunlar"]["baglanti"], yar["sutunlar"]["durum"]],
                                  satirlar, "s-tablo--yardimci"),
         yardimcilar_son=_e(yar["son"]), yardimcilar_bildir=_e(yar["bildir"]),
