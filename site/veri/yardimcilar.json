@@ -22,6 +22,17 @@
     ]
   },
   {
+    "ad": "Dot",
+    "destek": {
+      "tr": "ChatGPT’deki COUNCIL eklentisini kullanır. Dot’un özel talimatlarıyla aynı sohbette yeniden selam verdiğinde hafızayı güncel haliyle yükler.",
+      "en": "Uses the COUNCIL plugin in ChatGPT. With custom instructions, Dot reloads your memory when you greet it again in the same chat."
+    },
+    "durum": "kullanımda",
+    "logolar": [
+      "Dot"
+    ]
+  },
+  {
     "ad": {
       "tr": "claude.ai (web, masaüstü, telefon)",
       "en": "claude.ai (web, desktop, phone)"

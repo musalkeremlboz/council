@@ -602,7 +602,7 @@ def test_assistants_only_in_block(cikti):
 
 def test_assistants_data_shape():
     veri = json.loads((KOK / "site" / "veri" / "yardimcilar.json").read_text(encoding="utf-8"))
-    assert len(veri) == 9
+    assert len(veri) == 10
     for o in veri:
         assert set(o) == {"ad", "destek", "durum", "logolar"} and set(o["destek"]) == {"tr", "en"}
         assert o["durum"] in ("tam", "kullanımda", "denenmedi")
@@ -722,7 +722,9 @@ def test_hafiza_tree_is_keyboard_scrollable(cikti):
 
 def test_logo_strip_in_both_languages(cikti):
     names = [name for row in YARDIMCILAR for name in row["logolar"]]
-    assert len(set(names)) == len(names) == 9
+    assert len(set(names)) == len(names) == 10
+    assert any(row["ad"] == "Dot" and row["logolar"] == ["Dot"] and row["durum"] == "kullanımda"
+               for row in YARDIMCILAR)
     for path in (*ANA.values(), *HAFIZA.values()):
         page = _oku(cikti, path)
         assert page.count('class="akis"') == 1
