@@ -4,7 +4,7 @@ import json
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from mcp.server.auth.provider import AuthorizationParams
+from mcp.server.auth.provider import AuthorizationParams, RegistrationError
 from mcp.shared.auth import OAuthClientInformationFull
 from starlette.applications import Starlette
 from starlette.routing import Route
@@ -73,3 +73,41 @@ def test_approve_is_the_button_enter_presses(door):
     c, ask = door
     page = c.get("/login", params={"req": ask()}).text
     assert 0 < page.index('value="approve"') < page.index('value="deny"')
+
+
+def register(tmp_path, uri: str) -> None:
+    provider = OwnerOAuthProvider(tmp_path, "https://memory.example", "t0k")
+    try:
+        asyncio.run(provider.register_client(OAuthClientInformationFull(client_id="c2", redirect_uris=[uri])))
+    finally:
+        provider.db.close()
+
+
+@pytest.mark.parametrize("uri", [
+    "https://claude.ai/api/mcp/auth_callback",
+    "http://localhost:50407/callback",
+    "http://127.0.0.1:50407/callback/ymr64dDYNqTx",  # Codex adds an id of its own
+    "https://chatgpt.com/connector_platform_oauth_redirect",
+    "https://chatgpt.com/connector/oauth/AbC_12-x",  # ChatGPT gives every connection its own id
+])
+def test_a_known_app_may_register(tmp_path, uri):
+    register(tmp_path, uri)
+
+
+@pytest.mark.parametrize("uri", [
+    "https://evil.example/callback/abc",
+    "http://evil.example/callback/abc",
+    "http://127.0.0.1:50407/other",
+    "http://127.0.0.1:50407/callback/",
+    "http://127.0.0.1:50407/callback/a/b",
+    "http://chatgpt.com/connector/oauth/abc",
+    "https://chatgpt.com.evil.example/connector/oauth/abc",
+    "https://chatgpt.com@evil.example/connector/oauth/abc",
+    "https://chatgpt.com/connector/oauth/",
+    "https://chatgpt.com/connector/oauth/a/b",
+    "https://chatgpt.com/connector/oauth/abc?next=https://evil.example",
+    "https://chatgpt.com/share/abc",
+])
+def test_any_other_address_is_refused(tmp_path, uri):
+    with pytest.raises(RegistrationError):
+        register(tmp_path, uri)

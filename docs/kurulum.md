@@ -250,6 +250,18 @@ Bağlayıcı aynı hesapla açtığın masaüstü ve telefon uygulamalarında da
 
 Claude Duet de aynı bağlayıcıyı kullanır. `council duet` komutunu çalıştır (bir projenin kanalı için `council duet PROJE`) ve çıkan metni kanalın yönergesine yapıştır. Metin düz yazıdır; Duet'e hafızayı yüklerken kendini tanıtmasını ve hatırlatmaları nottan okumasını söyler.
 
+### ChatGPT'yi ve Codex'i bağla
+
+Codex (ChatGPT masaüstü uygulamasının içindeki de) tek komutla bağlanır; komut COUNCIL'in giriş sayfasını açar, sahip şifresini girip onaylarsın:
+
+```bash
+codex mcp add council --url https://alan-adin/mcp
+```
+
+Hook olmadığı için hafızayı kendisi yüklemelidir. `~/.codex/AGENTS.md` dosyasına, her konuşmanın başında `council_context` aracını çağırmasını söyleyen bir satır ekle.
+
+ChatGPT'nin web sürümünde özel MCP sunucusu [Plugins](https://chatgpt.com/plugins) sayfasından, aynı adresle eklenir. Bu yol henüz denenmedi.
+
 ### Yedeği kur
 
 Notların zaten bir git deposudur. Yedek, bu depoyu senin özel bir uzak depona gönderir.

@@ -1,8 +1,8 @@
 """Single-owner OAuth 2.1 authorization server for COUNCIL.
 
-Lets hosted Claude apps (claude.ai web, desktop, mobile) connect as a custom
-connector: Claude registers itself (DCR), the owner approves on a login page with
-the owner password, and Claude gets short-lived access tokens plus rotating
+Lets hosted apps (claude.ai and ChatGPT, on the web, desktop and mobile) and Codex
+connect: the app registers itself (DCR), the owner approves on a login page with
+the owner password, and the app gets short-lived access tokens plus rotating
 refresh tokens. The static token from ``<data>/token`` stays valid for hooks and
 local Claude Code clients.
 """
@@ -16,6 +16,7 @@ import hmac
 import html
 import json
 import os
+import re
 import secrets
 import sqlite3
 import tempfile
@@ -41,7 +42,12 @@ ACCESS_TTL = 3600
 REFRESH_TTL = 60 * 60 * 24 * 60
 CODE_TTL = 300
 PENDING_TTL = 600
-HOSTED_CALLBACKS = {"https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback"}
+HOSTED_CALLBACKS = {
+    "https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback",
+    "https://chatgpt.com/connector_platform_oauth_redirect",
+}
+CHATGPT_CALLBACK = re.compile(r"https://chatgpt\.com/connector/oauth/[A-Za-z0-9_-]+")  # one id per connection
+LOCAL_CALLBACK = re.compile(r"/callback(/[A-Za-z0-9_-]+)?")  # Codex adds an id of its own
 MAX_FAILURES = 5
 FAILURE_WINDOW = 900
 MIN_PASSWORD = 10   # characters, not bytes; the command line and the panel ask the same
@@ -53,10 +59,10 @@ def _h(token: str) -> str:
 
 
 def allowed_redirect(uri: str) -> bool:
-    if uri in HOSTED_CALLBACKS:
+    if uri in HOSTED_CALLBACKS or CHATGPT_CALLBACK.fullmatch(uri):
         return True
     p = urlparse(uri)
-    return p.scheme == "http" and p.hostname in ("localhost", "127.0.0.1") and p.path == "/callback"
+    return p.scheme == "http" and p.hostname in ("localhost", "127.0.0.1") and bool(LOCAL_CALLBACK.fullmatch(p.path))
 
 
 def _encode(password: str) -> bytes:
@@ -152,7 +158,7 @@ class OwnerOAuthProvider:
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
         uris = [str(u) for u in (client_info.redirect_uris or [])]
         if not uris or not all(allowed_redirect(u) for u in uris):
-            raise RegistrationError("invalid_redirect_uri", "only Claude callback URLs are accepted")
+            raise RegistrationError("invalid_redirect_uri", "this callback address is not one of the apps COUNCIL knows")
         self._q("INSERT OR REPLACE INTO clients VALUES(?,?,?)", (client_info.client_id, client_info.model_dump_json(), time.time()))
 
     # ---------- authorization ----------
@@ -170,7 +176,7 @@ class OwnerOAuthProvider:
         rid = request.query_params.get("req", "") if request.method == "GET" else (await request.form()).get("req", "")
         pending = self._pending(str(rid))
         if not pending:
-            return HTMLResponse(_page("This sign-in link expired. Start the connection again from Claude."), 400)
+            return HTMLResponse(_page("This sign-in link expired. Start the connection again from your app."), 400)
         client_id, params = pending
         client = await self.get_client(client_id)
         host = urlparse(str(params.redirect_uri)).hostname or "?"

@@ -250,6 +250,18 @@ The connector also appears in the desktop and phone apps signed in to the same a
 
 Claude Duet uses the same connector. Run `council duet` (or `council duet PROJECT` for one project's channel) and paste the text it prints into the channel's instructions. The text is plain; it tells Duet to name itself when it loads the memory and to read reminders from the note.
 
+### Connect ChatGPT and Codex
+
+Codex (also the one inside the ChatGPT desktop app) connects with one command; it opens COUNCIL's sign-in page, where you enter the owner password and approve:
+
+```bash
+codex mcp add council --url https://your-domain/mcp
+```
+
+It has no hook here, so it must load the memory itself. Add a line to `~/.codex/AGENTS.md` telling it to call the `council_context` tool at the start of every conversation.
+
+On the web, ChatGPT takes a custom MCP server on its [Plugins](https://chatgpt.com/plugins) page, with the same address. This way has not been tried yet.
+
 ### Set up the backup
 
 Your notes are already a git repository. The backup pushes that repository to a private remote of yours.
