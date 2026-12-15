@@ -13,10 +13,10 @@
   {
     "ad": "ChatGPT",
     "destek": {
-      "tr": "Özel MCP sunucusu ve OAuth ile bağlanır. İlk mesajda hafızayı araç çağrısıyla yükler.",
-      "en": "Connect a custom MCP server with OAuth. A tool call loads memory on the first message."
+      "tr": "Özel MCP sunucusu ve OAuth ile bağlanır. Hafızayı yüklemek için sohbette COUNCIL’i çağır.",
+      "en": "Connect a custom MCP server with OAuth. Ask ChatGPT to use COUNCIL in the conversation to load memory."
     },
-    "durum": "denenmedi",
+    "durum": "kullanımda",
     "logolar": [
       "ChatGPT"
     ]
