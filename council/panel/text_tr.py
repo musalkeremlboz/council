@@ -321,6 +321,11 @@ PAGE = {
     "index_all": "Bütün tarifler sığdı.",
     # health
     "health_title": "Sağlık",
+    "health_memory": "Git geçmişi {history}. Son kayıt {commit}. Arama dizininde bekleyen not sayısı {lag}. Son başarılı yedek {backup}.",
+    "health_git_ok": "güncel",
+    "health_git_pending": "kayıt bekliyor",
+    "health_git_unavailable": "okunamadı",
+    "health_unknown": "bilinmiyor",
     "health_ok": "Şu an her şey yolunda.",
     "health_attention": "Dikkat isteyen bir şey var.",
     "health_service_full": "Servis çalışıyor.",

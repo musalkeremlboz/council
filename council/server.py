@@ -6,6 +6,7 @@ Every request must carry ``Authorization: Bearer <token>``; the token lives in
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 import datetime as dt
 import hmac
 import json
@@ -14,6 +15,7 @@ import os
 import secrets
 from pathlib import Path
 
+import anyio
 import anyio.to_thread
 
 from mcp.server.auth.provider import AccessToken
@@ -173,6 +175,9 @@ def context_for_tool(store: Store, learning: Learning, usage: Usage, query: str,
         quietly("pointers not counted", lambda: learning.note_pointed([m["path"] for m in shown]))
         text += "\n" + skills
     return text
+
+
+SCAN_SECONDS = 2
 
 
 def build(data_dir: str, public_hosts: list[str] | None = None):
@@ -438,14 +443,27 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         """The state and answer of work sent earlier with council_agent_send. Does not wait."""
         return await at_the_door(lambda door: door.reply(agent, delivery))
 
-    @mcp.custom_route("/api/context", methods=["POST"])
-    async def api_context(request: Request):
+    # Bound blocking hook work and keep calls for one session ordered.
+    workers = anyio.CapacityLimiter(4)
+    stripes = [anyio.Lock() for _ in range(32)]
+
+    async def dispatch(request, handle):
         if not authorized(request):
             return JSONResponse({"error": "unauthorized"}, status_code=401)
         try:
             body = await request.json()
         except json.JSONDecodeError:
             body = {}
+        if not isinstance(body, dict):
+            return JSONResponse({"error": "expected object"}, status_code=400)
+        async with stripes[hash(str(body.get("session_id", ""))[:64]) % len(stripes)]:
+            return await anyio.to_thread.run_sync(handle, body, limiter=workers)
+
+    @mcp.custom_route("/api/context", methods=["POST"])
+    async def api_context(request: Request):
+        return await dispatch(request, handle_context)
+
+    def handle_context(body):
         query = str(body.get("query", ""))[:2000]
         sid = str(body.get("session_id", ""))[:64]
         if body.get("mode") == "prompt":
@@ -461,7 +479,11 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         else:
             seen.reset(sid)  # a session start (new, resumed or compacted) has nothing in its context yet
             quietly("unused skills not tidied", learning.tidy)
-            text = INSTRUCTIONS + "\n\n" + bootstrap(store, query, budget=int(body.get("budget", START_BUDGET)))
+            try:
+                budget = int(body.get("budget", START_BUDGET))
+            except (ValueError, TypeError, OverflowError):
+                return JSONResponse({"error": "invalid budget"}, status_code=400)
+            text = INSTRUCTIONS + "\n\n" + bootstrap(store, query, budget=budget)
             if index := skills_index(learning):
                 text += "\n" + index
             usage.record("start", sid, chars=len(text))
@@ -470,12 +492,9 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
     @mcp.custom_route("/api/session", methods=["POST"])
     async def api_session(request: Request):
         """When did this session last call council_log? Lets the Stop hook see logs written any way."""
-        if not authorized(request):
-            return JSONResponse({"error": "unauthorized"}, status_code=401)
-        try:
-            body = await request.json()
-        except json.JSONDecodeError:
-            body = {}
+        return await dispatch(request, handle_session)
+
+    def handle_session(body):
         full = str(body.get("session_id", ""))
         sid = full[:8]
         if body.get("review"):
@@ -492,6 +511,12 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
             skills = []
         return JSONResponse({"last_log": store.session_logs().get(sid) if sid else None, "skills": skills})
 
+    @mcp.custom_route("/api/health", methods=["GET"])
+    async def details(request: Request):
+        if not authorized(request):
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        return JSONResponse(await anyio.to_thread.run_sync(store.diagnostics, limiter=workers))
+
     @mcp.custom_route("/health", methods=["GET"])
     async def health(request: Request):
         return JSONResponse({"ok": True, "version": __version__})
@@ -500,6 +525,32 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
     app = mcp.streamable_http_app(
         transport_security=TransportSecuritySettings(allowed_hosts=hosts, allowed_origins=[]),
     )
+    original = app.router.lifespan_context
+
+    def refresh(full):
+        with store._locked():
+            store.index.sync(store.vault, incremental=not full)
+
+    async def watch():
+        tick = 0
+        while True:
+            await anyio.sleep(SCAN_SECONDS)
+            tick += 1
+            try:
+                await anyio.to_thread.run_sync(refresh, tick % 30 == 0)
+            except Exception:
+                logging.getLogger("council").exception("index refresh failed, will retry")
+
+    @asynccontextmanager
+    async def lifespan(application):
+        async with original(application) as state, anyio.create_task_group() as group:
+            group.start_soon(watch)
+            try:
+                yield state
+            finally:
+                group.cancel_scope.cancel()
+
+    app.router.lifespan_context = lifespan
     return app, store
 
 

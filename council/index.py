@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import sqlite3
 import threading
@@ -269,11 +270,27 @@ def _stem(w: str) -> str:
     return w if len(w) < 6 else w[: max(5, len(w) - 3)]
 
 
+def note_files(vault):
+    """Never descend into Git objects or hidden metadata when scanning a vault."""
+    def fail(exc):
+        if not isinstance(exc, FileNotFoundError):
+            raise exc
+
+    for root, dirs, names in os.walk(vault, onerror=fail):
+        dirs[:] = [name for name in dirs if not name.startswith(".")]
+        for name in names:
+            if not name.startswith(".") and name.endswith(".md"):
+                path = Path(root) / name
+                if not path.is_symlink() and path.is_file():
+                    yield path
+
+
 class Index:
     def __init__(self, path: Path, readonly: bool = False):
         """``readonly`` opens an existing index as it is: nothing is created, reset or written."""
         self.path = Path(path)
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+        self._stamps = {}
         self._synonyms: tuple[str | None, list[list[str]]] = (None, [])
         if readonly:
             if not self.path.is_file():
@@ -313,23 +330,44 @@ class Index:
             self.db.execute("DELETE FROM chunks WHERE path=?", (rel,))
             self.db.execute("DELETE FROM files WHERE path=?", (rel,))
 
-    def sync(self, vault: Path) -> int:
-        """Bring the index in line with the files on disk. Returns the number of changed files."""
-        seen, changed = set(), 0
+    def invalidate(self):
+        with self._lock:
+            self._stamps.clear()
+
+    def _scan(self, vault, incremental=False):
         known = dict(self.db.execute("SELECT path, sha FROM files"))
-        for f in vault.rglob("*.md"):
+        stamps, changes = {}, {}
+        for f in note_files(vault):
             rel = f.relative_to(vault).as_posix()
-            if rel.startswith(".") or "/." in rel:
+            try:
+                stat = f.stat()
+                stamp = (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size, stat.st_ino)
+                stamps[rel] = stamp
+                if incremental and rel in known and self._stamps.get(rel) == stamp:
+                    continue
+                text = f.read_text(encoding="utf-8", errors="replace")
+            except FileNotFoundError:
+                stamps.pop(rel, None)
                 continue
-            seen.add(rel)
-            text = f.read_text(encoding="utf-8", errors="replace")
             if known.get(rel) != hashlib.sha256(text.encode("utf-8")).hexdigest():
+                changes[rel] = text
+        return stamps, changes, known.keys() - stamps.keys()
+
+    def lag(self, vault):
+        with self._lock:
+            _, changed, removed = self._scan(vault)
+            return len(changed) + len(removed)
+
+    def sync(self, vault: Path, incremental=False) -> int:
+        """Publish stamps only after every update succeeded. Failed scans can be retried."""
+        with self._lock:
+            stamps, changes, removed = self._scan(vault, incremental)
+            for rel, text in changes.items():
                 self.update_file(rel, text)
-                changed += 1
-        for rel in set(known) - seen:
-            self.remove_file(rel)
-            changed += 1
-        return changed
+            for rel in removed:
+                self.remove_file(rel)
+            self._stamps = stamps
+            return len(changes) + len(removed)
 
     def synonym_groups(self) -> list[list[str]]:
         """The groups of the synonyms note as the index holds it; read again only when the note changed."""
