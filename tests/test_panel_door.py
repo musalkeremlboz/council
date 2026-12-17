@@ -101,7 +101,9 @@ def test_static_files_are_open_and_the_section_api_names_its_section(panel, pane
     css = panel.get("/panel/static/panel.css")
     assert css.status_code == 200 and "#E8421F" in css.text
     assert panel.get("/panel/static/yok.css").status_code == 404
-    assert set(panel_signed_in.get("/panel/api/health").json()) == {"summary", "days", "runs", "missing", "similar"}
+    health = panel_signed_in.get("/panel/api/health").json()
+    assert set(health) == {"summary", "days", "runs", "missing", "similar", "memory"}
+    assert set(health["memory"]) == {"ok", "history", "last_commit", "index", "index_lag", "backup", "last_backup"}
     assert panel_signed_in.get("/panel/api/nope").status_code == 404
     assert SECTIONS == ("schema", "today", "health", "map", "notes", "releases", "settings")
 

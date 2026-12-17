@@ -207,6 +207,7 @@ def test_update_installs_newer_release_and_tells_the_agent_once(home):
     s = make(home)
     local.install(s)
     s.run.calls.clear()
+    s.healthy = lambda wait=0, expected=None: "9.0.0"
     assert local.update(s, latest=lambda: "v9.0.0") == 0
     pip = s.run.ran("pip", "install")
     assert pip and pip[0][-1].endswith("@v9.0.0") and pip[0][0] == sys.executable

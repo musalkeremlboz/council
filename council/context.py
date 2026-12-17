@@ -238,7 +238,16 @@ def start_plan(store: Store, budget: int = START_BUDGET, cards: int = START_CARD
         used += len("[COUNCIL maintenance] " + " ".join(notices)) + 1
     start, sections = used, []
     for title, path, units, sep in fixed:
-        shown = len(_take(units, budget - used - 120, sep)) if units else 0  # keep room for the "not shown" line
+        # Under pressure leave space for a whole recent card, without ever editing source notes.
+        reserve = 0
+        if over and session_cards and path != SESSIONS:
+            card = len(session_cards[0]) + 100
+            if card <= budget * 0.25:
+                reserve = card
+        room = budget - used - reserve
+        shown = len(_take(units, room - 120, sep)) if units else 0
+        while shown and len(_section_block(title, path, units, sep, shown)) > room:
+            shown -= 1
         sections.append({"title": title, "path": path, "sep": sep, "units": units, "shown": shown})
         if units:
             used += len(_section_block(title, path, units, sep, shown))

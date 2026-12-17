@@ -613,7 +613,7 @@ class Learning:
         """Every note in a live skills folder that counts as a skill (see ``as_skill``), by path: its
         text and fields. A note that cannot be read is left out."""
         out = {}
-        for path in self.store.list():
+        for path in self.store.skill_paths():
             if not is_skill(path):
                 continue
             try:

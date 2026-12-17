@@ -30,6 +30,19 @@
   ],
   "versions": [
     {
+      "version": "0.4.1",
+      "state": "released",
+      "date": "17.12.2026",
+      "summary": "Windows'ta arka plan komutları gizli çalışıyor. Panel, Git geçmişi ve arama dizininin durumunu gösteriyor.",
+      "added": [
+        "Windows'ta Git komutlarını konsol penceresi açmadan çalıştırma",
+        "Bekleyen Git ve arama kayıtlarını council repair ile tamamlama",
+        "Dışarıdan düzenlenen notları servis açıkken aramaya yansıtma",
+        "Yedek hatalarını bildirme ve güncellemeden sonra çalışan sürümü doğrulama",
+        "Oturum başlangıcında son çalışmaya yer ayırma ve eşzamanlı isteklere daha hızlı yanıt verme"
+      ]
+    },
+    {
       "version": "0.4.0",
       "state": "released",
       "date": "14.12.2026",

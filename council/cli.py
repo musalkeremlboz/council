@@ -12,10 +12,10 @@ from pathlib import Path
 DEFAULT_DATA = os.environ.get("COUNCIL_DATA", "~/.council")
 # Commands that work on a memory that is already there: run against a folder without one (a mistyped --data),
 # they say so instead of starting an empty memory in it.
-NEEDS_MEMORY = {"context", "search", "check", "reindex", "usage", "backup", "watch-release", "watch-size", "panel"}
+NEEDS_MEMORY = {"context", "search", "check", "repair", "reindex", "usage", "backup", "watch-release", "watch-size", "panel"}
 # Commands that only read the notes: they seed nothing and commit nothing, so an edit made by hand stays
 # an uncommitted edit.
-READS_ONLY = {"context", "search", "check", "reindex", "usage"}
+READS_ONLY = {"context", "search", "check", "repair", "reindex", "usage"}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -83,6 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     z.add_argument("--title", required=True, help="title of the thread to open")
     z.add_argument("--body", default="", help="what to do, written into the thread")
 
+    sub.add_parser("repair", help="reconcile note history and search without replaying writes")
     sub.add_parser("backup", help="push the vault history to its `backup` git remote (run on a timer)")
 
     u = sub.add_parser("usage", help="what the memory handed out lately")
@@ -244,6 +245,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"no note contains: {', '.join(absent)}")
     elif a.cmd == "check":
         return run_check(store, a.what, a.args)
+    elif a.cmd == "repair":
+        store.repair()
+        print("note history and search reconciled")
     elif a.cmd == "reindex":
         store.index.db.execute("DELETE FROM files")
         store.index.db.commit()

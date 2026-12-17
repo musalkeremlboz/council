@@ -15,6 +15,7 @@ import sqlite3
 import subprocess
 from pathlib import Path
 
+from .._process import run_hidden
 from .. import check
 from ..learn import is_skill
 from ..store import Store
@@ -203,7 +204,7 @@ def _log(store: Store, since: float) -> list[dict] | None:
     stamp = dt.datetime.fromtimestamp(max(since, 0), dt.timezone.utc).isoformat()
     env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(store.vault.parent), "GIT_TERMINAL_PROMPT": "0"}
     try:
-        r = subprocess.run(["git", "-C", str(store.vault), "log", f"--since={stamp}", "--format=@%at %H",
+        r = run_hidden(["git", "-C", str(store.vault), "log", f"--since={stamp}", "--format=@%at %H",
                             "--name-status", "--", "*.md"], capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=GIT_TIMEOUT, env=env)
     except (OSError, subprocess.SubprocessError):
@@ -244,7 +245,7 @@ def first_change(store: Store) -> float | None:
     the lookup stays one short git call however long the history is."""
     env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(store.vault.parent), "GIT_TERMINAL_PROMPT": "0"}
     try:
-        r = subprocess.run(["git", "-C", str(store.vault), "log", "--max-parents=0", "--format=%at", "HEAD", "--"],
+        r = run_hidden(["git", "-C", str(store.vault), "log", "--max-parents=0", "--format=%at", "HEAD", "--"],
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=GIT_TIMEOUT,
                            env=env)
     except (OSError, subprocess.SubprocessError):
@@ -257,7 +258,7 @@ def vault_head(store: Store) -> str | None:
     """The commit the vault's HEAD names, or None when there is none. git is asked for the commit id only."""
     env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(store.vault.parent), "GIT_TERMINAL_PROMPT": "0"}
     try:
-        r = subprocess.run(["git", "-C", str(store.vault), "rev-parse", "--verify", "-q", "HEAD"], capture_output=True,
+        r = run_hidden(["git", "-C", str(store.vault), "rev-parse", "--verify", "-q", "HEAD"], capture_output=True,
                            text=True, encoding="utf-8", errors="replace", timeout=GIT_TIMEOUT, env=env)
     except (OSError, subprocess.SubprocessError):
         return None

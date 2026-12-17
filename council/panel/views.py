@@ -421,7 +421,8 @@ def health(data_dir, now: dt.datetime, sampler) -> dict:
                    if a is not None and s is not None and not (a and s)]
     with _memory(data_dir) as store:
         alike = _similar(store, data_dir, reader.vault_head(store))
-    return {"summary": summary, "days": sampler.days(now), "runs": runs, "missing": missing, "similar": alike}
+        memory = store.diagnostics()
+    return {"memory": memory, "summary": summary, "days": sampler.days(now), "runs": runs, "missing": missing, "similar": alike}
 
 
 # ---------- notes ----------

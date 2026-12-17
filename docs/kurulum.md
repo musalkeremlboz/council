@@ -69,8 +69,8 @@ Bu bilgisayar zaten başka bir COUNCIL hafızasına bağlıysa kurulum hiçbir �
 Windows'ta kurulum `council` komutunu kullanıcının PATH'ine ekler: kurulumdan sonra açılan her terminalde `council` yazmak yeter. Kurulumu yapan pencerede komut henüz bulunmaz; orada tam yolu kullan: `%USERPROFILE%\.council\venv\Scripts\council.exe`.
 
 ```text
-version      0.4.0
-service      running on http://127.0.0.1:8765 (0.4.0)
+version      0.4.1
+service      running on http://127.0.0.1:8765 (0.4.1)
 hooks        installed
 auto-update  on
 notes        /Users/sen/.council/vault

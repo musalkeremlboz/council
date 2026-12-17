@@ -14,11 +14,13 @@ import json
 import os
 import re
 import subprocess
+import sqlite3
 import time
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from .index import Index
+from ._process import run_hidden
+from .index import Index, note_files
 
 try:
     import fcntl
@@ -96,14 +98,16 @@ class Store:
         self._lock_path = self.data / ".write.lock"
         self.index = Index(self.data / "index.sqlite3")
         if readonly:
-            self.index.sync(self.vault)
+            with self._locked():
+                self.index.sync(self.vault)
             return
-        self._ensure_git()
-        for name, text in SEED.items():
-            if not (self.vault / name).exists():
-                (self.vault / name).write_text(text, encoding="utf-8")
-        self.index.sync(self.vault)
-        self._commit("seed")
+        with self._locked():
+            self._ensure_git()
+            for name, text in SEED.items():
+                if not (self.vault / name).exists():
+                    (self.vault / name).write_text(text, encoding="utf-8")
+            self.index.sync(self.vault)
+            self._recover("seed")
 
     # ---------- paths ----------
     def resolve(self, path: str) -> tuple[str, Path]:
@@ -143,19 +147,107 @@ class Store:
 
     def _git(self, *args: str) -> subprocess.CompletedProcess:
         # git writes UTF-8; without an explicit encoding Windows decodes it with the system code page
-        return subprocess.run(["git", "-C", str(self.vault), *args], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace")
+        try:
+            return run_hidden(["git", "-C", str(self.vault), *args], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=30,
+                              env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_LITERAL_PATHSPECS": "1",
+                                   "GIT_OPTIONAL_LOCKS": "0", "GIT_CEILING_DIRECTORIES": str(self.data)})
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise StoreError(f"git {args[0]} unavailable or timed out") from exc
+
+    def _checked(self, *args: str) -> str:
+        result = self._git(*args)
+        if result.returncode:
+            raise StoreError(f"git {args[0]} failed (exit {result.returncode})")
+        return result.stdout
 
     def _ensure_git(self) -> None:
         if not (self.vault / ".git").exists():
-            self._git("init", "-q")
-            self._git("config", "user.name", "council")
-            self._git("config", "user.email", "council@localhost")
+            self._checked("init", "-q")
+            self._checked("config", "user.name", "council")
+            self._checked("config", "user.email", "council@localhost")
 
-    def _commit(self, message: str) -> None:
-        self._git("add", "-A")
-        if self._git("diff", "--cached", "--quiet").returncode != 0:
-            self._git("commit", "-q", "-m", message)
+    def _commit(self, message: str, *paths: str) -> None:
+        if not paths:
+            return
+        # Both the diff and the commit must exclude unrelated staged changes.
+        # A staged deletion has already left the index. Adding it twice fails.
+        stage = list(paths)
+        if any(not (self.vault / path).exists() for path in paths):
+            deleted = set(self._checked("diff", "--cached", "--diff-filter=D", "--name-only", "-z",
+                                        "--no-renames", "--", *paths).split("\0"))
+            stage = [path for path in paths if path not in deleted or (self.vault / path).exists()]
+        if stage:
+            self._checked("add", "-A", "--", *stage)
+        code = self._git("diff", "--cached", "--quiet", "--", *paths).returncode
+        if code == 1:
+            self._checked("commit", "-q", "--only", "-m", message, "--", *paths)
+        elif code:
+            raise StoreError(f"git diff failed (exit {code})")
+
+    def _changes(self) -> list[str]:
+        status = self._checked("status", "--porcelain=v1", "-z", "--no-renames", "-uall")
+        return [item[3:] for item in status.split("\0") if item and item.endswith(".md")
+                and not any(part.startswith(".") for part in PurePosixPath(item[3:]).parts)
+                and not (self.vault / item[3:]).is_symlink()]
+
+    def _recover(self, message="sync notes") -> None:
+        # Reconcile manual edits and interrupted writes without replaying the original operation.
+        paths = self._changes()
+        while paths:
+            batch, size = [], 0
+            while paths and size < 12000:
+                path = paths.pop()
+                size += len(path.encode("utf-8")) + 4
+                batch.append(path)
+            self._commit(message, *batch)
+
+    def _finish(self, message, rel, content=None, removed=None):
+        failed = []
+        try:
+            if removed:
+                self.index.remove_file(removed)
+            if content is not None:
+                self.index.update_file(rel, content)
+        except (OSError, sqlite3.Error):
+            self.index.invalidate()
+            failed.append("index")
+        try:
+            paths = [removed] if removed else []
+            if content is not None:
+                paths.append(rel)
+            self._commit(message, *paths)
+        except StoreError as exc:
+            failed.append(f"history ({exc})")
+        if failed:
+            raise StoreError("Disk change saved. Do not repeat the write. Pending: " + ", ".join(failed)
+                             + ". Run council repair.")
+
+    def repair(self):
+        with self._locked():
+            changed = self.index.sync(self.vault)
+            self._recover()
+            return changed
+
+    def diagnostics(self):
+        """For the authenticated endpoint and CLI only. No paths, commands or note text."""
+        report = {"ok": False, "history": "unavailable", "index": "unavailable",
+                  "last_backup": (self._backup_status() or {}).get("last_ok")}
+        try:
+            report["last_commit"] = int(self._checked("log", "-1", "--format=%ct").strip())
+            report["history"] = "pending" if self._changes() else "ok"
+        except (StoreError, ValueError):
+            pass
+        try:
+            report["index_lag"] = self.index.lag(self.vault)
+            report["index"] = "pending" if report["index_lag"] else "ok"
+        except (OSError, sqlite3.Error):
+            pass
+        status = self._backup_status() or {}
+        report["backup"] = ("failed" if status.get("error") or self.backup_problem() else
+                            "ok" if status.get("last_ok") else "unknown")
+        report["ok"] = report["history"] == report["index"] == "ok" and report["backup"] != "failed"
+        return report
 
     # ---------- reads ----------
     def exists(self, path: str) -> bool:
@@ -170,14 +262,15 @@ class Store:
 
     def list(self, prefix: str = "") -> list[str]:
         prefix = prefix.strip().lstrip("/")
-        out = []
-        for f in sorted(self.vault.rglob("*.md")):
-            rel = f.relative_to(self.vault).as_posix()
-            if rel.startswith(".") or "/." in rel:
-                continue
-            if rel.startswith(prefix):
-                out.append(rel)
-        return out
+        paths = (f.relative_to(self.vault).as_posix() for f in note_files(self.vault))
+        return sorted(rel for rel in paths if rel.startswith(prefix))
+
+    def skill_paths(self):
+        for pattern in ("skills/*.md", "projects/*/skills/*.md"):
+            for f in sorted(self.vault.glob(pattern)):
+                rel = f.relative_to(self.vault)
+                if not any(part.startswith(".") for part in rel.parts) and not f.is_symlink() and f.is_file():
+                    yield rel.as_posix()
 
     # ---------- writes ----------
     def write(self, path: str, content: str, expected_sha: str = "", reason: str = "") -> Note:
@@ -224,8 +317,7 @@ class Store:
             if not full.is_file():
                 raise StoreError(f"note not found: {rel}")
             full.unlink()
-            self.index.remove_file(rel)
-            self._commit(reason or f"remove {rel}")
+            self._finish(reason or f"remove {rel}", rel, removed=rel)
 
     def move(self, src: str, dst: str, reason: str = "") -> Note:
         """Rename a note without changing its text; refuses to overwrite an existing note."""
@@ -239,9 +331,7 @@ class Store:
             text = src_full.read_text(encoding="utf-8")
             dst_full.parent.mkdir(parents=True, exist_ok=True)
             os.replace(src_full, dst_full)
-            self.index.remove_file(src_rel)
-            self.index.update_file(dst_rel, text)
-            self._commit(reason or f"move {src_rel} to {dst_rel}")
+            self._finish(reason or f"move {src_rel} to {dst_rel}", dst_rel, text, src_rel)
         return Note(dst_rel, text, sha_of(text))
 
     def _save(self, rel: str, full: Path, content: str, message: str) -> None:
@@ -249,8 +339,7 @@ class Store:
         tmp = full.with_name(f".{full.name}.tmp")
         tmp.write_text(content, encoding="utf-8")
         os.replace(tmp, full)
-        self.index.update_file(rel, content)
-        self._commit(message)
+        self._finish(message, rel, content)
 
     # ---------- structured writes ----------
     def upsert_session(self, session_id: str, label: str, body: str) -> Note:
@@ -332,19 +421,18 @@ class Store:
     # ---------- off-site backup ----------
     def backup(self) -> dict:
         """Push the vault history to the ``backup`` git remote and remember how it went."""
-        if BACKUP_REMOTE not in self._git("remote").stdout.split():
-            return {"ok": False, "error": f"no `{BACKUP_REMOTE}` git remote in the vault"}
         try:
+            if BACKUP_REMOTE not in self._checked("remote").split():
+                return {"ok": False, "error": f"no `{BACKUP_REMOTE}` git remote in the vault"}
             self._mirror()
-        except OSError:  # the notes are still worth pushing
-            pass
-        try:
-            r = subprocess.run(["git", "-C", str(self.vault), "push", "-q", BACKUP_REMOTE, "HEAD:refs/heads/main"],
+            r = run_hidden(["git", "-C", str(self.vault), "push", "-q", BACKUP_REMOTE, "HEAD:refs/heads/main"],
                                capture_output=True, text=True, encoding="utf-8", errors="replace",
                                timeout=120, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
             error = "" if r.returncode == 0 else (r.stderr.strip().splitlines() or ["push failed"])[-1][:200]
         except subprocess.TimeoutExpired:
             error = "push timed out"
+        except (StoreError, OSError) as exc:
+            error = str(exc) if isinstance(exc, StoreError) else "backup incomplete: file or git error"
         status = self._backup_status() or {"first_run": time.time(), "last_ok": None}
         status["error"] = error
         if not error:
@@ -357,19 +445,31 @@ class Store:
     def _mirror(self) -> None:
         """Bring the vault's copy of each mirrored data file in line with the file and commit that copy alone."""
         with self._locked():
+            self._recover()
             for name in MIRRORED:
                 src, rel = self.data / name, f"{MIRROR_DIR}/{name}"
                 dst = self.vault / rel
-                if not src.is_file() or (dst.is_file() and dst.read_bytes() == src.read_bytes()):
+                if not src.is_file():
                     continue
-                dst.parent.mkdir(exist_ok=True)
-                dst.write_bytes(src.read_bytes())
-                self._git("add", "--", rel)
-                self._git("commit", "-q", "-m", f"backup copy of {name}", "--", rel)
+                data = src.read_bytes()
+                if not dst.is_file() or dst.read_bytes() != data:
+                    dst.parent.mkdir(exist_ok=True)
+                    tmp = dst.with_suffix(".tmp")
+                    tmp.write_bytes(data)
+                    os.replace(tmp, dst)
+                # A previous attempt may have copied the bytes but failed to commit them.
+                self._commit(f"backup copy of {name}", rel)
 
     def _backup_status(self) -> dict | None:
         try:
-            return json.loads((self.data / "backup.json").read_text())
+            status = json.loads((self.data / "backup.json").read_text())
+            if not isinstance(status, dict):
+                return None
+            for key in ("first_run", "last_ok"):
+                stamp = status.get(key)
+                if stamp is not None and (type(stamp) not in (int, float) or not 0 <= stamp < 253402214400):
+                    return {"error": "invalid backup timestamp"}
+            return status
         except (OSError, ValueError):
             return None
 
