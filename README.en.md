@@ -138,6 +138,7 @@ The six parts of the outer ring on the cover are the six basic features of the s
 - **It updates itself.** When a new release is published it reaches you within a day.
 - **It is not tied to one agent.** The memory is in your files, not inside the agent. Any agent that speaks MCP can connect.
 - **One memory across devices.** Move it to a server and all your devices share the same notes. There is no folder to sync.
+- **Sessions carry across assistants.** Every session you start in Claude Code leaves a short record in the memory (title, time, folder, the first 200 characters of your first request); another assistant sees the recent ones when it starts and finds older ones by searching. The whole conversation never leaves your computer, and strings that look like secrets are removed before anything is sent. To turn it off: `"history": false`. [Details](docs/setup.md#sessions)
 - **It can be inspected.** Everything is plain text, every change stays in the history, and two agents cannot overwrite each other.
 
 ### Two ways to use it
@@ -164,7 +165,8 @@ COUNCIL was not written for one particular agent. Any agent that speaks MCP can 
 | **Claude Duet** | With the same custom connector as claude.ai. It names itself when it loads the memory. `council duet` gives the text to paste into a channel's instructions. | The connector is in use. Naming itself has not been tried with the app yet. Needs a [server setup](docs/setup.md#server). |
 | **OpenBot** | The tools come from OpenBot's own MCP list. `council openbot connect` wires the session events for its agents that run on Claude Code; its other agents load the memory with a tool call. Agents with "Local scripts" on can take work through the memory (council_agents, council_agent_send). | The hooks were tried on Linux. [Details (Turkish)](docs/tasarim/2026-11-30-openbot.md) Sending work was tried by hand on a Linux server. |
 | **Hermes**, **Antigravity** | Through the MCP tools | In use |
-| **Codex**, **Gemini CLI** | Through the MCP tools. Setup brings in the memory files they keep. | The import works. The connection has not been tried yet. |
+| **Codex** | Through the MCP tools. Connects with one command (`council connect codex`). Sees the recent sessions of your other agents when it starts. Setup brings in the memory files it keeps. | The import works. The connection has not been tried with a real Codex yet. |
+| **Gemini CLI** | Through the MCP tools. Setup brings in the memory files it keeps. | The import works. The connection has not been tried yet. |
 | **Other agents that speak MCP** | The agent connects itself with the step in [the instructions](INSTALL.md) | Not tried |
 
 If your agent is not listed and speaks MCP, you can paste the setup sentence to it as well. If something does not work, [report it](https://github.com/musalkeremlboz/council/issues).

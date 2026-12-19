@@ -37,7 +37,7 @@ Setup needs no administrator rights and does four things:
 
 1. **Memory.** Puts COUNCIL in the `~/.council` folder with its own Python environment. Your notes are in `~/.council/vault/`. It brings in the agent memory already on your computer ([details](#import)).
 2. **Service.** Starts the memory service on `127.0.0.1:8765`. The service starts by itself when you log in and can be reached only from this computer.
-3. **Claude Code.** Connects the hooks (small scripts Claude Code runs by itself at set moments) and the MCP tools. It keeps your other settings in `~/.claude/settings.json` and `~/.claude.json`, and saves a copy of each with the extension `.before-council` before changing it.
+3. **Claude Code.** Connects the hooks (small scripts Claude Code runs by itself at set moments) and the MCP tools. It keeps your other settings in `~/.claude/settings.json` and `~/.claude.json`, and saves a copy of each with the extension `.before-council` before changing it. It also sends a short record of each session you have started so far ([details](#sessions)), and connects Codex if there is a `~/.codex` folder on this computer ([details](#codex)).
 4. **Updates.** Turns on the daily update check ([details](#updates)).
 
 When it is done, open a new Claude Code session.
@@ -175,6 +175,8 @@ On every computer where you use Claude Code:
 
 `timezone` is optional. It keeps the time written into notes right on a machine set to another time zone.
 
+`history` is optional. `false` stops this computer from sending session records ([details](#sessions)); any other value, or a missing key, leaves it on. `council sessions off` writes it for you.
+
 `delegation` is optional and sets which model sub-agents run on. Values: `enforce` (the default), `advise`, `off`. `enforce`: a short directive is added to the context at the start of a session (when to hand work off, how to brief a worker and check its result) and sub-agents run at most one tier below the session's own model; the hook lowers a higher model if one is asked for. `advise`: only the directive is added, no model is changed. `off`: neither. Any other value, or a missing key, counts as `enforce`.
 
 **Hook script.**
@@ -182,8 +184,12 @@ On every computer where you use Claude Code:
 ```sh
 mkdir -p ~/.council
 curl -fsSL https://raw.githubusercontent.com/musalkeremlboz/council/main/council/hook.py -o ~/.council/hook.py
+curl -fsSL https://raw.githubusercontent.com/musalkeremlboz/council/main/council/transfer.py -o ~/.council/transfer.py
+curl -fsSL https://raw.githubusercontent.com/musalkeremlboz/council/main/council/codex_link.py -o ~/.council/codex_link.py
 chmod 600 ~/.config/council/config.json
 ```
+
+The hook is three files that sit next to each other: `hook.py` does the work at the three moments of a session, `transfer.py` makes the session records ([details](#sessions)) and `codex_link.py` connects Codex ([details](#codex)). The hook still works if the other two are missing; it then says which part is missing when you ask for `sessions` or `connect`.
 
 **Registering the hooks.** Add these to the `hooks` section of `~/.claude/settings.json`. If the file has other hooks, do not remove them; add these next to them.
 
@@ -250,15 +256,42 @@ The connector also appears in the desktop and phone apps signed in to the same a
 
 Claude Duet uses the same connector. Run `council duet` (or `council duet PROJECT` for one project's channel) and paste the text it prints into the channel's instructions. The text is plain; it tells Duet to name itself when it loads the memory and to read reminders from the note.
 
+<a id="codex"></a>
 ### Connect ChatGPT and Codex
 
-Codex (also the one inside the ChatGPT desktop app) connects with one command; it opens COUNCIL's sign-in page, where you enter the owner password and approve:
+Codex (also the one inside the ChatGPT desktop app) connects in one of two ways, depending on where your memory is.
+
+**Memory on this computer.** Nothing to do: `council install` connects Codex by itself when there is a `~/.codex` folder. If you installed Codex later, say this to your agent, or run the command below yourself:
+
+```text
+Connect Codex to my COUNCIL memory.
+```
+
+```sh
+python3 ~/.council/hook.py connect codex
+```
+
+It writes the connection, with the access key, into Codex's `~/.codex/config.toml` (the file is made readable by you only) and a marked block into `~/.codex/AGENTS.md`. The block tells Codex to load the memory at the start of every conversation and never contains the key. Each file is saved once as `<name>.before-council` before the first change. `council uninstall` takes back only what it added.
+
+**Memory on a server.** Say this to your agent, or run the command yourself:
+
+```text
+Connect Codex to my COUNCIL memory on the server.
+```
+
+```sh
+python3 ~/.council/hook.py connect codex
+```
+
+No key is written on this computer. The command prints the one sign-in command to run next; it opens COUNCIL's sign-in page, where you enter the owner password and approve:
 
 ```bash
 codex mcp add council --url https://your-domain/mcp
 ```
 
-It has no hook here, so it must load the memory itself. Add a line to `~/.codex/AGENTS.md` telling it to call the `council_context` tool at the start of every conversation.
+Either way, `AGENTS.md` makes up for the missing hook: Codex calls the `council_context` tool itself at the start of a conversation.
+
+A setup you made by hand is left as it is. The command says what it found and changes nothing; `--force` points a COUNCIL server set to another address at this memory, and `--replace` puts the managed block in place of COUNCIL instructions you wrote in `AGENTS.md` yourself.
 
 On the web, ChatGPT takes a custom MCP server on its [Plugins](https://chatgpt.com/plugins) page, with the same address. This way has not been tried yet.
 
@@ -350,9 +383,65 @@ The panel's address is `https://your-domain/panel/`. Behind a proxy, the `Host` 
 | `council usage --days 7` | Summarizes what the memory handed out lately |
 | `council backup` | Pushes the notes to the remote named `backup` |
 | `council panel` | Runs the read-only monitoring panel (`--host`, `--port`, `--base-path`, `--service-url`) |
+| `council sessions sync` | Sends the records of your new sessions (`--dry-run` only says what it would send); `list`, `show ID`, `off` and `on` are the other parts ([details](#sessions)) |
+| `council connect codex` | Connects Codex to this memory (`--force`, `--replace`) ([details](#codex)) |
 | `council duet [PROJECT]` | Prints the plain text to paste into a Claude Duet channel's instructions (`--lang tr` for Turkish); needs no memory folder |
 
 The data folder is `~/.council` by default. For another folder use `--data FOLDER` or `COUNCIL_DATA`.
+
+<a id="sessions"></a>
+## Sessions across assistants
+
+Every session you start in Claude Code leaves a short record in the memory, in `history/<year>-<month>.md`. Another assistant, Codex first, sees the recent ones when it starts and can find older ones by searching.
+
+**What is recorded:** the session's title, when it started (and ended), the folder and branch, your first request cut to 200 characters, and the command that opens the whole conversation on the computer it ran on. Strings that look like secrets (keys, passwords) are replaced with `[hidden]` on your computer, before anything is sent. Only sessions you started and typed into get a record.
+
+**What never leaves the computer:** the conversation itself: the assistant's words, tool output and file contents. Nothing uploads it. `sessions show` prints it from the files on this computer.
+
+**When it runs:**
+
+1. Once for everything so far: `council install` and `connect codex` do it, or you run `sessions sync`.
+2. At a session's first reply: the record rides on a request the hook already makes.
+3. In the background when a session starts, for whatever was missed.
+
+The hook never fails or slows a reply because of it.
+
+**What another assistant sees:** at its start, a section `Other assistants' sessions` with at most 5 lines, from the last 14 days. In search, notes come first and at most 2 records follow; searching with `path="history/"` finds older ones.
+
+**To look first, say:**
+
+```text
+Show me what COUNCIL would send about my sessions, without sending anything.
+```
+
+```sh
+python3 ~/.council/hook.py sessions sync --dry-run
+```
+
+**To read one whole conversation on this computer, say:**
+
+```text
+Show me the COUNCIL session that starts with 3f9a1c2e.
+```
+
+```sh
+python3 ~/.council/hook.py sessions list
+python3 ~/.council/hook.py sessions show 3f9a1c2e
+```
+
+`list` gives your sessions on this computer, newest first, each with the start of its id. `show` takes 8 or more characters of it. A record from another computer says which computer holds the conversation.
+
+**To turn it off, say:**
+
+```text
+Stop sending my session records from this computer to COUNCIL.
+```
+
+```sh
+python3 ~/.council/hook.py sessions off
+```
+
+This writes `"history": false` into `~/.config/council/config.json` and turns every moment above off; `sessions on` turns it back on. With the package installed, `council sessions …` (also `council oturumlar …`) does the same as `python3 ~/.council/hook.py sessions …`.
 
 ## Troubleshooting
 

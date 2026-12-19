@@ -138,7 +138,8 @@ Kapaktaki dış halkanın altı parçası sistemin altı temel özelliğidir.
 - **Kendini günceller.** Yeni sürüm yayınlandığında bir gün içinde sana ulaşır.
 - **Yardımcıya bağlı değildir.** Hafıza yardımcının içinde değil, senin dosyalarındadır. MCP konuşan her yardımcı bağlanır.
 - **Cihazlar arasında tek hafıza.** Sunucuya taşıdığında bütün cihazların aynı notları paylaşır. Eşitlenecek klasör yoktur.
-- **Denetlenebilir.** Her şey düz metindir, her değişiklik geçmişte durur, iki yardımcı birbirinin üstüne yazamaz.
+- **Oturumların yardımcılar arasında geçer.** Claude Code'da başlattığın her oturumun kısa bir kaydı (başlık, saat, klasör, ilk isteğinin ilk 200 karakteri) hafızaya girer; başka bir yardımcı başlarken son kayıtları görür, eskilerini arayarak bulur. Konuşmanın tamamı bilgisayarından çıkmaz, gizli görünen yazılar gönderilmeden silinir. Kapatmak için `"history": false`. [Ayrıntı](docs/kurulum.md#oturumlar)
+- **Denetlenebilir. Her şey düz metindir, her değişiklik geçmişte durur, iki yardımcı birbirinin üstüne yazamaz.
 
 ### İki kullanım biçimi
 
@@ -164,7 +165,8 @@ COUNCIL belirli bir yardımcı için yazılmadı. MCP konuşan her yardımcı ba
 | **Claude Duet** | claude.ai ile aynı özel bağlayıcıyla. Hafızayı yüklerken kendini tanıtır. Kanal yönergesine yapıştırılacak metni `council duet` verir. | Bağlayıcı kullanılıyor. Kendini tanıtma uygulamayla henüz denenmedi. [Sunucu kurulumu](docs/kurulum.md#sunucu) ister. |
 | **OpenBot** | Araçlar OpenBot'un kendi MCP listesinden gelir. Claude Code ile çalışan ajanlarına oturum olaylarını `council openbot connect` bağlar; öteki ajanları hafızayı bir araç çağrısıyla yükler. "Local scripts" açık ajanlarına hafıza üzerinden iş gönderilebilir (council_agents, council_agent_send). | Kancalar Linux'ta denendi. [Ayrıntı](docs/tasarim/2026-11-30-openbot.md) İş gönderme Linux sunucuda elle denendi. |
 | **Hermes**, **Antigravity** | MCP araçlarıyla | Kullanılıyor |
-| **Codex**, **Gemini CLI** | MCP araçlarıyla. Kurulum, tuttukları hafıza dosyalarını içeri alır. | İçe aktarma çalışıyor. Bağlantı henüz denenmedi. |
+| **Codex** | MCP araçlarıyla. Tek komutla bağlanır (`council connect codex`). Öteki yardımcılarındaki son oturumları açılışta görür. Kurulum, tuttuğu hafıza dosyalarını içeri alır. | İçe aktarma çalışıyor. Bağlantı henüz gerçek bir Codex'le denenmedi. |
+| **Gemini CLI** | MCP araçlarıyla. Kurulum, tuttuğu hafıza dosyalarını içeri alır. | İçe aktarma çalışıyor. Bağlantı henüz denenmedi. |
 | **MCP konuşan diğer yardımcılar** | Yardımcı, [yönergedeki](INSTALL.md) adımla kendini bağlar | Denenmedi |
 
 Yardımcın listede yoksa ve MCP konuşuyorsa kurulum cümlesini ona da yapıştırabilirsin. Çalışmayan bir şey görürsen [bildir](https://github.com/musalkeremlboz/council/issues).

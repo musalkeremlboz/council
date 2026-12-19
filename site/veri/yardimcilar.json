@@ -49,8 +49,8 @@
   {
     "ad": "Codex",
     "destek": {
-      "tr": "MCP üzerinden bağlanır. Kurulum mevcut hafıza dosyalarını içeri alır.",
-      "en": "Connect over MCP. Setup imports existing memory files."
+      "tr": "Tek komutla bağlanır. Öteki yardımcılarındaki son oturumları açılışta görür.",
+      "en": "Connects with one command. Sees the recent sessions of your other assistants when it starts."
     },
     "durum": "kullanımda",
     "logolar": [

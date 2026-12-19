@@ -37,7 +37,7 @@ Kurulum yönetici yetkisi istemez ve dört iş yapar:
 
 1. **Hafıza.** COUNCIL'i `~/.council` klasörüne, kendi Python ortamıyla kurar. Notların `~/.council/vault/` klasöründe durur. Bilgisayarında var olan yardımcı hafızasını içeri alır ([ayrıntı](#aktarim)).
 2. **Servis.** Hafıza servisini `127.0.0.1:8765` adresinde başlatır. Servis oturum açtığında kendiliğinden çalışır ve yalnız bu bilgisayardan erişilir.
-3. **Claude Code.** Hook'ları (Claude Code'un belirli anlarda kendiliğinden çalıştırdığı küçük betikler) ve MCP araçlarını bağlar. `~/.claude/settings.json` ve `~/.claude.json` dosyalarındaki öteki ayarlarını korur. Değiştirmeden önce `.before-council` uzantılı birer yedek alır.
+3. **Claude Code.** Hook'ları (Claude Code'un belirli anlarda kendiliğinden çalıştırdığı küçük betikler) ve MCP araçlarını bağlar. `~/.claude/settings.json` ve `~/.claude.json` dosyalarındaki öteki ayarlarını korur. Değiştirmeden önce `.before-council` uzantılı birer yedek alır. Şimdiye kadar başlattığın oturumların da kısa birer kaydını gönderir ([ayrıntı](#oturumlar)); bilgisayarında bir `~/.codex` klasörü varsa Codex'i de bağlar ([ayrıntı](#codex)).
 4. **Güncelleme.** Günlük güncelleme denetimini açar ([ayrıntı](#guncelleme)).
 
 Bittiğinde yeni bir Claude Code oturumu aç.
@@ -175,6 +175,8 @@ Claude Code kullandığın her bilgisayarda:
 
 `timezone` isteğe bağlıdır. Notlara yazılan saatin, saat dilimi farklı bir makinede de doğru çıkmasını sağlar.
 
+`history` isteğe bağlıdır. `false` olursa bu bilgisayar oturum kayıtlarını göndermez ([ayrıntı](#oturumlar)); başka bir değer ya da eksik anahtar bunu açık bırakır. `council sessions off` bunu senin için yazar.
+
 `delegation` isteğe bağlıdır ve alt ajanların hangi modelle çalışacağını belirler. Değerler: `enforce` (varsayılan), `advise`, `off`. `enforce`: oturum başında bağlama kısa bir yönerge eklenir (işi ne zaman devredeceği, nasıl yönlendirip kontrol edeceği) ve alt ajanlar oturumun modelinden en çok bir kademe aşağıda çalışır; hook daha yüksek bir model istenirse onu düşürür. `advise`: yalnız yönerge eklenir, modele dokunulmaz. `off`: ikisi de kapalıdır. Bunların dışındaki bir değer ya da eksik anahtar `enforce` sayılır.
 
 **Hook betiği.**
@@ -182,8 +184,12 @@ Claude Code kullandığın her bilgisayarda:
 ```sh
 mkdir -p ~/.council
 curl -fsSL https://raw.githubusercontent.com/musalkeremlboz/council/main/council/hook.py -o ~/.council/hook.py
+curl -fsSL https://raw.githubusercontent.com/musalkeremlboz/council/main/council/transfer.py -o ~/.council/transfer.py
+curl -fsSL https://raw.githubusercontent.com/musalkeremlboz/council/main/council/codex_link.py -o ~/.council/codex_link.py
 chmod 600 ~/.config/council/config.json
 ```
+
+Hook yan yana duran üç dosyadır: `hook.py` bir oturumun üç anında işi yapar, `transfer.py` oturum kayıtlarını hazırlar ([ayrıntı](#oturumlar)), `codex_link.py` Codex'i bağlar ([ayrıntı](#codex)). Diğer ikisi yoksa hook yine çalışır; `sessions` ya da `connect` istenince hangi parçanın eksik olduğunu söyler.
 
 **Hook kaydı.** `~/.claude/settings.json` dosyasındaki `hooks` bölümüne şunları ekle. Dosyada başka hook'lar varsa onları silme, yanlarına ekle.
 
@@ -250,15 +256,42 @@ Bağlayıcı aynı hesapla açtığın masaüstü ve telefon uygulamalarında da
 
 Claude Duet de aynı bağlayıcıyı kullanır. `council duet` komutunu çalıştır (bir projenin kanalı için `council duet PROJE`) ve çıkan metni kanalın yönergesine yapıştır. Metin düz yazıdır; Duet'e hafızayı yüklerken kendini tanıtmasını ve hatırlatmaları nottan okumasını söyler.
 
+<a id="codex"></a>
 ### ChatGPT'yi ve Codex'i bağla
 
-Codex (ChatGPT masaüstü uygulamasının içindeki de) tek komutla bağlanır; komut COUNCIL'in giriş sayfasını açar, sahip şifresini girip onaylarsın:
+Codex (ChatGPT masaüstü uygulamasının içindeki de) hafızanın nerede olduğuna göre iki yoldan biriyle bağlanır.
+
+**Hafıza bu bilgisayarda.** Yapacak bir şey yok: `~/.codex` klasörü varsa `council install` Codex'i kendiliğinden bağlar. Codex'i sonradan kurduysan yardımcına şunu söyle ya da aşağıdaki komutu kendin çalıştır:
+
+```text
+Codex'i COUNCIL hafızama bağla.
+```
+
+```sh
+python3 ~/.council/hook.py connect codex
+```
+
+Komut bağlantıyı, erişim anahtarıyla birlikte, Codex'in `~/.codex/config.toml` dosyasına (dosya yalnız senin okuyabileceğin hâle getirilir) ve `~/.codex/AGENTS.md` dosyasına işaretli bir blok olarak yazar. Blok Codex'e her konuşmanın başında hafızayı yüklemesini söyler; anahtarı hiç içermez. Her dosya ilk değişiklikten önce bir kez `<ad>.before-council` adıyla yedeklenir. `council uninstall` yalnız kendi eklediklerini geri alır.
+
+**Hafıza bir sunucuda.** Yardımcına şunu söyle ya da komutu kendin çalıştır:
+
+```text
+Codex'i sunucudaki COUNCIL hafızama bağla.
+```
+
+```sh
+python3 ~/.council/hook.py connect codex
+```
+
+Bu bilgisayara anahtar yazılmaz. Komut, ardından çalıştırman gereken tek giriş komutunu yazdırır; komut COUNCIL'in giriş sayfasını açar, sahip şifresini girip onaylarsın:
 
 ```bash
 codex mcp add council --url https://alan-adin/mcp
 ```
 
-Hook olmadığı için hafızayı kendisi yüklemelidir. `~/.codex/AGENTS.md` dosyasına, her konuşmanın başında `council_context` aracını çağırmasını söyleyen bir satır ekle.
+İki durumda da `AGENTS.md` hook'un eksikliğini giderir: Codex, bir konuşmanın başında `council_context` aracını kendisi çağırır.
+
+Elle kurduğun bir düzene dokunulmaz. Komut ne bulduğunu söyler, hiçbir şeyi değiştirmez; `--force` başka bir adrese ayarlı COUNCIL sunucusunu bu hafızaya çevirir, `--replace` `AGENTS.md` içinde elle yazdığın COUNCIL yönergelerinin yerine yönetilen bloğu koyar.
 
 ChatGPT'nin web sürümünde özel MCP sunucusu [Plugins](https://chatgpt.com/plugins) sayfasından, aynı adresle eklenir. Bu yol henüz denenmedi.
 
@@ -350,9 +383,65 @@ Panelin adresi `https://alan-adin/panel/` olur. Bir vekil sunucunun arkasında `
 | `council usage --days 7` | Hafızanın son günlerde neyi verdiğini özetler |
 | `council backup` | Notları `backup` adlı uzak depoya gönderir |
 | `council panel` | Salt okunur izleme panelini çalıştırır (`--host`, `--port`, `--base-path`, `--service-url`) |
+| `council sessions sync` | Yeni oturumlarının kayıtlarını gönderir (`--dry-run` yalnız ne göndereceğini söyler); `list`, `show NO`, `off` ve `on` öteki parçalarıdır ([ayrıntı](#oturumlar)) |
+| `council connect codex` | Codex'i bu hafızaya bağlar (`--force`, `--replace`) ([ayrıntı](#codex)) |
 | `council duet [PROJE]` | Claude Duet kanalının yönergesine yapıştırılacak düz metni yazdırır (`--lang tr` Türkçe); hafıza klasörü istemez |
 
 Veri klasörü varsayılan olarak `~/.council` olur. Başka bir klasör için `--data KLASÖR` ya da `COUNCIL_DATA`.
+
+<a id="oturumlar"></a>
+## Oturumlar yardımcılar arasında
+
+Claude Code'da başlattığın her oturum hafızada, `history/<yıl>-<ay>.md` dosyasında kısa bir kayıt bırakır. Başka bir yardımcı, önce Codex, başlarken son kayıtları görür; eskilerini arayarak bulur.
+
+**Ne kaydedilir:** oturumun başlığı, başlangıç (ve bitiş) saati, klasör ve dal (branch: çalışılan sürüm kolu), ilk isteğin en çok 200 karaktere kesilmiş hâli ve konuşmanın tamamını, çalıştığı bilgisayarda açan komut. Gizli anahtar ya da şifreye benzeyen yazılar, bir şey gönderilmeden önce senin bilgisayarında `[hidden]` ile değiştirilir. Yalnız senin başlatıp yazdığın oturumlar kayıt alır.
+
+**Bilgisayardan hiç çıkmayan:** konuşmanın kendisi; yardımcının sözleri, araç çıktıları ve dosya içerikleri. Hiçbir şey yüklenmez. `sessions show` konuşmayı bu bilgisayardaki dosyalardan yazdırır.
+
+**Ne zaman çalışır:**
+
+1. Şimdiye kadarki her şey için bir kez: `council install` ve `connect codex` bunu yapar, ya da sen `sessions sync` çalıştırırsın.
+2. Bir oturumun ilk cevabında: kayıt, hook'un zaten yaptığı bir isteğe eklenir.
+3. Oturum başlarken arka planda, kaçırılanlar için.
+
+Hook bu yüzden hiçbir cevabı bozmaz ya da yavaşlatmaz.
+
+**Başka bir yardımcının gördüğü:** başlarken, son 14 günden en çok 5 satırlık bir `Other assistants' sessions` bölümü. Aramada önce notlar gelir, ardından en çok 2 kayıt; `path="history/"` ile aramak eskileri bulur.
+
+**Önce bakmak için şunu söyle:**
+
+```text
+COUNCIL'in oturumlarım hakkında ne göndereceğini, hiçbir şey göndermeden göster.
+```
+
+```sh
+python3 ~/.council/hook.py sessions sync --dry-run
+```
+
+**Bir konuşmanın tamamını bu bilgisayarda okumak için şunu söyle:**
+
+```text
+3f9a1c2e ile başlayan COUNCIL oturumunu göster.
+```
+
+```sh
+python3 ~/.council/hook.py sessions list
+python3 ~/.council/hook.py sessions show 3f9a1c2e
+```
+
+`list` bu bilgisayardaki oturumlarını, yeniden eskiye, her birinin numarasının başıyla gösterir. `show` bu numaranın 8 ya da daha çok karakterini ister. Başka bir bilgisayardan gelen kayıt, konuşmanın hangi bilgisayarda durduğunu söyler.
+
+**Kapatmak için şunu söyle:**
+
+```text
+Bu bilgisayardan COUNCIL'e oturum kaydı göndermeyi durdur.
+```
+
+```sh
+python3 ~/.council/hook.py sessions off
+```
+
+Bu, `~/.config/council/config.json` dosyasına `"history": false` yazar ve yukarıdaki üç anı da kapatır; `sessions on` yeniden açar. Paket kuruluysa `council sessions …` (kısa adı `council oturumlar …`), `python3 ~/.council/hook.py sessions …` ile aynı işi yapar.
 
 ## Sorun giderme
 
