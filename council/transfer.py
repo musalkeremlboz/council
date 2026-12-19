@@ -51,7 +51,8 @@ _SECRETS = [
     (re.compile(r"\beyJ[A-Za-z0-9_\-]*\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+"), HIDDEN),  # a JWT
     (re.compile(r"(?i)\b(Bearer\s+)\S+"), r"\1" + HIDDEN),
     (re.compile(r"(://[^\s/:@]+:)[^\s/@]+@"), r"\1" + HIDDEN + "@"),  # the password in a URL
-    (re.compile(r"(?i)\b(password|passwd|şifre|sifre|parola|token|secret|api[ _]?key|anahtar)(\s*[:=]\s*)\S+"),
+    # The keyword may follow ``_``, as in an environment variable (``DB_PASSWORD=``), but not a letter or digit.
+    (re.compile(r"(?i)(?<![^\W_])(password|passwd|şifre|sifre|parola|token|secret|api[ _]?key|anahtar)(\s*[:=]\s*)\S+"),
      r"\1\2" + HIDDEN),
 ]
 _RUN = re.compile(r"[A-Za-z0-9+/=_\-]+")

@@ -126,6 +126,7 @@ def test_mask_hides_what_looks_like_a_secret(secret):
     "AKIAABCDEFGHIJKLMNOP", "AIza" + "B" * 35, "eyJhbGciOi.eyJzdWIiOi.c2lnbmF0dXJl",
     "-----BEGIN RSA PRIVATE KEY-----\nMIIEow\nabc\n-----END RSA PRIVATE KEY-----",
     "token: zz9", "api key = qq7", "xoxb-1234567890-abc", "github_pat_11AAbb22", "Zm9v" * 9 + "YmFy+/==",
+    "DB_PASSWORD=hunter2", "export GITHUB_TOKEN=abc123", "OPENAI_API_KEY=sk-ab", "my_secret: q1w2e3",
 ])
 def test_mask_knows_the_other_kinds(secret):
     masked = transfer.mask(f"önce {secret} sonra")
