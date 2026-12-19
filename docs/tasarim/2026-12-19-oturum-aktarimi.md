@@ -1,6 +1,6 @@
 # Oturum aktarımı: bir yardımcıda yapılan oturumlar ötekinde de görünür
 
-**Durum:** onay bekliyor. Proje sahibi isteği ve iki kararı sohbette verdi (2026-12-19): oturumlar "COUNCIL üzerinden" görünecek (15:46), aktarım "sürekli olsun" (15:50). Yapım yolu ve "Claude'un kararı" diye işaretli ayrıntılar Claude'a aittir; sahip bunları henüz onaylamadı.
+**Durum:** onaylandı. Proje sahibi isteği ve iki kararı sohbette verdi (2026-12-19): oturumlar "COUNCIL üzerinden" görünecek (15:46), aktarım "sürekli olsun" (15:50). Tasarımı bloklarla ve Claude'un altı kararının listesiyle gördü; 16:01, "Onaylıyorum" (soru: "Bu tasarımı onaylıyor musun?"). "Claude'un kararı" diye işaretli ayrıntılar Claude'a aittir.
 
 ## Niyet
 
