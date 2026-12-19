@@ -141,10 +141,12 @@ def test_records_stay_out_of_the_notes_added_to_a_message(api):
 def test_search_puts_records_after_notes_and_gives_two(api):
     c, store, mcp = api
     store.write("notes/kazan.md", "# Kazan\n\nkazandibi tarifi.\n")
-    post(c, *[record(n, title=f"kazandibi {n}") for n in range(1, 5)])
+    records = [record(n, title=f"kazandibi {n}") for n in range(1, 5)]
+    post(c, *records)
     hits = tool(mcp, "council_search", query="kazandibi")["hits"]
-    assert hits[0]["path"] == "notes/kazan.md"
-    assert [h["path"] for h in hits[1:]] == ["history/" + f"{dt.datetime.now():%Y-%m}.md"] * 2
+    assert hits[0]["path"] == "notes/kazan.md" and len(hits) == 3
+    months = {f"history/{r['started'][:7]}.md" for r in records}  # each record's own month, whatever today is
+    assert all(h["path"] in months for h in hits[1:])
 
 
 def test_search_inside_history_is_not_limited(api):
