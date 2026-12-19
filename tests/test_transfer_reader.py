@@ -145,6 +145,40 @@ def test_mask_leaves_ordinary_words_alone(text):
     assert transfer.mask(text) == text
 
 
+@pytest.mark.parametrize("text, secret", [
+    ("sunucunun şifresi: Xy7pq9!a ile gir", "Xy7pq9!a"),
+    ("parolası=abc123xyz", "abc123xyz"),
+    ("şifrem Kedi2024! unuttum", "Kedi2024!"),
+    ("pw: Gizli123", "Gizli123"),
+    ("Authorization: Basic dXNlcjpwYXNz", "dXNlcjpwYXNz"),
+    ("mysql -u root -pS3cretPass", "S3cretPass"),
+    ("ŞİFRESİ: Gizli99", "Gizli99"),
+    ("PAROLASI = Deneme55", "Deneme55"),
+    ("mysqldump -h db -pAb12cd ornek", "Ab12cd"),
+])
+def test_mask_hides_a_password_typed_with_a_suffix_or_after_a_word(text, secret):
+    masked = transfer.mask(text)
+    assert secret not in masked and transfer.HIDDEN in masked
+
+
+def test_mask_keeps_the_words_around_a_password():
+    assert transfer.mask("şifrem Kedi2024! unuttum") == f"şifrem {transfer.HIDDEN} unuttum"
+    assert transfer.mask("sunucunun şifresi: Xy7pq9!a ile gir") == f"sunucunun şifresi: {transfer.HIDDEN} ile gir"
+    assert transfer.mask("mysql -u root -pS3cretPass ornek") == f"mysql -u root -p{transfer.HIDDEN} ornek"
+
+
+@pytest.mark.parametrize("text", [
+    "şifre nedir", "parola ekranını düzelt", "password reset page", "token limit aşıldı",
+    "mysql -u root -p ornek", "mysql -h db -P3306 -u root",
+])
+def test_mask_leaves_a_password_word_with_an_ordinary_word_alone(text):
+    assert transfer.mask(text) == text
+
+
+def test_the_assignment_rule_stops_at_the_end_of_the_line():
+    assert transfer.mask("token:\nsonraki satır") == "token:\nsonraki satır"
+
+
 WRAPPED = [
     "<system-reminder>Bugün 19.12</system-reminder>\nSiteyi güncelle",
     "<openbot_memory>eski not</openbot_memory> Merhaba",

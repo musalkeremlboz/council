@@ -59,11 +59,17 @@ _SECRETS = [
     (re.compile(r"\bAKIA[0-9A-Z]{12,}"), HIDDEN),
     (re.compile(r"\bAIza[0-9A-Za-z_\-]{20,}"), HIDDEN),
     (re.compile(r"\beyJ[A-Za-z0-9_\-]*\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+"), HIDDEN),  # a JWT
-    (re.compile(r"(?i)\b(Bearer\s+)\S+"), r"\1" + HIDDEN),
+    (re.compile(r"(?i)\b((?:Bearer|Basic)\s+)\S+"), r"\1" + HIDDEN),
     (re.compile(r"(://[^\s/:@]+:)[^\s/@]+@"), r"\1" + HIDDEN + "@"),  # the password in a URL
     # The keyword may follow ``_``, as in an environment variable (``DB_PASSWORD=``), but not a letter or digit.
-    (re.compile(r"(?i)(?<![^\W_])(password|passwd|şifre|sifre|parola|token|secret|api[ _]?key|anahtar)(\s*[:=]\s*)\S+"),
-     r"\1\2" + HIDDEN),
+    # It may carry a suffix, as Turkish words do (``şifresi:``, ``parolası=``); the value is on the same line.
+    (re.compile(r"(?i)(?<![^\W_])((?:password|passwd|pwd|pw|şifre|sifre|parola|token|secret|api[ _]?key|anahtar)\w*)"
+                r"([ \t]*[:=][ \t]*)[^\s]+"), r"\1\2" + HIDDEN),
+    # A word after a password word (``şifrem Kedi2024!``), when it holds a digit or a symbol inside it.
+    (re.compile(r"(?i)(?<![^\W_])((?:password|passwd|pwd|şifre|sifre|parola)\w*[ \t]+)(?=\S*\d|\S*[^\w\s]\S)\S+"),
+     r"\1" + HIDDEN),
+    # ``-p<password>`` on a MySQL or MariaDB command line (``-P`` is the port).
+    (re.compile(r"(\b(?i:mysql|mysqldump|mariadb)\b[^\n]*?[ \t]-p)\S+"), r"\1" + HIDDEN),
 ]
 _RUN = re.compile(r"[A-Za-z0-9+/=_\-]+")
 _PIECE = re.compile(r"[^/_\-]+")
