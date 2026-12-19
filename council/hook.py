@@ -37,6 +37,38 @@ HOST_FORWARD = "--- collaborator message ---"
 HOST_ENV = "OPENBOT_AGENT_PROCESS"  # set in sessions an OpenBot agent runs
 
 
+def standalone(name: str):
+    """One of the two standalone modules that sit next to this file (``transfer``, ``codex_link``); None when it
+    is not there or does not load, so the hook keeps working without it. In the package it is the package's own
+    module, the one tests patch; copied alone, it is loaded by its path next to this file, never by bare name,
+    so no other module of that name is picked up."""
+    try:
+        if __package__:
+            import importlib
+
+            return importlib.import_module(f"{__package__}.{name}")
+        import importlib.util
+
+        path = Path(__file__).resolve().with_name(name + ".py")
+        if not path.is_file():
+            return None
+        spec = importlib.util.spec_from_file_location(f"council_{name}", path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            sys.modules.pop(spec.name, None)
+            raise
+        return module
+    except Exception:
+        return None
+
+
+transfer = standalone("transfer")  # session records (`sessions` commands); None without transfer.py
+codex_link = standalone("codex_link")  # connecting Codex; None without codex_link.py
+
+
 def load_config() -> dict:
     return json.loads(CONFIG.read_text())
 
@@ -71,6 +103,71 @@ def fetch(cfg: dict, payload: dict, timeout: float = 8.0) -> str:
     )
     with urllib.request.urlopen(req, timeout=timeout, context=ssl_context()) as r:
         return json.loads(r.read().decode())["context"]
+
+
+def post_history(records: list) -> dict | None:
+    """Send session records to the memory: its answer; ``{"unsupported": True}`` when the memory has no such
+    endpoint (it is older than this hook); None when it could not be asked."""
+    try:
+        cfg = load_config()
+        req = urllib.request.Request(
+            cfg["url"].rstrip("/") + "/api/history",
+            data=json.dumps({"records": records}).encode(),
+            headers={"Authorization": f"Bearer {token_of(cfg)}", "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=8.0, context=ssl_context()) as r:
+            answer = json.loads(r.read().decode())
+        return answer if isinstance(answer, dict) else None
+    except urllib.error.HTTPError as e:
+        return {"unsupported": True} if e.code == 404 else None
+    except Exception:
+        return None
+
+
+def set_history(on: bool) -> None:
+    """Write the switch, ``"history"``, into the config: every other key stays, and so does the file's mode (it
+    holds the token). Written through a temporary file, so the config is never half-written."""
+    try:
+        cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
+        mode = CONFIG.stat().st_mode & 0o777
+    except FileNotFoundError:
+        cfg, mode = {}, 0o600
+    if not isinstance(cfg, dict):
+        raise ValueError(f"{CONFIG} does not hold a JSON object")
+    cfg["history"] = bool(on)
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".config.", dir=str(CONFIG.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, indent=2)
+        os.chmod(tmp, mode)
+        os.replace(tmp, CONFIG)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def history_env(say=print):
+    """What the transfer needs from the hook: the switch from the config (on unless ``"history": false``), the
+    hook's own state folder, this file to start for a catch-up, and the way to the memory. None when
+    transfer.py is missing."""
+    if transfer is None:
+        return None
+    try:
+        enabled = load_config().get("history", True) is not False
+    except (OSError, ValueError, AttributeError):
+        enabled = True  # no config yet: nothing can be sent anyway, and list and show still work
+    return transfer.Env(home=Path.home(), state=STATE, hook=Path(__file__), enabled=enabled, post=post_history,
+                        set_enabled=set_history, say=say)
+
+
+def sessions_cli(argv: list) -> int:
+    """``hook.py sessions …``: the owner's session records, on a computer that has only the hook."""
+    if transfer is None:
+        print("The session history part is missing: transfer.py is not next to hook.py. Install the hook again.")
+        return 1
+    return transfer.cli(argv, history_env())
 
 
 def machine_sent(prompt: str) -> bool:
@@ -876,6 +973,8 @@ def main() -> int:
         except OSError:
             pass
         return 0
+    if sys.argv[1:2] == ["sessions"]:  # a command the owner runs, not a hook: no event on standard input
+        return sessions_cli(sys.argv[2:])
     try:  # bytes, decoded as UTF-8: a text stdin uses the locale's code page on some systems
         event = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     except (ValueError, OSError):  # bad JSON or bytes that are not UTF-8
