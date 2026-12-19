@@ -153,6 +153,8 @@ Yerel kurulumda `council install`, `~/.codex` varsa bu adımı kendisi yapar (Cl
 
 **En büyük teknik belirsizlik:** yerel kurulumda servis bir anahtarla korunur; Codex'in adresle bağlanan bir MCP sunucusuna sabit bir anahtar gönderip gönderemediği doğrulanmadı (bugünkü tek örnek uzak sunucu ve tarayıcıdan onaylı giriş). Uygulamanın ilk işi bunu kurulu Codex sürümünde denemektir. Anahtarın `~/.codex/config.toml` içinde düz metin durması kabul edilir (Claude'un kararı): aynı anahtar bugün `~/.claude.json` ve `~/.config/council/config.json` içinde de böyle durur; dosya izinleri daraltılır. Codex sabit anahtar gönderemiyorsa daha büyük iş olan öteki yola (yerel servise tarayıcıdan onaylı giriş; yerel serviste bugün yoktur) geçmeden önce durulur ve sahibe sorulur. Hangisi olursa olsun anahtar `AGENTS.md`'ye ya da bir nota yazılmaz.
 
+**Denemenin sonucu (2026-12-19, Codex 0.179.0-alpha.5.1, ChatGPT uygulamasının içindeki):** Codex sabit anahtar gönderebiliyor. `[mcp_servers.council]` tablosunda `http_headers = { Authorization = "Bearer <anahtar>" }` satırı çalışır. Geçici bir yerel hafızada (anahtarsız isteği 401 ile reddeden) doğru anahtarla sunucu kullanılabilir oldu ve aracı çağrıldı; yanlış anahtarla Codex "giriş gerekli" deyip sunucuyu kullanamadı. Tarayıcıdan onaylı giriş yoluna gerek kalmadı. Yan bulgu: Codex bir MCP aracını ilk kullanışta kullanıcıdan onay ister; etkileşimsiz kipte (`codex exec`) bu onay verilemez.
+
 ### 8. Gizlilik
 
 - Kayda yalnız künye ve kullanıcının ilk sözü girer (en çok 200 karakter).
