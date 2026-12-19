@@ -1,6 +1,6 @@
 # Oturum aktarımı: bir yardımcıda yapılan oturumlar ötekinde de görünür
 
-**Durum:** onaylandı. Proje sahibi isteği ve iki kararı sohbette verdi (2026-12-19): oturumlar "COUNCIL üzerinden" görünecek (15:46), aktarım "sürekli olsun" (15:50). Tasarımı bloklarla ve Claude'un altı kararının listesiyle gördü; 16:01, "Onaylıyorum" (soru: "Bu tasarımı onaylıyor musun?"). "Claude'un kararı" diye işaretli ayrıntılar Claude'a aittir.
+**Durum:** onaylandı. Proje sahibi isteği ve iki kararı sohbette verdi (2026-12-19): oturumlar "COUNCIL üzerinden" görünecek (15:46), aktarım "sürekli olsun" (15:50). Tasarımı bloklarla ve Claude'un altı kararının listesiyle gördü; 16:01, "Onaylıyorum" (soru: "Bu tasarımı onaylıyor musun?"). "Claude'un kararı" diye işaretli ayrıntılar Claude'a aittir. **Yapıldı ve gösterildi (2026-12-19):** plan on adımda uygulandı, PR #52 açıldı. Proje sahibi 22:33'te canlı denemeyi onayladı ("Onaylıyorum"): hafıza sunucusu bu dalın koduna geçirildi, üç kanca dosyası sahibinin Mac'ine kondu, o Mac'teki 95 Claude Code oturumunun kaydı hafızaya gönderildi (2 saniye; ikinci çalıştırmada yeni bir şey yok), Codex bağlama komutu var olan elle yapılmış bağlantıyı ve talimatları olduğu gibi bıraktı. Hafıza Codex'e oturum başında son beş oturumu veriyor. Codex'in kendi yanıtı etkileşimsiz denemede alınamadı (hafıza aracı için onay penceresi gerekiyor); sahibi uygulamada soracak. Birleştirme, 0.5.0 ve yayın ayrı kararlardır.
 
 ## Niyet
 
