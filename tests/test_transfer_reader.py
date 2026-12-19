@@ -315,3 +315,18 @@ def test_render_over_the_limit_keeps_both_ends(tmp_path):
     text = transfer.render(path, max_chars=1000)
     assert text.startswith("User: BAŞTAKİ istek") and text.endswith("User: SONDAKİ istek")
     assert len(text) < 1200 and f"{len(whole) - 1000} characters left out" in text
+
+
+@pytest.mark.parametrize("text, secret", [
+    ("Authorization: Basic dXNlcjpwYXNz", "dXNlcjpwYXNz"),
+    ('curl -H "authorization: basic dXNlcjpwYXNz"', "dXNlcjpwYXNz"),
+    ("Basic dXNlcjpwYXNzMQ==", "dXNlcjpwYXNzMQ=="),
+])
+def test_mask_hides_a_basic_credential(text, secret):
+    masked = transfer.mask(text)
+    assert secret not in masked and transfer.HIDDEN in masked
+
+
+@pytest.mark.parametrize("text", ["add basic tests", "basic settings page", "Basic kurulum adımları"])
+def test_mask_leaves_the_word_basic_alone(text):
+    assert transfer.mask(text) == text

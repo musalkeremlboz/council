@@ -59,7 +59,11 @@ _SECRETS = [
     (re.compile(r"\bAKIA[0-9A-Z]{12,}"), HIDDEN),
     (re.compile(r"\bAIza[0-9A-Za-z_\-]{20,}"), HIDDEN),
     (re.compile(r"\beyJ[A-Za-z0-9_\-]*\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+"), HIDDEN),  # a JWT
-    (re.compile(r"(?i)\b((?:Bearer|Basic)\s+)\S+"), r"\1" + HIDDEN),
+    (re.compile(r"(?i)\b(Bearer\s+)\S+"), r"\1" + HIDDEN),
+    # ``Basic`` is also an ordinary word: its value is masked after ``Authorization`` on the same line, or when it
+    # looks like base64 (8+ characters with a digit, ``+``, ``/`` or ``=``).
+    (re.compile(r"(?i)(\bAuthorization\b[^\n]*?\bBasic[ \t]+)[^\s\"']+"), r"\1" + HIDDEN),
+    (re.compile(r"(?i)\b(Basic[ \t]+)(?=[^\s\"']{8})(?=[^\s\"']*[0-9+/=])[^\s\"']+"), r"\1" + HIDDEN),
     (re.compile(r"(://[^\s/:@]+:)[^\s/@]+@"), r"\1" + HIDDEN + "@"),  # the password in a URL
     # The keyword may follow ``_``, as in an environment variable (``DB_PASSWORD=``), but not a letter or digit.
     # It may carry a suffix, as Turkish words do (``şifresi:``, ``parolası=``); the value is on the same line.
