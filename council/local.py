@@ -641,7 +641,11 @@ def install(s: Setup, auto_update: bool = True, do_import: bool = True, sources:
 def refresh_hook(s: Setup) -> bool:
     """Copy the hook's files again when ``~/.council/hook.py`` exists and a file next to it is missing or differs
     from this package's: an update runs the old ``copy_hook``, which knew only ``hook.py``. Returns whether it
-    copied. A computer without the hook (a server) gets nothing."""
+    copied. Only the installed service does this: a server run by hand, on another data folder than the install's
+    own (``~/.council``) or without an installed service (``service_installed()`` is False; None, which cannot be
+    told, goes on), edits nothing. A computer without the hook (a server) gets nothing."""
+    if s.data != (s.home / ".council").resolve() or s.service_installed() is False:
+        return False
     if not s.hook.is_file():
         return False
     package = Path(__file__).parent

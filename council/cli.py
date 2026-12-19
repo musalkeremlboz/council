@@ -221,7 +221,8 @@ def main(argv: list[str] | None = None) -> int:
                 setup.ensure_tool_hooks()
         except Exception:
             pass
-        try:  # an installation updated from a release that copied only hook.py gets the files next to it
+        try:  # an installation updated from a release that copied only hook.py gets the files next to it; a hand-run
+            # server, another data folder or no installed service edits nothing (refresh_hook decides)
             from . import local
 
             local.refresh_hook(local.Setup(data, port=a.port))
