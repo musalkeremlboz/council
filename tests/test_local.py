@@ -597,7 +597,7 @@ def test_install_connects_codex_and_carries_sessions_over(home, memory, monkeypa
     text = "\n".join(said)
     assert [ln for ln in said if ln.startswith("1/4")] and [ln for ln in said if ln.startswith("4/4")]
     codex = [ln for ln in said if ln.startswith("    Codex         ")]
-    assert len(codex) == 1 and "instructions are in" in codex[0]
+    assert codex == ["    Codex         connected"]
     assert (home / ".codex" / "AGENTS.md").exists() and "[mcp_servers.council]" in (home / ".codex/config.toml").read_text(encoding="utf-8")
     line = [ln for ln in said if ln.startswith("    sessions      ")]
     assert len(line) == 1 and "2 sessions found" in line[0] and "2 sent" in line[0]
@@ -805,3 +805,60 @@ def test_serve_refreshes_the_hook_files(home, monkeypatch):
     monkeypatch.setattr("uvicorn.run", lambda *a, **k: None)
     assert cli.main(["--data", str(home / ".council"), "serve", "--port", "8799"]) == 0
     assert (home / ".council/transfer.py").exists()
+
+
+def codex_line(s, said):
+    said.clear()
+    local.connect_codex(s)
+    lines = [ln for ln in said if ln.startswith("    Codex")]
+    assert len(lines) <= 1
+    return lines[0][len("    Codex         "):] if lines else None
+
+
+def test_installs_codex_line_says_what_the_table_is(home, monkeypatch):
+    with_codex(home)
+    s = make(home)
+    said = keep_said(s)
+    assert codex_line(s, said) == "connected"
+    assert codex_line(s, said) == "already connected"
+    config = home / ".codex/config.toml"
+    config.write_text('[mcp_servers.council]\nurl = "http://elsewhere.test/mcp"\n', encoding="utf-8")
+    assert codex_line(s, said) == "points at http://elsewhere.test/mcp: run council connect codex --force"
+
+
+def test_installs_codex_line_names_hand_written_instructions(home):
+    with_codex(home)
+    (home / ".codex/AGENTS.md").write_text("# Mine\n\nCall council_context first.\n", encoding="utf-8")
+    s = make(home)
+    said = keep_said(s)
+    assert codex_line(s, said) == ("connected; instructions written by hand were kept: "
+                                   "run council connect codex --replace to replace them")
+    assert codex_line(s, said) == ("already connected; instructions written by hand were kept: "
+                                   "run council connect codex --replace to replace them")
+
+
+def test_installs_codex_line_keeps_the_unread_form_and_not_found_lines(home):
+    s = make(home)
+    said = keep_said(s)
+    assert codex_line(s, said) is None                                     # no Codex: no line, as before
+    with_codex(home)
+    (home / ".codex/config.toml").write_text('mcp_servers = { council = { url = "x" } }\n', encoding="utf-8")
+    line = codex_line(s, said)
+    assert line.startswith("Change it by hand to url = ") and "run the command again" in line
+
+
+def test_installs_codex_line_for_a_config_that_is_not_text(home):
+    with_codex(home)
+    (home / ".codex/config.toml").write_bytes(b"\xff\xfe model")
+    s = make(home)
+    said = keep_said(s)
+    assert codex_line(s, said).startswith("Could not read Codex's config.toml")
+
+
+def test_installs_codex_line_for_marks_that_do_not_pair_up(home):
+    with_codex(home)
+    from council import codex_link
+    (home / ".codex/AGENTS.md").write_text(codex_link.START + "\nhalf\n", encoding="utf-8")
+    s = make(home)
+    said = keep_said(s)
+    assert "do not pair up" in codex_line(s, said)

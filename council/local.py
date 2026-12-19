@@ -662,11 +662,32 @@ def last_said(run) -> str:
 
 def connect_codex(s: Setup) -> None:
     """Install's Codex line, when Codex is on this computer: the local memory, with the address and key the
-    Claude Code step uses. A problem is said, never raised."""
-    if hook.codex_link is None or hook.codex_link.codex_home(s.home) is None:
+    Claude Code step uses. The line comes from connect's answer and the files' state, not from what connect said
+    (that names files and commands for someone who ran connect itself). A problem is said, never raised."""
+    link = hook.codex_link
+    if link is None or link.codex_home(s.home) is None:
         return
     try:
-        closing = last_said(lambda say: hook.codex_link.connect(s.home, s.url, s.token(), say=say))
+        before = link.state(s.home, s.url)
+        said: list[str] = []
+        code = link.connect(s.home, s.url, s.token(), say=said.append)
+        after = link.state(s.home, s.url)
+        folder = link.codex_home(s.home)
+        config, agents = folder / "config.toml", folder / "AGENTS.md"
+        try:
+            elsewhere = link.table_url(config.read_text(encoding="utf-8")) if config.is_file() else None
+        except (OSError, UnicodeDecodeError):  # connect has said so
+            elsewhere = None
+        if code == 0 and after == "connected":
+            closing = "already connected" if before == "connected" else "connected"
+            text = agents.read_text(encoding="utf-8") if agents.is_file() else ""  # connect has just read it
+            if link.START not in text and "council_" in text:
+                closing += ("; instructions written by hand were kept:"
+                            " run council connect codex --replace to replace them")
+        elif code and elsewhere:  # a table at another address: connect changes it only with --force
+            closing = f"points at {elsewhere}: run council connect codex --force"
+        else:  # a form connect does not read, a file it cannot read or write, broken marks: what it said last
+            closing = " ".join(said[-1].split()) if said else ""
     except Exception as e:  # Codex is optional: the install is done either way
         closing = f"could not be connected: {e}"
     s.say(f"    Codex         {closing or 'no answer'}")
