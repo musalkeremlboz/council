@@ -186,3 +186,12 @@ def test_history_notes_are_counted(api):
     c.post("/api/history", json={"records": [REC, {**REC, "id": "bbbbbbbb-2222", "started": "2026-11-01T10:00:00"}]})
     assert history.count(store) == 2
     assert history.is_history("history/2026-12.md") and not history.is_history("log/2026-12.md")
+
+
+def test_a_session_without_a_folder_is_headed_no_folder_and_keeps_its_real_folder(api):
+    c, store = api
+    folder = "~/Library/Application Support/Claude/scratch-workspaces/aaa/bbb/scratch-2026-12-19-3d1977"
+    c.post("/api/history", json={"records": [dict(REC, folder=folder)]})
+    text = store.read("history/2026-12.md").text
+    assert "## 2026-12-19 14:53 · Claude Code · no folder · ORNEK · Site sürümü · 19.12 · aaaaaaaa\n" in text
+    assert f"- Folder: {folder} · branch: main\n" in text

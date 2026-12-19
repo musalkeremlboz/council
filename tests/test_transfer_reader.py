@@ -330,3 +330,16 @@ def test_mask_hides_a_basic_credential(text, secret):
 @pytest.mark.parametrize("text", ["add basic tests", "basic settings page", "Basic kurulum adımları"])
 def test_mask_leaves_the_word_basic_alone(text):
     assert transfer.mask(text) == text
+
+
+@pytest.mark.parametrize("folder, name", [
+    ("~/Library/Application Support/Claude/scratch-workspaces/aaa/bbb/scratch-2026-12-19-3d1977", "no folder"),
+    ("~/AppData/Roaming/Claude/scratch-workspaces/aaa/bbb/scratch-2026-12-19-3d1977", "no folder"),
+    ("~/Projects/ornek/.claude/worktrees/sakin-ornek-1a2b3c", "ornek"),
+    ("~/Projects/ornek/.claude/worktrees/sakin-ornek-1a2b3c/alt", "ornek"),
+    ("~/Projects/ornek", "ornek"),
+    ("~/Projects/scratch-workspaces/ornek", "ornek"),
+    ("", "-"),
+])
+def test_project_of_names_the_folder_a_session_is_shown_by(folder, name):
+    assert transfer.project_of(folder) == name

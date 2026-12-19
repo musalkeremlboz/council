@@ -11,7 +11,7 @@ import datetime as dt
 import re
 
 from .store import StoreError
-from .transfer import mask, one_line
+from .transfer import mask, one_line, project_of
 
 HISTORY_DIR = "history"
 ASSISTANTS = {"claude-code": "Claude Code"}
@@ -53,8 +53,8 @@ def _time(value: object) -> dt.datetime | None:
 
 
 def _project(folder: str) -> str:
-    """The folder's last part; ``·`` between spaces would split the heading, so it becomes a space."""
-    name = folder.rstrip("/").rsplit("/", 1)[-1]
+    """The folder's project name; ``·`` between spaces would split the heading, so it becomes a space."""
+    name = project_of(folder)
     while SEP in name:
         name = name.replace(SEP, " ")
     return name.strip(" ·") or "-"

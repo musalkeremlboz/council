@@ -336,10 +336,22 @@ def _stale(entry: dict, size: int, mtime: float, now: float) -> bool:
             or (not entry.get("final") and now - mtime >= FINAL_AFTER))
 
 
+def project_of(folder: str) -> str:
+    """The name a session's folder is shown by."""
+    parts = [x for x in folder.split("/") if x]
+    for i in range(1, len(parts)):
+        if parts[i] == "scratch-workspaces" and parts[i - 1] == "Claude":
+            return "no folder"
+    for i in range(1, len(parts) - 2):
+        if parts[i] == ".claude" and parts[i + 1] == "worktrees":
+            return parts[i - 1]
+    return parts[-1] if parts else "-"
+
+
 def heading(record: dict) -> str:
     """The record's heading line as the memory will write it, for a dry run and for ``list``."""
     started = str(record.get("started") or "")
-    project = str(record.get("folder") or "").rstrip("/").rsplit("/", 1)[-1] or "-"
+    project = project_of(str(record.get("folder") or ""))
     return " · ".join([f"{started[:10]} {started[11:16]}", NAMES.get(str(record.get("assistant")), "?"), project,
                        str(record.get("title") or ""), str(record.get("id") or "")[:8]])
 
@@ -564,7 +576,7 @@ def _list(env: Env, limit: int) -> int:
     records.sort(key=lambda r: str(r.get("started") or ""), reverse=True)
     for r in records:
         started = str(r.get("started") or "")
-        project = str(r.get("folder") or "").rstrip("/").rsplit("/", 1)[-1] or "-"
+        project = project_of(str(r.get("folder") or ""))
         env.say(f"{started[:10]} {started[11:16]}  {str(r.get('id'))[:8]}  {project}  {r.get('title')}")
     return 0
 
