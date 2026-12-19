@@ -18,6 +18,16 @@
     var ok = s.service === "full" && s.backup !== "failed" && s.updates !== "failed" &&
       (!ran || s.both === s.questions);
     var parts = [t["health_service_" + s.service], t["health_backup_" + s.backup]];
+    if (d.memory) {
+      var m = d.memory;
+      ok = ok && m.ok;
+      var when = function (ts) { return ts ? fmt.date(ts) + " " + fmt.time(ts) : t.health_unknown; };
+      parts.push(P.fill(t.health_memory, {
+        commit: when(m.last_commit), backup: when(m.last_backup),
+        history: t["health_git_" + m.history],
+        lag: m.index_lag === undefined ? t.health_unknown : fmt.number(m.index_lag)
+      }));
+    }
     if (s.updates === "failed") parts.push(t.health_updates_failed);
     parts.push(ran ? P.fill(t.health_check, { questions: fmt.number(s.questions), both: fmt.number(s.both) })
       : t.health_check_none);

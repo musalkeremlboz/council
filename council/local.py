@@ -24,6 +24,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from ._process import run_hidden
 from . import REPO, __version__
 from .hook import mode_of
 
@@ -67,7 +68,7 @@ class Setup:
         self.port = port
         self.system = system or platform.system()
         self.say = say
-        self.run = run or (lambda cmd: subprocess.run(cmd, capture_output=True, text=True))
+        self.run = run or (lambda cmd: run_hidden(cmd, capture_output=True, text=True))
         self.url = f"http://127.0.0.1:{port}"
         self.hook = self.home / ".council" / "hook.py"
         self.settings = self.home / ".claude" / "settings.json"
@@ -107,17 +108,20 @@ class Setup:
             os.chmod(f, 0o600)
         return f.read_text().strip()
 
-    def healthy(self, wait: float = 0) -> str | None:
+    def healthy(self, wait: float = 0, expected: str | None = None) -> str | None:
         """The running service's version, or None."""
         deadline = time.time() + wait
         while True:
             try:
                 with urllib.request.urlopen(self.url + "/health", timeout=2) as r:
-                    return json.loads(r.read().decode()).get("version")
+                    version = json.loads(r.read().decode()).get("version")
+                    if expected is None or version == expected:
+                        return version
             except (OSError, ValueError, urllib.error.URLError):
-                if time.time() >= deadline:
-                    return None
-                time.sleep(0.4)
+                pass
+            if time.time() >= deadline:
+                return None
+            time.sleep(0.4)
 
     # ---------- background service ----------
     def _agents(self) -> Path:
@@ -654,9 +658,22 @@ def status(s: Setup) -> int:
     s.say(f"notes        {s.data / 'vault'}")
     if (s.data / "vault").is_dir():
         from . import migrate
-        from .store import Store
+        import sqlite3
+        from .store import Store, StoreError
 
-        count, sources = migrate.summary(Store(s.data))
+        try:
+            memory = Store(s.data, frozen=True)
+            try:
+                report = memory.diagnostics()
+                count, sources = migrate.summary(memory)
+            finally:
+                memory.index.db.close()
+        except (OSError, StoreError, sqlite3.Error):
+            s.say("memory       unavailable")
+            return 1
+        s.say(f"history      {report['history']} · last commit {report.get('last_commit', '-')}")
+        s.say(f"index        {report['index']} · pending notes {report.get('index_lag', '-')}")
+        s.say(f"backup       {report['backup']} · last success {report['last_backup'] or '-'}")
         if count:
             s.say(f"imported     {count} note{'' if count == 1 else 's'}, from: {', '.join(sources)}")
     return 0 if version else 1
@@ -712,12 +729,21 @@ def update(s: Setup, force: bool = False, latest=latest_release) -> int:
         s.say("could not read the latest release from GitHub")
         return 1
     if version_tuple(tag) <= version_tuple(__version__) and not force:
+        if state.get("package") and state.get("error") and s.healthy() != __version__:
+            _save_update_state(s.data, state)
+            s.say(state["error"])
+            return 1
         state.pop("error", None)
         _save_update_state(s.data, state)
         s.say(f"up to date ({__version__})")
         return 0
     source = os.environ.get("COUNCIL_UPDATE_SOURCE", f"git+https://github.com/{REPO}@{{tag}}").format(tag=tag)
-    cmd = [sys.executable, "-m", "pip", "install", "--quiet", "--upgrade", source]
+    # A scheduled update starts under pythonw. Use console Python with CREATE_NO_WINDOW
+    # so pip's own Git children inherit a hidden console too.
+    executable = Path(sys.executable)
+    if s.system == "Windows" and executable.name.lower() == "pythonw.exe":
+        executable = executable.with_name("python.exe")
+    cmd = [str(executable), "-m", "pip", "install", "--quiet", "--upgrade", source]
     if force:
         cmd[5:5] = ["--force-reinstall", "--no-deps"]
     r = s.run(cmd)
@@ -726,13 +752,39 @@ def update(s: Setup, force: bool = False, latest=latest_release) -> int:
         _save_update_state(s.data, state)
         s.say(state["error"])
         return 1
-    if s.hook.exists():
-        s.copy_hook()  # the file on disk is the new release's by now
-    state.pop("error", None)
-    state["installed"] = {"from": __version__, "to": tag.lstrip("v"), "at": time.time(), "announced": False}
+    target = tag.lstrip("v")
+    state["package"] = target
+    state.pop("installed", None)
     _save_update_state(s.data, state)
-    restarted = s.service_installed() and s.restart_service()
-    s.say(f"updated {__version__} -> {tag.lstrip('v')}" + ("" if restarted else " (restart the service to use it)"))
+
+    def activate(version):
+        try:
+            if s.hook.exists():
+                s.copy_hook()
+            return s.restart_service() and s.healthy(wait=20, expected=version) == version
+        except (OSError, SetupError):
+            return False
+
+    if not s.service_installed():
+        state["error"] = f"installed {tag}, service restart not verified"
+    elif not activate(target):
+        state["error"] = f"service did not start with {tag}"
+        if target != __version__:
+            old = os.environ.get("COUNCIL_UPDATE_SOURCE", f"git+https://github.com/{REPO}@{{tag}}")
+            rollback = [*cmd[:-1], old.format(tag="v" + __version__)]
+            if s.run(rollback).returncode == 0:
+                state["package"] = __version__
+                state["error"] += "; previous version restored" if activate(__version__) else "; restart failed"
+            else:
+                state["error"] += "; rollback failed"
+    else:
+        state.pop("error", None)
+        state["installed"] = {"from": __version__, "to": target, "at": time.time(), "announced": False}
+    _save_update_state(s.data, state)
+    if state.get("error"):
+        s.say(state["error"])
+        return 1
+    s.say(f"updated {__version__} -> {target}")
     return 0
 
 
