@@ -221,6 +221,12 @@ def main(argv: list[str] | None = None) -> int:
                 setup.ensure_tool_hooks()
         except Exception:
             pass
+        try:  # an installation updated from a release that copied only hook.py gets the files next to it
+            from . import local
+
+            local.refresh_hook(local.Setup(data, port=a.port))
+        except Exception:
+            pass
 
         app, _ = build(str(data), public_hosts=a.public_host)
         uvicorn.run(app, host=a.host, port=a.port, log_level="warning", proxy_headers=True, timeout_graceful_shutdown=3)

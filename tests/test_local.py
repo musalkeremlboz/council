@@ -744,3 +744,64 @@ def test_the_sessions_run_uses_the_installs_own_config_and_state(home, memory, m
     assert (home / ".council/state/history.json").exists()
     assert not hook.STATE.exists() or not (hook.STATE / "history.json").exists()
     assert [ln for ln in said if ln.startswith("    sessions      ") and "2 sent" in ln]
+
+
+def test_the_service_brings_the_hooks_missing_neighbours(home):
+    s = make(home)
+    s.hook.parent.mkdir(parents=True)
+    package = Path(local.__file__).parent
+    s.hook.write_bytes((package / "hook.py").read_bytes())                 # an install updated from 0.4.x
+    assert local.refresh_hook(s) is True
+    for name in ("hook.py", "transfer.py", "codex_link.py"):
+        assert (home / ".council" / name).read_bytes() == (package / name).read_bytes()
+
+
+def test_the_service_replaces_a_neighbour_that_differs(home):
+    s = make(home)
+    s.copy_hook()
+    (home / ".council/transfer.py").write_text("# old\n", encoding="utf-8")
+    assert local.refresh_hook(s) is True
+    assert (home / ".council/transfer.py").read_bytes() == (Path(local.__file__).parent / "transfer.py").read_bytes()
+
+
+def test_the_service_leaves_identical_files_alone(home, monkeypatch):
+    s = make(home)
+    s.copy_hook()
+    copied = []
+    monkeypatch.setattr(s, "copy_hook", lambda: copied.append(True))
+    assert local.refresh_hook(s) is False and copied == []
+
+
+def test_the_service_creates_no_hook_where_there_is_none(home):
+    s = make(home)
+    assert local.refresh_hook(s) is False
+    assert not (home / ".council").exists() or not any((home / ".council").iterdir())
+
+
+def test_the_service_starts_when_the_hook_files_cannot_be_copied(home, monkeypatch):
+    from council import cli
+    s = make(home)
+    local.install(s)
+    (home / ".council/codex_link.py").unlink()
+    started = []
+    monkeypatch.setattr(local, "Setup", lambda *a, **k: s)
+    monkeypatch.setattr(s, "service_installed", lambda: False)
+    def broken(): raise OSError("read-only")
+    monkeypatch.setattr(s, "copy_hook", broken)
+    monkeypatch.setattr("uvicorn.run", lambda *a, **k: started.append(True))
+    with pytest.raises(OSError):
+        local.refresh_hook(s)
+    assert cli.main(["--data", str(home / ".council"), "serve", "--port", "8799"]) == 0
+    assert started == [True]
+
+
+def test_serve_refreshes_the_hook_files(home, monkeypatch):
+    from council import cli
+    s = make(home)
+    local.install(s)
+    (home / ".council/transfer.py").unlink()
+    monkeypatch.setattr(local, "Setup", lambda *a, **k: s)
+    monkeypatch.setattr(s, "service_installed", lambda: False)
+    monkeypatch.setattr("uvicorn.run", lambda *a, **k: None)
+    assert cli.main(["--data", str(home / ".council"), "serve", "--port", "8799"]) == 0
+    assert (home / ".council/transfer.py").exists()

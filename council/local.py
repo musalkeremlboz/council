@@ -638,6 +638,21 @@ def install(s: Setup, auto_update: bool = True, do_import: bool = True, sources:
     return 0
 
 
+def refresh_hook(s: Setup) -> bool:
+    """Copy the hook's files again when ``~/.council/hook.py`` exists and a file next to it is missing or differs
+    from this package's: an update runs the old ``copy_hook``, which knew only ``hook.py``. Returns whether it
+    copied. A computer without the hook (a server) gets nothing."""
+    if not s.hook.is_file():
+        return False
+    package = Path(__file__).parent
+    for name in HOOK_FILES:
+        there = s.hook.with_name(name)
+        if not there.is_file() or there.read_bytes() != (package / name).read_bytes():
+            s.copy_hook()
+            return True
+    return False
+
+
 def last_said(run) -> str:
     """The last line ``run(say)`` said, on one line; "" when it said nothing."""
     lines: list[str] = []
