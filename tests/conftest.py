@@ -61,6 +61,7 @@ def isolated_home(tmp_path, monkeypatch):
     """No test reads or writes the real home folder, client config or hook state."""
     home = tmp_path / "fake-home"
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    monkeypatch.delenv("CODEX_HOME", raising=False)  # Codex's folder is looked up there before the home
     from council import hook
 
     monkeypatch.setattr(hook, "CONFIG", home / ".config" / "council" / "config.json")
