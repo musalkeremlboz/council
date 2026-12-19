@@ -139,7 +139,7 @@ Kapaktaki dış halkanın altı parçası sistemin altı temel özelliğidir.
 - **Yardımcıya bağlı değildir.** Hafıza yardımcının içinde değil, senin dosyalarındadır. MCP konuşan her yardımcı bağlanır.
 - **Cihazlar arasında tek hafıza.** Sunucuya taşıdığında bütün cihazların aynı notları paylaşır. Eşitlenecek klasör yoktur.
 - **Oturumların yardımcılar arasında geçer.** Claude Code'da başlattığın her oturumun kısa bir kaydı (başlık, saat, klasör, ilk isteğinin ilk 200 karakteri) hafızaya girer; başka bir yardımcı başlarken son kayıtları görür, eskilerini arayarak bulur. Konuşmanın tamamı bilgisayarından çıkmaz, gizli görünen yazılar gönderilmeden silinir. Kapatmak için `"history": false`. [Ayrıntı](docs/kurulum.md#oturumlar)
-- **Denetlenebilir. Her şey düz metindir, her değişiklik geçmişte durur, iki yardımcı birbirinin üstüne yazamaz.
+- **Denetlenebilir.** Her şey düz metindir, her değişiklik geçmişte durur, iki yardımcı birbirinin üstüne yazamaz.
 
 ### İki kullanım biçimi
 
