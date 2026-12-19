@@ -285,9 +285,8 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         prefix = path.strip().lstrip("/") if isinstance(path, str) else ""
         # Session records follow the notes, at most SEARCH_HITS of them; a memory without any searches as it did.
         apart = not prefix and bool(store.list(history.HISTORY_DIR + "/"))
-        where = (lambda p: not history.is_history(p)) if apart else None
         hits = run(lambda: store.index.search(query, limit=max(1, min(limit, 25)), prefix=prefix, synonyms=True,
-                                              where=where))
+                                              exclude_prefix=history.HISTORY_DIR + "/" if apart else ""))
         if not isinstance(hits, list):
             return hits
         notes = len(hits)

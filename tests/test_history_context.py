@@ -152,3 +152,28 @@ def test_search_inside_history_is_not_limited(api):
     post(c, *[record(n, title=f"kazandibi {n}") for n in range(1, 5)])
     hits = tool(mcp, "council_search", query="kazandibi", path="history/")["hits"]
     assert len(hits) == 4 and all(h["path"].startswith("history/") for h in hits)
+
+
+def test_many_records_do_not_push_the_notes_out(api):
+    c, store, mcp = api
+    # An ordinary note names the project once in a longer text; the short records name it in every line.
+    store.write("projects/ornek.md", "# Ornek\n\n" + "Bu notta projenin durumu, kararlar ve acik isler yazar. " * 8
+                + "Ornek icin surum plani hazir.\n")
+    for first in (1, 201):
+        post(c, *[record(n, title=f"ornek surum {n}") for n in range(first, first + 200)])
+    assert len(store.index.search("ornek surum", limit=8, prefix="history/")) == 8
+    hits = tool(mcp, "council_search", query="ornek surum")["hits"]
+    paths = [h["path"] for h in hits]
+    assert paths[0] == "projects/ornek.md"
+    assert [p for p in paths if p.startswith("history/")] == paths[-2:] and len(paths) == 3
+    got = c.post("/api/context", json={"query": "ornek surum", "session_id": "s3", "mode": "prompt"}).json()["context"]
+    assert "projects/ornek.md" in got and "history/" not in got
+    assert "projects/ornek.md" in start(c, app="codex", query="ornek surum").split("[Relevant notes]")[-1]
+
+
+def test_exclude_prefix_leaves_a_folder_out_before_the_limit(api):
+    c, store, mcp = api
+    store.write("notes/kazan.md", "# Kazan\n\nkazandibi tarifi ve sutlac notlari, uzun bir paragraf.\n")
+    post(c, *[record(n, title=f"kazandibi {n}") for n in range(1, 50)])
+    assert [h["path"] for h in store.index.search("kazandibi", limit=1, exclude_prefix="history/")] == ["notes/kazan.md"]
+    assert store.index.search("kazandibi", limit=3) == store.index.search("kazandibi", limit=3, exclude_prefix="")

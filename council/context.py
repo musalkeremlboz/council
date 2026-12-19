@@ -108,7 +108,7 @@ def relevant(store: Store, query: str, budget: int = MESSAGE_BUDGET, limit: int 
     ``min_score`` leaves out sections that match more weakly; by default MESSAGE_MIN_SCORE in a large memory.
     """
     hits = store.index.search(query, limit=limit, exclude=FIXED, content_only=True,
-                              where=_ordinary(store)) if query.strip() else []
+                              where=_ordinary(store), exclude_prefix=history.HISTORY_DIR + "/") if query.strip() else []
     if trace is not None:
         trace.update(top=hits[0]["score"] if hits else None, shown=[])
     if min_score is None:
@@ -284,7 +284,8 @@ def bootstrap(store: Store, query: str = "", budget: int = START_BUDGET, cards: 
             parts.append(block)
             used += len(block)
     if query.strip():
-        hits = store.index.search(query, limit=START_RELEVANT_LIMIT, exclude=shown, content_only=True, where=_ordinary(store))
+        hits = store.index.search(query, limit=START_RELEVANT_LIMIT, exclude=shown, content_only=True,
+                                  where=_ordinary(store), exclude_prefix=history.HISTORY_DIR + "/")
         if hits:
             parts.append("[Relevant notes]")
             warned = flag_lines(store, hits)

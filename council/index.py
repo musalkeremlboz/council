@@ -384,8 +384,10 @@ class Index:
 
     def search(self, q: str, limit: int = 8, exclude: set[str] | None = None,
                content_only: bool = False, where: Callable[[str], bool] | None = None,
-               prefix: str = "", synonyms: bool = False) -> list[dict]:
+               prefix: str = "", synonyms: bool = False, exclude_prefix: str = "") -> list[dict]:
         """``prefix`` keeps the search inside one note or folder: only paths that start with it.
+        ``exclude_prefix`` leaves out the paths that start with it, before the limit (a folder of many short
+        sections would otherwise fill the rows a ``where`` filter looks at).
 
         The synonyms note itself comes back only to a search inside it.
         ``synonyms`` adds, after the hits (whose order it leaves as it is), at most SYNONYM_EXTRA sections that
@@ -393,7 +395,7 @@ class Index:
         """
         if not prefix.startswith(SYNONYMS_NOTE):  # the note lists words, it says nothing about them
             exclude = (exclude or set()) | {SYNONYMS_NOTE}
-        hits = self._search(note_query(q, content_only), limit, exclude, where, prefix)
+        hits = self._search(note_query(q, content_only), limit, exclude, where, prefix, exclude_prefix)
         if not synonyms:
             return hits
         terms = synonyms_for(q, self.synonym_groups(), content_only)
@@ -402,7 +404,8 @@ class Index:
         # Each synonym takes its turn, in the order the note writes them: a word found in many notes must not
         # fill every place on its own.
         seen = {(h["path"], h["text"]) for h in hits}
-        found = [[{**h, "via": t} for h in self._search(_term_query(t), SYNONYM_EXTRA + len(hits), exclude, where, prefix)]
+        found = [[{**h, "via": t} for h in self._search(_term_query(t), SYNONYM_EXTRA + len(hits), exclude, where, prefix,
+                                                         exclude_prefix)]
                  for t in terms]
         extra: list[dict] = []
         while len(extra) < SYNONYM_EXTRA and any(found):
@@ -416,17 +419,19 @@ class Index:
         return hits + extra
 
     def _search(self, fts: str, limit: int, exclude: set[str] | None, where: Callable[[str], bool] | None,
-                prefix: str) -> list[dict]:
+                prefix: str, exclude_prefix: str = "") -> list[dict]:
         if not fts:
             return []
         exclude = exclude or set()
+        # a path filter drops rows, so look deeper; a prefix and an excluded prefix are applied before the limit
+        sql = ("SELECT path, heading, body, bm25(chunks, 0.0, 2.0, 0.0, 1.0) AS score "
+               "FROM chunks WHERE chunks MATCH ? AND substr(path, 1, ?) = ?")
+        args: list = [f"folded : ({fts})", len(prefix), prefix]
+        if exclude_prefix:
+            sql += " AND substr(path, 1, ?) != ?"
+            args += [len(exclude_prefix), exclude_prefix]
         with self._lock:
-            rows = self.db.execute(
-                "SELECT path, heading, body, bm25(chunks, 0.0, 2.0, 0.0, 1.0) AS score "
-                "FROM chunks WHERE chunks MATCH ? AND substr(path, 1, ?) = ? ORDER BY score LIMIT ?",
-                # a path filter drops rows, so look deeper; a prefix is applied before the limit
-                (f"folded : ({fts})", len(prefix), prefix, 200 if where else limit * 4),
-            ).fetchall()
+            rows = self.db.execute(sql + " ORDER BY score LIMIT ?", (*args, 200 if where else limit * 4)).fetchall()
         scored = []
         for path, heading, body, score in rows:
             if path in exclude or (where and not where(path)):
