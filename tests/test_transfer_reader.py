@@ -223,6 +223,24 @@ def test_tool_result_lines_are_never_parsed(tmp_path, monkeypatch):
     assert r["requests"] == 2 and sizes and max(sizes) < 100_000
 
 
+def test_only_user_and_title_lines_are_parsed(tmp_path, monkeypatch):
+    copy = {"type": "api-request-blob",   # a copy of a request: holds "role":"user", is far larger than any typed line
+            "message": {"role": "user", "content": [{"type": "text", "text": "q" * 300_000}]}}
+    path = write_session(tmp_path, "s", [human("ilk"), copy])
+    spaced = dict(human("ikinci", at="2026-12-19T12:00:00.000Z"), sessionId="s", cwd=str(tmp_path))
+    with path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(spaced, ensure_ascii=False, separators=(",", ": ")) + "\n")   # a space after each colon
+    sizes, real = [], json.loads
+
+    def spy(s, *a, **kw):
+        sizes.append(len(s))
+        return real(s, *a, **kw)
+
+    monkeypatch.setattr(transfer.json, "loads", spy)
+    r = read(path, tmp_path, final=True)
+    assert r["requests"] == 2 and max(sizes) < 100_000
+
+
 def test_a_compacted_session_keeps_its_first_request(tmp_path):
     lines = [human("ilk istek"), said("…"), human("This session is being continued…", isCompactSummary=True),
              human("devam")]

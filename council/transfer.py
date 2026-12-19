@@ -169,7 +169,7 @@ def read_session(path: Path, home: Path, now: float | None = None, computer: str
     try:
         changed = path.stat().st_mtime
         first, last, count, title = None, None, 0, None
-        for line in _lines(path, (b'"user"', b"custom-title")):
+        for line in _lines(path, (b'"type":"user"', b'"type": "user"', b"custom-title")):
             if line.get("type") == "custom-title" and isinstance(line.get("customTitle"), str):
                 title = line["customTitle"]
                 continue
