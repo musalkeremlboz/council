@@ -65,14 +65,14 @@ Hafızada yeni bir not ailesi: `history/<YYYY-AA>.md` (oturumun başladığı ay
 - First request: "COUNCIL'in web sitesi şu an hangi sürümde? Yerelde kuran biri 0.4.1 sürümünü mü kuruyor?"
 - Span: 14:53–15:50, 9 requests
 - Folder: ~/Projects/council · branch: main
-- Transcript: on Musa-MacBook-Air · `council sessions show 60f5d01c-bd92-4240-931f-cbd4a7f40a96`
+- Transcript: on Evdeki-Mac · `python3 ~/.council/hook.py sessions show 60f5d01c-bd92-4240-931f-cbd4a7f40a96`
 ```
 
 - Başlık: başlangıç zamanı (yerel saat), yardımcı adı, klasörün son parçası, oturum başlığı, kimliğin ilk 8 karakteri (`sessions.md` ile aynı kısaltma). Başlık yoksa ilk isteğin ilk 60 karakteri.
 - `First request`: kullanıcının kendi ilk sözü, en çok 200 karakter, tek satır. Uygulamanın kendi eklediği sarmalayıcılar ve makinenin gönderdiği mesajlar ayıklanır (kancadaki `user_words` ve `machine_sent` bunun için var).
 - `Span` satırı oturum bittikten sonra yazılır (aşağıda "bitmiş oturum").
 - `Folder`: ev klasörü `~` ile yazılır.
-- `Transcript`: bilgisayarın adı ve tam kimlikle açma komutu.
+- `Transcript`: bilgisayarın adı ve tam kimlikle açma komutu. Komut her kayıtta kanca dosyası üzerinden yazılır (Claude'un kararı, plan aşaması): kanca dosyası hem yerel hem sunucuya bağlı kurulumda aynı yerde durur, `council` komutu ise yalnız yerel kurulumda vardır. Komutu sunucu kimlikten kendisi kurar; istemciden komut metni almaz.
 - Bir oturumun kaydı kimliğiyle bulunur ve yerinde güncellenir; iki kez eklenmez.
 
 Hangi oturumlar kayda girer (Claude'un kararı): yalnız sahibin Claude Code'da kendisinin başlattığı ve ilk mesajını kendisinin yazdığı oturumlar. Girmeyenler:
@@ -118,7 +118,7 @@ Bağlamda yeni, kısa bir bölüm: öteki yardımcıların son oturumları. Ça�
 [Other assistants' sessions · history/2026-12.md]
 - 19.12 14:53 · Claude Code · council · Site sürümü ve kurulum sürümü kontrolü · 60f5d01c
 - 19.12 13:45 · Claude Code · council · Kanca "ulaşılamıyor" satırına hata sebebi · 6fef0bc1
-(full conversation of one: `council sessions show <id>` on the computer it ran on; older ones: search with path="history/")
+(full conversation of one: the command in its record, on the computer it ran on; older ones: search with path="history/")
 ```
 
 Çağıran yardımcı bilinmiyorsa hepsi aday olur. Codex kendini `council_context(app="codex")` ile tanıtır; `council/apps.py`'ye "codex" eklenir. Kancanın oturum başı isteği bugün yardımcı adını taşımadığı için isteğe yeni bir alan eklenir (Claude Code, Antigravity); alanı göndermeyen eski kanca kopyaları "bilinmiyor" sayılır.
@@ -132,7 +132,7 @@ Bağlamda yeni, kısa bir bölüm: öteki yardımcıların son oturumları. Ça�
 
 ### 6. Tam konuşmayı açma
 
-`council sessions show <kimlik>`: o oturumu düz metin olarak yazar; kullanıcının ve yardımcının sözleri sırayla, araç çağrıları tek satırlık adlara indirilmiş, makine mesajları ayıklanmış. `--max-chars` ile sınırlanır (varsayılan 40.000; aşınca başı ve sonu verilir, ortası atlanır). Dosya bu bilgisayarda değilse hangi bilgisayarda olduğunu söyler. `council sessions list` son kayıtları sıralar.
+`council sessions show <kimlik>`: o oturumu düz metin olarak yazar; kullanıcının ve yardımcının sözleri sırayla, araç çağrıları tek satırlık adlara indirilmiş, makine mesajları ayıklanmış. `--max-chars` ile sınırlanır (varsayılan 40.000; aşınca başı ve sonu verilir, ortası atlanır). Dosya bu bilgisayarda değilse bunu söyler ve hangi bilgisayarda olduğunun hafızadaki kayıtta yazdığını hatırlatır (Claude'un kararı, plan aşaması: komut hafızaya sormaz). `council sessions list` son kayıtları sıralar.
 
 Bu komut yalnız dosyanın durduğu bilgisayarda çalışır; tam konuşma hafızaya ve sunucuya hiçbir zaman gönderilmez.
 
