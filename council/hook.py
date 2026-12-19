@@ -912,6 +912,24 @@ def main() -> int:
     return 0
 
 
+def cause_of(e: Exception) -> str:
+    """Why the memory could not be asked, for the one line the session is given: the error's kind and, where
+    the system itself worded it, what it said (refused, timed out, not permitted, name not found). A server's
+    refusal gives its status only, never its words, and an error that may quote the request (the token is in
+    it) gives its kind alone."""
+    kind = type(e).__name__
+    if isinstance(e, urllib.error.HTTPError):
+        said = f"HTTP {e.code}"
+    elif isinstance(e, urllib.error.URLError):
+        said = str(e.reason)
+    elif isinstance(e, OSError):
+        said = str(e)
+    else:
+        said = ""
+    said = " ".join(said.split())[:120]
+    return f"{kind}: {said}" if said else kind
+
+
 def context_for(name: str, sid: str, prompt: str, delegation: bool = True, host: bool | None = None,
                 event: dict | None = None) -> str:
     """What a session is given at its start (``name`` "SessionStart") or with a message of the user's.
@@ -928,7 +946,7 @@ def context_for(name: str, sid: str, prompt: str, delegation: bool = True, host:
             text = fetch(cfg, {"mode": "prompt", "query": words, "session_id": sid}) if words else ""
         context = stamp(sid) + "\n" + text if text else stamp(sid)
     except (OSError, urllib.error.URLError, KeyError, ValueError) as e:
-        context = (f"{stamp(sid)}\nCOUNCIL memory is unreachable ({type(e).__name__}); "
+        context = (f"{stamp(sid)}\nCOUNCIL memory is unreachable ({cause_of(e)}); "
                    "tell the user once and continue without memory.")
     if start and delegation and delegation_mode() != "off":
         context += "\n\n" + DELEGATION_BLOCK
