@@ -291,7 +291,7 @@ codex mcp add council --url https://alan-adin/mcp
 
 İki durumda da `AGENTS.md` hook'un eksikliğini giderir: Codex, bir konuşmanın başında `council_context` aracını kendisi çağırır.
 
-Elle kurduğun bir düzene dokunulmaz. Komut ne bulduğunu söyler, hiçbir şeyi değiştirmez; `--force` başka bir adrese ayarlı COUNCIL sunucusunu bu hafızaya çevirir, `--replace` `AGENTS.md` içinde elle yazdığın COUNCIL yönergelerinin yerine yönetilen bloğu koyar.
+Elle kurduğun bir düzene dokunulmaz; komut neyi olduğu gibi bıraktığını söyler. `config.toml` bir COUNCIL sunucusunu zaten başka bir adrese ayarlıyorsa komut orada durur; `--force` onu bu hafızaya çevirir. `AGENTS.md` içinde elle yazdığın COUNCIL yönergeleri varsa yalnız blok eklenmez, gerisi yine yapılır (`config.toml` içindeki bağlantı, oturum kayıtlarının gönderilmesi); `--replace` o yönergelerin yerine yönetilen bloğu koyar.
 
 ChatGPT'nin web sürümünde özel MCP sunucusu [Plugins](https://chatgpt.com/plugins) sayfasından, aynı adresle eklenir. Bu yol henüz denenmedi.
 

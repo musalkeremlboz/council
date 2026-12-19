@@ -291,7 +291,7 @@ codex mcp add council --url https://your-domain/mcp
 
 Either way, `AGENTS.md` makes up for the missing hook: Codex calls the `council_context` tool itself at the start of a conversation.
 
-A setup you made by hand is left as it is. The command says what it found and changes nothing; `--force` points a COUNCIL server set to another address at this memory, and `--replace` puts the managed block in place of COUNCIL instructions you wrote in `AGENTS.md` yourself.
+A setup you made by hand is left as it is, and the command says what it left. If `config.toml` already points a COUNCIL server at another address, the command stops there; `--force` points it at this memory. If `AGENTS.md` already holds COUNCIL instructions you wrote yourself, only the block is not added: the rest still happens (the connection in `config.toml`, sending your session records); `--replace` puts the managed block in place of those instructions.
 
 On the web, ChatGPT takes a custom MCP server on its [Plugins](https://chatgpt.com/plugins) page, with the same address. This way has not been tried yet.
 
