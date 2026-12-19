@@ -663,7 +663,8 @@ def carry_sessions_over(s: Setup) -> None:
     if hook.transfer is None:
         return
     try:
-        env = hook.history_env(say=print)._replace(home=s.home, hook=s.hook)
+        env = hook.history_env(say=print, config=s.config, state=s.hook.parent / "state")._replace(
+            home=s.home, hook=s.hook)
         closing = last_said(lambda say: hook.transfer.cli(["sync"], env._replace(say=say)))
     except Exception as e:
         closing = f"could not be carried over: {e}"

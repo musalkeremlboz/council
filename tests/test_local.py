@@ -552,10 +552,15 @@ def memory(monkeypatch):
     """A fake memory behind the hook's sender: takes every record, remembers each request."""
     from council import hook
 
-    held, posted = set(), []
+    class Posted(list):
+        asked: list  # the config file each request was asked to use
 
-    def post(records):
+    held, posted = set(), Posted()
+    asked = posted.asked = []
+
+    def post(records, config=None):
         posted.append(list(records))
+        asked.append(config)
         held.update(r["id"] for r in records)
         return {"saved": len(records), "same": 0, "rejected": 0, "total": len(held)}
 
@@ -708,3 +713,34 @@ def test_an_update_copies_the_new_files(home):
     package = Path(local.__file__).parent
     for name in ("transfer.py", "codex_link.py"):
         assert (home / ".council" / name).read_bytes() == (package / name).read_bytes()
+
+
+def test_the_sessions_run_obeys_the_switch_in_the_installs_own_config(home, memory):
+    two_sessions(home)
+    s = make(home)
+    s.config.parent.mkdir(parents=True)
+    s.config.write_text(json.dumps({"history": False}), encoding="utf-8")
+    said = keep_said(s)
+    assert local.install(s) == 0
+    assert memory == []                                                    # nothing was sent
+    assert [ln for ln in said if ln.startswith("    sessions      ") and "Session history is off" in ln]
+    assert not (home / ".council/state/history.json").exists()
+
+
+def test_the_sessions_run_uses_the_installs_own_config_and_state(home, memory, monkeypatch):
+    """``hook.CONFIG`` (and ``hook.STATE``) name other files, as ``$COUNCIL_CONFIG`` can: the run still goes by
+    the config this install wrote and keeps its state next to the install's hook."""
+    from council import hook
+
+    other = home.parent / "other-config.json"
+    other.write_text(json.dumps({"url": "http://elsewhere.test", "token": "x", "history": False}), encoding="utf-8")
+    monkeypatch.setattr(hook, "CONFIG", other)
+    two_sessions(home)
+    s = make(home)
+    said = keep_said(s)
+    assert local.install(s) == 0
+    assert memory.asked and set(memory.asked) == {s.config}                 # the sender reads the install's config
+    assert sum(len(batch) for batch in memory) == 2                         # the other file's switch did not count
+    assert (home / ".council/state/history.json").exists()
+    assert not hook.STATE.exists() or not (hook.STATE / "history.json").exists()
+    assert [ln for ln in said if ln.startswith("    sessions      ") and "2 sent" in ln]

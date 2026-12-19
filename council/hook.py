@@ -69,8 +69,8 @@ transfer = standalone("transfer")  # session records (`sessions` commands); None
 codex_link = standalone("codex_link")  # connecting Codex; None without codex_link.py
 
 
-def load_config() -> dict:
-    return json.loads(CONFIG.read_text())
+def load_config(path: Path | None = None) -> dict:
+    return json.loads((path or CONFIG).read_text())
 
 
 def token_of(cfg: dict) -> str:
@@ -105,11 +105,12 @@ def fetch(cfg: dict, payload: dict, timeout: float = 8.0) -> str:
         return json.loads(r.read().decode())["context"]
 
 
-def post_history(records: list) -> dict | None:
+def post_history(records: list, config: Path | None = None) -> dict | None:
     """Send session records to the memory: its answer; ``{"unsupported": True}`` when the memory has no such
-    endpoint (it is older than this hook); None when it could not be asked."""
+    endpoint (it is older than this hook); None when it could not be asked. ``config``: another config file
+    than the hook's own (the installer's)."""
     try:
-        cfg = load_config()
+        cfg = load_config(config) if config else load_config()  # tests and callers may replace load_config
         req = urllib.request.Request(
             cfg["url"].rstrip("/") + "/api/history",
             data=json.dumps({"records": records}).encode(),
@@ -125,41 +126,48 @@ def post_history(records: list) -> dict | None:
         return None
 
 
-def set_history(on: bool) -> None:
+def set_history(on: bool, config: Path | None = None) -> None:
     """Write the switch, ``"history"``, into the config: every other key stays, and so does the file's mode (it
     holds the token). Written through a temporary file, so the config is never half-written."""
+    path = config or CONFIG
     try:
-        cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
-        mode = CONFIG.stat().st_mode & 0o777
+        cfg = json.loads(path.read_text(encoding="utf-8"))
+        mode = path.stat().st_mode & 0o777
     except FileNotFoundError:
         cfg, mode = {}, 0o600
     if not isinstance(cfg, dict):
-        raise ValueError(f"{CONFIG} does not hold a JSON object")
+        raise ValueError(f"{path} does not hold a JSON object")
     cfg["history"] = bool(on)
-    CONFIG.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=".config.", dir=str(CONFIG.parent))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".config.", dir=str(path.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(cfg, f, indent=2)
         os.chmod(tmp, mode)
-        os.replace(tmp, CONFIG)
+        os.replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
 
 
-def history_env(say=print):
+def history_env(say=print, config: Path | None = None, state: Path | None = None):
     """What the transfer needs from the hook: the switch from the config (on unless ``"history": false``), the
     hook's own state folder, this file to start for a catch-up, and the way to the memory. None when
-    transfer.py is missing."""
+    transfer.py is missing. ``config`` and ``state`` name another config file and state folder than the hook's
+    own (the installer's); without them nothing differs."""
     if transfer is None:
         return None
     try:
-        enabled = load_config().get("history", True) is not False
+        enabled = (load_config(config) if config else load_config()).get("history", True) is not False
     except (OSError, ValueError, AttributeError):
         enabled = True  # no config yet: nothing can be sent anyway, and list and show still work
-    return transfer.Env(home=Path.home(), state=STATE, hook=Path(__file__), enabled=enabled, post=post_history,
-                        set_enabled=set_history, say=say)
+    if config is None:
+        post, set_enabled = post_history, set_history
+    else:
+        post = lambda records: post_history(records, config)  # noqa: E731
+        set_enabled = lambda on: set_history(on, config)  # noqa: E731
+    return transfer.Env(home=Path.home(), state=state or STATE, hook=Path(__file__), enabled=enabled, post=post,
+                        set_enabled=set_enabled, say=say)
 
 
 def hook_env():
