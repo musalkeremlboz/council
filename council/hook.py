@@ -179,6 +179,38 @@ def sessions_cli(argv: list) -> int:
     return transfer.cli(argv, history_env())
 
 
+def connect_cli(argv: list) -> int:
+    """``hook.py connect codex [--force] [--replace]``: connect Codex to the memory this hook uses, then send the
+    records of this computer's sessions. A failed send leaves the connection made."""
+    import argparse
+
+    if codex_link is None:
+        print("The Codex part is missing: codex_link.py is not next to hook.py. Install the hook again.")
+        return 1
+    parser = argparse.ArgumentParser(prog="connect", description="Connect another assistant to the memory.")
+    parser.add_argument("app", choices=["codex"])
+    parser.add_argument("--force", action="store_true", help="point a COUNCIL server set to another address here")
+    parser.add_argument("--replace", action="store_true",
+                        help="put the managed instructions in place of COUNCIL instructions written by hand")
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as e:  # a usage error or --help: argparse has said what it had to
+        return e.code if isinstance(e.code, int) else 1
+    try:
+        cfg = load_config()
+        url, token = str(cfg["url"]).rstrip("/"), token_of(cfg)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        print(f"The hook is not set up on this computer ({CONFIG} is missing or unreadable); nothing was changed.")
+        return 1
+    result = codex_link.connect(Path.home(), url, token, force=args.force, replace=args.replace)
+    if result == 0:
+        try:
+            sessions_cli(["sync"])
+        except Exception:
+            pass
+    return result
+
+
 def machine_sent(prompt: str) -> bool:
     """Whether the app itself submitted this message. The app may put reminders of its own in front of the
     event, so the event is looked for behind them."""
@@ -1007,6 +1039,8 @@ def main() -> int:
         return 0
     if sys.argv[1:2] == ["sessions"]:  # a command the owner runs, not a hook: no event on standard input
         return sessions_cli(sys.argv[2:])
+    if sys.argv[1:2] == ["connect"]:  # likewise
+        return connect_cli(sys.argv[2:])
     try:  # bytes, decoded as UTF-8: a text stdin uses the locale's code page on some systems
         event = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     except (ValueError, OSError):  # bad JSON or bytes that are not UTF-8
