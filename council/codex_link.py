@@ -106,8 +106,9 @@ def _parse(lines: list) -> list:
     for line in lines:
         text = _content(line)
         if open_string:
-            if text.count(open_string) % 2:
-                open_string = None
+            close = text.find(open_string)
+            if close >= 0:
+                open_string = _opens(text[close + 3:])
             out.append(Line("other", [], table, False, ""))
             continue
         if depth > 0:
@@ -129,13 +130,30 @@ def _parse(lines: list) -> list:
                 continue
             value = stripped[found[2] + 1:]
             out.append(Line("key", table + found[0], table, found[1], value))
-            for quote in ('"""', "'''"):
-                if value.count(quote) % 2:
-                    open_string = quote
-                    break
-            else:
+            open_string = _opens(value)
+            if not open_string:
                 depth = _depth(value)
     return out
+
+
+_TOKENS = re.compile(r'"""' + r"|'''" + r"""|"(?:[^"\\]|\\.)*"|'[^']*'|#""")  # triple quotes first
+
+
+def _opens(text: str) -> Optional[str]:
+    """The triple quote that ``text`` leaves open (a multi-line string goes on below), else None. Quotes inside
+    one-line strings and comments do not count."""
+    pos = 0
+    while True:
+        m = _TOKENS.search(text, pos)
+        if not m or m.group() == "#":
+            return None
+        if m.group() in ('"""', "'''"):
+            close = text.find(m.group(), m.end())
+            if close < 0:
+                return m.group()
+            pos = close + 3
+        else:
+            pos = m.end()
 
 
 def _depth(text: str) -> int:
@@ -229,8 +247,9 @@ def _with_table(text: str, address: str, token: Optional[str]) -> str:
 
 
 def _with_address(lines: list, table: Table, address: str, token: Optional[str]) -> str:
-    """The table's ``url`` replaced; with ``token``, its key line too (any other ``http_headers`` line of the table
-    goes, so the key is never given twice)."""
+    """The table's ``url`` replaced, and every ``http_headers`` line of the table removed: a key meant for the old
+    address is never sent to the new one. With ``token`` (a memory on this computer) its key line takes their
+    place."""
     nl = _newline("".join(lines))
     parsed = _parse(lines)
     out = []
@@ -241,7 +260,7 @@ def _with_address(lines: list, table: Table, address: str, token: Optional[str])
             out.append(indent + _url_line(address) + ((ending or nl) if token else ending))
             if token:
                 out.append(indent + _key_line(token) + ending)
-        elif token and table.header < i < table.end and parsed[i].kind == "key" \
+        elif table.header < i < table.end and parsed[i].kind == "key" \
                 and parsed[i].path[2:3] == ["http_headers"]:
             continue
         else:
@@ -456,8 +475,13 @@ def connect(home: Path, url: str, token: str, force: bool = False, replace: bool
     if _apply(changes, say):
         return 1
     if any(c.path == config for c in changes):
-        say(f"Codex is connected to this memory ({address})" +
-            (f"; it pointed at {table.url} before." if table.url else "."))
+        if local:
+            say(f"Codex is connected to this memory ({address})" +
+                (f"; it pointed at {table.url} before." if table.url else "."))
+        else:
+            say(f"Codex's COUNCIL server now points at {address} (it pointed at {table.url}). To sign in, run this"
+                " once and sign in with the owner password in the browser:")
+            say(f"  codex mcp add council --url {address}")
     if any(c.path == agents for c in changes):
         say(f"Codex's instructions are in {agents}.")
     return 0
@@ -479,9 +503,10 @@ def disconnect(home: Path, say=print) -> int:
     lines = _lines(config_text or "")
     table = _table(lines)
     if table.url and table.header > 0 and _content(lines[table.header - 1]).strip() == TABLE_MARK:
-        last = table.end - 1
-        while last > table.header and not _content(lines[last]).strip():
-            last -= 1  # empty lines before a table that follows are not ours
+        parsed = _parse(lines)
+        last = table.end - 1  # the table ends at its last key line: what follows it belongs to the next table
+        while last > table.header and parsed[last].kind != "key":
+            last -= 1
         new = _without(lines, table.header - 1, last)
         changes.append(Change(config, config_text, new or None, _mode(config), _mode(config)))
     agent_lines = _lines(agents_text or "")

@@ -172,6 +172,9 @@ def test_other_unread_forms_are_left_alone(codex, config):
 def test_a_header_inside_a_multi_line_value_is_not_a_table(codex):
     text = 'notes = """\n[mcp_servers.council]\nurl = "x"\n"""\nargs = [\n  ["a"],\n]\n'
     assert codex_link.table_url(text) is None
+    for before in ['model = "o4"  # not """ here\n', "a = '\"\"\"'\n", "b = \"'''\"\n"]:  # no string opens here
+        assert codex_link.table_url(before + '[mcp_servers.council]\nurl = "https://o.test/mcp"\n') == \
+            "https://o.test/mcp"
     config_of(codex).write_text(text)
     assert connect(codex) == 0
     assert tomllib.loads(config_of(codex).read_text())["mcp_servers"]["council"]["url"] == LOCAL + "/mcp"
@@ -236,6 +239,25 @@ def test_disconnect_removes_only_what_connect_added(codex, said):
     assert config_of(codex).read_bytes() == by_hand
 
 
+def test_disconnect_keeps_the_comment_above_a_table_that_follows(codex):
+    config_of(codex).write_bytes(b'model = "o4"\n')
+    assert connect(codex) == 0
+    with config_of(codex).open("ab") as f:
+        f.write(b"\n# my tui settings\n[tui]\nx = 1\n")
+    assert codex_link.disconnect(codex, say=lambda *_: None) == 0
+    assert config_of(codex).read_bytes() == b'model = "o4"\n\n# my tui settings\n[tui]\nx = 1\n'
+
+
+def test_force_to_a_remote_memory_drops_the_local_key_and_names_the_login_command(codex, said):
+    assert connect(codex, LOCAL) == 0
+    assert connect(codex, REMOTE, said, force=True) == 0
+    text = config_of(codex).read_text()
+    assert KEY not in text and "http_headers" not in text
+    assert tomllib.loads(text)["mcp_servers"]["council"] == {"url": REMOTE + "/mcp"}
+    assert f"codex mcp add council --url {REMOTE}/mcp" in "\n".join(said)
+    assert not any(KEY in line for line in said)
+
+
 def test_state_reads_the_connection(codex):
     assert codex_link.state(codex, LOCAL) == "not connected"
     connect(codex)
@@ -259,7 +281,9 @@ def test_no_codex_folder_says_so(tmp_path, said, monkeypatch):
 
 
 def test_every_written_config_parses(codex):
-    starts = [b"", OTHER_CONFIG, b'# mine\r\nmodel = "o4"', b'[mcp_servers.council]\nurl = "https://other.test/mcp"\n',
+    starts = [b'model = "o4"  # not """ here\n[mcp_servers.council]\nurl = "https://o.test/mcp"\n',
+              b"a = '\"\"\"'\n[mcp_servers.council]\nurl = \"https://o.test/mcp\"\n",
+              b"", OTHER_CONFIG, b'# mine\r\nmodel = "o4"', b'[mcp_servers.council]\nurl = "https://other.test/mcp"\n',
               b'[mcp_servers.council]\nurl = "http://127.0.0.1:1/mcp"\nhttp_headers = { A = "b" }\n[tui]\nx = 1\n']
     for start in starts:
         config_of(codex).write_bytes(start)
