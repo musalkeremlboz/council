@@ -39,6 +39,12 @@ def main(argv: list[str] | None = None) -> int:
         if name == "update":
             x.add_argument("--force", action="store_true", help="reinstall the latest release even if it is not newer")
 
+    ss = sub.add_parser("sessions", aliases=["oturumlar"], help="your assistant sessions as short records in the memory: sync, list, show, off, on")
+    ss.add_argument("rest", nargs=argparse.REMAINDER, metavar="sync|list|show|off|on ...")
+
+    cn = sub.add_parser("connect", aliases=["bagla"], help="connect another assistant to the memory: connect codex [--force] [--replace]")
+    cn.add_argument("rest", nargs=argparse.REMAINDER, metavar="codex [--force] [--replace]")
+
     im = sub.add_parser("import", help="import an existing memory: a folder of notes, one file, or everything found on this computer")
     im.add_argument("source", nargs="?", help="folder or Markdown file to import; without it, whatever is found automatically")
 
@@ -130,6 +136,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"council duet: {e}", file=sys.stderr)
             return 2
         return 0
+
+    if a.cmd in ("sessions", "oturumlar", "connect", "bagla"):  # the hook's own commands, run through it: no data folder
+        from . import hook
+
+        return (hook.sessions_cli if a.cmd in ("sessions", "oturumlar") else hook.connect_cli)(a.rest)
 
     if a.cmd == "delegation":  # read-only: it creates no data folder
         from . import delegation

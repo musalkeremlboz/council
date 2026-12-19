@@ -26,6 +26,7 @@ from pathlib import Path
 
 from ._process import run_hidden
 from . import REPO, __version__
+from . import hook
 from .hook import mode_of
 
 SERVICE = "ai.council.memory"
@@ -40,6 +41,7 @@ TOOL_HOOKS: dict[str, tuple[str, int]] = {  # event -> (matcher, timeout)
     "PostToolUse": ("^mcp__.*__council_(skill|rule|unlearn)$", 5),  # whatever name the memory's server has here
 }
 HOOK_MARK = ".council/hook.py"
+HOOK_FILES = ("hook.py", "transfer.py", "codex_link.py")  # what sits in ~/.council: the hook and its two standalone parts
 
 
 def is_board(h: dict) -> bool:
@@ -377,8 +379,10 @@ class Setup:
         return (self.home / ".claude").is_dir() or self.claude_json.exists()
 
     def copy_hook(self) -> None:
+        """The hook, and next to it the two standalone files it loads (session records, Codex)."""
         self.hook.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(Path(__file__).with_name("hook.py"), self.hook)
+        for name in HOOK_FILES:
+            shutil.copyfile(Path(__file__).with_name(name), self.hook.with_name(name))
 
     def connect(self) -> list[str]:
         """Point this computer's Claude Code at the local memory. Returns what could not be done."""
@@ -500,7 +504,8 @@ class Setup:
             self._write_json(self.claude_json, cj, mode=0o600)
         if not self.other_connection():
             self.config.unlink(missing_ok=True)
-            self.hook.unlink(missing_ok=True)
+            for name in HOOK_FILES:
+                self.hook.with_name(name).unlink(missing_ok=True)
 
     def _registered(self, events, path: Path | None = None) -> bool:
         """Whether our hook is in the settings (the user's, or the file at ``path``) for every one of these events."""
@@ -582,6 +587,7 @@ def install(s: Setup, auto_update: bool = True, do_import: bool = True, sources:
     if other and not force:
         say(f"This computer is already connected to a COUNCIL memory at {other}.")
         say("Nothing was changed. To switch it to a memory on this computer, run: council install --force")
+        say("To connect Codex to that memory instead, run: python3 ~/.council/hook.py connect codex")
         return 1
     say(f"COUNCIL {__version__}")
     s.token()
@@ -622,6 +628,8 @@ def install(s: Setup, auto_update: bool = True, do_import: bool = True, sources:
     say("3/4 Claude Code   " + ("hooks and MCP tools connected" if not problems else "not fully connected"))
     for p in problems:
         say(f"    {p}")
+    connect_codex(s)
+    carry_sessions_over(s)
     say("4/4 updates       " + ("checked every day, installed automatically" if auto_update else "off (run `council update` yourself)"))
     say("")
     say("Done. Open a new Claude Code session and say hello: it already knows what is in the memory.")
@@ -630,9 +638,46 @@ def install(s: Setup, auto_update: bool = True, do_import: bool = True, sources:
     return 0
 
 
+def last_said(run) -> str:
+    """The last line ``run(say)`` said, on one line; "" when it said nothing."""
+    lines: list[str] = []
+    run(lines.append)
+    return " ".join(lines[-1].split()) if lines else ""
+
+
+def connect_codex(s: Setup) -> None:
+    """Install's Codex line, when Codex is on this computer: the local memory, with the address and key the
+    Claude Code step uses. A problem is said, never raised."""
+    if hook.codex_link is None or hook.codex_link.codex_home(s.home) is None:
+        return
+    try:
+        closing = last_said(lambda say: hook.codex_link.connect(s.home, s.url, s.token(), say=say))
+    except Exception as e:  # Codex is optional: the install is done either way
+        closing = f"could not be connected: {e}"
+    s.say(f"    Codex         {closing or 'no answer'}")
+
+
+def carry_sessions_over(s: Setup) -> None:
+    """Install's sessions line: send the records of the sessions already on this computer (the same run as
+    `council sessions sync`). A problem is said, never raised."""
+    if hook.transfer is None:
+        return
+    try:
+        env = hook.history_env(say=print)._replace(home=s.home, hook=s.hook)
+        closing = last_said(lambda say: hook.transfer.cli(["sync"], env._replace(say=say)))
+    except Exception as e:
+        closing = f"could not be carried over: {e}"
+    s.say(f"    sessions      {closing or 'no answer'}")
+
+
 def uninstall(s: Setup) -> int:
     s.remove_service()
     s.disconnect()
+    if hook.codex_link is not None and hook.codex_link.codex_home(s.home) is not None:
+        try:
+            hook.codex_link.disconnect(s.home, say=lambda line: s.say("    " + line))
+        except Exception as e:  # the rest of the removal does not wait on Codex's files
+            s.say(f"    Codex was not cleaned up: {e}")
     s.unlink_command()
     s.say("COUNCIL was removed from this computer: service, update check, hooks and MCP tools.")
     s.say(f"Your notes were not touched: {s.data / 'vault'}")
@@ -652,6 +697,7 @@ def status(s: Setup) -> int:
     s.say(f"delegation   {mode}" + (" · hook not registered" if mode == "enforce" and not s.tool_hooks_installed() else ""))
     mcp = (s._read_json(s.claude_json) or {}).get("mcpServers", {}).get("council", {}).get("url", "")
     s.say(f"mcp tools    {'connected to Claude Code' if mcp.startswith(s.url) else 'not connected to Claude Code'}")
+    s.say(f"codex        {hook.codex_link.state(s.home, s.url) if hook.codex_link else 'not available'}")
     s.say(f"auto-update  {'on' if s.updater_installed() else 'off'}"
           + (f" · last check {time.strftime('%Y-%m-%d %H:%M', time.localtime(info['checked']))}" if info.get("checked") else "")
           + (f" · problem: {info['error']}" if info.get("error") else ""))
@@ -659,6 +705,7 @@ def status(s: Setup) -> int:
     if (s.data / "vault").is_dir():
         from . import migrate
         import sqlite3
+        from . import history
         from .store import Store, StoreError
 
         try:
@@ -666,6 +713,7 @@ def status(s: Setup) -> int:
             try:
                 report = memory.diagnostics()
                 count, sources = migrate.summary(memory)
+                records = history.count(memory)
             finally:
                 memory.index.db.close()
         except (OSError, StoreError, sqlite3.Error):
@@ -674,6 +722,7 @@ def status(s: Setup) -> int:
         s.say(f"history      {report['history']} · last commit {report.get('last_commit', '-')}")
         s.say(f"index        {report['index']} · pending notes {report.get('index_lag', '-')}")
         s.say(f"backup       {report['backup']} · last success {report['last_backup'] or '-'}")
+        s.say(f"sessions     {records} records from other assistants")
         if count:
             s.say(f"imported     {count} note{'' if count == 1 else 's'}, from: {', '.join(sources)}")
     return 0 if version else 1

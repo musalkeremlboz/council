@@ -4,6 +4,7 @@ import re
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -536,3 +537,174 @@ def test_install_on_macos_survives_a_job_that_only_starts_after_the_kick(home):
     s.healthy = lambda wait=0: next(answers, "0.4.0") if wait else None
     assert local.install(s) == 0
     assert s.run.ran("launchctl", "kickstart")
+
+
+# ---------------------------------------------------------------- Codex and session records
+
+def keep_said(s):
+    said = []
+    s.say = said.append
+    return said
+
+
+@pytest.fixture
+def memory(monkeypatch):
+    """A fake memory behind the hook's sender: takes every record, remembers each request."""
+    from council import hook
+
+    held, posted = set(), []
+
+    def post(records):
+        posted.append(list(records))
+        held.update(r["id"] for r in records)
+        return {"saved": len(records), "same": 0, "rejected": 0, "total": len(held)}
+
+    monkeypatch.setattr(hook, "post_history", post)
+    return posted
+
+
+def two_sessions(home):
+    from claude_sessions import human, said, write_session
+
+    write_session(home, "aaaaaaaa-1", [human("Sitenin sürümü kaç?"), said("0.4.3")])
+    write_session(home, "bbbbbbbb-2", [human("Kira ödemesi ne zaman?"), said("Ayın 5'i")])
+
+
+def with_codex(home):
+    (home / ".codex").mkdir()
+
+
+def test_copy_hook_brings_the_two_files(home):
+    s = make(home)
+    s.copy_hook()
+    package = Path(local.__file__).parent
+    for name in ("hook.py", "transfer.py", "codex_link.py"):
+        assert (home / ".council" / name).read_bytes() == (package / name).read_bytes()
+
+
+def test_install_connects_codex_and_carries_sessions_over(home, memory, monkeypatch):
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    with_codex(home)
+    two_sessions(home)
+    s = make(home)
+    said = keep_said(s)
+    assert local.install(s) == 0
+    text = "\n".join(said)
+    assert [ln for ln in said if ln.startswith("1/4")] and [ln for ln in said if ln.startswith("4/4")]
+    codex = [ln for ln in said if ln.startswith("    Codex         ")]
+    assert len(codex) == 1 and "instructions are in" in codex[0]
+    assert (home / ".codex" / "AGENTS.md").exists() and "[mcp_servers.council]" in (home / ".codex/config.toml").read_text(encoding="utf-8")
+    line = [ln for ln in said if ln.startswith("    sessions      ")]
+    assert len(line) == 1 and "2 sessions found" in line[0] and "2 sent" in line[0]
+    assert sum(len(batch) for batch in memory) == 2
+    key = (home / ".council/token").read_text(encoding="utf-8").strip()
+    assert key not in text.replace("(token)", "")                          # the key is never printed
+    assert said.index(codex[0]) < said.index(line[0])                       # Codex, then the bulk run
+
+
+def test_install_without_codex_still_carries_sessions_over(home, memory, monkeypatch):
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    two_sessions(home)
+    s = make(home)
+    said = keep_said(s)
+    assert local.install(s) == 0
+    assert not [ln for ln in said if ln.startswith("    Codex")]
+    assert [ln for ln in said if ln.startswith("    sessions      ") and "2 sent" in ln]
+    assert not (home / ".codex").exists()
+
+
+def test_a_second_install_connects_a_codex_that_appeared_since(home, memory, monkeypatch):
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    s = make(home)
+    local.install(s)
+    with_codex(home)
+    said = keep_said(s)
+    assert local.install(s) == 0
+    assert [ln for ln in said if ln.startswith("    Codex         ")]
+    assert "[mcp_servers.council]" in (home / ".codex/config.toml").read_text(encoding="utf-8")
+
+
+def test_a_codex_problem_does_not_fail_the_install(home, memory, monkeypatch):
+    from council import hook
+
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    with_codex(home)
+    (home / ".codex/config.toml").write_text("[mcp_servers.council]\nurl = \"http://elsewhere.test/mcp\"\n", encoding="utf-8")
+    two_sessions(home)
+    s = make(home)
+    said = keep_said(s)
+    assert local.install(s) == 0                                           # refused by connect: the install goes on
+    assert [ln for ln in said if ln.startswith("    Codex         ") and "--force" in ln]
+    assert [ln for ln in said if ln.startswith("    sessions      ") and "2 sent" in ln]
+
+    def boom(*_a, **_k):
+        raise RuntimeError("disk on fire")
+
+    monkeypatch.setattr(hook.codex_link, "connect", boom)
+    monkeypatch.setattr(hook.transfer, "cli", boom)
+    said.clear()
+    assert local.install(s) == 0
+    assert [ln for ln in said if ln.startswith("    Codex         ") and "disk on fire" in ln]
+    assert [ln for ln in said if ln.startswith("    sessions      ") and "disk on fire" in ln]
+    assert said[-3].startswith("Done.")
+
+
+def test_install_on_a_remotely_connected_computer_names_the_hook_command(home):
+    (home / ".config/council").mkdir(parents=True)
+    (home / ".config/council/config.json").write_text(json.dumps({"url": "https://memory.example.test", "token": "k"}), encoding="utf-8")
+    s = make(home)
+    said = keep_said(s)
+    assert local.install(s) == 1
+    assert [ln for ln in said if "python3 ~/.council/hook.py connect codex" in ln]
+    assert not (home / ".council/hook.py").exists()
+
+
+def test_uninstall_takes_the_codex_parts_back(home, memory, monkeypatch):
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    with_codex(home)
+    s = make(home)
+    local.install(s)
+    assert (home / ".codex/AGENTS.md").exists()
+    assert local.uninstall(s) == 0
+    assert not (home / ".codex/config.toml").exists() and not (home / ".codex/AGENTS.md").exists()
+    for name in ("hook.py", "transfer.py", "codex_link.py"):
+        assert not (home / ".council" / name).exists()
+
+
+def test_status_names_codex_and_the_record_count(home, memory, monkeypatch):
+    from council import history
+
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    s = make(home)
+    local.install(s)
+    said = keep_said(s)
+    local.status(s)
+    assert "codex        not found" in said
+    with_codex(home)
+    local.install(s)
+    said.clear()
+    local.status(s)
+    assert "codex        connected" in said
+    assert "sessions     0 records from other assistants" in said
+    store = Store(s.data)
+    try:
+        history.upsert(store, [{"id": "cccccccc-3", "assistant": "claude-code", "started": "2026-12-19T10:00:00+03:00",
+                                "title": "Kira", "first_request": "Kira ödemesi?", "folder": "~/Projects/ornek"}])
+    finally:
+        store.index.db.close()
+    said.clear()
+    local.status(s)
+    assert "sessions     1 records from other assistants" in said
+
+
+def test_an_update_copies_the_new_files(home):
+    s = make(home)
+    s.copy_hook()
+    for name in ("transfer.py", "codex_link.py"):
+        (home / ".council" / name).write_text("# old\n", encoding="utf-8")
+    s.healthy = lambda wait=0, expected=None: "9.0.0"
+    s.service_installed = lambda: True
+    assert local.update(s, latest=lambda: "v9.0.0") == 0
+    package = Path(local.__file__).parent
+    for name in ("transfer.py", "codex_link.py"):
+        assert (home / ".council" / name).read_bytes() == (package / name).read_bytes()
