@@ -30,6 +30,16 @@
   ],
   "versions": [
     {
+      "version": "0.4.2",
+      "state": "released",
+      "date": "19.12.2026",
+      "summary": "ChatGPT'den bağlanan oturumlar kendi adıyla tanınıyor. Hafızaya ulaşılamadığında oturum, hatanın sebebini de görüyor.",
+      "added": [
+        "ChatGPT'den bağlanan oturumları tanıma ve kayıtlarını ChatGPT adıyla tutma",
+        "Hafızaya ulaşılamadığında hatanın sebebini oturuma yazma (bağlantı reddi, zaman aşımı, bulunamayan ad)"
+      ]
+    },
+    {
       "version": "0.4.1",
       "state": "released",
       "date": "17.12.2026",
