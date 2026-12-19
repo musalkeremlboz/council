@@ -179,3 +179,15 @@ def test_exclude_prefix_leaves_a_folder_out_before_the_limit(api):
     post(c, *[record(n, title=f"kazandibi {n}") for n in range(1, 50)])
     assert [h["path"] for h in store.index.search("kazandibi", limit=1, exclude_prefix="history/")] == ["notes/kazan.md"]
     assert store.index.search("kazandibi", limit=3) == store.index.search("kazandibi", limit=3, exclude_prefix="")
+
+
+def test_a_full_start_context_still_shows_the_sessions(api):
+    """A memory that has grown fills the start budget with threads and cards; room is kept for the sessions."""
+    c, store, mcp = api
+    threads = "# Threads\n\n## Active\n\n" + "".join(f"### Konu {i}\n- kisa not\n\n" for i in range(900))
+    store.write("threads.md", threads, expected_sha=store.read("threads.md").sha)
+    post(c, record(1), record(2))
+    assert HEAD not in start(c, app="claude-code")
+    text = start(c, app="codex")
+    assert HEAD in text and "Oturum 1" in text and "Oturum 2" in text
+    assert "[Active threads" in text and "Konu 0" in text

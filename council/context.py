@@ -263,7 +263,12 @@ def bootstrap(store: Store, query: str = "", budget: int = START_BUDGET, cards: 
     whatever is left out is named, never dropped silently. When the memory holds records of sessions held in
     other assistants, the recent ones follow the cards (``app`` is the caller's assistant key, if it is one).
     """
-    plan = start_plan(store, budget, cards, announce=True)
+    # The sessions section gets its room first: a memory that has grown fills the budget with threads and cards,
+    # and the section would never fit in what is left.
+    reserve = 0
+    if store.list(history.HISTORY_DIR + "/") and history.start_section(store, app):
+        reserve = min(history.START_CHARS, budget // 4)
+    plan = start_plan(store, budget - reserve, cards, announce=True)
     parts = [HEADER, ""]
     if plan["notices"]:
         parts[1:1] = ["[COUNCIL maintenance] " + " ".join(plan["notices"])]
@@ -278,9 +283,9 @@ def bootstrap(store: Store, query: str = "", budget: int = START_BUDGET, cards: 
         shown.add(sec["path"])
         if sec["path"] == SESSIONS:
             cards_shown = {c.splitlines()[0].rsplit(" · ", 1)[-1].strip() for c in sec["units"][:sec["shown"]]}
-    if store.list(history.HISTORY_DIR + "/"):
+    if reserve:
         block = history.start_section(store, app, cards_shown)
-        if block and used + len(block) <= budget:
+        if block and len(block) <= max(reserve, budget - used):
             parts.append(block)
             used += len(block)
     if query.strip():
