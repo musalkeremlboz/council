@@ -690,7 +690,7 @@ def test_status_names_codex_and_the_record_count(home, memory, monkeypatch):
     said.clear()
     local.status(s)
     assert "codex        connected" in said
-    assert "sessions     0 records from other assistants" in said
+    assert "sessions     0 session records" in said
     store = Store(s.data)
     try:
         history.upsert(store, [{"id": "cccccccc-3", "assistant": "claude-code", "started": "2026-12-19T10:00:00+03:00",
@@ -699,7 +699,7 @@ def test_status_names_codex_and_the_record_count(home, memory, monkeypatch):
         store.index.db.close()
     said.clear()
     local.status(s)
-    assert "sessions     1 records from other assistants" in said
+    assert "sessions     1 session record" in said
 
 
 def test_an_update_copies_the_new_files(home):

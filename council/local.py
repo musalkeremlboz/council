@@ -759,7 +759,7 @@ def status(s: Setup) -> int:
         s.say(f"history      {report['history']} · last commit {report.get('last_commit', '-')}")
         s.say(f"index        {report['index']} · pending notes {report.get('index_lag', '-')}")
         s.say(f"backup       {report['backup']} · last success {report['last_backup'] or '-'}")
-        s.say(f"sessions     {records} records from other assistants")
+        s.say(f"sessions     {records} session record{'' if records == 1 else 's'}")
         if count:
             s.say(f"imported     {count} note{'' if count == 1 else 's'}, from: {', '.join(sources)}")
     return 0 if version else 1
