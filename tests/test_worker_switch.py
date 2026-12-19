@@ -72,14 +72,14 @@ def test_an_antigravity_worker_gets_an_empty_answer_and_the_memory_is_not_asked(
 def test_only_the_value_one_makes_a_worker(monkeypatch, capsys, value):
     monkeypatch.setenv(hook.WORKER_ENV, value)
     out, asked, _ = run(monkeypatch, capsys, claude("SessionStart", source="startup"))
-    assert asked == [{"mode": "start", "session_id": SID}] and f"COUNCIL session={SID}" in out
+    assert asked == [{"mode": "start", "session_id": SID, "app": "claude-code"}] and f"COUNCIL session={SID}" in out
 
 
 def test_without_the_switch_a_session_is_served_as_before(monkeypatch, capsys):
     out, asked, _ = run(monkeypatch, capsys, claude("UserPromptSubmit", prompt="havuz vardiyası ne zaman"))
     assert asked == [{"mode": "prompt", "query": "havuz vardiyası ne zaman", "session_id": SID}] and "NOTES" in out
     out, asked, _ = run(monkeypatch, capsys, agy("SessionStart"))
-    assert asked == [{"mode": "start", "session_id": SID}] and "injectSteps" in json.loads(out)
+    assert asked == [{"mode": "start", "session_id": SID, "app": "antigravity"}] and "injectSteps" in json.loads(out)
 
 
 def test_a_workers_own_sub_agent_calls_are_still_held_to_the_ceiling(monkeypatch, capsys):
@@ -103,9 +103,9 @@ def test_an_antigravity_sub_agent_is_a_worker_without_any_switch(monkeypatch, ca
 @pytest.mark.parametrize("root", [SID, None, ""])
 def test_a_root_conversation_or_one_that_names_no_root_is_not_a_worker(monkeypatch, capsys, root):
     out, asked, _ = run(monkeypatch, capsys, agy("SessionStart", SID, root))
-    assert asked == [{"mode": "start", "session_id": SID}] and "injectSteps" in json.loads(out)
+    assert asked == [{"mode": "start", "session_id": SID, "app": "antigravity"}] and "injectSteps" in json.loads(out)
 
 
 def test_a_claude_code_event_that_happens_to_name_a_root_is_not_a_worker(monkeypatch, capsys):
     out, asked, _ = run(monkeypatch, capsys, claude("SessionStart", source="startup", rootConversationId=CHILD))
-    assert asked == [{"mode": "start", "session_id": SID}]
+    assert asked == [{"mode": "start", "session_id": SID, "app": "claude-code"}]

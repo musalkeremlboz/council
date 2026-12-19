@@ -162,6 +162,15 @@ def history_env(say=print):
                         set_enabled=set_history, say=say)
 
 
+def hook_env():
+    """``history_env`` for the Stop and SessionStart hooks: says nothing (standard output is the hook's answer)
+    and never raises. None when there is no transfer."""
+    try:
+        return history_env(say=lambda *_: None)
+    except Exception:
+        return None
+
+
 def sessions_cli(argv: list) -> int:
     """``hook.py sessions …``: the owner's session records, on a computer that has only the hook."""
     if transfer is None:
@@ -191,7 +200,8 @@ def user_words(prompt: str) -> str:
 CAP = 9900  # size of a piece, counted in UTF-8 bytes: the strictest way the limit could be counted
 NOTE_ROOM = 230  # kept free in a piece for the line that says what is still to come
 MIN_CUT = 400  # a section is cut only when at least this much of it goes into the piece
-SECTION = re.compile(r"(?m)^\[(?:COUNCIL|Core|Rules|Active threads|Latest sessions|Relevant notes|Delegation|Host app|Session size)[ \]]")
+SECTION = re.compile(r"(?m)^\[(?:COUNCIL|Core|Rules|Active threads|Latest sessions|Other assistants' sessions|"
+                     r"Relevant notes|Delegation|Host app|Session size)[ \]]")
 TITLE = re.compile(r"\[([^\]\n·]*(?:· [^\]\n·]*)?)")  # a heading's first one or two parts
 REST_HEAD = "[COUNCIL · rest of the session-start context]"
 
@@ -384,17 +394,21 @@ def read_paths(transcript: str, after_line: int) -> list[str]:
     return out
 
 
-def server_session(session_id: str, review: bool = False, read: list[str] | None = None) -> dict:
+def server_session(session_id: str, review: bool = False, read: list[str] | None = None,
+                   history: dict | None = None) -> dict:
     """Ask the server about this session: time of its latest council_log (covers logs not made via this
     transcript) and, of the notes in ``read``, the ones that are live skills. ``review`` tells the server a
-    review question is being asked. Any network or parsing problem gives ``{}``: the hook must never fail a
+    review question is being asked. ``history``, the session's record, rides on the same request; the answer's
+    ``"history"`` is the memory's dict when it handled the record, None when it did not (it failed to save it,
+    or it is older than this hook). Any network or parsing problem gives ``{}``: the hook must never fail a
     reply over this."""
     try:
         cfg = load_config()
         req = urllib.request.Request(
             cfg["url"].rstrip("/") + "/api/session",
             data=json.dumps({"session_id": session_id, "review": review,
-                             **({"read": read} if read is not None else {})}).encode(),
+                             **({"read": read} if read is not None else {}),
+                             **({"history": [history]} if history is not None else {})}).encode(),
             headers={"Authorization": f"Bearer {token_of(cfg)}", "Content-Type": "application/json"},
             method="POST",
         )
@@ -402,8 +416,10 @@ def server_session(session_id: str, review: bool = False, read: list[str] | None
             body = json.loads(r.read().decode())
         last_log = body.get("last_log")
         skills = body.get("skills") or []
+        handled = body.get("history")
         return {"last_log": float(last_log) if last_log else None,
-                "skills": [s for s in skills if isinstance(s, str)]}
+                "skills": [s for s in skills if isinstance(s, str)],
+                "history": handled if isinstance(handled, dict) else None}
     except Exception:
         return {}
 
@@ -862,10 +878,12 @@ def block_stop(reason: str) -> None:
     print(json.dumps({"decision": "block", "reason": reason}))
 
 
-def stop_check(event: dict, session_info=server_session, reply=block_stop) -> None:
+def stop_check(event: dict, session_info=server_session, reply=block_stop, history=None) -> None:
     """Block once if this session changed memory or files after its last council_log, and once per
     ``review_every`` tool calls ask the agent to review its work and save what it learned. ``reply`` writes
-    the answer in the form the program that called the hook reads."""
+    the answer in the form the program that called the hook reads. ``history`` (a ``transfer.Env``, Claude Code
+    only) lets the session's record ride on the one request made here, when it was never sent or its title
+    changed; ``session_info`` is given ``history=`` only then, so a three-argument one keeps working."""
     if event.get("stop_hook_active"):
         return
     sid = str(event.get("session_id", ""))
@@ -886,7 +904,21 @@ def stop_check(event: dict, session_info=server_session, reply=block_stop) -> No
     every = review_interval()
     review_due = every > 0 and sum(1 for i, _, _ in uses if i > reviewed) >= every
     opened = read_paths(str(event.get("transcript_path", "")), review_line) if review_due else None
-    info = session_info(sid, review=review_due, read=opened) or {}
+    record = None
+    if history is not None:
+        try:
+            record = transfer.pending(event, history)
+        except Exception:  # the record waits for the background run; the stop goes on as before
+            record = None
+    if record is None:
+        info = session_info(sid, review=review_due, read=opened) or {}
+    else:
+        info = session_info(sid, review=review_due, read=opened, history=record) or {}
+        if info:  # no answer at all (the memory could not be asked): nothing is marked, the next Stop tries again
+            try:
+                transfer.mark_sent(record, history, answered=bool(info.get("history")))
+            except Exception:
+                pass
     review_due = review_due and bool(info)  # no answer from the server: ask (and count) at the next stop
     last_time = max([ts for _, ts in local_logs if ts] + [info.get("last_log") or 0.0])
 
@@ -1003,11 +1035,19 @@ def main() -> int:
     if worker(event):
         return 0
     if name == "Stop":
-        stop_check(event)
+        stop_check(event, history=hook_env())
         return 0
     if name not in ("SessionStart", "UserPromptSubmit"):
         return 0
     emit_context(name, context_for(name, sid, str(event.get("prompt", "")), event=event))
+    if name == "SessionStart":
+        try:  # the session has its context and is not kept waiting: the background run is started after it
+            sys.stdout.flush()
+            env = hook_env()
+            if env is not None:
+                transfer.catch_up(env)
+        except Exception:
+            pass
     return 0
 
 
@@ -1030,14 +1070,17 @@ def cause_of(e: Exception) -> str:
 
 
 def context_for(name: str, sid: str, prompt: str, delegation: bool = True, host: bool | None = None,
-                event: dict | None = None) -> str:
+                event: dict | None = None, app: str | None = None) -> str:
     """What a session is given at its start (``name`` "SessionStart") or with a message of the user's.
-    ``event`` is Claude Code's own event: its session record is what the session-size note is measured from."""
+    ``event`` is Claude Code's own event: its session record is what the session-size note is measured from.
+    The start request names the assistant that asks (``app``; else OpenBot inside an OpenBot agent, else Claude
+    Code), so the memory can show it the sessions of the other assistants."""
     start = name == "SessionStart"
     try:
         cfg = load_config()
         if start:
-            text = fetch(cfg, {"mode": "start", "session_id": sid})
+            caller = app or ("openbot" if os.environ.get(HOST_ENV) else "claude-code")
+            text = fetch(cfg, {"mode": "start", "session_id": sid, "app": caller})
         elif machine_sent(prompt):
             text = ""
         else:
@@ -1105,7 +1148,7 @@ def antigravity(event: dict) -> int:
     sid = str(event.get("conversationId", ""))
     if name == "SessionStart":
         # the model tiers of the delegation note are Claude's; here the note would only mislead
-        inject(context_for("SessionStart", sid, "", delegation=False, host=True))
+        inject(context_for("SessionStart", sid, "", delegation=False, host=True, app="antigravity"))
     elif name == "PreInvocation":
         first = new_turn(sid, event)
         if first:

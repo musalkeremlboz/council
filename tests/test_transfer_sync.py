@@ -14,6 +14,7 @@ from claude_sessions import agent_sent, human, titled, write_session
 from council import hook, transfer
 
 FINAL = transfer.FINAL_AFTER + 1
+DETACHED = transfer.detached  # the real starter: tests/conftest.py puts a stand-in in its place for every test
 
 
 @pytest.fixture
@@ -150,7 +151,7 @@ def test_the_background_run_is_detached_without_a_window(monkeypatch):
 
     seen = []
     monkeypatch.setattr(subprocess, "Popen", lambda argv, **kw: seen.append((argv, kw)))
-    transfer.detached(["python3", "hook.py", "sessions", "sync", "--quiet"])
+    DETACHED(["python3", "hook.py", "sessions", "sync", "--quiet"])
     argv, kw = seen[0]
     assert kw["stdin"] == kw["stdout"] == kw["stderr"] == subprocess.DEVNULL
     assert kw.get("start_new_session") is True if os.name != "nt" else kw["creationflags"]
@@ -179,6 +180,22 @@ def test_pending_reads_the_whole_file_only_when_it_must(env, monkeypatch):
     big = write_session(env.home, "cccccccc-3333", [human("x" * 200)])
     assert transfer.pending({"session_id": "cccccccc-3333", "transcript_path": str(big)}, env) is None
     assert len(reads) == 1
+
+
+def test_pending_reads_a_session_without_a_record_once(env, posted, monkeypatch):
+    reads = []
+    real = transfer.read_session
+    monkeypatch.setattr(transfer, "read_session", lambda *a, **k: reads.append(a[0]) or real(*a, **k))
+    path = write_session(env.home, "bbbbbbbb-2222", [agent_sent("Do the task in the brief")])
+    event = {"session_id": "bbbbbbbb-2222", "transcript_path": str(path)}
+    assert transfer.pending(event, env) is None and len(reads) == 1
+    entry = state_of(env)["sessions"]["bbbbbbbb-2222"]
+    assert entry["record"] is None and entry["sig"] == "" and entry["size"] == path.stat().st_size
+    assert transfer.pending(event, env) is None and len(reads) == 1  # the second Stop reads nothing
+    with path.open("a", encoding="utf-8") as f:  # the owner types into it after all
+        f.write(json.dumps(dict(human("Bunu da ekle"), sessionId="bbbbbbbb-2222", cwd=str(env.home))) + "\n")
+    transfer.sync(env, now=later(path))
+    assert [r["id"] for r in posted[0]] == ["bbbbbbbb-2222"] and posted[0][0]["first_request"] == "Bunu da ekle"
 
 
 def test_mark_sent_without_an_answer_marks_the_memory_old(env):
@@ -301,7 +318,7 @@ def test_the_hook_works_without_the_transfer_file(monkeypatch, capsys):
     monkeypatch.setattr(hook, "load_config", lambda: {"url": "http://x", "token": "t", "delegation": "off"})
     monkeypatch.setattr(hook, "fetch", lambda cfg, payload, timeout=8.0: "NOTES")
     stopped = []
-    monkeypatch.setattr(hook, "stop_check", lambda event: stopped.append(event))
+    monkeypatch.setattr(hook, "stop_check", lambda event, **kw: stopped.append(event))
 
     def run(event, *argv):
         monkeypatch.setattr(hook.sys, "argv", ["hook.py", *argv])

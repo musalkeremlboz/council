@@ -65,6 +65,10 @@ def isolated_home(tmp_path, monkeypatch):
 
     monkeypatch.setattr(hook, "CONFIG", home / ".config" / "council" / "config.json")
     monkeypatch.setattr(hook, "STATE", home / ".council" / "state")
+    # A session start begins a background `sessions sync`: a real one would run outside the fake home.
+    from council import transfer
+
+    monkeypatch.setattr(transfer, "detached", lambda argv: None)
 
 
 def remove_history(vault: Path) -> None:

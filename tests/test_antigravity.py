@@ -44,7 +44,7 @@ def injected(out):
 def test_session_start_gives_the_start_context_as_a_system_message(monkeypatch, capsys):
     out, asked = run(monkeypatch, capsys, event("SessionStart"), "MEMORY\n[Core · core.md]\nad\n")
     text = injected(out)
-    assert asked == [{"mode": "start", "session_id": SID}]
+    assert asked == [{"mode": "start", "session_id": SID, "app": "antigravity"}]
     assert text.startswith(f"COUNCIL session={SID} now=") and "[Core · core.md]\nad" in text
     assert "[Host app]" in text  # an Antigravity agent of ours runs inside a host app
     assert "[Delegation]" not in text  # the tiers of that note are Claude's models

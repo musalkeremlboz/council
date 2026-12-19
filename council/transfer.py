@@ -467,7 +467,9 @@ def _last_title(path: Path, size: int) -> str | None:
 def pending(event: dict, env: Env) -> dict | None:
     """For the Stop hook, cheap by design: the session's record when it was never sent or its title changed,
     else None. A known session's file is never read whole, only its end for the latest title; a first-seen
-    file larger than ``PENDING_MAX_BYTES`` is left to the background run."""
+    file larger than ``PENDING_MAX_BYTES`` is left to the background run. A first-seen file that gives no record
+    (an agent started the session) is remembered as such, so its later Stops read nothing; the background run
+    reads it again once it changes, in case the owner types into it after all."""
     if not env.enabled:
         return None
     path = _session_path(event, env)
@@ -478,11 +480,18 @@ def pending(event: dict, env: Env) -> dict | None:
         return None
     entry = state["sessions"].get(path.stem)
     try:
-        size = path.stat().st_size
+        st = path.stat()
+        size = st.st_size
         if entry is None:
             if size > PENDING_MAX_BYTES:
                 return None
-            record = read_session(path, env.home)
+            now = time.time()
+            record = read_session(path, env.home, now=now)
+            if record is None:
+                none = {"sig": "", "size": size, "mtime": st.st_mtime, "final": now - st.st_mtime >= FINAL_AFTER,
+                        "record": None}
+                _update(env, lambda s: s["sessions"].setdefault(path.stem, none))
+                return None
         else:
             record = entry.get("record")
             if not isinstance(record, dict):
