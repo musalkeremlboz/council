@@ -55,7 +55,9 @@ def typed(text: str) -> str:
 # What looks like a secret. In doubt a word is masked: a lost word in a one-line summary costs little.
 _SECRETS = [
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S), HIDDEN),
-    (re.compile(r"\b(?:sk-|ghp_|gho_|ghu_|ghs_|github_pat_|xox[a-z]-)[A-Za-z0-9_\-]{6,}"), HIDDEN),
+    (re.compile(r"\b(?:ghp_|gho_|ghu_|ghs_|github_pat_)[A-Za-z0-9_\-]{6,}"), HIDDEN),
+    # ``sk-`` and ``xox?-`` also begin ordinary names (``yalova-ornek-sk-sitesi``): not after a letter, digit, ``_`` or ``-``.
+    (re.compile(r"(?<![A-Za-z0-9_\-])(?:sk-|xox[a-z]-)[A-Za-z0-9_\-]{6,}"), HIDDEN),
     (re.compile(r"\bAKIA[0-9A-Z]{12,}"), HIDDEN),
     (re.compile(r"\bAIza[0-9A-Za-z_\-]{20,}"), HIDDEN),
     (re.compile(r"\beyJ[A-Za-z0-9_\-]*\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+"), HIDDEN),  # a JWT

@@ -343,3 +343,15 @@ def test_mask_leaves_the_word_basic_alone(text):
 ])
 def test_project_of_names_the_folder_a_session_is_shown_by(folder, name):
     assert transfer.project_of(folder) == name
+
+
+@pytest.mark.parametrize("text", ["yalova-ornek-sk-sitesi", "ornek-xoxb-takimi1", "~/Projects/yalova-ornek-sk-sitesi/x"])
+def test_mask_leaves_a_name_holding_a_key_prefix_alone(text):
+    assert transfer.mask(text) == text
+
+
+@pytest.mark.parametrize("text", ["anahtar sk-abcdef1234567890", "key=sk-abcdefghijklmnop1234",
+                                  "(sk-abcdef1234567890)", "xoxb-1234567890-abc", "sk-abcdef1234567890"])
+def test_mask_still_hides_a_key_after_punctuation_or_space(text):
+    masked = transfer.mask(text)
+    assert transfer.HIDDEN in masked and "1234567890" not in masked and "abcdef" not in masked
