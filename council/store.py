@@ -219,6 +219,10 @@ class Store:
             self._commit(message, *paths)
         except StoreError as exc:
             failed.append(f"history ({exc})")
+        self._report(failed)
+
+    @staticmethod
+    def _report(failed: list[str]) -> None:
         if failed:
             raise StoreError("Disk change saved. Do not repeat the write. Pending: " + ", ".join(failed)
                              + ". Run council repair.")
@@ -333,6 +337,38 @@ class Store:
             os.replace(src_full, dst_full)
             self._finish(reason or f"move {src_rel} to {dst_rel}", dst_rel, text, src_rel)
         return Note(dst_rel, text, sha_of(text))
+
+    def write_many(self, files: dict[str, str], reason: str) -> list[str]:
+        """Write several notes as one change: each note whose text differs is replaced, one commit covers
+        them all. Returns the paths that changed; nothing changed writes nothing."""
+        with self._locked():
+            return self._write_many(files, reason)
+
+    def _write_many(self, files: dict[str, str], reason: str) -> list[str]:
+        # For callers that already hold the lock, so that reading, deciding and writing are one step.
+        resolved = [(*self.resolve(path), content) for path, content in files.items()]
+        changed = []
+        for rel, full, content in resolved:
+            if full.is_file() and full.read_text(encoding="utf-8") == content:
+                continue
+            full.parent.mkdir(parents=True, exist_ok=True)
+            tmp = full.with_name(f".{full.name}.tmp")
+            tmp.write_text(content, encoding="utf-8")
+            os.replace(tmp, full)
+            changed.append((rel, content))
+        failed = []
+        try:
+            for rel, content in changed:
+                self.index.update_file(rel, content)
+        except (OSError, sqlite3.Error):
+            self.index.invalidate()
+            failed.append("index")
+        try:
+            self._commit(reason, *(rel for rel, _ in changed))
+        except StoreError as exc:
+            failed.append(f"history ({exc})")
+        self._report(failed)
+        return [rel for rel, _ in changed]
 
     def _save(self, rel: str, full: Path, content: str, message: str) -> None:
         full.parent.mkdir(parents=True, exist_ok=True)

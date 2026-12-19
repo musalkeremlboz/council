@@ -26,7 +26,7 @@ from starlette.requests import Request
 from mcp.types import Icon
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 
-from . import __version__, apps, openbot_api
+from . import __version__, apps, history, openbot_api
 from .context import (MIN_SCORE_SECTIONS, START_BUDGET, SessionSeen, bootstrap, relevant, skills_block,
                       skills_index)
 from .flags import Flags, flag_lines, warning
@@ -509,7 +509,25 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         except Exception:  # a list of skills is not worth failing the hook's answer over
             logging.getLogger("council").exception("opened skills not checked")
             skills = []
-        return JSONResponse({"last_log": store.session_logs().get(sid) if sid else None, "skills": skills})
+        answer = {"last_log": store.session_logs().get(sid) if sid else None, "skills": skills}
+        if "history" in body:  # the Stop hook's own session record rides on this request
+            try:
+                answer["history"] = history.upsert(store, body["history"])
+            except Exception:  # None, not a missing key: an older memory is told apart by the key itself
+                logging.getLogger("council").exception("session record not kept")
+                answer["history"] = None
+        return JSONResponse(answer)
+
+    @mcp.custom_route("/api/history", methods=["POST"])
+    async def api_history(request: Request):
+        """Short records of sessions held in other assistants, at most history.MAX_RECORDS per request."""
+        return await dispatch(request, handle_history)
+
+    def handle_history(body):
+        try:
+            return JSONResponse(history.upsert(store, body.get("records")))
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
 
     @mcp.custom_route("/api/health", methods=["GET"])
     async def details(request: Request):
