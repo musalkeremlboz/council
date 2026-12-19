@@ -327,3 +327,47 @@ def test_the_hook_does_not_run_the_bulk_run_when_connect_fails(monkeypatch, tmp_
     monkeypatch.setattr(hook, "sessions_cli", lambda argv: runs.append(argv) or 0)
     assert hook.connect_cli(["codex"]) == 1
     assert runs == []
+
+
+@pytest.mark.parametrize("value", [b'args = [\n  "x",\n]\n', b'note = """\nan old\nnote\n"""\n'])
+def test_disconnect_removes_a_value_that_spans_lines(codex, value):
+    config_of(codex).write_bytes(b'model = "o4"\n')
+    assert connect(codex) == 0
+    with config_of(codex).open("ab") as f:
+        f.write(value + b"\n[other]\na = 1\n")
+    assert codex_link.disconnect(codex, say=lambda *_: None) == 0
+    text = config_of(codex).read_text(encoding="utf-8")
+    assert text == 'model = "o4"\n\n[other]\na = 1\n'
+    assert tomllib.loads(text) == {"model": "o4", "other": {"a": 1}}
+
+
+BOM = "\ufeff".encode("utf-8")
+
+
+def test_a_bom_does_not_hide_the_table_on_the_first_line(codex, said):
+    mine = BOM + b'[mcp_servers.council]\nurl = "' + (LOCAL + "/mcp").encode() + b'"\n'
+    config_of(codex).write_bytes(mine)
+    assert connect(codex, said=said) == 0
+    assert config_of(codex).read_bytes() == mine
+    assert any("already connected" in line for line in said)
+    assert codex_link.state(codex, LOCAL) == "connected"
+
+
+def test_a_bom_is_kept_through_connect_and_disconnect(codex):
+    config_of(codex).write_bytes(BOM + b'model = "o4"\n')
+    assert connect(codex) == 0
+    written = config_of(codex).read_bytes()
+    assert written.startswith(BOM) and written.count(b"[mcp_servers.council]") == 1
+    assert tomllib.loads(written.decode("utf-8-sig"))["mcp_servers"]["council"]["url"] == LOCAL + "/mcp"
+    assert codex_link.disconnect(codex, say=lambda *_: None) == 0
+    assert config_of(codex).read_bytes() == BOM + b'model = "o4"\n'
+
+
+def test_a_bom_before_our_own_mark_is_kept_when_the_table_goes(codex):
+    config_of(codex).write_bytes(BOM)
+    assert connect(codex) == 0
+    lines = config_of(codex).read_bytes().split(b"\n")
+    config_of(codex).write_bytes(BOM + b"\n".join(line for line in lines if line.strip(BOM)))  # our mark on line 1
+    assert config_of(codex).read_bytes().startswith(BOM + codex_link.TABLE_MARK.encode())
+    assert codex_link.disconnect(codex, say=lambda *_: None) == 0
+    assert not config_of(codex).exists() or config_of(codex).read_bytes() in (BOM, b"")

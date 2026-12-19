@@ -65,6 +65,9 @@ def _content(line: str) -> str:
     return line.rstrip("\r\n")
 
 
+BOM = "\ufeff"  # a UTF-8 byte order mark some editors put at the start of a file: kept, but never read as text
+
+
 def _newline(text: str) -> str:
     return "\r\n" if "\r\n" in text else "\n"
 
@@ -97,23 +100,24 @@ class Line(NamedTuple):
     table: list  # the table the line belongs to
     quoted: bool  # a header written with a quoted part, or as an array of tables
     value: str  # the text after a key's ``=``
+    inside: bool = False  # the line goes on a value that spans lines (a string in triple quotes, an array)
 
 
 def _parse(lines: list) -> list:
     """What each line of a TOML text is, as far as this module needs to know. Values that span lines (strings in
     triple quotes, arrays) are followed so that their lines are never taken for headers or keys."""
     out, table, open_string, depth = [], [], None, 0
-    for line in lines:
-        text = _content(line)
+    for i, line in enumerate(lines):
+        text = _content(line).lstrip(BOM) if i == 0 else _content(line)
         if open_string:
             close = text.find(open_string)
             if close >= 0:
                 open_string = _opens(text[close + 3:])
-            out.append(Line("other", [], table, False, ""))
+            out.append(Line("other", [], table, False, "", True))
             continue
         if depth > 0:
             depth += _depth(text)
-            out.append(Line("other", [], table, False, ""))
+            out.append(Line("other", [], table, False, "", True))
             continue
         stripped = text.lstrip()
         if not stripped or stripped.startswith("#"):
@@ -322,7 +326,8 @@ def _without(lines: list, first: int, last: int) -> str:
     after = last + 1 >= len(lines) or not _content(lines[last + 1]).strip()
     if before and after:
         first -= 1
-    return "".join(lines[:first] + lines[last + 1:])
+    bom = BOM if first == 0 and lines and lines[0].startswith(BOM) else ""  # the mark stays at the file's start
+    return bom + "".join(lines[:first] + lines[last + 1:])
 
 
 # --- files -------------------------------------------------------------------------------------------------------
@@ -502,11 +507,13 @@ def disconnect(home: Path, say=print) -> int:
     changes = []
     lines = _lines(config_text or "")
     table = _table(lines)
-    if table.url and table.header > 0 and _content(lines[table.header - 1]).strip() == TABLE_MARK:
+    if table.url and table.header > 0 and _content(lines[table.header - 1]).lstrip(BOM).strip() == TABLE_MARK:
         parsed = _parse(lines)
         last = table.end - 1  # the table ends at its last key line: what follows it belongs to the next table
         while last > table.header and parsed[last].kind != "key":
             last -= 1
+        while last + 1 < table.end and parsed[last + 1].inside:  # and the rest of that key's value
+            last += 1
         new = _without(lines, table.header - 1, last)
         changes.append(Change(config, config_text, new or None, _mode(config), _mode(config)))
     agent_lines = _lines(agents_text or "")
