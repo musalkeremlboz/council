@@ -162,10 +162,11 @@ def quietly(what: str, call) -> None:
         logging.getLogger("council").exception(what)
 
 
-def context_for_tool(store: Store, learning: Learning, usage: Usage, query: str, session: str = "") -> str:
+def context_for_tool(store: Store, learning: Learning, usage: Usage, query: str, session: str = "",
+                     app: str = "") -> str:
     """Text of council_context: the start context, the skill index and the pointers for the query."""
     quietly("unused skills not tidied", learning.tidy)
-    text = bootstrap(store, query)
+    text = bootstrap(store, query, app=app)
     if index := skills_index(learning):
         text += "\n" + index
     usage.record("context", session, query=query, chars=len(text))
@@ -260,7 +261,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
     def council_context(query: str = "", session_id: str = "", app: str = "", ctx: Context = None) -> str:
         """Load the user's memory: profile, rules, active threads, latest sessions and notes relevant to `query`.
         Call once at the start of a conversation. In an app without hooks pass `app`: "duet" in Claude Duet,
-        "claude" in the Claude app, "chatgpt" in ChatGPT."""
+        "claude" in the Claude app, "chatgpt" in ChatGPT, "codex" in Codex."""
         who = caller(ctx, session_id)
         name = apps.known(app)
         given = ""
@@ -268,7 +269,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
             # An app's first call carries no id of its own: the id the stamp hands out is the one it will pass
             # from now on.
             who = given = secrets.token_hex(4)
-        text = context_for_tool(store, learning, usage, query, who)
+        text = context_for_tool(store, learning, usage, query, who, name)
         if name:
             text = apps.note(name) + "\n" + text
         return own_stamp(given) + "\n" + text
@@ -282,20 +283,28 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         words, not meaning: when the answer is not in `hits`, or a `hint` says the match is weak, search
         again with the words the note itself would use (a synonym, the technical or product name, the topic)."""
         prefix = path.strip().lstrip("/") if isinstance(path, str) else ""
-        hits = run(lambda: store.index.search(query, limit=max(1, min(limit, 25)), prefix=prefix, synonyms=True))
+        # Session records follow the notes, at most SEARCH_HITS of them; a memory without any searches as it did.
+        apart = not prefix and bool(store.list(history.HISTORY_DIR + "/"))
+        where = (lambda p: not history.is_history(p)) if apart else None
+        hits = run(lambda: store.index.search(query, limit=max(1, min(limit, 25)), prefix=prefix, synonyms=True,
+                                              where=where))
         if not isinstance(hits, list):
             return hits
+        notes = len(hits)
+        if apart:
+            records = run(lambda: store.index.search(query, limit=history.SEARCH_HITS, prefix=history.HISTORY_DIR + "/"))
+            hits += records if isinstance(records, list) else []
         usage.record("search", caller(ctx, session_id), query=query, top=hits[0]["score"] if hits else None, hits=hits)
         try:
             not_found = store.index.absent(query)
         except Exception:  # the search is done: this extra is not worth failing it over
             logging.getLogger("council").exception("words not in memory left out")
             not_found = []
-        hint_for = hits
+        hint_for = hits[:notes]
         for i, lines in flag_lines(store, hits).items():  # matched on the whole section, before it is shortened
             hits[i] = {**hits[i], "flags": lines}
         try:
-            hits = compact(hits, query)
+            hits = compact(hits[:notes], query) + hits[notes:]
         except Exception:  # the search is done: full sections are better than none
             logging.getLogger("council").exception("search hits not shortened")
         out = {"hits": hits, "not_found": not_found}
@@ -483,7 +492,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
                 budget = int(body.get("budget", START_BUDGET))
             except (ValueError, TypeError, OverflowError):
                 return JSONResponse({"error": "invalid budget"}, status_code=400)
-            text = INSTRUCTIONS + "\n\n" + bootstrap(store, query, budget=budget)
+            text = INSTRUCTIONS + "\n\n" + bootstrap(store, query, budget=budget, app=str(body.get("app", "")).strip().lower()[:40])
             if index := skills_index(learning):
                 text += "\n" + index
             usage.record("start", sid, chars=len(text))

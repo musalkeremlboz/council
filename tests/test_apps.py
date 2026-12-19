@@ -51,3 +51,11 @@ def test_chatgpt_context(tmp_path, monkeypatch):
     lines = context(mcp, query="vardiya", app=" ChatGPT ")
     assert lines[1].startswith("[App] You run in ChatGPT")
     assert 'agent="ChatGPT"' in "\n".join(lines)
+
+
+def test_codex_is_a_known_app(tmp_path, monkeypatch):
+    assert apps.known(" Codex ") == "codex"
+    assert 'agent="Codex"' in apps.note("codex") and "You run in Codex" in apps.note("codex")
+    _, _, mcp = built(tmp_path / "data", monkeypatch)
+    tool = next(t for t in asyncio.run(mcp.list_tools()) if t.name == "council_context")
+    assert '"codex" in Codex' in tool.description

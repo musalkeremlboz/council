@@ -18,6 +18,7 @@ APPS: dict[str, App] = {
     "duet": App("Claude Duet"),
     "claude": App("Claude"),
     "chatgpt": App("ChatGPT"),
+    "codex": App("Codex"),
 }
 
 _COMMON = """[App] You run in {name}, an app without hooks: nothing loads the memory, stamps the session or reminds you.

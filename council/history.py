@@ -158,3 +158,72 @@ def count(store) -> int:
         except (StoreError, OSError, UnicodeDecodeError):
             continue
     return total
+
+
+# ---------- the session-start section ----------
+START_LINES = 5
+START_DAYS = 14
+START_CHARS = 700
+SEARCH_HITS = 2
+SECTION_TITLE = "Other assistants' sessions"
+SECTION_FOOTER = ("(full conversation of one: the command in its record, on the computer it ran on; "
+                  'older ones: search with path="history/")')
+_KEYS = {name: key for key, name in ASSISTANTS.items()}
+
+
+def _entries(text: str) -> list[tuple[dt.datetime, str, str, str, str]]:
+    """``(start, assistant key, project, title, short id)`` of each entry heading, in the note's order.
+    A heading is read back as its first three parts, its last part and the title between them."""
+    out = []
+    for heading in re.findall(r"^## (.+)$", text, re.M):
+        parts = heading.split(SEP)
+        if len(parts) < 5:
+            continue
+        try:
+            start = dt.datetime.strptime(parts[0].strip(), "%Y-%m-%d %H:%M")
+        except ValueError:
+            continue
+        out.append((start, _KEYS.get(parts[1].strip(), ""), parts[2], SEP.join(parts[3:-1]), parts[-1].strip()))
+    return out
+
+
+def _line(entry: tuple, title: str) -> str:
+    start, _, project, _, sid = entry
+    return "- " + SEP.join([f"{start:%d.%m %H:%M}", ASSISTANTS.get(entry[1], "?"), project, title, sid])
+
+
+def _render(path: str, lines: list[str]) -> str:
+    return f"[{SECTION_TITLE}{SEP}{path}]\n" + "\n".join(lines + [SECTION_FOOTER]) + "\n"
+
+
+def start_section(store, caller: str = "", shown: set[str] = frozenset(), now: dt.datetime | None = None) -> str:
+    """The section of a session-start context that shows the recent records of other assistants; ``""`` when
+    there is nothing to show. ``caller`` is an assistant key: its own entries are left out, as are sessions
+    whose short id is in ``shown`` (their cards are already in the context)."""
+    now = now or dt.datetime.now().astimezone()
+    last = (now.replace(day=1) - dt.timedelta(days=1)).strftime("%Y-%m")
+    since = now.replace(tzinfo=None) - dt.timedelta(days=START_DAYS)
+    found = []
+    for month in (f"{now:%Y-%m}", last):
+        path = f"{HISTORY_DIR}/{month}.md"
+        try:
+            text = store.read(path).text
+        except (StoreError, OSError, UnicodeDecodeError):
+            continue
+        found += [(e, path) for e in _entries(text)
+                  if e[0] >= since and not (caller and e[1] == caller) and e[4] not in shown]
+    found.sort(key=lambda item: item[0][0], reverse=True)
+    found = found[:START_LINES]
+    for count in range(len(found), 0, -1):
+        chosen = found[:count]
+        text = _render(chosen[0][1], [_line(e, e[3]) for e, _ in chosen])
+        if len(text) <= START_CHARS:
+            return text
+    if not found:
+        return ""
+    # Even one line is too long: its title is cut, never the line dropped.
+    entry, path = found[0]
+    cut = len(entry[3]) - (len(_render(path, [_line(entry, entry[3])])) - START_CHARS)
+    if cut < 2:
+        return ""
+    return _render(path, [_line(entry, one_line(entry[3], cut))])

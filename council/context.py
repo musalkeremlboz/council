@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 
+from . import history
 from .flags import flag_lines
 from .learn import INDEX_BUDGET, POINTER_WHEN_CHARS, Learning, is_retired, more_line, parse_skill
 from .local import update_notice
@@ -88,12 +89,13 @@ class SessionSeen:
 
 
 def _ordinary(store: Store):
-    """Path filter for injected notes: no note that counts as a skill, nothing in a retired skills folder.
+    """Path filter for injected notes: no note that counts as a skill, nothing in a retired skills folder,
+    no session record (other assistants get those through their own start section).
 
     Anything else in a skills folder is an ordinary note and is served like one.
     """
     skills = Learning(store).skills()
-    return lambda p: p not in skills and not is_retired(p)
+    return lambda p: p not in skills and not is_retired(p) and not history.is_history(p)
 
 
 def relevant(store: Store, query: str, budget: int = MESSAGE_BUDGET, limit: int = MESSAGE_LIMIT, seen: set | None = None,
@@ -254,18 +256,19 @@ def start_plan(store: Store, budget: int = START_BUDGET, cards: int = START_CARD
     return {"notices": notices, "used": start, "sections": sections}
 
 
-def bootstrap(store: Store, query: str = "", budget: int = START_BUDGET, cards: int = START_CARDS) -> str:
+def bootstrap(store: Store, query: str = "", budget: int = START_BUDGET, cards: int = START_CARDS, app: str = "") -> str:
     """Core + rules + active threads + latest session cards, then notes relevant to ``query``.
 
     Sections are filled in that order and cut only between whole units (lines, threads, cards);
-    whatever is left out is named, never dropped silently.
+    whatever is left out is named, never dropped silently. When the memory holds records of sessions held in
+    other assistants, the recent ones follow the cards (``app`` is the caller's assistant key, if it is one).
     """
     plan = start_plan(store, budget, cards, announce=True)
     parts = [HEADER, ""]
     if plan["notices"]:
         parts[1:1] = ["[COUNCIL maintenance] " + " ".join(plan["notices"])]
     used = plan["used"]
-    shown = set()
+    shown, cards_shown = set(), set()
     for sec in plan["sections"]:
         if not sec["units"]:
             continue
@@ -273,6 +276,13 @@ def bootstrap(store: Store, query: str = "", budget: int = START_BUDGET, cards: 
         parts.append(block)
         used += len(block)
         shown.add(sec["path"])
+        if sec["path"] == SESSIONS:
+            cards_shown = {c.splitlines()[0].rsplit(" · ", 1)[-1].strip() for c in sec["units"][:sec["shown"]]}
+    if store.list(history.HISTORY_DIR + "/"):
+        block = history.start_section(store, app, cards_shown)
+        if block and used + len(block) <= budget:
+            parts.append(block)
+            used += len(block)
     if query.strip():
         hits = store.index.search(query, limit=START_RELEVANT_LIMIT, exclude=shown, content_only=True, where=_ordinary(store))
         if hits:
