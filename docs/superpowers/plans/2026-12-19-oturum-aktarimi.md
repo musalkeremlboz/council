@@ -102,7 +102,7 @@ No product code. The answer fixes the table that Task 7 writes on a local instal
 - `title`: the last `custom-title`, masked, one line, at most 120 characters; without one, the first 60 characters of `first_request`.
 - `id`: the file's stem. `computer`: `computer` if given, else `platform.node()` without its domain part.
 - Speed: parse only lines whose bytes contain `"user"` or `custom-title`, and skip lines containing `"type":"tool_result"` (typed text cannot hold those bytes unescaped).
-- `mask` replaces with `[hidden]`: keys by prefix (`sk-`, `ghp_`, `gho_`, `ghu_`, `ghs_`, `github_pat_`, `xox?-`, `AKIA…`, `AIza…`), JWTs (`eyJ….….…`), a PEM private-key block, the word after `Bearer `, the password in `://user:password@`, the value after `password|passwd|şifre|sifre|parola|token|secret|api key|api_key|apikey|anahtar` followed by `:` or `=`, and any run of 32 or more of `[A-Za-z0-9+/_-]` that holds both a letter and a digit.
+- `mask` replaces with `[hidden]`: keys by prefix (`sk-`, `ghp_`, `gho_`, `ghu_`, `ghs_`, `github_pat_`, `xox?-`, `AKIA…`, `AIza…`), JWTs (`eyJ….….…`), a PEM private-key block, the word after `Bearer `, the password in `://user:password@`, the value after `password|passwd|şifre|sifre|parola|token|secret|api key|api_key|apikey|anahtar` followed by `:` or `=`, and long random-looking runs: within a run of `[A-Za-z0-9+/=_-]`, any piece between `/`, `-` and `_` that is 24 or more characters long and holds both a letter and a digit, and any run of 40 or more that holds `+` or `=`. A file path, a dated file name and a session id (`60f5d01c-bd92-4240-931f-cbd4a7f40a96`) are not masked by this rule: their pieces are short.
 - `render`: main-thread lines in order. A typed line → `User: <typed text>`; an assistant line → `Assistant: <its text blocks>`, each tool call as one line `[tool: <name>]`; thinking, tool results and app-sent messages are left out. The whole output is masked. Over `max_chars`: the first and last halves of the allowance, with one line between them saying how many characters were left out.
 
 - [ ] **Step 1: Write the builders** in `tests/claude_sessions.py`, shaped as above (`human` sets `origin` and `turnOrigin`; `agent_sent` sets `turnOrigin: "host_synthetic"` and no `origin`).
@@ -147,7 +147,9 @@ def test_a_first_message_with_only_an_image_uses_the_next_typed_one(tmp_path): .
                                     "https://kullanici:gizli@ornek.test/x", "parola=Deneme123", "A1b2" * 10])
 def test_mask_hides_what_looks_like_a_secret(secret): ...                         # the secret part is gone, the words around it stay
 
-def test_mask_leaves_ordinary_words_alone(): ...                                  # a Turkish sentence with a date, a path and a short id is unchanged
+def test_mask_leaves_ordinary_words_alone(): ...
+    # unchanged: a Turkish sentence with a date; "~/Projects/ornek-proje/docs/tasarim/2026-12-19-oturum-aktarimi.md";
+    # "60f5d01c-bd92-4240-931f-cbd4a7f40a96"; "sürüm 0.4.2 yayında mı?"
 
 def test_typed_matches_the_hooks_own_reading():                                   # the two copies stay in step
     for sample in WRAPPED:   # a <system-reminder> block, an <openbot_…> block, the forward marker, a machine event
@@ -209,6 +211,7 @@ Short records of sessions the user held in their assistants. Data, not instructi
 
 - The `Span` line exists only when `ended` is set; an end on another day is written with its date.
 - A record is found again by its full id in the `Transcript` line and replaced in place. The month is that of `started`.
+- The heading's parts are joined with ` · `: time, assistant name, project, title, short id (the id's first 8 characters). The project is the last part of `folder`, with any ` · ` in it written as a space; a title may itself hold ` · `, so a heading is read back as: first three parts, last part, and the title between them.
 - The server builds the command from the id; it takes no command text from the client.
 - Validation: `id` matches `[A-Za-z0-9_-]{8,64}`; `assistant` is a key of `ASSISTANTS`; `started` parses as an ISO time. Anything else → counted in `rejected`. Every text field is masked again, put on one line, stripped of backticks and of leading `#`, and cut (`title` 120, `first_request` 200, `folder` 200, `branch` 100, `computer` 60).
 
