@@ -8,7 +8,7 @@ from council.oauth import hash_password
 from council.panel.app import SECTIONS, build
 
 PAGES = ["/panel/"]
-API = [f"/panel/api/{s}" for s in ("schema", "today", "health", "map", "notes", "releases", "settings")]
+API = [f"/panel/api/{s}" for s in ("schema", "today", "health", "map", "notes", "releases", "recall", "settings")]
 
 
 def test_nothing_is_served_without_a_session(panel):
@@ -105,7 +105,7 @@ def test_static_files_are_open_and_the_section_api_names_its_section(panel, pane
     assert set(health) == {"summary", "days", "runs", "missing", "similar", "memory"}
     assert set(health["memory"]) == {"ok", "history", "last_commit", "index", "index_lag", "backup", "last_backup"}
     assert panel_signed_in.get("/panel/api/nope").status_code == 404
-    assert SECTIONS == ("schema", "today", "health", "map", "notes", "releases", "settings")
+    assert SECTIONS == ("schema", "today", "health", "map", "notes", "releases", "recall", "settings")
 
 
 def test_no_owner_password_gives_503_with_the_sentence(tmp_path):
