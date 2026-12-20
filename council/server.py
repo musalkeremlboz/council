@@ -165,7 +165,6 @@ def quietly(what: str, call) -> None:
 def context_for_tool(store: Store, learning: Learning, usage: Usage, query: str, session: str = "",
                      app: str = "") -> str:
     """Text of council_context: the start context, the skill index and the pointers for the query."""
-    quietly("unused skills not tidied", learning.tidy)
     text = bootstrap(store, query, app=app)
     if index := skills_index(learning):
         text += "\n" + index
@@ -486,7 +485,6 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
                 text += ("\n" if text else "") + skills
         else:
             seen.reset(sid)  # a session start (new, resumed or compacted) has nothing in its context yet
-            quietly("unused skills not tidied", learning.tidy)
             try:
                 budget = int(body.get("budget", START_BUDGET))
             except (ValueError, TypeError, OverflowError):
