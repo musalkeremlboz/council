@@ -114,7 +114,7 @@
 **Interfaces:**
 - Consumes: `Recall.filter()`, `Learning.lessons()`, `Learning.index()` (Tasks 1–2).
 - Produces:
-  - `Store.updated(path: str) -> str`: local date (`YYYY-MM-DD`) of the note file's mtime; `""` when missing.
+  - `Store.updated(path: str) -> str`: local date (`YYYY-MM-DD`) of the last git commit touching the note, cached in memory per (HEAD, path); `""` when it has no commit or git fails (never the file mtime).
   - `lessons_block(learning: Learning, budget: int = LESSON_BUDGET) -> str`: heading `[COUNCIL · lessons · learned together; they carry over to other work: keep them in mind]` then `- <title> — <when>` per lesson while it fits, then `more_line(n)` if some did not fit. `""` when none or on any error.
   - `_ordinary(store)` also excludes withdrawn paths (combine with `Recall(store).filter()`).
   - Relevant-note heads (both `relevant()` and the start `[Relevant notes]`) become `- <path> › <heading> · <YYYY-MM-DD>` (date omitted when `updated` is empty).
@@ -190,4 +190,4 @@
 ## Self-review notes
 
 - Spec coverage: kind field, sharpen-first and soft max (Task 2); lessons at start (Task 3); dates (Tasks 3 and 4); registry, withdrawal effects, kept, never-withdrawable (Task 1); tool, reopen-on-write, instructions (Task 4); panel one-tap restore (Task 5); age retirement removed (Task 2); `council check` (Task 4). Data work and the booklet are not code; they are done after deployment by the session, per the spec.
-- Date source: the spec allowed git or mtime; this plan uses the file mtime (`Store.updated`), the builder's choice, with no index change.
+- Date source: the date is the last git commit touching the note (`Store.updated`), cached in memory per (HEAD, path), with no index change. The file mtime is not used: it moves with a restore, a clone or an rsync.

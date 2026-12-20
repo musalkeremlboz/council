@@ -91,3 +91,31 @@ def test_reopen_failure_does_not_fail_write(tools, monkeypatch):
 def test_skill_tool_passes_kind_and_new_lesson(tools):
     r = tools("council_skill", name="Beklemeyi unutma", kind="lesson", new_lesson=True, **SK)
     assert "error" not in r and "Kind:** lesson" in tools.store.read(r["path"]).text
+
+
+def test_search_reads_the_registry_once(tools, monkeypatch):
+    for i in range(6):
+        tools.store.write(f"projects/eski/n{i}.md", f"# N{i}\n\nTurnike kartı notu {i}.\n")
+    tools("council_recall", path="projects/eski/", action="retract", why="iş bitti")
+    reads = []
+    real = type(tools.store).read
+    monkeypatch.setattr(type(tools.store), "read",
+                        lambda self, p: (reads.append(p), real(self, p))[1])
+    hits = tools("council_search", query="turnike kartı")["hits"]
+    assert len(hits) >= 6 and all(len(h["updated"]) == 10 for h in hits)
+    assert reads.count("geri-cekilenler.md") == 1
+    assert all(h["recalled_from"].endswith(" · iş bitti") for h in hits if h["path"].startswith("projects/eski/"))
+
+
+def test_recall_conflict_says_try_again(tools, monkeypatch):
+    from council.store import Conflict, Store
+    real = Store.write
+
+    def write(self, path, *a, **k):
+        if path == "geri-cekilenler.md":
+            raise Conflict("geri-cekilenler.md changed since you read it (now sha=x); read it again")
+        return real(self, path, *a, **k)
+
+    monkeypatch.setattr(Store, "write", write)
+    out = tools("council_recall", path="projects/eski/", action="retract", why="iş bitti")
+    assert "try again" in out["error"] and "read it again" not in out["error"]

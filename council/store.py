@@ -35,6 +35,7 @@ SESSIONS = "sessions.md"
 LOG_DIR = "log"
 SESSION_ARCHIVE = "sessions"
 BACKUP_REMOTE = "backup"  # git remote of the vault that `backup()` pushes to
+DATE_CACHE_MAX = 4096  # (HEAD, path) -> day answers kept in memory
 BACKUP_GRACE = 2 * 86400  # a backup that has not succeeded for this long is reported at session start
 # Files of the data folder that are worth keeping but are not notes. The backup pushes only the vault, so a
 # copy of each is kept in this folder of the vault. Its name starts with a dot: nothing in it is listed,
@@ -83,6 +84,7 @@ class Store:
         ``frozen`` writes nothing at all: no folder is created, no git command runs, nothing is seeded and
         the search index is opened read-only and not synced. The data must already exist. Its write methods
         are not guarded; whoever freezes a store does not call them."""
+        self._dates: dict[tuple[str, str], str] = {}
         self.data = Path(data_dir).expanduser().resolve()
         self.vault = self.data / "vault"
         if frozen:
@@ -264,13 +266,48 @@ class Store:
         text = full.read_text(encoding="utf-8")
         return Note(rel, text, sha_of(text))
 
-    def updated(self, path: str) -> str:
-        """Local date (YYYY-MM-DD) the note file last changed; "" when there is no such note."""
+    def _head(self) -> str:
+        """The commit HEAD points at, read from the .git files (no process); "" when it cannot be told."""
+        git = self.vault / ".git"
         try:
-            full = self.resolve(path)[1]
-            return dt.datetime.fromtimestamp(full.stat().st_mtime).astimezone().strftime("%Y-%m-%d")
-        except (OSError, StoreError, ValueError):
+            head = (git / "HEAD").read_text(encoding="utf-8").strip()
+            if not head.startswith("ref:"):
+                return head
+            ref = head[4:].strip()
+            try:
+                return (git / ref).read_text(encoding="utf-8").strip()
+            except OSError:
+                for line in (git / "packed-refs").read_text(encoding="utf-8").splitlines():
+                    if line.endswith(" " + ref):
+                        return line.split(" ", 1)[0]
+        except (OSError, UnicodeDecodeError):
+            pass
+        return ""
+
+    def updated(self, path: str) -> str:
+        """Local date (YYYY-MM-DD) of the last git commit that touched the note; "" when it has none or git fails.
+
+        Never the file's mtime: that moves with a restore, a clone or an rsync. Answers are kept in memory per
+        (HEAD, path), so one HEAD costs one ``git log`` per note.
+        """
+        try:
+            rel = self.resolve(path)[0]
+        except (StoreError, OSError, ValueError):
             return ""
+        head = self._head()
+        key = (head, rel)
+        if head and key in self._dates:
+            return self._dates[key]
+        try:
+            stamp = int(self._checked("log", "-1", "--format=%ct", "--", rel).strip() or 0)
+            day = dt.datetime.fromtimestamp(stamp).astimezone().strftime("%Y-%m-%d") if stamp else ""
+        except (StoreError, ValueError, OSError, OverflowError):
+            return ""
+        if head:
+            if len(self._dates) >= DATE_CACHE_MAX:
+                self._dates.clear()
+            self._dates[key] = day
+        return day
 
     def list(self, prefix: str = "") -> list[str]:
         prefix = prefix.strip().lstrip("/")

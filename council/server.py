@@ -260,12 +260,13 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         got = request.headers.get("authorization", "")
         return hmac.compare_digest(got.encode(), f"Bearer {token}".encode())
 
-    def date_of(path: str) -> dict:
-        """``updated`` (the day the note last changed) and, when withdrawn, ``recalled_from``; never raises."""
+    def date_of(path: str, find=None) -> dict:
+        """``updated`` (the day the note last changed) and, when withdrawn, ``recalled_from``; never raises.
+        ``find`` is a registry read made once for many paths."""
         out = {}
         try:
             out["updated"] = store.updated(path)
-            if (w := Recall(store).withdrawn(path)) is not None:
+            if (w := (find or Recall(store).withdrawn)(path)) is not None:
                 out["recalled_from"] = f"{w.day} · {w.why}"
         except Exception:  # the answer is ready: a date is not worth failing it over
             logging.getLogger("council").exception("note date left out")
@@ -273,7 +274,14 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
 
     def dated(hits: list[dict]) -> list[dict]:
         cache: dict[str, dict] = {}
-        return [{**h, **cache.setdefault(h["path"], date_of(h["path"]))} if h.get("path") else h for h in hits]
+        find = Recall(store).finder() if any(h.get("path") for h in hits) else None  # one registry read per call
+
+        def one(path: str) -> dict:
+            if path not in cache:
+                cache[path] = date_of(path, find)
+            return cache[path]
+
+        return [{**h, **one(h["path"])} if h.get("path") else h for h in hits]
 
     def reopened(out: dict, path: str, tool: str) -> dict:
         """After a successful write: a withdrawn topic written to is active again. Never fails the write."""

@@ -111,3 +111,53 @@ def test_lesson_in_withdrawn_folder_still_pointed_recipe_not(store):
     block, _ = skills_block(L, "eski iş yeniden kurulurken", None)
     assert "[ders]" in block and "[tarif]" not in block
     assert "Eski ders" in lessons_block(L)
+
+
+# ---------- fix wave: the date is the last commit, not the mtime ----------
+def test_updated_is_commit_date_not_mtime(store, monkeypatch):
+    import os
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2020-03-05T12:00:00+00:00")
+    monkeypatch.setenv("GIT_AUTHOR_DATE", "2020-03-05T12:00:00+00:00")
+    note(store, "projects/a/project.md", "# A\n\nzürafa notu\n")
+    monkeypatch.undo()
+    os.utime(store.vault / "projects/a/project.md", (1_900_000_000, 1_900_000_000))
+    assert store.updated("projects/a/project.md") == "2020-03-05"
+
+
+def test_updated_empty_without_commit(store):
+    (store.vault / "projects").mkdir(exist_ok=True)
+    (store.vault / "projects/yeni.md").write_text("# Yeni\n", encoding="utf-8")  # never committed
+    assert store.updated("projects/yeni.md") == ""
+    assert store.updated("projects/yok.md") == ""
+    assert store.updated("../disari.md") == ""
+
+
+def test_updated_runs_git_once_per_head(store, monkeypatch):
+    note(store, "projects/a/project.md", "# A\n\nbir\n")
+    note(store, "projects/b/project.md", "# B\n\nbir\n")
+    calls = []
+    real = store._git
+    monkeypatch.setattr(store, "_git", lambda *a: (calls.append(a) if a[0] == "log" else None, real(*a))[1])
+    first = [store.updated("projects/a/project.md"), store.updated("projects/b/project.md")]
+    n = len(calls)
+    assert n == 2 and all(first)
+    assert [store.updated("projects/a/project.md"), store.updated("projects/b/project.md")] == first
+    assert len(calls) == n  # same HEAD: nothing ran again
+    note(store, "projects/c/project.md", "# C\n\nbir\n")  # a new commit moves HEAD: asked again
+    store.updated("projects/a/project.md")
+    assert len(calls) == n + 1
+
+
+def test_updated_cost_with_fifty_notes(store):
+    import time
+    for i in range(50):
+        note(store, f"projects/p{i}/project.md", f"# P{i}\n\nzürafa {i}\n")
+    paths = [f"projects/p{i}/project.md" for i in range(50)]
+    t = time.perf_counter()
+    days = [store.updated(p) for p in paths]
+    cold = (time.perf_counter() - t) / 50
+    t = time.perf_counter()
+    [store.updated(p) for p in paths]
+    warm = (time.perf_counter() - t) / 50
+    print(f"updated(): cold {cold * 1000:.1f} ms/note, warm {warm * 1000:.4f} ms/note")
+    assert all(days) and warm < cold / 20

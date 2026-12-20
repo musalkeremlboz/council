@@ -178,3 +178,53 @@ def test_an_empty_why_leaves_no_trailing_separator(store):
     assert "panel" not in history[0]
     assert out["display"] == out["display"].rstrip(" ·:") and "projects/eski/" in out["display"]
     assert out["notice"].startswith("projects/eski/: geri getirildi")
+
+
+# ---------- fix wave: bad paths, wide targets, unreadable registry ----------
+@pytest.mark.parametrize("bad", ["projects/x/a`b.md", "projects/x/a\nb.md", "projects/x/a\tb.md",
+                                 "projects/x/\x07.md", "projects/x/a\r.md"])
+def test_control_and_backtick_paths_are_refused(store, bad):
+    r = Recall(store)
+    r.apply("retract", "projects/ok/", "bitti")
+    before = store.read(RECALL).text
+    for action in ("retract", "keep"):
+        with pytest.raises(StoreError):
+            r.apply(action, bad, "neden")
+    assert store.read(RECALL).text == before
+
+
+def test_newline_cannot_inject_a_heading(store):
+    with pytest.raises(StoreError):
+        Recall(store).apply("retract", "projects/x/a.md\n## Kalıcı", "bitti")
+    assert not store.exists(RECALL)
+
+
+@pytest.mark.parametrize("wide", ["projects/", "skills/", "history/", "log/", "skills/retired/",
+                                  "history/2026/", "history/a.md"])
+def test_whole_roots_cannot_be_withdrawn_or_kept(store, wide):
+    r = Recall(store)
+    for action in ("retract", "keep"):
+        with pytest.raises(StoreError):
+            r.apply(action, wide, "neden")
+    assert not store.exists(RECALL)
+
+
+def test_deep_folder_and_single_note_still_work(store):
+    r = Recall(store)
+    r.apply("retract", "projects/x/", "bitti")
+    r.apply("retract", "skills/retired/eski.md", "bitti")
+    assert [e.path for e in r.entries()[0]] == ["projects/x/", "skills/retired/eski.md"]
+
+
+def test_non_utf8_registry_is_nothing_withdrawn_and_logs_once(store, caplog, monkeypatch):
+    monkeypatch.setattr(recall, "_warned", False)
+    (store.vault / RECALL).write_bytes(b"# Geri \xff\xfe\n## Geri \xe7ekilen konular\n")
+    r = Recall(store)
+    with caplog.at_level("DEBUG", logger="council.recall"):
+        for _ in range(4):
+            assert r.entries() == ([], []) and r.problems() == [] and r.withdrawn("projects/x/a.md") is None
+    assert len(caplog.records) == 1 and caplog.records[0].exc_info is None
+    with pytest.raises(StoreError, match="UTF-8"):
+        r.apply("retract", "projects/x/", "bitti")
+    assert (store.vault / RECALL).read_bytes().startswith(b"# Geri \xff")
+    assert r.reopen_if_inside("projects/x/a.md", "t") is None

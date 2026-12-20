@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Callable
 
@@ -57,16 +58,38 @@ def covers(entry_path: str, note_path: str) -> bool:
     return note_path == entry_path
 
 
+# Folders that hold whole areas: withdrawing one would cut memory off from everything under it. A withdrawal
+# names one note or a folder at least two segments deep (``projects/x/``). ``history/`` is never filtered by
+# recall, so nothing under it can be withdrawn at all.
+ROOTS = frozenset({"projects", "skills", "history", "log"})
+
+
+def _too_wide(path: str) -> bool:
+    parts = [p for p in path.split("/") if p]
+    if parts[:1] == ["history"]:
+        return True
+    return path.endswith("/") and (len(parts) < 2 or parts == ["skills", "retired"])
+
+
 def _valid(path: str) -> bool:
     """A relative, visible path to a note or a folder, not one of the never-withdrawn ones."""
     parts = path.split("/")
-    if path.startswith("/") or "\\" in path or never(path):
+    if (path.startswith("/") or "\\" in path or "`" in path or never(path)
+            or any(unicodedata.category(c) == "Cc" for c in path)):
         return False
     if path.endswith("/"):
         parts = parts[:-1]
     elif not path.endswith(".md"):
         return False
     return bool(parts) and not any(p in ("", ".", "..") or p.startswith(".") for p in parts)
+
+
+def _bad_target(path: str) -> str:
+    """Why ``path`` may not be withdrawn or kept, or "" when it may."""
+    if path.endswith("/") and _too_wide(path) or path.split("/")[0] == "history":
+        return (f"cannot use {path!r}: that is a whole area. Name one note, or a folder at least two levels "
+                "deep such as projects/x/; history/ is never withdrawn")
+    return ""
 
 
 def parse(text: str) -> tuple[list[Entry], list[Entry], list[str], list[str]]:
@@ -150,6 +173,21 @@ def _edited(text: str, steps) -> str:
     return "\n".join(lines) + "\n"
 
 
+class Unreadable(StoreError):
+    """The registry cannot be decoded: reads treat it as "nothing withdrawn", a change says why it stops."""
+
+
+_warned = False
+
+
+def _warn_once(message: str) -> None:
+    """One short line per process: entries() runs several times per message."""
+    global _warned
+    if not _warned:
+        _warned = True
+        log.warning("%s; nothing is withdrawn", message)
+
+
 class Recall:
     def __init__(self, store: Store):
         self.store = store
@@ -158,14 +196,23 @@ class Recall:
         """(parsed registry, its sha); empty when the note is missing. Raises on a real read error."""
         if not self.store.exists(RECALL):
             return ([], [], [], []), ""
-        note = self.store.read(RECALL)
+        note = self._read()
         return parse(note.text), note.sha
+
+    def _read(self):
+        try:
+            return self.store.read(RECALL)
+        except UnicodeDecodeError as exc:
+            raise Unreadable(f"{RECALL} is not valid UTF-8; fix or delete it") from exc
 
     def entries(self) -> tuple[list[Entry], list[Entry]]:
         """(withdrawn, kept), read once; ([], []) on any error, which is logged."""
         try:
             withdrawn, kept, _, _ = self._parsed()[0]
             return withdrawn, kept
+        except Unreadable as exc:
+            _warn_once(str(exc))
+            return [], []
         except Exception:
             log.exception("recall registry unreadable; nothing is withdrawn")
             return [], []
@@ -173,6 +220,9 @@ class Recall:
     def problems(self) -> list[str]:
         try:
             return self._parsed()[0][3]
+        except Unreadable as exc:
+            _warn_once(str(exc))
+            return []
         except Exception:
             log.exception("recall registry unreadable")
             return []
@@ -187,6 +237,11 @@ class Recall:
         """The withdrawn entry covering ``path``, unless a kept line covers it too or it is never withdrawn."""
         return self._find(*self.entries(), path)
 
+    def finder(self) -> Callable[[str], Entry | None]:
+        """``withdrawn`` for many paths: reads the registry once."""
+        withdrawn, kept = self.entries()
+        return lambda path: self._find(withdrawn, kept, path)
+
     def filter(self) -> Callable[[str], bool]:
         """True for a path that is NOT withdrawn; reads the registry once, for use as an index filter."""
         withdrawn, kept = self.entries()
@@ -200,7 +255,7 @@ class Recall:
         """(text, sha) of the registry note; ("", "") when it does not exist yet."""
         if not self.store.exists(RECALL):
             return "", ""
-        note = self.store.read(RECALL)
+        note = self._read()
         return note.text, note.sha
 
     def apply(self, action: str, path: str, why: str = "", session: str = "") -> dict:
@@ -213,6 +268,8 @@ class Recall:
                              f"and not {', '.join(sorted(NEVER))} or log/")
         if action in NEEDS_WHY and not why:
             raise StoreError(f"{action} needs a reason: say why in `why`")
+        if bad := _bad_target(path):
+            raise StoreError(bad)
         self.store.resolve(path + "x.md" if path.endswith("/") else path)  # same path rules as every note
         day = now_local().strftime("%Y-%m-%d")
         text, sha = self._raw()
@@ -228,7 +285,10 @@ class Recall:
         steps.append(lambda ls: _add(ls, HISTORY, f"- {day} · {ACTIONS[action]} `{path}`"
                                      + (f": {why}" if why else "")))
         notes = self._covered(path)  # before the write: nothing after it may fail the call
-        note = self.store.write(RECALL, _edited(text, steps), sha, f"recall {action}: {path}")
+        try:
+            note = self.store.write(RECALL, _edited(text, steps), sha, f"recall {action}: {path}")
+        except Conflict as exc:
+            raise Conflict(f"{RECALL} changed while this was being saved; try again") from exc
         display = learn.display_line(f"recall_{action}", path, learn.display_lang(why or path))
         return {"path": RECALL, "sha": note.sha, "notes": notes, "display": display,
                 "notice": f"{path}: {ACTIONS[action]}; {learn.SHOW}"}
@@ -258,6 +318,8 @@ class Recall:
                     continue
                 return hit[0].path
             log.warning("could not reopen a withdrawn topic for %s: the registry kept changing", path)
+        except Unreadable as exc:
+            _warn_once(str(exc))
         except Exception:
             log.exception("could not reopen a withdrawn topic for %s", path)
         return None

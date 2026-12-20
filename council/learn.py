@@ -395,8 +395,14 @@ class Learning:
         if secret:
             raise StoreError(f"refused: looks like a secret ({secret})")
 
-        if kind == "lesson" and not expected_sha and not new_lesson:
-            if similar := _closest_lesson(f"{title} {when}", self.lessons()):
+        promoting = False  # a recipe revised into a lesson is a new lesson as far as repeats go
+        if kind == "lesson" and expected_sha and not new_lesson:
+            try:
+                promoting = parse_skill(self.store.read(path).text)["kind"] != "lesson"
+            except (StoreError, OSError, ValueError):
+                promoting = False  # a missing note fails below, as before
+        if kind == "lesson" and (not expected_sha or promoting) and not new_lesson:
+            if similar := _closest_lesson(f"{title} {when}", [r for r in self.lessons() if r[0] != path]):
                 return {"similar": similar,
                         "notice": f"A lesson like this exists: {similar}. Sharpen it (council_read it, then "
                                   "council_skill with its name and expected_sha), or call again with "

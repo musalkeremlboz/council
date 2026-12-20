@@ -109,8 +109,9 @@ işidir. Bu adım yalnız, neyin getirilmeye aday olduğunu Karar 3'e göre düz
 - Yardımcıya getirilen her not parçasının başlığına notun son değiştiği gün eklenir. Bu dört yerde olur: oturum başı
   ilgili notlar, her mesajla gelen notlar, `council_search` sonuçları (`updated` alanı) ve `council_read` (`updated`
   alanı).
-- Gün, kasanın git geçmişindeki son commit'ten alınır. O yoksa dosyanın değişme zamanına bakılır. Arama dizini bu
-  değeri notla birlikte saklar ki her istekte git çalışmasın.
+- Gün, kasanın git geçmişindeki son commit'ten alınır (yerel gün). Commit'i yoksa ya da git çalışmazsa boş kalır;
+  dosyanın değişme zamanına bakılmaz (yedekten dönüş, git clone ve rsync onu bozar). Sonuç bellekte (HEAD, yol)
+  başına tutulur ki aynı HEAD'de git yeniden çalışmasın.
 - Biçim: bağlamda `[Başlık · yol · 2026-12-20]`, araç yanıtlarında `"updated": "2026-12-20"`.
 - `core.md`, `rules.md`, `threads.md` ve `sessions.md` sabit bölümlerdir; satırları zaten tarihlidir. Onlara gün eklenmez.
 

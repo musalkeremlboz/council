@@ -144,3 +144,27 @@ def test_display_words():
     assert "yerleşik" in line and "kalıcı" not in line
     for lang, expect in (("tr", "Geri çekildi"), ("en", "Withdrawn")):
         assert learn.DISPLAY_WORDS[lang]["recall_retract"] == expect
+
+
+def test_promoting_a_recipe_checks_for_a_similar_lesson(L, store):
+    first = lesson(L, "Önce yedek al, sonra değiştir", "Bir dosyayı değiştirmeden önce yedek almak gerekince")
+    recipe = L.write_skill("Değiştirmeden önce yedek al", "Bir dosyayı değiştirmeden önce yedek almak gerekince",
+                           STEPS, FROM)
+    before = store.read(recipe["path"]).text
+    out = L.write_skill("Değiştirmeden önce yedek al", "Bir dosyayı değiştirmeden önce yedek almak gerekince",
+                        STEPS, FROM, expected_sha=recipe["sha"], kind="lesson")
+    assert out["similar"] == first["path"] and store.read(recipe["path"]).text == before
+    done = L.write_skill("Değiştirmeden önce yedek al", "Bir dosyayı değiştirmeden önce yedek almak gerekince",
+                         STEPS, FROM, expected_sha=recipe["sha"], kind="lesson", new_lesson=True)
+    assert "similar" not in done and parse_skill(store.read(recipe["path"]).text)["kind"] == "lesson"
+
+
+def test_promotion_ignores_its_own_path(L, store):
+    recipe = L.write_skill("Servisi yeniden kur", "Çalışan bir servisin üstüne yeniden kurulum yapılırken",
+                           STEPS, FROM)
+    out = L.write_skill("Servisi yeniden kur", "Çalışan bir servisin üstüne yeniden kurulum yapılırken",
+                        STEPS, FROM, expected_sha=recipe["sha"], kind="lesson")
+    assert "similar" not in out and parse_skill(store.read(recipe["path"]).text)["kind"] == "lesson"
+    again = L.write_skill("Servisi yeniden kur", "Çalışan bir servisin üstüne yeniden kurulum yapılırken",
+                          STEPS, FROM, expected_sha=out["sha"], kind="lesson")  # a lesson revised: no check
+    assert "similar" not in again
