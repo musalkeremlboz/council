@@ -264,6 +264,14 @@ class Store:
         text = full.read_text(encoding="utf-8")
         return Note(rel, text, sha_of(text))
 
+    def updated(self, path: str) -> str:
+        """Local date (YYYY-MM-DD) the note file last changed; "" when there is no such note."""
+        try:
+            full = self.resolve(path)[1]
+            return dt.datetime.fromtimestamp(full.stat().st_mtime).astimezone().strftime("%Y-%m-%d")
+        except (OSError, StoreError, ValueError):
+            return ""
+
     def list(self, prefix: str = "") -> list[str]:
         prefix = prefix.strip().lstrip("/")
         paths = (f.relative_to(self.vault).as_posix() for f in note_files(self.vault))

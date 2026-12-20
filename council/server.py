@@ -28,7 +28,7 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 
 from . import __version__, apps, history, openbot_api
 from .context import (MIN_SCORE_SECTIONS, START_BUDGET, SessionSeen, bootstrap, relevant, skills_block,
-                      skills_index)
+                      skills_start)
 from .flags import Flags, flag_lines, warning
 from .index import excerpt, find_section, outline
 from .learn import Learning
@@ -166,7 +166,7 @@ def context_for_tool(store: Store, learning: Learning, usage: Usage, query: str,
                      app: str = "") -> str:
     """Text of council_context: the start context, the skill index and the pointers for the query."""
     text = bootstrap(store, query, app=app)
-    if index := skills_index(learning):
+    if index := skills_start(learning):
         text += "\n" + index
     usage.record("context", session, query=query, chars=len(text))
     skills, shown = skills_block(learning, query, None)
@@ -490,7 +490,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
             except (ValueError, TypeError, OverflowError):
                 return JSONResponse({"error": "invalid budget"}, status_code=400)
             text = INSTRUCTIONS + "\n\n" + bootstrap(store, query, budget=budget, app=str(body.get("app", "")).strip().lower()[:40])
-            if index := skills_index(learning):
+            if index := skills_start(learning):
                 text += "\n" + index
             usage.record("start", sid, chars=len(text))
         return JSONResponse({"context": text})
