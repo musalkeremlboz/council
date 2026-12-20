@@ -94,8 +94,9 @@ class Store:
         self._dates: dict[str, str] = {}  # note path -> local day of its last commit, as of _dates_head
         self._dates_head, self._dates_ok, self._dates_building, self._dates_retry_at = "", False, False, 0.0
         self._dates_lock = threading.Lock()  # guards the four fields above; never held while git runs
-        self._dates_update = threading.Lock()  # one catch-up at a time
-        self._dates_event = threading.Event()
+        self._dates_idle = threading.Event()  # set while no worker is running
+        self._dates_idle.set()
+        self._dates_error_logged = False
         self.data = Path(data_dir).expanduser().resolve()
         self.vault = self.data / "vault"
         if frozen:
@@ -324,60 +325,105 @@ class Store:
                 days[line] = day
         return days
 
-    def _start_dates(self) -> None:
-        """Build the day map in a daemon thread, unless one is running or a recent try failed."""
+    def _start_dates(self, force: bool = False) -> None:
+        """Make sure the worker thread is running (it builds the map, then keeps it at HEAD), unless one is
+        running or a recent failure is still being waited out (``force`` ignores that wait)."""
         with self._dates_lock:
-            if self._dates_building or time.monotonic() < self._dates_retry_at:
+            if self._dates_building or (not force and time.monotonic() < self._dates_retry_at):
                 return
             self._dates_building = True
-        threading.Thread(target=self._build_dates, name="council-dates", daemon=True).start()
+            self._dates_idle.clear()
+        try:
+            threading.Thread(target=self._dates_worker, name="council-dates", daemon=True).start()
+        except Exception:  # no thread could be started: stay empty, try again later
+            self._dates_stopped(failed=True)
+            self._log_dates_problem("could not start the thread")
 
-    def _build_dates(self) -> None:
-        head = self._head()
-        days = self._log_days(head, DATE_BUILD_TIMEOUT) if head else None
+    def _dates_stopped(self, failed: bool) -> None:
         with self._dates_lock:
             self._dates_building = False
-            if days is None:
+            if failed:
                 self._dates_retry_at = time.monotonic() + DATE_RETRY
-                log.warning("note dates: could not read the git history; dates stay empty and it will retry")
-                return
-            self._dates, self._dates_head, self._dates_ok = days, head, True
-            self._dates_event.set()
+        self._dates_idle.set()
 
-    def _catch_up(self, head: str) -> None:
-        """Bring the map to ``head`` with the commits since the head it reflects; rebuild when that is not
-        possible. Another caller already doing this is not waited for: the map as it is serves."""
-        if not self._dates_update.acquire(blocking=False):
-            return
+    @staticmethod
+    def _log_dates_problem(what: str) -> None:
+        log.warning("note dates: %s; dates stay as they are and it will retry", what)
+
+    def _dates_worker(self) -> None:
+        """Build the map, or bring it to HEAD, until it is current; always clears its running flag."""
+        failed = False
         try:
-            with self._dates_lock:
-                known, ok = self._dates_head, self._dates_ok
-            if not ok or known == head:
-                return
-            fresh = None
-            try:
-                ancestor = self._git("merge-base", "--is-ancestor", known, head, timeout=DATE_GIT_TIMEOUT)
-                if ancestor.returncode == 0:
-                    fresh = self._log_days(f"{known}..{head}", DATE_GIT_TIMEOUT)
-            except StoreError:
-                pass
-            with self._dates_lock:
-                if fresh is None:  # a rewrite, or git failed: start over, and answer "" meanwhile
-                    self._dates_ok = False
-                    self._dates_event.clear()
+            for _ in range(4):  # a rewrite during a catch-up turns into a build; never loop for ever
+                head = self._head()
+                with self._dates_lock:
+                    ok, known = self._dates_ok, self._dates_head
+                if not head or (ok and known == head):
+                    return
+                if not ok:
+                    failed = not self._build_dates(head)
                 else:
-                    self._dates.update(fresh)
-                    self._dates_head = head
-            if fresh is None:
-                self._start_dates()
+                    failed = not self._catch_up(head)
+                if failed:
+                    return
+        except Exception:
+            failed = True
+            log.warning("note dates: worker failed; dates stay as they are and it will retry", exc_info=True)
         finally:
-            self._dates_update.release()
+            self._dates_stopped(failed)
+
+    def _build_dates(self, head: str) -> bool:
+        days = self._log_days(head, DATE_BUILD_TIMEOUT)
+        if days is None:
+            self._log_dates_problem("could not read the git history")
+            return False
+        with self._dates_lock:
+            self._dates, self._dates_head, self._dates_ok = days, head, True
+        return True
+
+    def _is_ancestor(self, old: str, new: str) -> bool | None:
+        """True/False for the git answer; None when git could not be asked (a timeout: transient)."""
+        try:
+            code = self._git("merge-base", "--is-ancestor", old, new, timeout=DATE_GIT_TIMEOUT).returncode
+        except StoreError:
+            return None
+        return True if code == 0 else False if code in (1, 128) else None  # 128: a commit that is gone
+
+    def _catch_up(self, head: str) -> bool:
+        """Bring the map to ``head`` with the commits since the head it reflects. A head that is no longer HEAD is
+        skipped. A real rewrite drops the map (the worker then rebuilds); a git failure keeps it as it is.
+        False when it should be retried later."""
+        with self._dates_lock:
+            known, ok = self._dates_head, self._dates_ok
+        if not ok or known == head:
+            return True
+        ancestor = self._is_ancestor(known, head)
+        if ancestor is None:
+            self._log_dates_problem("git did not answer")
+            return False
+        if not ancestor:
+            if self._head() != head:  # asked with a head that is no longer HEAD: whoever moved it brings the map
+                return True
+            with self._dates_lock:
+                if self._dates_head == known:  # a rewrite: start over
+                    self._dates_ok = False
+            return True
+        fresh = self._log_days(f"{known}..{head}", DATE_GIT_TIMEOUT)
+        if fresh is None:
+            self._log_dates_problem("git did not answer")
+            return False
+        with self._dates_lock:
+            if self._dates_head == known:
+                self._dates.update(fresh)
+                self._dates_head = head
+        return True
 
     def wait_dates(self, timeout: float = 10.0) -> bool:
-        """For tests: start the map if needed and wait until it is ready and at HEAD. Never used by the server."""
+        """Start the map if needed and wait until it is ready and at HEAD (tests, and one-shot commands that
+        print dates). The server never calls it."""
         if self._frozen:
             return False
-        end = time.monotonic() + timeout
+        end, first = time.monotonic() + timeout, True
         while time.monotonic() < end:
             head = self._head()
             if not head:
@@ -386,20 +432,18 @@ class Store:
                 ok, known = self._dates_ok, self._dates_head
             if ok and known == head:
                 return True
-            if ok:
-                self._catch_up(head)
-            else:
-                self._start_dates()
-                self._dates_event.wait(0.05)
+            self._start_dates(force=first)
+            first = False
+            self._dates_idle.wait(0.05)
         return False
 
     def updated(self, path: str) -> str:
         """Local date (YYYY-MM-DD) of the last git commit that touched the note; "" when the note is missing, has
-        no commit, or the dates are not ready.
+        no commit, or the dates are not ready. Never raises, and never runs git in the calling thread.
 
-        Never the file's mtime (a restore, a clone or an rsync moves it), and never waits for git: a map of
-        every note's day is built once in a background thread, then kept current from the commits since the
-        head it reflects. Until it is ready the answer is "" (the first message of a process, or after a rewrite).
+        Never the file's mtime (a restore, a clone or an rsync moves it). A map of every note's day is built once
+        by a background thread and kept current by it; a call only reads the map. Until it is ready the answer is
+        "" (the first message of a process, or after a rewrite); one HEAD behind it serves the map as it is.
         """
         if self._frozen:
             return ""
@@ -407,20 +451,22 @@ class Store:
             rel, full = self.resolve(path)
             if not full.is_file():
                 return ""
+            head = self._head()
+            if not head:
+                return ""
+            with self._dates_lock:
+                ok, known = self._dates_ok, self._dates_head
+            if not ok or known != head:
+                self._start_dates()
+            with self._dates_lock:
+                return self._dates.get(rel, "") if self._dates_ok else ""
         except (StoreError, OSError, ValueError):
             return ""
-        head = self._head()
-        if not head:
+        except Exception:
+            if not self._dates_error_logged:
+                self._dates_error_logged = True
+                log.warning("note dates: left out after an error", exc_info=True)
             return ""
-        with self._dates_lock:
-            ok, known = self._dates_ok, self._dates_head
-        if not ok:
-            self._start_dates()
-            return ""
-        if known != head:
-            self._catch_up(head)
-        with self._dates_lock:
-            return self._dates.get(rel, "") if self._dates_ok else ""
 
     def list(self, prefix: str = "") -> list[str]:
         prefix = prefix.strip().lstrip("/")

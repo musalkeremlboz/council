@@ -252,6 +252,8 @@ def main(argv: list[str] | None = None) -> int:
     from .store import Store
 
     store = Store(data, readonly=a.cmd in READS_ONLY)
+    if a.cmd == "context" or (a.cmd == "check" and a.what not in ("add", "remove")):
+        store.wait_dates(5)  # a one-shot process has no warm map: its notes keep their dates
     if a.cmd == "context":
         from .context import bootstrap
 

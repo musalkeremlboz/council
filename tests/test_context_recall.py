@@ -188,10 +188,30 @@ def test_a_new_commit_updates_the_map_in_one_log_call(store, monkeypatch):
     monkeypatch.undo()
     note(store, "projects/k/project.md", "# k\n\nbir\n")  # a new commit moves HEAD
     calls = counting(store, monkeypatch)
-    days = [store.updated(p) for p in paths + ["projects/k/project.md"]]
-    assert all(days)
+    assert all(store.updated(p) for p in paths)  # one HEAD behind: the map as it is
+    assert store.wait_dates()
+    assert store.updated("projects/k/project.md")
     assert sum("log" in c for c in calls) == 1 and not any("-1" in c for c in calls)
     assert len(calls) <= 2  # the ancestor check and the one log
+
+
+def test_updated_never_runs_git_in_the_calling_thread(store, monkeypatch):
+    note(store, "projects/a/project.md", "# A\n\nbir\n")
+    threads, real = [], store._git
+
+    def spy(*a, **k):
+        threads.append(threading.current_thread())
+        return real(*a, **k)
+
+    monkeypatch.setattr(store, "_git", spy)
+    store.updated("projects/a/project.md")  # starts the build
+    assert store.wait_dates()
+    note(store, "projects/b/project.md", "# B\n\nbir\n")
+    threads.clear()
+    monkeypatch.setattr(store, "_git", spy)
+    store.updated("projects/a/project.md")  # a HEAD behind: a catch-up in the background
+    assert store.wait_dates() and threads
+    assert threading.current_thread() not in threads and all(t.daemon for t in threads)
 
 
 def test_a_rewritten_history_rebuilds(store, monkeypatch):
@@ -200,7 +220,6 @@ def test_a_rewritten_history_rebuilds(store, monkeypatch):
     assert store.wait_dates()
     git(store, "reset", "-q", "--hard", "HEAD~1")  # the head the map reflects is no longer an ancestor
     calls = counting(store, monkeypatch)
-    assert store.updated("projects/a/project.md") == ""  # answered at once, rebuilding in the background
     assert store.wait_dates()
     assert store.updated("projects/a/project.md") != ""
     assert store.updated("projects/b/project.md") == ""  # gone with the reset
@@ -208,9 +227,18 @@ def test_a_rewritten_history_rebuilds(store, monkeypatch):
     assert len(full) == 1
 
 
-def test_git_failures_give_empty_and_retry_later(store, monkeypatch):
+def test_a_stale_head_keeps_the_map(store):
     note(store, "projects/a/project.md", "# A\n\nbir\n")
-    real, seen = store_mod.run_hidden, []
+    old = git(store, "rev-parse", "HEAD").strip()
+    note(store, "projects/b/project.md", "# B\n\nbir\n")
+    assert store.wait_dates()
+    assert store._catch_up(old) is True  # a caller that read HEAD before the map moved on
+    assert store._dates_ok and store._dates_head == git(store, "rev-parse", "HEAD").strip()
+    assert store.updated("projects/b/project.md") != ""
+
+
+def hang_logs(monkeypatch, seen):
+    real = store_mod.run_hidden
 
     def hung(cmd, **kw):
         if "log" in cmd:
@@ -219,20 +247,71 @@ def test_git_failures_give_empty_and_retry_later(store, monkeypatch):
         return real(cmd, **kw)
 
     monkeypatch.setattr(store_mod, "run_hidden", hung)
+    return real
+
+
+def wait_idle(store):
+    assert store._dates_idle.wait(10)
+
+
+def test_a_failed_build_gives_empty_and_retries_later(store, monkeypatch):
+    note(store, "projects/a/project.md", "# A\n\nbir\n")
+    seen = []
+    real = hang_logs(monkeypatch, seen)
     assert store.updated("projects/a/project.md") == ""
-    deadline = time.monotonic() + 10
-    while store._dates_building and time.monotonic() < deadline:
-        time.sleep(0.01)
-    assert seen == [store_mod.DATE_BUILD_TIMEOUT] and not store._dates_ok
+    wait_idle(store)
+    assert seen == [store_mod.DATE_BUILD_TIMEOUT] and not store._dates_ok and not store._dates_building
     assert store.updated("projects/a/project.md") == "" and len(seen) == 1  # not retried at once
     monkeypatch.setattr(store_mod, "run_hidden", real)
     store._dates_retry_at = 0  # the retry delay has passed
     assert store.wait_dates() and store.updated("projects/a/project.md") != ""
-    # the short catch-up call: a timeout answers "" and starts a rebuild
+
+
+def test_a_catch_up_timeout_keeps_the_old_dates(store, monkeypatch):
+    note(store, "projects/a/project.md", "# A\n\nbir\n")
+    assert store.wait_dates()
+    day = store.updated("projects/a/project.md")
     note(store, "projects/b/project.md", "# B\n\nbir\n")
-    seen.clear()
-    monkeypatch.setattr(store_mod, "run_hidden", hung)
-    assert store.updated("projects/b/project.md") == "" and store_mod.DATE_GIT_TIMEOUT in seen
+    seen = []
+    real = hang_logs(monkeypatch, seen)
+    assert store.updated("projects/a/project.md") == day
+    wait_idle(store)
+    assert seen == [store_mod.DATE_GIT_TIMEOUT]
+    assert store._dates_ok and store.updated("projects/a/project.md") == day  # kept, not thrown away
+    assert store.updated("projects/b/project.md") == ""
+    monkeypatch.setattr(store_mod, "run_hidden", real)
+    store._dates_retry_at = 0
+    assert store.wait_dates() and store.updated("projects/b/project.md") != ""
+
+
+def test_a_thread_that_cannot_start_or_a_worker_that_raises_does_not_stick(store, monkeypatch):
+    note(store, "projects/a/project.md", "# A\n\nbir\n")
+
+    class NoStart(threading.Thread):
+        def start(self):
+            raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(store_mod.threading, "Thread", NoStart)
+    assert store.updated("projects/a/project.md") == ""
+    assert not store._dates_building and store._dates_idle.is_set()
+    monkeypatch.undo()
+    store._dates_retry_at = 0
+    monkeypatch.setattr(store, "_log_days", lambda *a, **k: 1 / 0)  # something unexpected inside the worker
+    assert store.updated("projects/a/project.md") == ""
+    wait_idle(store)
+    assert not store._dates_building and store._dates_retry_at > 0
+    monkeypatch.undo()
+    store._dates_retry_at = 0
+    assert store.wait_dates() and store.updated("projects/a/project.md") != ""
+
+
+def test_updated_never_raises(store, monkeypatch):
+    note(store, "projects/a/project.md", "# A\n\nbir\n")
+    assert store.wait_dates()
+    monkeypatch.setattr(store, "_head", lambda: (_ for _ in ()).throw(ValueError("boom")))
+    assert store.updated("projects/a/project.md") == ""
+    monkeypatch.setattr(store, "_head", lambda: (_ for _ in ()).throw(RuntimeError("boom")))
+    assert store.updated("projects/a/project.md") == ""
 
 
 def test_updated_cost_after_a_commit_with_2000_commits_and_300_notes(store):
@@ -255,3 +334,13 @@ def test_updated_cost_after_a_commit_with_2000_commits_and_300_notes(store):
     ms = (time.perf_counter() - t) * 1000
     print(f"updated() x10 right after a commit, 2000 commits / 300 notes: {ms:.1f} ms")
     assert all(days) and ms < 250
+
+
+def test_cli_context_waits_for_the_dates(tmp_path, capsys):
+    from council import cli
+    data = tmp_path / "data"
+    Store(data).write("projects/a/project.md", "# A\n\n## Plan\nzürafa tarlası kurulumu\n")
+    assert cli.main(["--data", str(data), "context", "zürafa tarlası"]) == 0  # a fresh process: no warm map
+    out = capsys.readouterr().out
+    head = next(l for l in out.splitlines() if l.startswith("- projects/a/project.md"))
+    assert head.endswith(" · " + now_local().strftime("%Y-%m-%d"))
