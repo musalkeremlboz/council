@@ -237,7 +237,7 @@ def build(data_dir, base_path: str = "/panel", service_url: str = "http://127.0.
         def write() -> None:
             store = Store(data_dir)  # the live memory, under the lock every writer takes: not the frozen copy
             try:
-                Recall(store).apply("restore", body["path"], "panel", "")
+                Recall(store).apply("restore", body["path"], "")
             finally:
                 store.index.db.close()
 

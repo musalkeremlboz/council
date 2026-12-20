@@ -1,6 +1,6 @@
 # Hafıza ve öğrenme · COUNCIL 0.5 adım 3 (20.12)
 
-Durum: tasarım. Kaynak: Konsey Karar 3 (hafıza ve öğrenme) ve Karar 6 adım 3 (`projects/council/konsey-kararlari-2026-12-20.md`).
+Durum: yapıldı (kod); veri işleri sunucudan sonra. Kaynak: Konsey Karar 3 (hafıza ve öğrenme) ve Karar 6 adım 3 (`projects/council/konsey-kararlari-2026-12-20.md`).
 Kullanıcı 20.12 16:57'de "Adım 3'e geç" dedi. Karar 6'nın çalışma kuralına göre ajan bu adımı onay beklemeden yürütür.
 Yalnız şu durumlarda durur: silme, geçmişi yeniden yazma, sürüm ya da site yayını. Sunucuyu yeni koda geçirmeden önce
 de kullanıcıya sorulur, çünkü bu değişiklik bütün yardımcıları aynı anda etkiler.

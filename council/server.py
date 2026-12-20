@@ -63,7 +63,7 @@ Skills are recipes or lessons (council_skill kind). A closed topic's notes are w
 never deleted; a withdrawn topic that becomes active again is restored with council_recall restore (writing
 to its notes also brings it back). council_recall returns a `display` line like the learning tools.
 When the work asked for is the work one names, open it with council_read and follow it, and afterwards
-report with council_skill_feedback (name = its path) whether it helped. Pass your session id to all four learning tools,
+report with council_skill_feedback (name = its path) whether it helped. Pass your session id to every learning tool and council_recall,
 and as `session_id` to council_search and council_read when you have one.
 A note you find wrong or out of date: fix it when you know the truth; when you cannot, mark it with
 council_flag so the next agent is warned. A part marked ⚠ was flagged: check it before relying on it."""

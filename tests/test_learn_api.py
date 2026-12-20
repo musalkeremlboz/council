@@ -309,7 +309,7 @@ def test_session_endpoint_answers_when_the_review_count_fails(api, monkeypatch):
 
 def test_instructions_ask_for_the_session_id(api):
     from council import server
-    assert "Pass your session id to all four learning tools" in server.INSTRUCTIONS
+    assert "Pass your session id to every learning tool and council_recall" in server.INSTRUCTIONS
 
 
 def test_a_pointer_is_logged_and_does_not_count_as_injected(tmp_path):

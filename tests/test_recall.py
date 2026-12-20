@@ -167,3 +167,14 @@ def test_reopen_removes_every_entry_that_covers_the_path(store):
     assert r.withdrawn("projects/baska/x.md") is not None
     text = store.read(RECALL).text
     assert "yeniden açıldı `projects/eski/`" in text and "yeniden açıldı `projects/eski/sub/`" in text
+
+
+def test_an_empty_why_leaves_no_trailing_separator(store):
+    r = Recall(store)
+    r.apply("retract", "projects/eski/", "Bitti.")
+    out = r.apply("restore", "projects/eski/", "  ")
+    history = [ln for ln in store.read(RECALL).text.splitlines() if "geri getirildi `projects/eski/`" in ln]
+    assert len(history) == 1 and history[0].endswith("`projects/eski/`")
+    assert "panel" not in history[0]
+    assert out["display"] == out["display"].rstrip(" ·:") and "projects/eski/" in out["display"]
+    assert out["notice"].startswith("projects/eski/: geri getirildi")
