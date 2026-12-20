@@ -89,6 +89,7 @@ def tools(tmp_path, monkeypatch):
 
 
 def test_a_small_note_is_read_whole_as_before(tools):
+    assert tools.store.wait_dates()  # dates come from a background map; wait so both sides see the same day
     got = tools("council_read", path="projects/havuz/turnike.md")
     assert got == {"path": "projects/havuz/turnike.md", "text": NOTE, "sha": tools.store.read("projects/havuz/turnike.md").sha,
                    "updated": tools.store.updated("projects/havuz/turnike.md")}
