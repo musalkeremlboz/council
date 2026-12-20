@@ -262,10 +262,13 @@ DISPLAY_SUBJECT = 90  # characters of a title or rule kept in the line
 DISPLAY_WORDS = {
     "en": {"skill_new": "Skill learned", "skill_edit": "Skill revised", "rule": "Rule added", "undone": "Undone",
            "candidate": "candidate", "established": "established", "retired": "retired",
-           "undo": 'say "undo" to take it back'},
+           "undo": 'say "undo" to take it back', "recall_retract": "Withdrawn", "recall_restore": "Restored",
+           "recall_keep": "Marked permanent", "recall_unkeep": "Permanent mark removed"},
     "tr": {"skill_new": "Beceri öğrenildi", "skill_edit": "Beceri güncellendi", "rule": "Kural eklendi",
            "undone": "Geri alındı", "candidate": "aday", "established": "kalıcı", "retired": "emekli",
-           "undo": '"geri al" yazarsanız geri alınır'},
+           "undo": '"geri al" yazarsanız geri alınır', "recall_retract": "Geri çekildi",
+           "recall_restore": "Geri getirildi", "recall_keep": "Kalıcı yapıldı",
+           "recall_unkeep": "Kalıcılık kaldırıldı"},
 }
 _TURKISH_ONLY = frozenset("ığşİĞŞ")  # letters Turkish has and the languages it could be taken for do not
 
@@ -287,7 +290,7 @@ def display_line(kind: str, subject: str, lang: str, status: str = "") -> str:
     parts = [MARK, words[kind], subject]
     if status in words:
         parts.append(words[status])
-    if kind != "undone":
+    if kind != "undone" and not kind.startswith("recall_"):  # "undo" takes back a learned item, not a recall
         parts.append(words["undo"])
     return " · ".join(parts)
 

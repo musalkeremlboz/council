@@ -1,0 +1,125 @@
+"""The withdrawal registry: a vault note that lists closed topics, read by people and by the server."""
+import pytest
+
+from council import recall
+from council.recall import RECALL, Entry, Recall, covers, parse
+from council.store import StoreError
+from tests.conftest import built
+
+REGISTRY = """# Geri çekilenler
+
+Giriş.
+
+## Geri çekilen konular
+- `projects/eski/` · 2026-12-20 · Bitti.
+
+## Kalıcı
+- `projects/eski/project.md` · 2026-12-20 · kullanıcı istedi
+
+## Geçmiş
+- 2026-12-21 · geri çekildi `projects/eski/`: Bitti.
+"""
+
+
+@pytest.fixture
+def store(tmp_path, monkeypatch):
+    return built(tmp_path / "data", monkeypatch)[1]
+
+
+def test_parse_reads_three_sections():
+    withdrawn, kept, history, problems = parse(REGISTRY)
+    assert withdrawn[0] == Entry("projects/eski/", "2026-12-20", "Bitti.")
+    assert kept[0].path == "projects/eski/project.md"
+    assert history == ["- 2026-12-21 · geri çekildi `projects/eski/`: Bitti."]
+    assert problems == []
+
+
+def test_odd_lines_are_problems_not_errors():
+    text = ("## Geri çekilen konular\n"
+            "- projects/x/ · 2026-12-20 · a\n"
+            "- `../a.md` · 2026-12-20 · b\n"
+            "- `core.md` · 2026-12-20 · c\n"
+            "- `log/2026-12.md` · 2026-12-20 · c2\n"
+            "- `projects/y/` · dün · d\n"
+            "-   `projects/z/`  ·  2026-12-20  ·  boşluklu\n"
+            "- `projects/ok/` · 2026-12-20 · tamam\n")
+    withdrawn, _, _, problems = parse(text)
+    assert [e.path for e in withdrawn] == ["projects/z/", "projects/ok/"]
+    assert len(problems) == 5
+
+
+def test_covers_is_exact():
+    assert covers("projects/hermes/", "projects/hermes/a.md")
+    assert not covers("projects/hermes/", "projects/hermes-2/a.md")
+    assert covers("projects/a.md", "projects/a.md")
+    assert not covers("projects/a.md", "projects/a.md.bak")
+
+
+def test_kept_wins(store):
+    store.write(RECALL, REGISTRY)
+    r = Recall(store)
+    assert r.withdrawn("projects/eski/project.md") is None
+    assert r.withdrawn("projects/eski/baska.md").path == "projects/eski/"
+    assert r.filter()("projects/eski/baska.md") is False
+    assert r.filter()("projects/yeni/a.md") is True
+
+
+def test_never_withdrawable_paths_are_ignored(store):
+    store.write(RECALL, "## Geri çekilen konular\n- `projects/` · 2026-12-20 · x\n")
+    r = Recall(store)
+    assert r.withdrawn("core.md") is None and r.withdrawn(RECALL) is None
+    assert r.withdrawn("log/2026-12.md") is None
+    assert r.withdrawn("projects/a/b.md") is not None
+
+
+def test_missing_registry_withdraws_nothing(store):
+    r = Recall(store)
+    assert r.withdrawn("projects/x/a.md") is None
+    assert r.filter()("projects/x/a.md") is True
+    assert r.problems() == []
+
+
+def test_broken_registry_withdraws_nothing(store, monkeypatch):
+    store.write(RECALL, REGISTRY)
+    monkeypatch.setattr(store, "read", lambda p: (_ for _ in ()).throw(OSError("bad")))
+    assert Recall(store).withdrawn("projects/eski/baska.md") is None
+
+
+def test_apply_retract_restore_roundtrip(store):
+    r = Recall(store)
+    out = r.apply("retract", "projects/eski/", "Bitti.")
+    text = store.read(RECALL).text
+    assert out["path"] == RECALL and out["notes"] == 0
+    assert "- `projects/eski/` · " in text and "geri çekildi `projects/eski/`: Bitti." in text
+    assert "Withdrawn" in out["display"] and "undo" not in out["display"]
+    assert "Geri çekildi" in r.apply("retract", "projects/ışık/", "Işık bitti.")["display"]
+    store.write("projects/eski/a.md", "# A\n")
+    assert r.apply("keep", "projects/eski/a.md", "lazım")["notes"] == 1
+    assert r.withdrawn("projects/eski/a.md") is None
+    r.apply("unkeep", "projects/eski/a.md")
+    assert r.withdrawn("projects/eski/a.md") is not None
+    out = r.apply("restore", "projects/eski/")
+    text = store.read(RECALL).text
+    assert "- `projects/eski/` · " not in text and "geri getirildi `projects/eski/`" in text
+    assert r.withdrawn("projects/eski/a.md") is None
+    assert recall.parse(text)[3] == []
+    for bad in (("retract", "core.md", "x"), ("retract", "projects/x/", ""), ("keep", "projects/x/", ""),
+                ("retract", "../a/", "x"), ("explode", "projects/x/", "x")):
+        with pytest.raises(StoreError):
+            r.apply(*bad)
+
+
+def test_reopen_if_inside(store):
+    r = Recall(store)
+    r.apply("retract", "projects/eski/", "Bitti.")
+    assert r.reopen_if_inside("projects/eski/n.md", "council_edit") == "projects/eski/"
+    assert r.withdrawn("projects/eski/n.md") is None
+    assert "yeniden açıldı `projects/eski/`: `projects/eski/n.md` yazıldı" in store.read(RECALL).text
+    assert r.reopen_if_inside("projects/eski/n.md", "council_edit") is None
+    assert r.reopen_if_inside(RECALL, "x") is None
+
+
+def test_reopen_never_raises(store, monkeypatch):
+    Recall(store).apply("retract", "projects/eski/", "Bitti.")
+    monkeypatch.setattr(store, "write", lambda *a, **k: (_ for _ in ()).throw(StoreError("boom")))
+    assert Recall(store).reopen_if_inside("projects/eski/n.md", "x") is None
