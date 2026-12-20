@@ -61,6 +61,7 @@ def test_feedback_does_not_reopen(tools):
 def test_search_marks_withdrawn(tools):
     tools.store.write("projects/acik.md", "# Açık\n\nTurnike kartı için ayrı bir not.\n")
     tools("council_recall", path="projects/eski/", action="retract", why="iş bitti")
+    assert tools.store.wait_dates()
     hits = tools("council_search", query="turnike kartı")["hits"]
     assert hits and all(len(h["updated"]) == 10 for h in hits)
     old = [h for h in hits if h["path"] == "projects/eski/not.md"]
@@ -97,6 +98,7 @@ def test_search_reads_the_registry_once(tools, monkeypatch):
     for i in range(6):
         tools.store.write(f"projects/eski/n{i}.md", f"# N{i}\n\nTurnike kartı notu {i}.\n")
     tools("council_recall", path="projects/eski/", action="retract", why="iş bitti")
+    assert tools.store.wait_dates()
     reads = []
     real = type(tools.store).read
     monkeypatch.setattr(type(tools.store), "read",

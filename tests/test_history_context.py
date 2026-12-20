@@ -120,6 +120,7 @@ def test_a_session_already_among_the_cards_is_not_repeated(api):
 def test_a_memory_without_records_answers_as_before(api):
     c, store, mcp = api
     store.write("notes/vardiya.md", "# Vardiya\n\nvardiyaplani her pazartesi yapilir.\n")
+    assert store.wait_dates()
     plain = start(c, query="vardiyaplani")
     assert {start(c, app=a, query="vardiyaplani") for a in ("claude-code", "codex", "x")} == {plain}
     assert HEAD not in plain
