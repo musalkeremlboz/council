@@ -23,7 +23,7 @@ işidir. Bu adım yalnız, neyin getirilmeye aday olduğunu Karar 3'e göre düz
 
 ## Bugünkü durum (20.12, canlı hafıza)
 
-- 374 not; 293 beceri. Becerilerin 134'ü council, 54'ü genel, 49'u yesilmavi-allstar, 43'ü havuz-isi projesinde.
+- 374 not; 293 beceri. Becerilerin çoğu dört projede toplanıyor.
   269 aday, 20 yerleşik, 4 emekli. Hepsi tek tür: Karar 3'ün diliyle hepsi tarif.
 - Oturum başında yardımcıya giden bağlamda beceri yolları listelenir (bütçe 3.000 karakter). Her mesajla da
   mesaja uyan en çok iki becerinin yolu gönderilir (`council/context.py`: `skills_index`, `skills_block`).
@@ -126,13 +126,13 @@ COUNCIL bu listedeki konuların notlarını yardımcılara kendiliğinden getirm
 okunur. Geri almak için satırı sil ya da panelde "Geri getir"e bas. Konuya yeniden yazılınca kendiliğinden döner.
 
 ## Geri çekilen konular
-- `projects/hermes/` · 2026-12-20 · Kullanıcı 05.12'de Hermes'i bıraktığını söyledi.
+- `projects/eski-oyun/` · 2026-12-20 · Kullanıcı projeyi bıraktığını söyledi.
 
 ## Kalıcı
-- `projects/kisisel-finans/project.md` · 2026-12-20 · kullanıcı istedi
+- `projects/bahce/project.md` · 2026-12-20 · kullanıcı istedi
 
 ## Geçmiş
-- 2026-12-21 · `projects/hermes/` yeniden açıldı: `projects/hermes/project.md` yazıldı.
+- 2026-12-21 · `projects/eski-oyun/` yeniden açıldı: `projects/eski-oyun/project.md` yazıldı.
 ```
 
 - Her satır ters tırnak içinde bir yolla başlar. Yol `/` ile bitiyorsa bir klasördür ve altındaki her notu kapsar; yoksa
