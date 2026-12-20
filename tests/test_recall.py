@@ -123,3 +123,47 @@ def test_reopen_never_raises(store, monkeypatch):
     Recall(store).apply("retract", "projects/eski/", "Bitti.")
     monkeypatch.setattr(store, "write", lambda *a, **k: (_ for _ in ()).throw(StoreError("boom")))
     assert Recall(store).reopen_if_inside("projects/eski/n.md", "x") is None
+
+
+HAND_MADE = """# Geri çekilenler
+
+Benim kendi yazdığım giriş.
+
+## Geri çekilen konular
+- projects/bozuk/ · 2026-12-20 · ters tırnak yok
+- `projects/eski/` · 2026-12-20 · Bitti.
+
+## Notlarım
+Bunlara dokunma.
+"""
+
+
+def test_hand_written_text_survives_apply_and_reopen(store):
+    store.write(RECALL, HAND_MADE)
+    r = Recall(store)
+    r.apply("retract", "projects/yeni/", "Bitti.")
+    text = store.read(RECALL).text
+    for kept_line in ("Benim kendi yazdığım giriş.", "- projects/bozuk/ · 2026-12-20 · ters tırnak yok",
+                      "## Notlarım\nBunlara dokunma."):
+        assert kept_line in text
+    assert "## Geçmiş" in text  # a missing heading is added when a line needs it
+    assert r.withdrawn("projects/yeni/a.md") is not None
+    assert r.reopen_if_inside("projects/eski/n.md", "council_edit") == "projects/eski/"
+    text = store.read(RECALL).text
+    for kept_line in ("Benim kendi yazdığım giriş.", "- projects/bozuk/ · 2026-12-20 · ters tırnak yok",
+                      "## Notlarım\nBunlara dokunma.", "- `projects/yeni/` · "):
+        assert kept_line in text
+    assert "- `projects/eski/` ·" not in text
+    assert len(r.problems()) == 1
+
+
+def test_reopen_removes_every_entry_that_covers_the_path(store):
+    r = Recall(store)
+    r.apply("retract", "projects/eski/", "Bitti.")
+    r.apply("retract", "projects/eski/sub/", "Alt konu bitti.")
+    r.apply("retract", "projects/baska/", "Dokunma.")
+    assert r.reopen_if_inside("projects/eski/sub/n.md", "council_write") == "projects/eski/"
+    assert r.withdrawn("projects/eski/sub/n.md") is None
+    assert r.withdrawn("projects/baska/x.md") is not None
+    text = store.read(RECALL).text
+    assert "yeniden açıldı `projects/eski/`" in text and "yeniden açıldı `projects/eski/sub/`" in text

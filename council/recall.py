@@ -104,6 +104,52 @@ def render(withdrawn: list[Entry], kept: list[Entry], history: list[str]) -> str
             f"## {HISTORY}\n{_block(history)}").rstrip("\n") + "\n"
 
 
+def _span(lines: list[str], name: str) -> tuple[int, int] | None:
+    """(heading index, index of the next heading or the end) of the first section called ``name``."""
+    start = next((i for i, l in enumerate(lines) if (m := _HEADING.match(l)) and m.group(1) == name), None)
+    if start is None:
+        return None
+    end = next((i for i in range(start + 1, len(lines)) if _HEADING.match(lines[i])), len(lines))
+    return start, end
+
+
+def _drop(lines: list[str], name: str, path: str) -> None:
+    """Remove the entry lines for ``path`` from a section; every other line stays as it is."""
+    span = _span(lines, name)
+    if span:
+        for i in range(span[1] - 1, span[0], -1):
+            m = _LINE.match(lines[i].strip())
+            if m and m.group(1) == path:
+                del lines[i]
+
+
+def _add(lines: list[str], name: str, line: str) -> None:
+    """Add a line at the end of a section (before its trailing blank lines); add the section when it is missing."""
+    span = _span(lines, name)
+    if span is None:
+        while lines and not lines[-1].strip():
+            lines.pop()
+        lines += ["", f"## {name}", line, ""]
+        return
+    at = span[1]
+    while at > span[0] + 1 and not lines[at - 1].strip():
+        at -= 1
+    lines.insert(at, line)
+    if at == span[1] and at < len(lines) - 1:  # the section was jammed against the next heading
+        lines.insert(at + 1, "")
+
+
+def _edited(text: str, steps) -> str:
+    """The note with ``steps`` applied in place, so lines and text we do not understand (a hand-edited intro,
+    an odd line) are never lost. A missing note starts from the fixed template."""
+    lines = (text if text.strip() else render([], [], [])).split("\n")
+    for step in steps:
+        step(lines)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return "\n".join(lines) + "\n"
+
+
 class Recall:
     def __init__(self, store: Store):
         self.store = store
@@ -150,6 +196,13 @@ class Recall:
     def _covered(self, path: str) -> int:
         return sum(1 for p in self.store.list() if covers(path, p))
 
+    def _raw(self) -> tuple[str, str]:
+        """(text, sha) of the registry note; ("", "") when it does not exist yet."""
+        if not self.store.exists(RECALL):
+            return "", ""
+        note = self.store.read(RECALL)
+        return note.text, note.sha
+
     def apply(self, action: str, path: str, why: str = "", session: str = "") -> dict:
         if action not in ACTIONS:
             raise StoreError(f"unknown action {action!r}; use retract, restore, keep or unkeep")
@@ -162,44 +215,49 @@ class Recall:
             raise StoreError(f"{action} needs a reason: say why in `why`")
         self.store.resolve(path + "x.md" if path.endswith("/") else path)  # same path rules as every note
         day = now_local().strftime("%Y-%m-%d")
-        (withdrawn, kept, history, _), sha = self._parsed()
-        if action == "retract":
-            withdrawn = [e for e in withdrawn if e.path != path] + [Entry(path, day, why)]
-        elif action == "keep":
-            kept = [e for e in kept if e.path != path] + [Entry(path, day, why)]
-        elif action == "restore":
-            if not any(e.path == path for e in withdrawn):
-                raise StoreError(f"{path} is not in the withdrawn list")
-            withdrawn = [e for e in withdrawn if e.path != path]
-        else:
-            if not any(e.path == path for e in kept):
-                raise StoreError(f"{path} is not marked permanent")
-            kept = [e for e in kept if e.path != path]
-        history = history + [f"- {day} · {ACTIONS[action]} `{path}`" + (f": {why}" if why else "")]
-        note = self.store.write(RECALL, render(withdrawn, kept, history), sha, f"recall {action}: {path}")
+        text, sha = self._raw()
+        withdrawn, kept, _, _ = parse(text)
+        if action == "restore" and not any(e.path == path for e in withdrawn):
+            raise StoreError(f"{path} is not in the withdrawn list")
+        if action == "unkeep" and not any(e.path == path for e in kept):
+            raise StoreError(f"{path} is not marked permanent")
+        section = {"retract": WITHDRAWN, "restore": WITHDRAWN, "keep": KEPT, "unkeep": KEPT}[action]
+        steps = [lambda ls: _drop(ls, section, path)]
+        if action in NEEDS_WHY:
+            steps.append(lambda ls: _add(ls, section, Entry(path, day, why).line()))
+        steps.append(lambda ls: _add(ls, HISTORY, f"- {day} · {ACTIONS[action]} `{path}`"
+                                     + (f": {why}" if why else "")))
+        notes = self._covered(path)  # before the write: nothing after it may fail the call
+        note = self.store.write(RECALL, _edited(text, steps), sha, f"recall {action}: {path}")
         display = learn.display_line(f"recall_{action}", path, learn.display_lang(why or path))
-        return {"path": RECALL, "sha": note.sha, "notes": self._covered(path), "display": display,
+        return {"path": RECALL, "sha": note.sha, "notes": notes, "display": display,
                 "notice": f"{path}: {ACTIONS[action]}; {learn.SHOW}"}
 
     def reopen_if_inside(self, path: str, reason: str) -> str | None:
-        """A note was written inside a withdrawn topic: take the topic off the list and say so in the history.
-        Returns the entry's path. Never raises: a write must not fail because of the registry."""
+        """A note was written inside a withdrawn topic: take every entry covering it off the list and say so in
+        the history, one line each. Returns the first entry's path. Never raises: a write must not fail because
+        of the registry."""
         if never(path):
             return None
         try:
             for _ in range(2):  # once more if a restore or another writer got in between
-                (withdrawn, kept, history, _), sha = self._parsed()
-                entry = self._find(withdrawn, kept, path)
-                if entry is None:
+                text, sha = self._raw()
+                withdrawn, kept, _, _ = parse(text)
+                if any(covers(k.path, path) for k in kept):
+                    return None
+                hit = [e for e in withdrawn if covers(e.path, path)]
+                if not hit:
                     return None
                 day = now_local().strftime("%Y-%m-%d")
-                history = history + [f"- {day} · yeniden açıldı `{entry.path}`: `{path}` yazıldı"]
+                steps = [lambda ls, e=e: _drop(ls, WITHDRAWN, e.path) for e in hit]
+                steps += [lambda ls, e=e: _add(ls, HISTORY, f"- {day} · yeniden açıldı `{e.path}`: `{path}` yazıldı")
+                          for e in hit]
                 try:
-                    self.store.write(RECALL, render([e for e in withdrawn if e != entry], kept, history), sha,
-                                     f"recall reopen: {entry.path} ({reason})")
+                    self.store.write(RECALL, _edited(text, steps), sha, f"recall reopen: {hit[0].path} ({reason})")
                 except Conflict:
                     continue
-                return entry.path
+                return hit[0].path
+            log.warning("could not reopen a withdrawn topic for %s: the registry kept changing", path)
         except Exception:
             log.exception("could not reopen a withdrawn topic for %s", path)
         return None
