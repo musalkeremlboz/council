@@ -106,7 +106,7 @@ def _index(store, data_dir, head) -> tuple[int, int, int]:
     moves (a skill is a note: every change to one is a commit)."""
     def build():
         paths, left = Learning(store).index()
-        return len(context.skills_index(Learning(store), learn.INDEX_BUDGET)), len(paths), left
+        return len(context.skills_start(Learning(store))), len(paths), left
     return _CACHE.get(data_dir, "index", head, build)
 
 

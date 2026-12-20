@@ -90,7 +90,8 @@ def tools(tmp_path, monkeypatch):
 
 def test_a_small_note_is_read_whole_as_before(tools):
     got = tools("council_read", path="projects/havuz/turnike.md")
-    assert got == {"path": "projects/havuz/turnike.md", "text": NOTE, "sha": tools.store.read("projects/havuz/turnike.md").sha}
+    assert got == {"path": "projects/havuz/turnike.md", "text": NOTE, "sha": tools.store.read("projects/havuz/turnike.md").sha,
+                   "updated": tools.store.updated("projects/havuz/turnike.md")}
 
 
 def test_a_large_note_answers_with_its_headings_and_the_sha(tools):

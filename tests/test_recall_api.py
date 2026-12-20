@@ -1,0 +1,93 @@
+"""The council_recall tool, the dates on search and read, and the writes that reopen a closed topic."""
+import asyncio
+import json
+
+import pytest
+
+from council import cli
+from council.recall import Recall
+from tests.conftest import built
+
+NOTE = "# Eski iş\n\nTurnike kartı okumazsa kayıt tarihine bakılır.\n"
+SK = dict(when="Çalışan bir servisin üstüne yeniden kurulum yapılırken",
+          steps="1. Eski işi durdur\n2. Bittiğini doğrula\n3. Yenisini yükle",
+          learned_from="Yeniden kurulum hata verdi; bekleyince düzeldi.")
+
+
+@pytest.fixture
+def tools(tmp_path, monkeypatch):
+    app, store, mcp = built(tmp_path / "data", monkeypatch)
+    store.write("projects/eski/not.md", NOTE)
+
+    def call(_tool, **args):
+        return json.loads(asyncio.run(mcp.call_tool(_tool, args)).content[0].text)
+
+    call.store = store
+    return call
+
+
+def test_recall_tool_retract_restore(tools):
+    r = tools("council_recall", path="projects/eski/", action="retract", why="iş bitti")
+    assert r["path"] == "geri-cekilenler.md" and r["display"] and "sha" in r
+    assert Recall(tools.store).withdrawn("projects/eski/not.md")
+    assert "error" in tools("council_recall", path="projects/eski/", action="retract")  # why is required
+    r = tools("council_recall", path="projects/eski/", action="restore")
+    assert "error" not in r and Recall(tools.store).withdrawn("projects/eski/not.md") is None
+    assert "error" in tools("council_recall", path="../x.md", action="retract", why="x")
+
+
+def test_write_inside_withdrawn_reopens(tools):
+    tools("council_recall", path="projects/eski/", action="retract", why="iş bitti")
+    sha = tools.store.read("projects/eski/not.md").sha
+    r = tools("council_edit", path="projects/eski/not.md", edits=[{"old": "Turnike", "new": "Kapı"}], expected_sha=sha)
+    assert r["reopened"] == "projects/eski/" and "sha" in r
+    assert Recall(tools.store).withdrawn("projects/eski/not.md") is None
+
+
+def test_write_outside_does_not_say_reopened(tools):
+    r = tools("council_write", path="projects/yeni.md", content="# Yeni\n\nmerhaba\n")
+    assert "reopened" not in r and "sha" in r
+
+
+def test_feedback_does_not_reopen(tools):
+    r = tools("council_skill", name="Servisi yeniden kurarken beklet", project="eski", **SK)
+    path = r["path"]
+    assert path.startswith("projects/eski/")
+    tools("council_recall", path="projects/eski/", action="retract", why="iş bitti")
+    tools("council_skill_feedback", name=path, outcome="helped")
+    assert Recall(tools.store).withdrawn(path) is not None
+
+
+def test_search_marks_withdrawn(tools):
+    tools.store.write("projects/acik.md", "# Açık\n\nTurnike kartı için ayrı bir not.\n")
+    tools("council_recall", path="projects/eski/", action="retract", why="iş bitti")
+    hits = tools("council_search", query="turnike kartı")["hits"]
+    assert hits and all(len(h["updated"]) == 10 for h in hits)
+    old = [h for h in hits if h["path"] == "projects/eski/not.md"]
+    assert old and old[0]["recalled_from"].endswith(" · iş bitti")
+    assert all("recalled_from" not in h for h in hits if h["path"] != "projects/eski/not.md")
+    note = tools("council_read", path="projects/eski/not.md")
+    assert len(note["updated"]) == 10 and note["recalled_from"].endswith(" · iş bitti")
+    assert "recalled_from" not in tools("council_read", path="projects/acik.md")
+
+
+def test_check_recall_exit_code(tools, capsys):
+    assert cli.run_check(tools.store, "recall", []) == 0
+    sha = tools.store.read("geri-cekilenler.md").sha if "geri-cekilenler.md" in tools.store.list() else ""
+    tools.store.write("geri-cekilenler.md", "## Geri çekilen konular\n\n- `core.md` · 2026-12-01 · olmaz\n", sha)
+    assert cli.run_check(tools.store, "recall", []) == 1
+    assert "core.md" in capsys.readouterr().out
+
+
+def test_reopen_failure_does_not_fail_write(tools, monkeypatch):
+    def boom(self, path, reason):
+        raise RuntimeError("registry broke")
+    monkeypatch.setattr(Recall, "reopen_if_inside", boom)
+    sha = tools.store.read("projects/eski/not.md").sha
+    r = tools("council_edit", path="projects/eski/not.md", edits=[{"old": "Turnike", "new": "Kapı"}], expected_sha=sha)
+    assert "sha" in r and "reopened" not in r
+
+
+def test_skill_tool_passes_kind_and_new_lesson(tools):
+    r = tools("council_skill", name="Beklemeyi unutma", kind="lesson", new_lesson=True, **SK)
+    assert "error" not in r and "Kind:** lesson" in tools.store.read(r["path"]).text

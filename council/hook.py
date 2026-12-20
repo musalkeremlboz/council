@@ -25,7 +25,7 @@ from pathlib import Path
 CONFIG = Path(os.environ.get("COUNCIL_CONFIG", "~/.config/council/config.json")).expanduser()
 STATE = Path("~/.council/state").expanduser()
 MUTATING = ("council_write", "council_edit", "council_session")
-LEARNING = ("council_skill", "council_rule", "council_skill_feedback", "council_unlearn")
+LEARNING = ("council_skill", "council_rule", "council_skill_feedback", "council_unlearn", "council_recall")
 REVIEW_EVERY = 15  # tool calls between review questions
 FILE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit", "edit_file", "write_file"}  # the last two: Antigravity
 # Messages the app itself submits (finished background task, CI event): nobody asked anything.

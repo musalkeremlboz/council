@@ -70,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--limit", type=int, default=8)
 
     k = sub.add_parser("check", help="do saved questions still find their notes, do links still lead to a note (changes no note)")
-    k.add_argument("what", nargs="?", choices=["search", "links", "flags", "similar", "add", "remove"],
+    k.add_argument("what", nargs="?", choices=["search", "links", "flags", "recall", "similar", "add", "remove"],
                    help='one report alone, or: add "question" NOTE [NOTE ...] / remove "question"')
     k.add_argument("args", nargs="*")
 
@@ -357,6 +357,13 @@ def run_check(store, what: str | None, args: list[str]) -> int:
             f = flags.report(store)
             sys.stdout.write(flags.render(f))
             attention |= bool(f)
+        if what == "recall":  # odd lines of the withdrawn-topics note, one per line; asked for by name
+            from .recall import Recall
+
+            found = Recall(store).problems()
+            for line in found:
+                print(line)
+            attention |= bool(found)
         if what == "similar":  # a list to look at weekly, not a fault: asked for by name, never needs attention
             from . import similar
 

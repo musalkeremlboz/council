@@ -124,7 +124,9 @@ def test_a_memory_without_records_answers_as_before(api):
     assert {start(c, app=a, query="vardiyaplani") for a in ("claude-code", "codex", "x")} == {plain}
     assert HEAD not in plain
     asked = tool(mcp, "council_search", query="vardiyaplani")
-    assert asked["hits"] == store.index.search("vardiyaplani", limit=8, synonyms=True) and asked["hits"]
+    plain_hits = store.index.search("vardiyaplani", limit=8, synonyms=True)
+    assert [{k: v for k, v in h.items() if k != "updated"} for h in asked["hits"]] == plain_hits and asked["hits"]
+    assert all(h["updated"] for h in asked["hits"])
     tails = {tool(mcp, "council_context", query="vardiyaplani", app=a).split("\n", 1)[1] for a in ("", "codex")}
     assert len(tails) == 2 and all(HEAD not in t for t in tails)  # only the [App] note differs
 

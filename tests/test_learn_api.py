@@ -223,9 +223,9 @@ def test_hook_and_server_together_ask_about_the_live_skill_that_was_opened(api, 
 
 def test_learning_tools_are_listed_and_instructions_mention_them(api):
     from council import server
-    for word in ("council_rule", "council_skill", "council_unlearn", "council_skill_feedback", "never secrets"):
+    for word in ("council_rule", "council_skill", "council_unlearn", "council_skill_feedback", "council_recall", "never secrets"):
         assert word in server.INSTRUCTIONS
-    assert len(server.INSTRUCTIONS) < 2600
+    assert len(server.INSTRUCTIONS) < 3000
 
 
 def test_instructions_say_to_open_a_listed_skill_and_report_on_it(api):
