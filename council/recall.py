@@ -268,7 +268,7 @@ class Recall:
                              f"and not {', '.join(sorted(NEVER))} or log/")
         if action in NEEDS_WHY and not why:
             raise StoreError(f"{action} needs a reason: say why in `why`")
-        if bad := _bad_target(path):
+        if action in NEEDS_WHY and (bad := _bad_target(path)):  # a hand-written wide line can still be undone
             raise StoreError(bad)
         self.store.resolve(path + "x.md" if path.endswith("/") else path)  # same path rules as every note
         day = now_local().strftime("%Y-%m-%d")

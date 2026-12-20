@@ -228,3 +228,15 @@ def test_non_utf8_registry_is_nothing_withdrawn_and_logs_once(store, caplog, mon
         r.apply("retract", "projects/x/", "bitti")
     assert (store.vault / RECALL).read_bytes().startswith(b"# Geri \xff")
     assert r.reopen_if_inside("projects/x/a.md", "t") is None
+
+
+def test_hand_written_wide_line_can_be_restored_and_unkept(store):
+    store.write(RECALL, "# Geri çekilenler\n\n## Geri çekilen konular\n- `projects/` · 2026-12-20 · elle\n\n"
+                        "## Kalıcı\n- `skills/` · 2026-12-20 · elle\n\n## Geçmiş\n")
+    r = Recall(store)
+    r.apply("restore", "projects/")
+    r.apply("unkeep", "skills/")
+    withdrawn, kept = r.entries()
+    assert withdrawn == [] and kept == []
+    with pytest.raises(StoreError):
+        r.apply("retract", "projects/", "yine")

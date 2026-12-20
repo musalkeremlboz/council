@@ -137,7 +137,7 @@ def test_updated_runs_git_once_per_head(store, monkeypatch):
     note(store, "projects/b/project.md", "# B\n\nbir\n")
     calls = []
     real = store._git
-    monkeypatch.setattr(store, "_git", lambda *a: (calls.append(a) if a[0] == "log" else None, real(*a))[1])
+    monkeypatch.setattr(store, "_git", lambda *a, **k: (calls.append(a) if a[0] == "log" else None, real(*a, **k))[1])
     first = [store.updated("projects/a/project.md"), store.updated("projects/b/project.md")]
     n = len(calls)
     assert n == 2 and all(first)
@@ -161,3 +161,21 @@ def test_updated_cost_with_fifty_notes(store):
     warm = (time.perf_counter() - t) / 50
     print(f"updated(): cold {cold * 1000:.1f} ms/note, warm {warm * 1000:.4f} ms/note")
     assert all(days) and warm < cold / 20
+
+
+def test_updated_git_is_short_and_a_timeout_gives_empty_uncached(store, monkeypatch):
+    import subprocess
+    from council import store as store_mod
+    note(store, "projects/a/project.md", "# A\n\nbir\n")
+    real, seen = store_mod.run_hidden, []
+
+    def hung(cmd, **kw):
+        if "log" in cmd:
+            seen.append(kw["timeout"])
+            raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+        return real(cmd, **kw)
+
+    monkeypatch.setattr(store_mod, "run_hidden", hung)
+    assert store.updated("projects/a/project.md") == "" and seen == [3]
+    monkeypatch.setattr(store_mod, "run_hidden", real)
+    assert store.updated("projects/a/project.md") != ""  # the empty answer was not cached

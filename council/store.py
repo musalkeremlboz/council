@@ -35,6 +35,7 @@ SESSIONS = "sessions.md"
 LOG_DIR = "log"
 SESSION_ARCHIVE = "sessions"
 BACKUP_REMOTE = "backup"  # git remote of the vault that `backup()` pushes to
+DATE_GIT_TIMEOUT = 3  # seconds: a date is not worth stalling a message over
 DATE_CACHE_MAX = 4096  # (HEAD, path) -> day answers kept in memory
 BACKUP_GRACE = 2 * 86400  # a backup that has not succeeded for this long is reported at session start
 # Files of the data folder that are worth keeping but are not notes. The backup pushes only the vault, so a
@@ -147,11 +148,11 @@ class Store:
                     fh.seek(0)
                     msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
 
-    def _git(self, *args: str) -> subprocess.CompletedProcess:
+    def _git(self, *args: str, timeout: int = 30) -> subprocess.CompletedProcess:
         # git writes UTF-8; without an explicit encoding Windows decodes it with the system code page
         try:
             return run_hidden(["git", "-C", str(self.vault), *args], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=30,
+                              encoding="utf-8", errors="replace", timeout=timeout,
                               env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_LITERAL_PATHSPECS": "1",
                                    "GIT_OPTIONAL_LOCKS": "0", "GIT_CEILING_DIRECTORIES": str(self.data)})
         except (OSError, subprocess.TimeoutExpired) as exc:
@@ -299,10 +300,13 @@ class Store:
         if head and key in self._dates:
             return self._dates[key]
         try:
-            stamp = int(self._checked("log", "-1", "--format=%ct", "--", rel).strip() or 0)
+            result = self._git("log", "-1", "--format=%ct", "--", rel, timeout=DATE_GIT_TIMEOUT)
+            if result.returncode:
+                return ""
+            stamp = int(result.stdout.strip() or 0)
             day = dt.datetime.fromtimestamp(stamp).astimezone().strftime("%Y-%m-%d") if stamp else ""
-        except (StoreError, ValueError, OSError, OverflowError):
-            return ""
+        except (StoreError, ValueError, OSError, OverflowError, subprocess.TimeoutExpired):
+            return ""  # not cached: the next call may succeed
         if head:
             if len(self._dates) >= DATE_CACHE_MAX:
                 self._dates.clear()
