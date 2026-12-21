@@ -37,6 +37,8 @@ async def main(base: str, token: str) -> None:
                 call = lambda name, args: s.call_tool(name, args)
                 skill = dict(name="smoke check", when="Running the smoke script", steps="1. Run it\n2. Read the lines",
                              learned_from="Written by scripts/smoke.py", session_id="smoke-session")
+                first = await call("council_skill", {**skill, "session_id": "smoke-first"})
+                print("skill deferred on first use:", "deferred" in first.content[0].text)
                 res = await call("council_skill", skill)
                 print("skill saved under skills/:", '"path":"skills/' in res.content[0].text.replace(" ", ""))
                 res = await call("council_skill", {**skill, "name": "smoke secret", "steps": "token ghp_" + "a" * 36})

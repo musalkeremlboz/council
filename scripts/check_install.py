@@ -134,9 +134,13 @@ def check_learning(command):
     missing = {"council_skill", "council_rule", "council_skill_feedback", "council_unlearn"} - tools
     assert not missing, f"learning tools missing: {missing}"
 
-    skill = mcp.tool("council_skill", session_id="ci", name="Blog backup", learned_from="install check",
+    proposal = dict(name="Blog backup", learned_from="install check",
                      when="The user asks for a backup of the blog database",
                      steps="1. Dump the database to a dated file.\n2. Keep the last seven dumps.")
+    for _ in range(2):
+        first = mcp.tool("council_skill", session_id="ci-first", **proposal)
+        assert first.get("deferred") and "path" not in first, "a single session created a skill"
+    skill = mcp.tool("council_skill", session_id="ci", **proposal)
     path = skill["path"]
     assert (HOME / ".council" / "vault" / path).exists(), "the skill was not written"
     line = '◉ COUNCIL · Skill learned · Blog backup · candidate · say "undo" to take it back'
