@@ -557,3 +557,21 @@ button:disabled, button:disabled:hover { cursor: default; background: var(--saki
   .surum-sol { flex: 1 1 100%; }
   .surum-no { font-size: 32px; }
 }
+
+/* ---------- withdrawn topics: calm rows, one quiet button each ---------- */
+
+.geri-cekilenler { display: flex; flex-direction: column; gap: 24px; max-width: 860px; }
+.geri-cekilenler p { margin: 0; }
+.geri-cekilenler .on-cumle { margin-top: 4px; }
+.geri-liste, .geri-gecmis { list-style: none; margin: 0; padding: 0; }
+.geri-satir { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 14px 0; border-top: 1px solid var(--kil); }
+.geri-satir:first-child { border-top: 0; padding-top: 0; }
+.geri-yazi { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.geri-yol { font-size: 14px; line-height: 20px; font-weight: 500; }
+.geri-neden { font-size: 14px; line-height: 20px; }
+.geri-satir.kalici .geri-yol { color: var(--ikincil); }
+.geri-blok > .not { margin: 4px 0 12px; }
+.geri-blok > .etiket { margin: 0 0 8px; }
+.geri-gecmis li { font-size: 12px; line-height: 20px; color: var(--ikincil); overflow-wrap: anywhere; }
+.geri-cekilenler .cevap { margin-top: 12px; font-size: 14px; }
+.geri-cekilenler .cevap:empty { margin: 0; min-height: 0; }

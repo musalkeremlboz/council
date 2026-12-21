@@ -420,27 +420,37 @@ class Index:
 
     def _search(self, fts: str, limit: int, exclude: set[str] | None, where: Callable[[str], bool] | None,
                 prefix: str, exclude_prefix: str = "") -> list[dict]:
-        if not fts:
+        if not fts or limit <= 0:
             return []
         exclude = exclude or set()
-        # a path filter drops rows, so look deeper; a prefix and an excluded prefix are applied before the limit
-        sql = ("SELECT path, heading, body, bm25(chunks, 0.0, 2.0, 0.0, 1.0) AS score "
+        # Rank work logs below curated notes before counting visible hits. FTS5's best scores are negative.
+        sql = ("SELECT path, heading, body, bm25(chunks, 0.0, 2.0, 0.0, 1.0) "
+               "* CASE WHEN substr(path, 1, 4) = 'log/' THEN 0.5 ELSE 1.0 END AS score "
                "FROM chunks WHERE chunks MATCH ? AND substr(path, 1, ?) = ?")
         args: list = [f"folded : ({fts})", len(prefix), prefix]
         if exclude_prefix:
             sql += " AND substr(path, 1, ?) != ?"
             args += [len(exclude_prefix), exclude_prefix]
+        # Walk one ordered result set. A single withdrawn note can occupy arbitrarily many rows.
+        # Release the database lock before calling the caller's filter.
         with self._lock:
-            rows = self.db.execute(sql + " ORDER BY score LIMIT ?", (*args, 200 if where else limit * 4)).fetchall()
-        scored = []
-        for path, heading, body, score in rows:
-            if path in exclude or (where and not where(path)):
-                continue
-            # Work logs repeat what notes already say; rank curated notes first.
-            weight = 0.5 if path.startswith("log/") else 1.0
-            scored.append({"path": path, "heading": heading, "text": body, "score": round(-score * weight, 3)})
-        scored.sort(key=lambda h: -h["score"])
-        return scored[:limit]
+            cursor = self.db.execute(sql + " ORDER BY score, rowid", args)
+        hits = []
+        try:
+            while True:
+                with self._lock:
+                    rows = cursor.fetchmany(64)
+                if not rows:
+                    return hits
+                for path, heading, body, score in rows:
+                    if path in exclude or (where and not where(path)):
+                        continue
+                    hits.append({"path": path, "heading": heading, "text": body, "score": round(-score, 3)})
+                    if len(hits) == limit:
+                        return hits
+        finally:
+            with self._lock:
+                cursor.close()
 
     def size(self) -> int:
         """How many sections the index holds."""

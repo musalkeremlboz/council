@@ -7,7 +7,7 @@ import re
 
 from . import history
 from .flags import flag_lines
-from .learn import INDEX_BUDGET, POINTER_WHEN_CHARS, Learning, is_retired, more_line, parse_skill
+from .learn import INDEX_BUDGET, LESSON_BUDGET, POINTER_WHEN_CHARS, Learning, is_retired, more_line, parse_skill
 from .local import update_notice
 from .similar import weekly_line
 from .store import CORE, RULES, SESSIONS, THREADS, Store, StoreError
@@ -95,7 +95,20 @@ def _ordinary(store: Store):
     Anything else in a skills folder is an ordinary note and is served like one.
     """
     skills = Learning(store).skills()
-    return lambda p: p not in skills and not is_retired(p) and not history.is_history(p)
+    from .recall import RECALL, Recall  # not at the top: recall imports learn, which this module also imports
+    shown = Recall(store).filter()  # never raises: a broken registry withdraws nothing
+    # The registry repeats the reasons for closing topics, including in its history.
+    return lambda p: p != RECALL and p not in skills and not is_retired(p) and not history.is_history(p) and shown(p)
+
+
+def _head(store: Store, hit: dict) -> str:
+    """``- path › heading · date`` of a matched note; the date is the day the note last changed."""
+    head = f"- {hit['path']}" + (f" › {hit['heading']}" if hit["heading"] else "")
+    try:
+        day = store.updated(hit["path"])
+    except Exception:  # a date is a courtesy, never a reason to lose the note
+        day = ""
+    return head + (f" · {day}" if day else "")
 
 
 def relevant(store: Store, query: str, budget: int = MESSAGE_BUDGET, limit: int = MESSAGE_LIMIT, seen: set | None = None,
@@ -124,7 +137,7 @@ def relevant(store: Store, query: str, budget: int = MESSAGE_BUDGET, limit: int 
         room = budget - used
         if room < MIN_ROOM:
             break
-        head = f"- {h['path']}" + (f" › {h['heading']}" if h["heading"] else "")
+        head = _head(store, h)
         head += "".join("\n  " + w for w in warned.get(i, []))
         block = head + "\n" + _clip(h["text"], min(SECTION_CLIP, room - len(head) - 10))
         parts.append(block)
@@ -152,7 +165,8 @@ def skills_block(learning: Learning, query: str, seen: set | None) -> tuple[str,
         shown, lines = [], []
         for m in found:
             when = " ".join(parse_skill(m["text"])["when"].split())[:POINTER_WHEN_CHARS].rstrip()
-            lines.append(f"- {m['path']} — {when}")
+            tag = "ders" if m.get("kind") == "lesson" else "tarif"
+            lines.append(f"- [{tag}] {m['path']} — {when}")
             shown.append(m)
     except Exception:  # nothing in the skills path may stop the notes from being served
         logging.getLogger("council").exception("skills block left out")
@@ -177,6 +191,40 @@ def skills_index(learning: Learning, budget: int = INDEX_BUDGET) -> str:
     except Exception:  # the index must never stop the start context from being served
         logging.getLogger("council").exception("skill index left out")
         return ""
+
+
+def lessons_block(learning: Learning, budget: int = LESSON_BUDGET) -> str:
+    """The live lessons, one ``- title — when`` line each while they fit, then a line naming the rest.
+
+    Lessons are never withdrawn. "" when there are none or anything fails: the start context is served anyway.
+    """
+    heading = ("[COUNCIL · lessons · learned together; they carry over to other work: keep them in mind]\n")
+    try:
+        rows = learning.lessons()
+        if not rows:
+            return ""
+        lines = [f"- {' '.join(f['title'].split())} — {' '.join(f['when'].split())[:POINTER_WHEN_CHARS].rstrip()}\n"
+                 for _, f in rows]
+        used, shown = len(heading), []
+        for i, line in enumerate(lines):
+            left = len(lines) - i - 1
+            if used + len(line) + (len(more_line(left)) if left else 0) > budget:
+                break
+            shown.append(line)
+            used += len(line)
+        if not shown:
+            return ""
+        return heading + "".join(shown) + (more_line(len(lines) - len(shown)) if len(shown) < len(lines) else "")
+    except Exception:
+        logging.getLogger("council").exception("lessons block left out")
+        return ""
+
+
+def skills_start(learning: Learning) -> str:
+    """Lessons, then the skill index under what the lessons leave of INDEX_BUDGET; "" when both are empty."""
+    lessons = lessons_block(learning)
+    index = skills_index(learning, INDEX_BUDGET - len(lessons))
+    return "\n".join(b for b in (lessons, index) if b)
 
 
 # Share of the start budget each fixed note is meant to stay within. A note over its target is still
@@ -298,7 +346,7 @@ def bootstrap(store: Store, query: str = "", budget: int = START_BUDGET, cards: 
                 room = budget - used
                 if room < MIN_ROOM:
                     break
-                head = f"- {h['path']}" + (f" › {h['heading']}" if h["heading"] else "")
+                head = _head(store, h)
                 head += "".join("\n  " + w for w in warned.get(i, []))
                 block = head + "\n" + _clip(h["text"], min(START_RELEVANT_CLIP, room - len(head) - 10)) + "\n"
                 parts.append(block)

@@ -138,7 +138,7 @@ def test_render_and_parse_round_trip(store):
     text = learn.render_skill("Başlık", "Ne zaman", "1. a\n2. b", "Şundan öğrendim", "- tuzak",
                               "candidate", "2026-11-21, session abcd1234", "2026-11-22, session efgh5678")
     assert learn.parse_skill(text) == dict(
-        title="Başlık", when="Ne zaman", status="candidate", source="2026-11-21, session abcd1234",
+        title="Başlık", when="Ne zaman", status="candidate", kind="recipe", source="2026-11-21, session abcd1234",
         revised="2026-11-22, session efgh5678", steps="1. a\n2. b", pitfalls="- tuzak", learned_from="Şundan öğrendim")
 
 def test_rule_is_added_as_a_dated_line_after_the_other_rules(store):

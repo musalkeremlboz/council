@@ -11,10 +11,12 @@ import contextlib
 import datetime as dt
 import hashlib
 import json
+import logging
 import os
 import re
 import subprocess
 import sqlite3
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -28,6 +30,8 @@ except ImportError:  # Windows
     fcntl = None
     import msvcrt
 
+log = logging.getLogger("council.store")
+
 CORE = "core.md"
 RULES = "rules.md"
 THREADS = "threads.md"
@@ -35,6 +39,9 @@ SESSIONS = "sessions.md"
 LOG_DIR = "log"
 SESSION_ARCHIVE = "sessions"
 BACKUP_REMOTE = "backup"  # git remote of the vault that `backup()` pushes to
+DATE_GIT_TIMEOUT = 3  # seconds: a date is not worth stalling a message over
+DATE_BUILD_TIMEOUT = 30  # seconds for the one full pass over the history, off the message path
+DATE_RETRY = 60  # seconds before a failed build is tried again
 BACKUP_GRACE = 2 * 86400  # a backup that has not succeeded for this long is reported at session start
 # Files of the data folder that are worth keeping but are not notes. The backup pushes only the vault, so a
 # copy of each is kept in this folder of the vault. Its name starts with a dot: nothing in it is listed,
@@ -83,6 +90,13 @@ class Store:
         ``frozen`` writes nothing at all: no folder is created, no git command runs, nothing is seeded and
         the search index is opened read-only and not synced. The data must already exist. Its write methods
         are not guarded; whoever freezes a store does not call them."""
+        self._frozen = frozen
+        self._dates: dict[str, str] = {}  # note path -> local day of its last commit, as of _dates_head
+        self._dates_head, self._dates_ok, self._dates_building, self._dates_retry_at = "", False, False, 0.0
+        self._dates_lock = threading.Lock()  # guards the four fields above; never held while git runs
+        self._dates_idle = threading.Event()  # set while no worker is running
+        self._dates_idle.set()
+        self._dates_error_logged = False
         self.data = Path(data_dir).expanduser().resolve()
         self.vault = self.data / "vault"
         if frozen:
@@ -145,11 +159,11 @@ class Store:
                     fh.seek(0)
                     msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
 
-    def _git(self, *args: str) -> subprocess.CompletedProcess:
+    def _git(self, *args: str, timeout: int = 30) -> subprocess.CompletedProcess:
         # git writes UTF-8; without an explicit encoding Windows decodes it with the system code page
         try:
             return run_hidden(["git", "-C", str(self.vault), *args], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=30,
+                              encoding="utf-8", errors="replace", timeout=timeout,
                               env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_LITERAL_PATHSPECS": "1",
                                    "GIT_OPTIONAL_LOCKS": "0", "GIT_CEILING_DIRECTORIES": str(self.data)})
         except (OSError, subprocess.TimeoutExpired) as exc:
@@ -263,6 +277,196 @@ class Store:
             raise StoreError(f"note not found: {rel}")
         text = full.read_text(encoding="utf-8")
         return Note(rel, text, sha_of(text))
+
+    def _head(self) -> str:
+        """The commit HEAD points at, read from the .git files (no process); "" when it cannot be told."""
+        git = self.vault / ".git"
+        try:
+            head = (git / "HEAD").read_text(encoding="utf-8").strip()
+            if not head.startswith("ref:"):
+                return head
+            ref = head[4:].strip()
+            try:
+                return (git / ref).read_text(encoding="utf-8").strip()
+            except OSError:
+                for line in (git / "packed-refs").read_text(encoding="utf-8").splitlines():
+                    if line.endswith(" " + ref):
+                        return line.split(" ", 1)[0]
+        except (OSError, UnicodeDecodeError):
+            pass
+        return ""
+
+    # ---------- dates: last commit day per note ----------
+    def _log_days(self, rev: str, timeout: int) -> dict[str, str] | None:
+        """{path: local day of its newest commit} over ``rev`` (a commit, or ``old..new``); None when git fails.
+
+        One ``git log --name-only`` pass: commits come newest first, so the first line seen for a path wins."""
+        try:
+            result = self._git("-c", "core.quotepath=false", "log", "--format=%ct", "--name-only", "--no-renames",
+                               rev, timeout=timeout)
+        except StoreError:
+            return None
+        if result.returncode:
+            return None
+        days: dict[str, str] = {}
+        converted: dict[str, str] = {}
+        day = ""
+        for line in result.stdout.splitlines():
+            if not line:
+                continue
+            if line.isdigit():  # a note path ends in .md, so a bare number is a commit time
+                if line not in converted:
+                    try:
+                        converted[line] = dt.datetime.fromtimestamp(int(line)).astimezone().strftime("%Y-%m-%d")
+                    except (ValueError, OverflowError, OSError):
+                        converted[line] = ""
+                day = converted[line]
+            elif day and not line.startswith('"') and line not in days:
+                days[line] = day
+        return days
+
+    def _start_dates(self, force: bool = False) -> None:
+        """Make sure the worker thread is running (it builds the map, then keeps it at HEAD), unless one is
+        running or a recent failure is still being waited out (``force`` ignores that wait)."""
+        with self._dates_lock:
+            if self._dates_building or (not force and time.monotonic() < self._dates_retry_at):
+                return
+            self._dates_building = True
+            self._dates_idle.clear()
+        try:
+            threading.Thread(target=self._dates_worker, name="council-dates", daemon=True).start()
+        except Exception:  # no thread could be started: stay empty, try again later
+            self._dates_stopped(failed=True)
+            self._log_dates_problem("could not start the thread")
+
+    def _dates_stopped(self, failed: bool) -> None:
+        with self._dates_lock:
+            self._dates_building = False
+            if failed:
+                self._dates_retry_at = time.monotonic() + DATE_RETRY
+        self._dates_idle.set()
+
+    @staticmethod
+    def _log_dates_problem(what: str) -> None:
+        log.warning("note dates: %s; dates stay as they are and it will retry", what)
+
+    def _dates_worker(self) -> None:
+        """Build the map, or bring it to HEAD, until it is current; always clears its running flag."""
+        failed = False
+        try:
+            for _ in range(4):  # a rewrite during a catch-up turns into a build; never loop for ever
+                head = self._head()
+                with self._dates_lock:
+                    ok, known = self._dates_ok, self._dates_head
+                if not head or (ok and known == head):
+                    return
+                if not ok:
+                    failed = not self._build_dates(head)
+                else:
+                    failed = not self._catch_up(head)
+                if failed:
+                    return
+        except Exception:
+            failed = True
+            log.warning("note dates: worker failed; dates stay as they are and it will retry", exc_info=True)
+        finally:
+            self._dates_stopped(failed)
+
+    def _build_dates(self, head: str) -> bool:
+        days = self._log_days(head, DATE_BUILD_TIMEOUT)
+        if days is None:
+            self._log_dates_problem("could not read the git history")
+            return False
+        with self._dates_lock:
+            self._dates, self._dates_head, self._dates_ok = days, head, True
+        return True
+
+    def _is_ancestor(self, old: str, new: str) -> bool | None:
+        """True/False for the git answer; None when git could not be asked (a timeout: transient)."""
+        try:
+            code = self._git("merge-base", "--is-ancestor", old, new, timeout=DATE_GIT_TIMEOUT).returncode
+        except StoreError:
+            return None
+        return True if code == 0 else False if code in (1, 128) else None  # 128: a commit that is gone
+
+    def _catch_up(self, head: str) -> bool:
+        """Bring the map to ``head`` with the commits since the head it reflects. A head that is no longer HEAD is
+        skipped. A real rewrite drops the map (the worker then rebuilds); a git failure keeps it as it is.
+        False when it should be retried later."""
+        with self._dates_lock:
+            known, ok = self._dates_head, self._dates_ok
+        if not ok or known == head:
+            return True
+        ancestor = self._is_ancestor(known, head)
+        if ancestor is None:
+            self._log_dates_problem("git did not answer")
+            return False
+        if not ancestor:
+            if self._head() != head:  # asked with a head that is no longer HEAD: whoever moved it brings the map
+                return True
+            with self._dates_lock:
+                if self._dates_head == known:  # a rewrite: start over
+                    self._dates_ok = False
+            return True
+        fresh = self._log_days(f"{known}..{head}", DATE_GIT_TIMEOUT)
+        if fresh is None:
+            self._log_dates_problem("git did not answer")
+            return False
+        with self._dates_lock:
+            if self._dates_head == known:
+                self._dates.update(fresh)
+                self._dates_head = head
+        return True
+
+    def wait_dates(self, timeout: float = 10.0) -> bool:
+        """Start the map if needed and wait until it is ready and at HEAD (tests, and one-shot commands that
+        print dates). The server never calls it."""
+        if self._frozen:
+            return False
+        end, first = time.monotonic() + timeout, True
+        while time.monotonic() < end:
+            head = self._head()
+            if not head:
+                return False
+            with self._dates_lock:
+                ok, known = self._dates_ok, self._dates_head
+            if ok and known == head:
+                return True
+            self._start_dates(force=first)
+            first = False
+            self._dates_idle.wait(0.05)
+        return False
+
+    def updated(self, path: str) -> str:
+        """Local date (YYYY-MM-DD) of the last git commit that touched the note; "" when the note is missing, has
+        no commit, or the dates are not ready. Never raises, and never runs git in the calling thread.
+
+        Never the file's mtime (a restore, a clone or an rsync moves it). A map of every note's day is built once
+        by a background thread and kept current by it; a call only reads the map. Until it is ready the answer is
+        "" (the first message of a process, or after a rewrite); one HEAD behind it serves the map as it is.
+        """
+        if self._frozen:
+            return ""
+        try:
+            rel, full = self.resolve(path)
+            if not full.is_file():
+                return ""
+            head = self._head()
+            if not head:
+                return ""
+            with self._dates_lock:
+                ok, known = self._dates_ok, self._dates_head
+            if not ok or known != head:
+                self._start_dates()
+            with self._dates_lock:
+                return self._dates.get(rel, "") if self._dates_ok else ""
+        except (StoreError, OSError, ValueError):
+            return ""
+        except Exception:
+            if not self._dates_error_logged:
+                self._dates_error_logged = True
+                log.warning("note dates: left out after an error", exc_info=True)
+            return ""
 
     def list(self, prefix: str = "") -> list[str]:
         prefix = prefix.strip().lstrip("/")

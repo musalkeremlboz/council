@@ -18,6 +18,7 @@ TEXTS = {
     "nav_map": "Harita",
     "nav_notes": "Notlar",
     "nav_releases": "Güncellemeler",
+    "nav_recall": "Geri çekilenler",
     "nav_settings": "Ayarlar",
 }
 
@@ -464,6 +465,25 @@ PAGE = {
     "state_released": "Yayınlandı",
     "state_first": "İlk sürüm",
     "next_title": "Sıradakiler",
+    # withdrawn topics
+    "recall_title": "Geri çekilenler",
+    "recall_lede": "Bu konuların notları yardımcılara kendiliğinden gelmez. Hiçbiri silinmedi.",
+    "recall_notes": "{n} not",
+    "recall_since": "{date} tarihinden beri",
+    "recall_restore": "Geri getir",
+    "recall_restore_label": "{path} konusunu geri getir",
+    "recall_working": "Geri getiriliyor…",
+    "recall_done": "Geri getirildi: {path}",
+    "recall_failed": "Geri getirilemedi. Birazdan yeniden dene.",
+    "recall_covered": "Önce {path} klasörünü geri getir.",
+    "recall_gone": "Bu konu listede artık yok. Sayfa yenilendi.",
+    "recall_empty": "Geri çekilmiş konu yok.",
+    "recall_kept_title": "Kalıcı",
+    "recall_kept_lede": "Bunlar konu kapansa bile hep gelir.",
+    "recall_kept_none": "Kalıcı işaretli not yok.",
+    "recall_history_title": "Son olanlar",
+    "recall_problems_title": "Kontrol edilmesi gereken kayıtlar",
+    "recall_problems_lede": "Geri çekilenler notunda okuma sorunu, tekrarlanan başlık veya geçersiz satır var. Notu elle düzeltebilirsin.",
     # settings
     "settings_title": "Ayarlar",
     "settings_lede": "Panelin görünümü, sahip şifresi ve açık oturumlar.",

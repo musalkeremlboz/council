@@ -16,6 +16,8 @@ from importlib import resources
 from pathlib import Path
 
 from .. import __version__, check, context, learn, similar
+from ..recall import Recall
+from ..recall import covers as recall_covers
 from ..learn import Learning, is_skill
 from ..store import CORE, LOG_DIR, RULES, SEED, SESSIONS, THREADS
 from . import mechanism, reader, text_tr
@@ -106,7 +108,7 @@ def _index(store, data_dir, head) -> tuple[int, int, int]:
     moves (a skill is a note: every change to one is a commit)."""
     def build():
         paths, left = Learning(store).index()
-        return len(context.skills_index(Learning(store), learn.INDEX_BUDGET)), len(paths), left
+        return len(context.skills_start(Learning(store))), len(paths), left
     return _CACHE.get(data_dir, "index", head, build)
 
 
@@ -517,3 +519,30 @@ def memory_map(data_dir, now: dt.datetime) -> dict:
 def releases() -> dict:
     """The release history, the ring and what comes next: a data file kept by hand with every release."""
     return json.loads(resources.files("council.panel").joinpath("releases.json").read_text(encoding="utf-8"))
+
+
+HISTORY_SHOWN = 10
+
+
+def recall(data_dir, now: dt.datetime) -> dict:
+    """The withdrawn topics (with how many notes each covers), the permanent ones, the last history lines and the
+    registry lines that could not be read. Read from a frozen store: this writes nothing."""
+    with _memory(data_dir) as store:
+        registry = Recall(store)
+        withdrawn, kept = registry.entries()
+        try:
+            history = registry._parsed()[0][2][-HISTORY_SHOWN:]
+        except Exception:
+            log.exception("recall history unreadable")
+            history = []
+        try:
+            paths = store.list()
+        except OSError:
+            paths = []
+        return {
+            "withdrawn": [{"path": e.path, "day": e.day, "why": e.why,
+                           "notes": sum(1 for p in paths if recall_covers(e.path, p))} for e in withdrawn],
+            "kept": [{"path": e.path, "day": e.day, "why": e.why} for e in kept],
+            "history": history,
+            "problems": registry.problems(),
+        }

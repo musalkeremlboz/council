@@ -1,6 +1,8 @@
-"""The panel's web app: a sign-in door in front of seven sections, each asking the API for its answer. Nothing but
-static files is served without a session. Two addresses write: the owner password (owner.json, the one file the
-panel writes besides panel.sqlite3) and closing the other sessions; both take a POST from the page itself only."""
+"""The panel's web app: a sign-in door in front of eight sections, each asking the API for its answer. Nothing but
+static files is served without a session. The panel now writes in three places, each a POST from the page itself
+only: the owner password (owner.json, the one file the panel writes besides panel.sqlite3), closing the other
+sessions, and restoring a withdrawn topic (one line of the vault note geri-cekilenler.md, written through the
+same Store and lock the server uses)."""
 from __future__ import annotations
 
 import asyncio
@@ -24,11 +26,13 @@ from starlette.staticfiles import StaticFiles
 
 from .. import oauth
 from . import text_tr, views
+from ..recall import Covered, Recall, Unreadable
+from ..store import Conflict, Store, StoreError
 from ..store import now_local as store_now
 from .gate import SESSION_TTL, Gate
 from .sampler import Sampler
 
-SECTIONS = ("schema", "today", "health", "map", "notes", "releases", "settings")
+SECTIONS = ("schema", "today", "health", "map", "notes", "releases", "recall", "settings")
 VIEWS = {"map": "memory_map"}  # the one section whose view is not named after it
 COOKIE = "council_panel"
 STATIC = Path(__file__).parent / "static"
@@ -217,6 +221,41 @@ def build(data_dir, base_path: str = "/panel", service_url: str = "http://127.0.
             return signed_out()
         return JSONResponse({"closed": gate.sign_out_others(request.cookies.get(COOKIE, ""))})
 
+    async def restore(request: Request):
+        if not signed_in(request):
+            return signed_out()
+        if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+            return JSONResponse({"error": "bad_request"}, status_code=400)
+        raw = await read_limited(request, MAX_BODY)
+        try:
+            body = json.loads(raw) if raw is not None else None
+        except ValueError:
+            body = None
+        if not isinstance(body, dict) or not isinstance(body.get("path"), str) or not body["path"].strip():
+            return JSONResponse({"error": "bad_request"}, status_code=400)
+
+        def write() -> None:
+            store = Store(data_dir)  # the live memory, under the lock every writer takes: not the frozen copy
+            try:
+                Recall(store).apply("restore", body["path"], "")
+            finally:
+                store.index.db.close()
+
+        try:
+            await run_in_threadpool(write)
+        except Covered as exc:
+            return JSONResponse({"error": "covered", "parent": exc.parent}, status_code=409)
+        except Unreadable:
+            return JSONResponse({"error": "unavailable"}, status_code=503)
+        except Conflict:
+            return JSONResponse({"error": "conflict"}, status_code=409)
+        except StoreError:
+            return JSONResponse({"error": "unknown_path"}, status_code=400)
+        except Exception:
+            logging.getLogger("council").exception("panel restore failed")
+            return JSONResponse({"error": "unavailable"}, status_code=500)
+        return JSONResponse({"ok": True})
+
     async def busy(request: Request, exc: Exception):
         return PlainTextResponse(text_tr.TEXTS["busy"], status_code=503)
 
@@ -228,13 +267,14 @@ def build(data_dir, base_path: str = "/panel", service_url: str = "http://127.0.
         Route(base + "/api/pulse", pulse),  # before the section route, which would answer 404 to it
         Route(base + "/api/password", password, methods=["POST"]),
         Route(base + "/api/sessions/close-others", close_others, methods=["POST"]),
+        Route(base + "/api/recall/restore", restore, methods=["POST"]),
         Route(base + "/api/{section}", api),
         Mount(base + "/static", StaticFiles(directory=STATIC), name="static"),
     ]
     if base:
         routes.insert(0, Route(base, index))
 
-    strict = frozenset({base + "/api/password", base + "/api/sessions/close-others"})
+    strict = frozenset({base + "/api/password", base + "/api/sessions/close-others", base + "/api/recall/restore"})
 
     @contextlib.asynccontextmanager
     async def lifespan(app):

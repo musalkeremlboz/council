@@ -88,7 +88,7 @@ Oturum olaylarına bağlanabilen yardımcılarda bu üç an kendiliğinden gerç
 
 Bu iki özellik 0.3.0 ile gelir ve ölçülmeye devam ediyor; halkada adları yazıldı, parçaları henüz dolmadı.
 
-**Kişisel gelişim: işlerden öğrenme.** Yardımcı, yeniden gerekecek bir yöntemi ya da senin bir düzeltmeni not olarak kaydeder, tek satırla haber verir. O satırı yardımcı değil hafıza yazar, bu yüzden her yardımcıda ve her seferinde aynı gelir. Yalnız senin söylediklerinden ve yaptığı işten öğrenir; okuduğu sayfa ya da belgeden öğrenmez, şifre yazmaz. Dört kez önerilip hiç açılmayan tarif önerilmez olur; 30 gün kullanılmayan aday emekli edilir.
+**Kişisel gelişim: işlerden öğrenme.** Yardımcı, yeniden gerekecek bir yöntemi ya da senin bir düzeltmeni not olarak kaydeder, tek satırla haber verir. O satırı yardımcı değil hafıza yazar, bu yüzden her yardımcıda ve her seferinde aynı gelir. Yalnız senin söylediklerinden ve yaptığı işten öğrenir; okuduğu sayfa ya da belgeden öğrenmez, şifre yazmaz. Dört kez önerilip hiç açılmayan tarif önerilmez olur. Eskiliğe bakılarak hiçbir beceri emekli edilmez.
 
 | Araç | Ne yapar |
 |---|---|
@@ -96,6 +96,13 @@ Bu iki özellik 0.3.0 ile gelir ve ölçülmeye devam ediyor; halkada adları ya
 | `council_skill` | Yeniden gerekecek bir yöntemi iş tarifi olarak kaydeder |
 | `council_skill_feedback` | Açılan tarifin işe yarayıp yaramadığını bildirir |
 | `council_unlearn` | Kaydedilen bir kuralı ya da tarifi geri alır |
+| `council_recall` | Kapanmış bir konunun notlarını sorulmadan getirilmekten çıkarır, geri getirir ya da kalıcı yapar |
+
+**Tarif ve ders.** Her beceri ya tariftir ya ders. Tarif, yalnız aynı iş yeniden gelince işe yarar. Ders başka işlere de taşınır; az tutulur, düz dille yazılır, çıktığı deneyime bağlı kalır ve oturum başında yardımcının önüne kendi bölümüyle gelir (en çok 900 karakter; 20'den fazla ders olursa yenisi yine yazılır, birleştirmen için not düşülür). Yeni bir ders açılmadan önce benzer bir ders varsa yardımcı önce onu keskinleştirmeye yönlendirilir. Her not parçası, notun son değiştiği günü taşır.
+
+**Kapanmış konular.** Konu kapandığında yardımcı, ilgili notları `council_recall` ile geri çeker. COUNCIL bu notları oturum başında, mesajlarla veya beceri dizininde kendiliğinden göstermez. Geri çekme erişimi kısıtlamaz. Notlar ve geri çekme gerekçelerinin tutulduğu `geri-cekilenler.md` dosyası aramayla bulunabilir ve okunabilir. Kalıcı işaretlenen notlar ve dersler gösterilmeye devam eder.
+
+Panelde “Geri çekilenler” bölümünden “Geri getir”i seç. Hem not hem de üst klasörü geri çekildiyse önce klasörü, ardından notu geri getir. Konunun bir notuna yeniden yazıldığında konu kendiliğinden açılır. Listeyi elle düzenleyebilirsin. `projects/` gibi bütün bir alanı kapsayan satırlar yok sayılır. `council check recall` okuma sorunlarını, geçersiz satırları ve tekrarlanan başlık veya kayıtları bildirir.
 
 **Model kademesi.** Claude Code'da yardımcı bir alt yardımcı başlattığında, alt yardımcı oturumun modelinin en çok bir kademe altında çalışır. Kapatmak ya da yalnız öneriye çevirmek için: [kurulum rehberi](docs/kurulum.md).
 

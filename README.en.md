@@ -88,7 +88,7 @@ In agents that can hook into session events, these three moments happen by thems
 
 Both arrive with 0.3.0 and are still being measured; their names are on the ring, their parts are not full yet.
 
-**Personal development: learning from work.** The agent saves a procedure it will need again, or a correction of yours, as a note and tells you in one line. The memory writes that line, not the agent, so it reads the same from every agent, every time. It learns only from what you said and what it did, never from a page or document it read, and never writes secrets. A recipe pointed at four times without being opened is no longer suggested; a candidate unused for 30 days is retired.
+**Personal development: learning from work.** The agent saves a procedure it will need again, or a correction of yours, as a note and tells you in one line. The memory writes that line, not the agent, so it reads the same from every agent, every time. It learns only from what you said and what it did, never from a page or document it read, and never writes secrets. A recipe pointed at four times without being opened is no longer suggested. No skill is retired for its age.
 
 | Tool | What it does |
 |---|---|
@@ -96,6 +96,13 @@ Both arrive with 0.3.0 and are still being measured; their names are on the ring
 | `council_skill` | Saves a procedure that will be needed again as a recipe |
 | `council_skill_feedback` | Says whether an opened recipe helped |
 | `council_unlearn` | Undoes a saved rule or recipe |
+| `council_recall` | Withdraws a closed topic's notes from what is brought up unasked, restores them, or marks them permanent |
+
+**Recipes and lessons.** Every skill is a recipe or a lesson. A recipe only helps when the same job comes again. A lesson carries over to other work: lessons are kept few, plain, tied to what happened, and arrive in their own section at session start (at most 900 characters; past 20 lessons a new one is still written, with a note for you to merge). Before a new lesson is opened, the agent is pointed to a similar one to sharpen first. Every piece of a note carries the day the note last changed.
+
+**Closed topics.** When a topic closes, the agent withdraws its notes with `council_recall`. COUNCIL stops suggesting them at session start, with messages and in the skill index. Withdrawal does not restrict access. You can still search for and read the notes and the registry of reasons in `geri-cekilenler.md`. Permanent notes and lessons remain visible.
+
+In the panel, choose “Geri getir” under “Geri çekilenler”. If both a note and its folder were withdrawn, restore the folder first, then the note. Writing to a note in the topic reopens it automatically. You can also edit the registry by hand. Entries covering an entire area such as `projects/` are ignored. Run `council check recall` to find read errors, invalid lines, repeated headings and duplicate entries.
 
 **Model tiers.** In Claude Code, when the agent starts a sub-agent, it runs at most one tier below the session's model. To turn this off or make it advice only: [setup guide](docs/setup.md).
 

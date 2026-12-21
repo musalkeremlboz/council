@@ -32,7 +32,7 @@ def test_a_matching_skill_comes_with_the_message_once_per_session(api):
     ask = lambda q, sid: c.post("/api/context", json={"mode": "prompt", "query": q, "session_id": sid}).json()["context"]
     first = ask("servisi yeniden kurmam lazım, üstüne kurulum yapacağım", "s1")
     assert POINTER in first
-    assert f"- skills/servisi-yeniden-kurarken-beklet.md — {SK['when']}\n" in first
+    assert f"- [tarif] skills/servisi-yeniden-kurarken-beklet.md — {SK['when']}\n" in first
     assert "Eski işi durdur" not in first and "Yeniden kurulum 'Input/output error'" not in first
     assert "skill may fit" not in ask("servisi yeniden kurmam lazım", "s1")
     c.post("/api/context", json={"query": "", "session_id": "s1"})        # a session start: nothing is in context
@@ -56,15 +56,15 @@ def test_a_long_or_multi_line_when_is_one_clipped_line(api):
     (store.vault / "skills").mkdir(exist_ok=True)
     (store.vault / "skills" / "kurulum.md").write_text(render_skill("Kurulum", **{**SK, "when": when}), encoding="utf-8")
     out = _ask(c, "çalışan servisin üstüne yeniden kurulum")
-    lines = [ln for ln in out[out.index(POINTER):].splitlines() if ln.startswith("- skills/kurulum.md")]
+    lines = [ln for ln in out[out.index(POINTER):].splitlines() if ln.startswith("- [tarif] skills/kurulum.md")]
     assert len(lines) == 1
-    clipped = lines[0].removeprefix("- skills/kurulum.md — ")
+    clipped = lines[0].removeprefix("- [tarif] skills/kurulum.md — ")
     assert len(clipped) == 200 and clipped == when[:200]
     # a line break inside the When never makes a second pointer line
     (store.vault / "skills" / "kurulum.md").write_text(
         render_skill("Kurulum", **{**SK, "when": "Çalışan servisin üstüne yeniden kurulum\nikinci satır"}), encoding="utf-8")
     out = _ask(c, "çalışan servisin üstüne yeniden kurulum", "s2")   # a new session: the pointer is shown again
-    assert len([ln for ln in out[out.index(POINTER):].splitlines() if ln.startswith("- skills/kurulum.md")]) == 1
+    assert len([ln for ln in out[out.index(POINTER):].splitlines() if ln.startswith("- [tarif] skills/kurulum.md")]) == 1
 
 
 def test_a_broken_learning_file_does_not_stop_the_notes(api):
@@ -112,7 +112,7 @@ def test_the_council_context_tool_text_carries_the_skills(tmp_path):
     usage = Usage(tmp_path / "u.sqlite3")
     q = "çalışan servisin üstüne yeniden kurulum"
     text = context_for_tool(store, L, usage, q)
-    assert "[COUNCIL · saved skills" in text and f"- skills/servisi-yeniden-kurarken-beklet.md — {SK['when']}\n" in text
+    assert "[COUNCIL · saved skills" in text and f"- [tarif] skills/servisi-yeniden-kurarken-beklet.md — {SK['when']}\n" in text
     assert text.index("[COUNCIL · saved skills") < text.index(POINTER) and "Eski işi durdur" not in text
     assert "skill may fit" not in context_for_tool(store, L, usage, "vardiya")
 
@@ -223,9 +223,9 @@ def test_hook_and_server_together_ask_about_the_live_skill_that_was_opened(api, 
 
 def test_learning_tools_are_listed_and_instructions_mention_them(api):
     from council import server
-    for word in ("council_rule", "council_skill", "council_unlearn", "council_skill_feedback", "never secrets"):
+    for word in ("council_rule", "council_skill", "council_unlearn", "council_skill_feedback", "council_recall", "never secrets"):
         assert word in server.INSTRUCTIONS
-    assert len(server.INSTRUCTIONS) < 2600
+    assert len(server.INSTRUCTIONS) < 3000
 
 
 def test_instructions_say_to_open_a_listed_skill_and_report_on_it(api):
@@ -295,7 +295,7 @@ def test_council_context_never_injects_a_retired_skill_and_shows_a_live_one_once
     L.write_skill("Servisi yeniden kurarken beklet", **SK)
     text = context_for_tool(store, L, Usage(tmp_path / "u.sqlite3"), Q)
     assert "skills/retired" not in text and "Emekli adım" not in text
-    assert "Eski işi durdur" not in text and text.count("- skills/servisi-yeniden-kurarken-beklet.md — ") == 1
+    assert "Eski işi durdur" not in text and text.count("- [tarif] skills/servisi-yeniden-kurarken-beklet.md — ") == 1
     assert POINTER in text
 
 
@@ -309,7 +309,7 @@ def test_session_endpoint_answers_when_the_review_count_fails(api, monkeypatch):
 
 def test_instructions_ask_for_the_session_id(api):
     from council import server
-    assert "Pass your session id to all four learning tools" in server.INSTRUCTIONS
+    assert "Pass your session id to every learning tool and council_recall" in server.INSTRUCTIONS
 
 
 def test_a_pointer_is_logged_and_does_not_count_as_injected(tmp_path):
@@ -330,7 +330,7 @@ def test_a_skill_whose_file_name_is_not_a_slug_still_comes_as_a_pointer(api):
     (store.vault / "skills").mkdir(exist_ok=True)
     (store.vault / "skills" / "Yedek alma notu.md").write_text(render_skill("Yedek alma notu", **SK), encoding="utf-8")
     out = _ask(c, "çalışan servisin üstüne yeniden kurulum")
-    assert f"- skills/Yedek alma notu.md — {SK['when']}\n" in out and "Eski işi durdur" not in out
+    assert f"- [tarif] skills/Yedek alma notu.md — {SK['when']}\n" in out and "Eski işi durdur" not in out
     start = c.post("/api/context", json={"query": "", "session_id": "s2"}).json()["context"]
     assert "Yedek alma notu" not in start
 

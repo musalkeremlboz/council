@@ -14,7 +14,7 @@
   var EVERY = 5000;
   // fragment -> the section's API name (also its key in Panel.sections)
   var ROUTES = { sema: "schema", bugun: "today", saglik: "health", harita: "map", notlar: "notes",
-    guncellemeler: "releases", ayarlar: "settings" };
+    guncellemeler: "releases", "geri-cekilenler": "recall", ayarlar: "settings" };
   var FIRST = "sema";
 
   function SignedOut() { this.name = "SignedOut"; }

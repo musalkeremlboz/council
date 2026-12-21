@@ -44,7 +44,9 @@ STEM_PREFIX_MIN = 4  # a stem matches a longer one it prefixes only when it has 
 # Measured on the first two weeks of real use (2026-12-05): past MUTE_AFTER pointers in a row that nobody opened,
 # no skill was opened from a later pointer, and those pointers were 9% of all; with 3 instead, seven openings went.
 MUTE_AFTER = 4  # a skill pointed at this many times in a row without being opened is no longer offered with a message
-RETIRE_UNUSED_DAYS = 30  # a candidate nobody opened, revised or found helpful for this long retires (not measured)
+KINDS = ("recipe", "lesson")  # a recipe helps when the same job comes again; a lesson carries over to other jobs
+LESSON_SOFT_MAX = 20  # past this many live lessons a new one is still written, with a note to merge
+LESSON_BUDGET = 900  # characters of the lessons section at session start (taken out of INDEX_BUDGET)
 
 # ---------- paths and names ----------
 
@@ -124,8 +126,10 @@ def find_secret(text: str) -> str | None:
 
 
 def render_skill(title: str, when: str, steps: str, learned_from: str, pitfalls: str = "",
-                 status: str = "candidate", source: str = "", revised: str = "") -> str:
+                 status: str = "candidate", source: str = "", revised: str = "", kind: str = "recipe") -> str:
     lines = [f"# {title}", "", f"- **When:** {when}", f"- **Status:** {status}"]
+    if kind == "lesson":  # recipes carry no line, so notes written before kinds existed stay byte-identical
+        lines.append("- **Kind:** lesson")
     if source:
         lines.append(f"- **Source:** {source}")
     if revised:
@@ -137,19 +141,20 @@ def render_skill(title: str, when: str, steps: str, learned_from: str, pitfalls:
     return "\n".join(lines)
 
 
-_FIELD = re.compile(r"^- \*\*(When|Status|Source|Revised):\*\* ?(.*)$", re.MULTILINE)
+_FIELD = re.compile(r"^- \*\*(When|Status|Kind|Source|Revised):\*\* ?(.*)$", re.MULTILINE)
 _SECTION = re.compile(r"^## (Steps|Pitfalls|Learned from)[ \t]*$", re.MULTILINE)
 
 
 def parse_skill(text: str) -> dict:
     """Read a skill note back into fields; anything missing comes back as an empty string."""
     head = re.match(r"# (.*)", text)
-    out = {"title": head.group(1).strip() if head else "", "when": "", "status": "", "source": "",
+    out = {"title": head.group(1).strip() if head else "", "when": "", "status": "", "kind": "", "source": "",
            "revised": "", "steps": "", "pitfalls": "", "learned_from": ""}
     marks = list(_SECTION.finditer(text))
     first = marks[0].start() if marks else len(text)
     for m in _FIELD.finditer(text[:first]):
         out[m.group(1).lower()] = m.group(2).strip()
+    out["kind"] = "lesson" if out["kind"] == "lesson" else "recipe"
     keys = {"Steps": "steps", "Pitfalls": "pitfalls", "Learned from": "learned_from"}
     for i, m in enumerate(marks):
         end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
@@ -251,6 +256,22 @@ def _closest_rule(text: str, lines: list[str]) -> str | None:
     return None
 
 
+def _closest_lesson(text: str, lessons: list[tuple[str, dict]]) -> str | None:
+    """Path of the live lesson most like ``text`` (a title and When line) when it is similar enough to be a repeat.
+
+    The same test as ``_closest_rule``: REPEAT_SHARE of the new stems, at least REPEAT_MIN of them, in common.
+    """
+    mine = _stems(text)
+    best, best_common = None, 0
+    for path, fields in lessons:
+        common = len(mine & _stems(f"{fields['title']} {fields['when']}"))
+        if common > best_common:
+            best, best_common = path, common
+    if best is not None and best_common >= REPEAT_MIN and best_common >= REPEAT_SHARE * len(mine):
+        return best
+    return None
+
+
 # ---------- the learning layer ----------
 
 
@@ -262,10 +283,15 @@ DISPLAY_SUBJECT = 90  # characters of a title or rule kept in the line
 DISPLAY_WORDS = {
     "en": {"skill_new": "Skill learned", "skill_edit": "Skill revised", "rule": "Rule added", "undone": "Undone",
            "candidate": "candidate", "established": "established", "retired": "retired",
-           "undo": 'say "undo" to take it back'},
+           "undo": 'say "undo" to take it back', "recall_retract": "Withdrawn", "recall_restore": "Restored",
+           "recall_keep": "Marked permanent", "recall_unkeep": "Permanent mark removed",
+           "lesson_new": "Lesson learned", "lesson_edit": "Lesson sharpened"},
     "tr": {"skill_new": "Beceri öğrenildi", "skill_edit": "Beceri güncellendi", "rule": "Kural eklendi",
-           "undone": "Geri alındı", "candidate": "aday", "established": "kalıcı", "retired": "emekli",
-           "undo": '"geri al" yazarsanız geri alınır'},
+           "undone": "Geri alındı", "candidate": "aday", "established": "yerleşik", "retired": "emekli",
+           "undo": '"geri al" yazarsanız geri alınır', "recall_retract": "Geri çekildi",
+           "recall_restore": "Geri getirildi", "recall_keep": "Kalıcı yapıldı",
+           "recall_unkeep": "Kalıcılık kaldırıldı", "lesson_new": "Ders öğrenildi",
+           "lesson_edit": "Ders keskinleştirildi"},
 }
 _TURKISH_ONLY = frozenset("ığşİĞŞ")  # letters Turkish has and the languages it could be taken for do not
 
@@ -287,7 +313,7 @@ def display_line(kind: str, subject: str, lang: str, status: str = "") -> str:
     parts = [MARK, words[kind], subject]
     if status in words:
         parts.append(words[status])
-    if kind != "undone":
+    if kind != "undone" and not kind.startswith("recall_"):  # "undo" takes back a learned item, not a recall
         parts.append(words["undo"])
     return " · ".join(parts)
 
@@ -336,8 +362,16 @@ class Learning:
             self._save(state)
 
     def write_skill(self, name: str, when: str, steps: str, learned_from: str, pitfalls: str = "",
-                    project: str = "", expected_sha: str = "", session: str = "") -> dict:
-        """Create a candidate skill, or revise one (status and source stay) when ``expected_sha`` matches."""
+                    project: str = "", expected_sha: str = "", session: str = "", kind: str = "",
+                    new_lesson: bool = False) -> dict:
+        """Create a candidate skill, or revise one (status, source and kind stay) when ``expected_sha`` matches.
+
+        ``kind`` is recipe or lesson; empty keeps the kind of the note being revised, recipe on creation.
+        A new lesson like one that exists is not written: the answer points at that lesson instead (unless
+        ``new_lesson``).
+        """
+        if kind not in ("", *KINDS):
+            raise StoreError(f"kind must be one of {', '.join(KINDS)}")
         if "\n" in when.strip() or "\r" in when.strip():
             raise StoreError("When must be a single line")
         title, when = " ".join(name.split()), " ".join(when.split())
@@ -361,6 +395,18 @@ class Learning:
         if secret:
             raise StoreError(f"refused: looks like a secret ({secret})")
 
+        promoting = False  # a recipe revised into a lesson is a new lesson as far as repeats go
+        if kind == "lesson" and expected_sha and not new_lesson:
+            try:
+                promoting = parse_skill(self.store.read(path).text)["kind"] != "lesson"
+            except (StoreError, OSError, ValueError):
+                promoting = False  # a missing note fails below, as before
+        if kind == "lesson" and (not expected_sha or promoting) and not new_lesson:
+            if similar := _closest_lesson(f"{title} {when}", [r for r in self.lessons() if r[0] != path]):
+                return {"similar": similar,
+                        "notice": f"A lesson like this exists: {similar}. Sharpen it (council_read it, then "
+                                  "council_skill with its name and expected_sha), or call again with "
+                                  "new_lesson=true if this is really a different lesson."}
         stamp, retired_path = _stamp(session), skill_path(title, project, retired=True)
         before: str | None = None  # text an undo restores: the old version, or the retired note of a comeback
         status, source, revised = "candidate", stamp, ""
@@ -368,7 +414,14 @@ class Learning:
             before = self.store.read(path).text  # missing note -> StoreError
             old = parse_skill(before)
             status, source, revised = old["status"] or "candidate", old["source"] or stamp, stamp
-        text = render_skill(title, when, steps, learned_from, pitfalls, status, source, revised)
+            kind = kind or old["kind"]
+        elif not kind and self.store.exists(retired_path) and not self.store.exists(path):
+            try:
+                kind = parse_skill(self.store.read(retired_path).text)["kind"]  # a comeback keeps its kind
+            except (StoreError, OSError, ValueError):
+                pass
+        kind = kind or "recipe"
+        text = render_skill(title, when, steps, learned_from, pitfalls, status, source, revised, kind)
         # Comeback: move the retired note to its live path first, then write over it, so a note exists throughout.
         retired_path_used: str | None = None
         if expected_sha:
@@ -380,14 +433,18 @@ class Learning:
         else:
             note = self.store.write(path, text, "", f"skill new: {path}")
         edited = bool(expected_sha)
+        what = "lesson" if kind == "lesson" else "skill"
         self._record({"id": uuid.uuid4().hex[:8], "ts": now_local().isoformat(timespec="seconds"),
                       "kind": "skill_edit" if edited else "skill_new", "path": path,
                       "session": session[:SESSION_KEY], "before": before, "retired_path": retired_path_used,
                       "after": note.sha, "undone": False})
         verb = "Revised" if edited else "Learned"
-        display = display_line("skill_edit" if edited else "skill_new", title,
+        display = display_line(f"{what}_{'edit' if edited else 'new'}" if what == "lesson"
+                               else "skill_edit" if edited else "skill_new", title,
                                display_lang(" ".join((title, when, steps))), status)
-        notice = f"{verb} skill '{title}' ({status}) and saved it as {path}; {SHOW}"
+        notice = f"{verb} {what} '{title}' ({status}) and saved it as {path}; {SHOW}"
+        if kind == "lesson" and len(many := self.lessons()) > LESSON_SOFT_MAX:
+            notice += f" Lessons are many ({len(many)}); consider merging."
         return {"path": path, "sha": note.sha, "status": status, "display": display, "notice": notice}
 
     def add_rule(self, text: str, project: str = "", session: str = "") -> dict:
@@ -571,13 +628,27 @@ class Learning:
 
     def live_among(self, paths: list[str]) -> list[str]:
         """The given paths that are live skills, as the store keys them, in the given order, without repeats;
-        the rest are dropped."""
+        the rest are dropped, and so are recipes of a withdrawn topic (a lesson is never withdrawn)."""
+        from .recall import Recall  # not at the top: recall imports this module
+        shown = Recall(self.store).filter()
         out: list[str] = []
         for path in paths:
             canonical = self._canonical(path) if isinstance(path, str) else None
             if canonical is not None and canonical not in out and self.is_live_skill(canonical):
+                if not shown(canonical) and not self.is_live_lesson(canonical):
+                    continue
                 out.append(canonical)
         return out
+
+    def is_live_lesson(self, path: str) -> bool:
+        """An ordinary note in a skills folder must not inherit the lesson exception."""
+        if not is_skill(path):
+            return False
+        try:
+            fields = as_skill(path, self.store.read(path).text)
+            return bool(fields and fields["status"] in LIVE and fields["kind"] == "lesson")
+        except (StoreError, OSError, ValueError):
+            return False
 
     def feedback(self, name: str, outcome: str, session: str = "", project: str = "") -> dict:
         """Record whether a skill helped; may promote it to established or retire it.
@@ -624,19 +695,35 @@ class Learning:
                 out[path] = (text, fields)
         return out
 
+    @staticmethod
+    def _rank(f: dict) -> tuple[bool, str]:
+        day = next((m.group() for v in (f["revised"], f["source"]) if (m := _LEAD_DATE.match(v))), "")
+        return f["status"] == "established", day
+
+    def lessons(self) -> list[tuple[str, dict]]:
+        """Live lessons as (path, fields): established first, then the newest. Never filtered by a withdrawal."""
+        rows = [(p, f) for p, (_, f) in self.skills().items() if f["kind"] == "lesson" and f["status"] in LIVE]
+        rows.sort(key=lambda r: r[0])
+        rows.sort(key=lambda r: self._rank(r[1])[1], reverse=True)
+        rows.sort(key=lambda r: self._rank(r[1])[0], reverse=True)
+        return rows
+
     def index(self, budget: int = INDEX_BUDGET, reserve: int = 0) -> tuple[list[str], int]:
-        """Paths of live skills to list, in order, and how many live skills are left out.
+        """Paths of live recipes to list, in order, and how many are left out (lessons have their own section;
+        recipes of a withdrawn topic are neither listed nor counted).
 
         Established before candidate, then the later revision (else source) date, then path. A path is
         taken only while ``reserve`` plus the lines so far plus the "more" line still fit in ``budget``;
         a line is never cut. A path that is not a plain slug is not counted at all.
         """
+        from .recall import Recall  # not at the top: recall imports this module
+        shown = Recall(self.store).filter()
         rows = []
         for path, (_, f) in self.skills().items():
-            if f["status"] not in LIVE or not INDEXABLE.fullmatch(path):
+            if f["status"] not in LIVE or f["kind"] == "lesson" or not INDEXABLE.fullmatch(path) or not shown(path):
                 continue
-            day = next((m.group() for v in (f["revised"], f["source"]) if (m := _LEAD_DATE.match(v))), "")
-            rows.append((f["status"] == "established", day, path))
+            established, day = self._rank(f)
+            rows.append((established, day, path))
         rows.sort(key=lambda r: r[2])  # stable sorts, least important key first
         rows.sort(key=lambda r: r[1], reverse=True)
         rows.sort(key=lambda r: r[0], reverse=True)
@@ -664,7 +751,10 @@ class Learning:
         words = _words(_stems(query))
         if not words:
             return []
-        live = {p: v for p, v in self.skills().items() if v[1]["status"] in LIVE}
+        from .recall import Recall  # not at the top: recall imports this module
+        shown = Recall(self.store).filter()
+        live = {p: v for p, v in self.skills().items()
+                if v[1]["status"] in LIVE and (v[1]["kind"] == "lesson" or shown(p))}
         if not live:
             return []
         head = {p: _stems(f"{f['title']} {f['when']}") for p, (_, f) in live.items()}
@@ -690,7 +780,7 @@ class Learning:
             score = total / math.sqrt(len(words))
             if in_head >= MIN_HEAD_WORDS and score >= MIN_SCORE:
                 out.append({"path": path, "title": fields["title"], "status": fields["status"],
-                            "text": text, "score": round(score, 3)})
+                            "kind": fields["kind"], "text": text, "score": round(score, 3)})
         out.sort(key=lambda m: -m["score"])
         return out[:limit]
 
@@ -730,48 +820,6 @@ class Learning:
         if not isinstance(skills, dict):
             return set()
         return {path for path, entry in skills.items() if self._unopened(entry) >= MUTE_AFTER}
-
-    def tidy(self, today: dt.date | None = None) -> list[str]:
-        """Retire candidates nobody used for RETIRE_UNUSED_DAYS; returns their paths. Does its work once a day.
-
-        "Used" is the latest of: written, revised, opened. The clock never starts before the first run here,
-        so a memory that gets this version later keeps its old skills for the full time. A skill that helped
-        once, and an established one, never retire this way. Retired skills stay in the ``retired`` folder.
-        """
-        today = today or now_local().date()
-        with self.store._locked():
-            state = self._load()
-            if state.get("tidied") == today.isoformat():
-                return []
-            since = state.get("tracking_since")
-            if not (isinstance(since, str) and _LEAD_DATE.fullmatch(since)):
-                since = state["tracking_since"] = today.isoformat()  # the clock starts here: nothing is due yet
-            state["tidied"] = today.isoformat()
-            self._save(state)
-            entries = state.get("skills") if isinstance(state.get("skills"), dict) else {}
-        due = []
-        for path, (_, fields) in self.skills().items():
-            entry = entries.get(path) if isinstance(entries.get(path), dict) else {}
-            if fields["status"] != "candidate" or entry.get("helped"):
-                continue
-            used = []
-            for value in (since, fields["revised"], fields["source"], entry.get("opened")):
-                try:
-                    used.append(dt.date.fromisoformat(_LEAD_DATE.match(value).group()))
-                except (TypeError, AttributeError, ValueError):  # not a text, no date in it, or not a real date
-                    continue
-            if used and (today - max(used)).days >= RETIRE_UNUSED_DAYS:
-                due.append(path)
-        retired = [path for path in due if self._settle(path, "retire")["status"] == "retired"]
-        if retired:
-            with self.store._locked():
-                state = self._load()
-                log = state.get("retired_unused")
-                if not isinstance(log, list):
-                    log = state["retired_unused"] = []
-                log.extend({"ts": today.isoformat(), "path": path} for path in retired)
-                self._save(state)
-        return retired
 
     def note_review_asked(self) -> None:
         """Count one time the agent asked the user to review what it learned."""
