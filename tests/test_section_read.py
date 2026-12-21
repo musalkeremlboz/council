@@ -123,8 +123,15 @@ def test_one_section_is_read_with_the_sha_of_the_whole_note(tools):
 
 
 def test_the_text_of_a_section_can_be_edited_with_that_sha(tools):
+    from tests.conftest import approve_scope
+    from council.workshop import Workshop
+
+    shop = Workshop(tools.store)
+    shop.identify("codex", session_id="editor")
+    approve_scope(shop, "editor", "havuz", "buyuk.md")
+    shop.work("start", "editor", "havuz", "buyuk.md", "Edit section")
     got = tools("council_read", path="projects/havuz/buyuk.md", section="İkinci")
-    done = tools("council_edit", path="projects/havuz/buyuk.md", expected_sha=got["sha"],
+    done = tools("council_edit", session_id="editor", path="projects/havuz/buyuk.md", expected_sha=got["sha"],
                  edits=[{"old": "Aranan kirmizi-fener-7 burada.", "new": "Değişti."}])
     assert "error" not in done and "Değişti." in tools.store.read("projects/havuz/buyuk.md").text
 
