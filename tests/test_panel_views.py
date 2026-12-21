@@ -368,7 +368,7 @@ def test_releases_has_six_ring_parts_distinct_versions_and_six_next_items():
     assert r["ring"][1] == {"n": 2, "name": "Kişisel gelişim", "state": "measured"}
     assert r["ring"][2] == {"n": 3, "name": "Model kademesi", "state": "measured"}
     assert all(p["state"] == "waiting" and "name" not in p for p in r["ring"][3:])
-    assert [v["version"] for v in r["versions"]] == ["0.5.2", "0.5.1", "0.5.0", "0.4.2", "0.4.1", "0.4.0", "0.3.0", "0.2.2", "0.2.1", "0.2.0", "0.1.0"]
+    assert [v["version"] for v in r["versions"]] == ["0.5.3", "0.5.2", "0.5.1", "0.5.0", "0.4.2", "0.4.1", "0.4.0", "0.3.0", "0.2.2", "0.2.1", "0.2.0", "0.1.0"]
     assert len({v["version"] for v in r["versions"]}) == len(r["versions"])
     assert [v["state"] for v in r["versions"]] == ["released"] * (len(r["versions"]) - 1) + ["first"]
     assert all(v["summary"] and v["added"] for v in r["versions"])

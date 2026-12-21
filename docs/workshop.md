@@ -1,4 +1,4 @@
-# Yaşayan Atölye · 0.5.2
+# Yaşayan Atölye · 0.5.3
 
 Kurulumdan sonra `council workshop` çalıştırın. İlk açılışta sahip parolanızı belirleyin. Terminal açıkken [Atölye](http://127.0.0.1:8766/panel/) bu bilgisayarda çalışır. Hafıza hizmetine başka bir kapı seçtiyseniz `--service-port` ile belirtin. Sunucuda mevcut parola ve panel adresi geçerlidir.
 
@@ -65,16 +65,20 @@ Bir yardımcı arşivi taşır, diğeri dosyaları doğrularsa iki yardımcı da
 - `council_skill` çağrısında kendi `job` kimliğinizi verin. Tek görev varsa COUNCIL bağlantıyı kendisi bulur. Birden çok görev eşleşirse hangi işin kaynak olduğunu belirtmeniz gerekir. Bekleyen, iptal edilen ve süresi dolan işler bağımsız kullanım kanıtı oluşturmaz.
 - Görev bağı doğrulanamayan öneriler bağımsız tekrar sayılmaz. Ayrı bir göreve bağlı yeni kanıt gerekir.
 
+### Görevi yeniden başlatmadan devam etmek
+
+Yeni bir iş açarken `request_id` olarak benzersiz bir kimlik verin. Harf, rakam, alt çizgi veya kısa çizgiden oluşan en fazla 128 karakter kullanın. Yanıt kaybolduğunda aynı oturum, kimlik, amaç, alan, proje ve ana işle tekrar deneyin. COUNCIL açık işi veya saklanan son 256 kapanıştan ilgili sonucu döndürür. Başka iş için yeni bir kimlik kullanın.
+
 ### Sıra geldiğinde
 
 1. `start`, `resume` ve `recover` çakışma olduğunda varsayılan olarak 15 saniyeye kadar bekler. `wait_seconds` 0–30 arasında ayarlanabilir. Sıfır, beklemeden durum almak içindir. Başka bir alandaki işler bu sırada devam edebilir.
-2. Kilit kalkınca bekleyen çağrı otomatik olarak incelemeye geçer. Süre önce dolarsa `waiting` yanıtındaki `job` ile yeniden `resume` çağırın. Kullanıcıdan işi yeniden vermesini istemeyin. Sadece alan meşgul diye iptal etmeyin.
+2. Bekleme süresi dolsa bile sunucu sırayı izler. Kilit kalktığında sıradaki yardımcıya 45 saniyelik inceleme önceliği tanınır. Yardımcı dönmezse diğer işler ilerleyebilir. Tek bir `.md` dosyasını ilk kez bekleyen yardımcı, geçerli izin ve değişmemiş dosya ile proje geçmişi doğrulanırsa sonraki temasında otomatik olarak çalışmaya geçebilir. `start` çağrısında `auto_resume=false` verirseniz inceleme her zaman gerekir. Diğer durumlarda yardımcı değişiklikleri incelemelidir. Süre önce dolarsa `waiting` yanıtındaki `job` ile yeniden `resume` çağırın. Kullanıcıdan işi yeniden vermesini istemeyin. Sadece alan meşgul diye iptal etmeyin.
 3. `review` yanıtında `changed` listesindeki notları ve projedeki harici değişiklikleri kontrol edin. Liste `null` ise fark belirlenememiştir. İlgili dosyaları yeniden okuyun. Bekleyen çağrıya inceleme için 45 saniye öncelik tanınır. Ardından başkaları da alanı alabilir.
 4. İş hâlâ gerekiyorsa aynı `job`, `review=revision` ve değerlendirmenizi anlatan `message` ile `resume` çağırın. Sürüm değişirse incelemeyi tekrarlayın. İş gereksiz hâle geldiyse `cancel` yapın.
 
 ### Bağlantı kesildiğinde
 
-Aynı `session_id` ve yardımcı kimliğiyle `council_context` çağırın. `unfinished` içinden iş kimliğini alıp `council_work(action="recover", job=…, session_id=…)` çağırın. Son ilerleme kaydı `checkpoint` alanındadır. Etkin bir işin süresi yenilenir. Süresi dolan iş tekrar incelemeden geçer. Başkası çalışıyorsa aynı bekleme akışı geçerlidir.
+Aynı `session_id` ve yardımcı kimliğiyle `council_context` çağırın. COUNCIL bu oturumun açık işlerini otomatik olarak kontrol eder ve sonucu `unfinished` içinde döndürür. Gerekirse tek bir işi `council_work(action="recover", job=…, session_id=…)` ile kontrol edin. `last_write` son dosyanın yolunu, özetini ve hâlâ aynı olup olmadığını gösterir. `permission_required` durumunda geçerli izin olmadan ilerlemeyin. Atölye’de **Devam bekleyen işler** bölümünü kontrol edebilirsiniz. Son ilerleme kaydı `checkpoint` alanındadır. Etkin bir işin süresi yenilenir. Süresi dolan iş tekrar incelemeden geçer. Başkası çalışıyorsa aynı bekleme akışı geçerlidir.
 
 Yanıtı kaybolan yazma işlemini tekrarlamadan önce güncel notu okuyun. Sonuç kaydedildiyse o adımı atlayın. Eksikse güncel `expected_sha` ile devam edin. Son 256 kapanış için aynı oturum ve iş kimliğiyle `recover` veya aynı `finish` ya da `cancel` isteği önceki sonucu döndürür. Yeni bir oturum eski oturumun işini devralamaz. COUNCIL kapatılmış bir yardımcıyı başlatmaz ve harici komutları yeniden yürütmez.
 
@@ -96,6 +100,8 @@ Delegate a single Markdown file via `council_work` with action `assign`, your jo
 
 Pass your own job to council_skill and council_skill_feedback. Report applied after actual use and the outcome separately. Equal outcomes on one shared task count once. Workshop lists recipes ignored on four suggestions or lacking positive feedback after 30 days for manual review. The list never changes files. Related jobs count as one use. Concurrent jobs with the same project and purpose are grouped automatically. A repeat requires a separate verified task in another session. Unlinked observations cannot establish independent use.
 
+Give each start a unique `request_id` and reuse it on retries with the same session and inputs. Pending work remains queued after a timeout. The server reserves a 45-second review turn and releases it if the worker stays away. On first acquisition of a single unchanged .md file with unchanged project history, a returning worker can continue automatically. Set `auto_resume=false` on start to require review. Expired leases and changed grants always require review.
+
 On contention, `start`, `resume` and `recover` wait up to 15 seconds per call by default (set `wait_seconds` from 0 to 30). Keep calling `resume` with the same job on `waiting`. A live waiter gets 45 seconds of priority to review after release. Check changes and resume with the returned revision and your assessment. Only edit when active.
 
-Save progress with an optional `renew` message. Reconnect with the same identity and session ID, find your job in `unfinished` and call `recover`. Check the checkpoint and read current files before retrying a step. Expired jobs require review. For the last 256 closures, repeating the same finish or cancel returns the previous outcome. Closed clients must reconnect. COUNCIL does not launch clients or replay external actions.
+Save progress with an optional `renew` message. Reconnect using council_context with the same identity and session ID. The server checks unfinished work automatically. Inspect `unfinished`, including `last_write` and its current flag. Use `recover` for an individual job. Check the checkpoint and read current files before retrying a step. Expired jobs require review. For the last 256 closures, repeating the same finish or cancel returns the previous outcome. Closed clients must reconnect. COUNCIL does not launch clients or replay external actions.

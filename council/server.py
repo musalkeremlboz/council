@@ -261,6 +261,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         if writer.get() is not None:
             workshop.record_write(path, writer.get(), sha)
 
+    store.before_write = workshop.prepare_write
     store.write_guard = guard
     store.after_write = record
 
@@ -274,10 +275,16 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
     def identity(app, role, member, sid):
         app = app.strip().lower()
         if app not in APPS:
+            if not app and sid and not sid.startswith("m:"):
+                pending = run(lambda: workshop.reconnect(sid))
+                if isinstance(pending, list) and pending:
+                    return "\n[Workshop · data] " + json.dumps({"unfinished": pending}, ensure_ascii=False)
             return ""
         if app in PRIVATE and not member:
             return "\n[Workshop] Identify with your stable member name via council_context."
         info = run(lambda: workshop.identify(app, role, member, sid))
+        if info.get("unfinished"):
+            info["unfinished"] = run(lambda: workshop.reconnect(sid))
         return "\n[Workshop · data] " + json.dumps(info, ensure_ascii=False)
 
     def run(fn):
@@ -331,7 +338,9 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         Call once at the start of a conversation. In an app without hooks pass `app`: "duet" in Claude Duet,
         "claude" in the Claude app, "chatgpt" in ChatGPT, "codex" in Codex.
         Also claude-code, gemini, antigravity, openbot and council. For the last two supply a stable member
-        name. Same role shares experience unless separated by the owner. Use a unique session_id."""
+        name. Same role shares experience unless separated by the owner. Use a unique session_id.
+        Reuse it on reconnect to automatically recover unfinished jobs. Check last_write and checkpoint
+        before proceeding. Never repeat an external operation based only on a missing reply."""
         who = caller(ctx, session_id)
         name = apps.known(app)
         given = ""
@@ -356,8 +365,12 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
     async def council_work(action: str, session_id: str, project: str = "", area: str = ".", purpose: str = "",
                            job: str = "", review: str = "", message: str = "", peer: str = "",
                            wait_seconds: int = 15, parent_job: str = "", target_app: str = "",
-                           target_member: str = "", required: str = "") -> dict:
+                           target_member: str = "", required: str = "", request_id: str = "",
+                           auto_resume: bool = True) -> dict:
         """Identify via council_context. start with project slug, relative area (or .) and purpose.
+        On start supply a unique request_id and reuse it for retries, including after a lost finish reply.
+        Timed-out waits remain queued on the server. An unchanged initial .md file wait can continue
+        automatically on the next contact. Set auto_resume=false at start to always review.
         On approval_required stop until the owner approves in Workshop, then retry start.
         To delegate use assign with your job, target_app, optional target_member, exact .md area, purpose
         and optional required new text. Privately give the worker only its returned session_id and scope.
@@ -384,7 +397,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         deadline = anyio.current_time() + wait
         result = await anyio.to_thread.run_sync(run, lambda: workshop.work(
             action, session_id, project, area, purpose, job, review, message, peer,
-            wait_seconds=wait, parent_job=parent_job))
+            wait_seconds=wait, parent_job=parent_job, request_id=request_id, auto_resume=auto_resume))
         # Sleep outside the file lock and worker pool. The holder can finish on the same MCP server.
         while wait and result.get("status") == "waiting":
             job = result["job"]
@@ -626,7 +639,10 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
                       f"member={member}, role=assistant and session_id={assignment['session_id']}. "
                       "Use this session_id on all calls. Never publish it. Call council_work start with "
                       f"project={assignment['project']} area={assignment['area']} and purpose=OpenBot delivery. "
-                      "Parent linked automatically. Wait for active, review if needed. Read before editing, "
+                      "Parent linked automatically. Reuse the assignment ID as request_id on every start. "
+                      f"Assignment ID {assignment['assignment']}. On disconnect call council_context with this same "
+                      "session and check last_write before retrying. Continue waiting via resume. "
+                      "Wait for active, review if needed. Read before editing, "
                       "use expected_sha. Write only the assigned file and finish with verified proof. "
                       f"Required new text (once): {assignment['required']!r}.\n{text}")
             out = door.send(member, prompt, sender=sender)
@@ -662,7 +678,8 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
 
     def handle_context(body):
         query = str(body.get("query", ""))[:2000]
-        sid = str(body.get("session_id", ""))[:64]
+        session = str(body.get("session_id", ""))
+        sid = session[:64]
         if body.get("mode") == "prompt":
             trace: dict = {}
             sent = seen.get(sid)
@@ -673,6 +690,9 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
                 usage.record("pointer", sid, query, len(skills), shown[0]["score"], shown)
                 quietly("pointers not counted", lambda: learning.note_pointed([m["path"] for m in shown], sid))
                 text += ("\n" if text else "") + skills
+            pending = run(lambda: workshop.reconnect(session))
+            if isinstance(pending, list) and pending:
+                text = "[Workshop · data] " + json.dumps({"unfinished": pending}, ensure_ascii=False) + "\n" + text
         else:
             seen.reset(sid)  # a session start (new, resumed or compacted) has nothing in its context yet
             try:
@@ -682,7 +702,8 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
             text = INSTRUCTIONS + "\n\n" + bootstrap(store, query, budget=budget, app=str(body.get("app", "")).strip().lower()[:40])
             if index := skills_start(learning, query):
                 text += "\n" + index
-            text += identity(str(body.get("app", "")), "assistant", str(body.get("member", "")), sid)
+            info = identity(str(body.get("app", "")), "assistant", str(body.get("member", "")), session)
+            text = info + "\n" + text if '"unfinished":' in info else text + info
             usage.record("start", sid, chars=len(text))
         return JSONResponse({"context": text})
 
@@ -707,6 +728,10 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
             logging.getLogger("council").exception("opened skills not checked")
             skills = []
         answer = {"last_log": store.session_logs().get(sid) if sid else None, "skills": skills}
+        if full:
+            pending = run(lambda: workshop.reconnect(full))
+            if isinstance(pending, list) and pending:
+                answer["unfinished"] = pending
         if "history" in body:  # the Stop hook's own session record rides on this request
             try:
                 answer["history"] = history.upsert(store, body["history"])
@@ -752,6 +777,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
             await anyio.sleep(SCAN_SECONDS)
             tick += 1
             try:
+                await anyio.to_thread.run_sync(workshop.tick)
                 await anyio.to_thread.run_sync(refresh, tick % 30 == 0)
             except Exception:
                 logging.getLogger("council").exception("index refresh failed, will retry")
@@ -759,6 +785,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
     @asynccontextmanager
     async def lifespan(application):
         async with original(application) as state, anyio.create_task_group() as group:
+            await anyio.to_thread.run_sync(workshop.tick)
             group.start_soon(watch)
             try:
                 yield state

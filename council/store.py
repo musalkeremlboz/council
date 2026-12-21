@@ -91,7 +91,7 @@ class Store:
         the search index is opened read-only and not synced. The data must already exist. Its write methods
         are not guarded; whoever freezes a store does not call them."""
         self.write_guard = None
-        self.after_write = None
+        self.before_write = self.after_write = None
         self._frozen = frozen
         self._dates: dict[str, str] = {}  # note path -> local day of its last commit, as of _dates_head
         self._dates_head, self._dates_ok, self._dates_building, self._dates_retry_at = "", False, False, 0.0
@@ -597,11 +597,16 @@ class Store:
         return [rel for rel, _ in changed]
 
     def _save(self, rel: str, full: Path, content: str, message: str) -> None:
-        if self.write_guard:
-            self.write_guard(rel)
+        job = self.write_guard(rel) if self.write_guard else None
         full.parent.mkdir(parents=True, exist_ok=True)
         tmp = full.with_name(f".{full.name}.tmp")
-        tmp.write_text(content, encoding="utf-8")
+        with tmp.open("w", encoding="utf-8") as stream:
+            stream.write(content)
+            if job and self.before_write:
+                stream.flush()
+                os.fsync(stream.fileno())
+        if job and self.before_write:
+            self.before_write(job, rel, sha_of(content), tmp)
         os.replace(tmp, full)
         self._finish(message, rel, content)
         if self.after_write:

@@ -126,6 +126,11 @@
     const nav=(page,key)=>()=>select(s,page,key);
     const name=uid=>(d.agents.find(x=>x.id===uid)||{}).label || "";
     const work=j=>el("div",{class:"ws-row"},[small(name(j.agent)+" / "+pretty(j.project)),el("p",{},j.purpose),small(j.area)]);
+    const recovery=d.recoverable||[];
+    const interrupted=j=>el("article",{class:"ws-row"},[
+      small(name(j.agent)+" / "+pretty(j.project)),el("strong",{},t["ws_job_"+j.status]),
+      el("p",{},j.purpose),small(j.area),j.checkpoint?small(t.ws_checkpoint+" · "+j.checkpoint):null,
+      j.last_write?small((j.last_write.current?t.ws_saved:t.ws_changed)+" · "+j.last_write.path):null]);
     const decision=r=>{
       const waiting=["pending","later"].includes(r.status);
       const access=r.kind==="access", agent=d.agents.find(x=>x.id===r.agent);
@@ -166,10 +171,10 @@
         small(id),s.note.related.length?section(t.ws_atlas):null,s.note.related.map(x=>note(s,x))];
     }
     if(s.page==="project"&&p) return [head(pretty(id)),p.closed?actionLink():null,
-      d.jobs.filter(j=>j.project===id).map(work),d.decisions.filter(r=>r.project===id).map(decision),
+      d.jobs.filter(j=>j.project===id).map(work),recovery.filter(j=>j.project===id).map(interrupted),d.decisions.filter(r=>r.project===id).map(decision),
       section(t.ws_notes),p.notes.length?p.notes.map(x=>note(s,x)):small(t.ws_no_notes),
       small(t.ws_recipes+" · "+p.recipes),p.lessons.length?section(t.ws_linked_lessons):null,p.lessons.map(x=>note(s,x))];
-    if(s.page==="agent"&&a) return [head(a.label),small(a.role),d.jobs.filter(j=>j.agent===id).map(work),
+    if(s.page==="agent"&&a) return [head(a.label),small(a.role),d.jobs.filter(j=>j.agent===id).map(work),recovery.filter(j=>j.agent===id).map(interrupted),
       el("p",{},a.separate?t.ws_own:t.ws_shared),["openbot","council"].includes(a.app)?null:
         action(a.separate?t.ws_share:t.ws_separate,()=>send(s,id,a.separate?"share":"separate")),
       d.decisions.filter(r=>r.agent===id).map(decision),d.journal.filter(e=>e.agent===id).reverse().map(e=>el("p",{},e.text))];
@@ -193,7 +198,8 @@
     const earlier=d.decisions.filter(r=>r.status==="later"), history=d.decisions.filter(r=>!["pending","later"].includes(r.status));
     return [small(now.toLocaleDateString("tr-TR",{weekday:"long",day:"numeric",month:"long",year:"numeric"})),
       head(hour<12?t.ws_morning:hour<18?t.ws_day:t.ws_evening),el("p",{class:"ws-lead"},waiting.length?t.ws_wait:t.ws_clear),
-      waiting.map(decision),d.jobs.length?section(t.ws_activity):null,d.jobs.map(work),
+      waiting.map(decision),recovery.length?section(t.ws_recovery):null,recovery.map(interrupted),
+      d.jobs.length?section(t.ws_activity):null,d.jobs.map(work),
       !d.projects.length?small(t.ws_no_projects):null,!d.agents.length?small(t.ws_no_agents):null,
       action(t.ws_lessons,nav("lessons")),action(t.ws_other,nav("projects")),action(t.ws_members,nav("agents")),
       earlier.length?section(t.ws_hold):null,earlier.map(decision),history.length?section(t.ws_history):null,history.slice().reverse().map(decision)];
