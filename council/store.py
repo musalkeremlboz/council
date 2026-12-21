@@ -264,7 +264,9 @@ class Store:
         status = self._backup_status() or {}
         report["backup"] = ("failed" if status.get("error") or self.backup_problem() else
                             "ok" if status.get("last_ok") else "unknown")
-        report["ok"] = report["history"] == report["index"] == "ok" and report["backup"] != "failed"
+        report["state_backup"] = state_backup_status(status)
+        report["ok"] = report["history"] == report["index"] == "ok" and report["backup"] != "failed" \
+            and report["state_backup"] not in ("failed", "stale")
         return report
 
     # ---------- reads ----------
@@ -659,21 +661,38 @@ class Store:
         self.write(THREADS, text, expected_sha=note.sha, reason=reason)
 
     # ---------- off-site backup ----------
-    def backup(self) -> dict:
+    def backup(self, state_key: Path | None = None, state_daily: bool = False) -> dict:
         """Push the vault history to the ``backup`` git remote and remember how it went."""
+        previous = self._backup_status() or {}
+        if state_daily and state_key and state_backup_status(previous) == "ok":
+            last = (previous.get("state") or {}).get("at")
+            if isinstance(last, (int, float)) and 0 <= time.time() - last < 86400:
+                state_key = None  # keep pushing the vault on its normal, more frequent schedule
         try:
             if BACKUP_REMOTE not in self._checked("remote").split():
                 return {"ok": False, "error": f"no `{BACKUP_REMOTE}` git remote in the vault"}
             self._mirror()
-            r = run_hidden(["git", "-C", str(self.vault), "push", "-q", BACKUP_REMOTE, "HEAD:refs/heads/main"],
-                               capture_output=True, text=True, encoding="utf-8", errors="replace",
-                               timeout=120, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
-            error = "" if r.returncode == 0 else (r.stderr.strip().splitlines() or ["push failed"])[-1][:200]
+            if state_key is not None:
+                from . import portable
+                try:
+                    state = portable.push(self, state_key)
+                except portable.FAILURES as exc:
+                    raise StoreError(f"state backup failed ({type(exc).__name__})") from exc
+                error = ""
+            else:
+                r = run_hidden(["git", "-C", str(self.vault), "push", "-q", BACKUP_REMOTE, "HEAD:refs/heads/main"],
+                                   capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                   timeout=120, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+                error = "" if r.returncode == 0 else (r.stderr.strip().splitlines() or ["push failed"])[-1][:200]
         except subprocess.TimeoutExpired:
             error = "push timed out"
         except (StoreError, OSError) as exc:
             error = str(exc) if isinstance(exc, StoreError) else "backup incomplete: file or git error"
         status = self._backup_status() or {"first_run": time.time(), "last_ok": None}
+        if state_key is not None:
+            status["state_error"] = error
+            if not error:
+                status["state"] = state
         status["error"] = error
         if not error:
             status["last_ok"] = time.time()
@@ -743,3 +762,11 @@ class Store:
                 t = dt.datetime.strptime(m.group(1), "%Y-%m-%d %H:%M").replace(tzinfo=tz).timestamp() + 59
                 marks[m.group(2)] = max(marks.get(m.group(2), 0.0), t)
         return marks
+
+def state_backup_status(status: dict) -> str:
+    if status.get("state_error"):
+        return "failed"
+    record = status.get("state")
+    if not isinstance(record, dict) or not isinstance(at := record.get("at"), (int, float)):
+        return "unknown"
+    return "ok" if 0 <= time.time() - at <= BACKUP_GRACE else "stale"

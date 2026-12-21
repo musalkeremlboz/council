@@ -90,7 +90,17 @@ def main(argv: list[str] | None = None) -> int:
     z.add_argument("--body", default="", help="what to do, written into the thread")
 
     sub.add_parser("repair", help="reconcile note history and search without replaying writes")
-    sub.add_parser("backup", help="push the vault history to its `backup` git remote (run on a timer)")
+    backup = sub.add_parser("backup", help="push the vault history to its backup remote")
+    backup.add_argument("--state-key", type=Path, help="also send authenticated state to the council-state branch")
+    backup.add_argument("--state-daily", action="store_true", help="send encrypted state at most once per day")
+    for cmd in ("snapshot", "recover"):
+        job = sub.add_parser(cmd, help="encrypt private state" if cmd == "snapshot" else "recover to a new directory")
+        job.add_argument("--key-file", type=Path, required=True)
+        job.add_argument("--output", type=Path, required=True)
+        if cmd == "recover":
+            job.add_argument("--source", required=True, help="vault repository path or URL")
+            job.add_argument("--archive", type=Path)
+            job.add_argument("--revision")
 
     u = sub.add_parser("usage", help="what the memory handed out lately")
     u.add_argument("--days", type=float, default=7)
@@ -251,6 +261,27 @@ def main(argv: list[str] | None = None) -> int:
 
     from .store import Store
 
+    if a.cmd in ("snapshot", "recover"):
+        from . import portable
+        from .store import StoreError
+
+        try:
+            if a.cmd == "snapshot":
+                if not (data / "vault" / ".git").is_dir():
+                    raise StoreError("no vault history")
+                frozen = Store(data, frozen=True)
+                try:
+                    head = portable.snapshot(frozen, a.key_file, a.output)
+                finally:
+                    frozen.index.db.close()
+            else:
+                head = portable.recover(a.source, a.key_file, a.output, a.archive, a.revision)
+            print(f"{a.cmd} ok ({head})")
+            return 0
+        except portable.FAILURES as exc:
+            print(f"{a.cmd} failed ({exc if isinstance(exc, StoreError) else type(exc).__name__})", file=sys.stderr)
+            return 1
+
     store = Store(data, readonly=a.cmd in READS_ONLY)
     if a.cmd == "context" or (a.cmd == "check" and a.what not in ("add", "remove")):
         store.wait_dates(5)  # a one-shot process has no warm map: its notes keep their dates
@@ -277,7 +308,9 @@ def main(argv: list[str] | None = None) -> int:
     elif a.cmd == "watch-size":
         return watch_size(store, a.notes, a.chunks, a.title, a.body)
     elif a.cmd == "backup":
-        res = store.backup()
+        if a.state_daily and not a.state_key:
+            ap.error("--state-daily requires --state-key")
+        res = store.backup(state_key=a.state_key, state_daily=a.state_daily)
         print("backup ok" if res["ok"] else f"backup failed: {res['error']}")
         return 0 if res["ok"] else 1
     elif a.cmd == "usage":
