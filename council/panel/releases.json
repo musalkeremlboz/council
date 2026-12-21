@@ -30,6 +30,18 @@
   ],
   "versions": [
     {
+      "version": "0.5.0",
+      "state": "released",
+      "date": "21.12.2026",
+      "summary": "Yaşayan Atölye açıldı. Kimin neye çalıştığını, senden beklenen kararları ve birlikte öğrendiğiniz dersleri görebilirsin.",
+      "added": [
+        "Projelerin, yardımcıların ve kararların buluştuğu Atölye",
+        "Tekrarlanan işler için tarifler, farklı işlere taşınan dersler ve kapanan konuları geri çekme",
+        "Ortak deneyimler, ayrı yardımcı kimlikleri ve aynı alanda çakışan işler için süreli bekleme",
+        "Yerel proje bağlantıları ve Git geçmişiyle eşleşen şifreli durum yedeği"
+      ]
+    },
+    {
       "version": "0.4.2",
       "state": "released",
       "date": "19.12.2026",

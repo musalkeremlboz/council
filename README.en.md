@@ -16,7 +16,9 @@ https://raw.githubusercontent.com/musalkeremlboz/council/main/INSTALL.md
 
 **[Setup](#setup)** · [How it works](#how-it-works) · [Roadmap](#roadmap) · [Supported agents](#supported-agents) · [Questions](#questions) · [Türkçe](README.md)
 
-macOS · Linux · Windows &nbsp;|&nbsp; Python 3.11+ &nbsp;|&nbsp; version 0.4.2 &nbsp;|&nbsp; [MIT license](LICENSE)
+macOS · Linux · Windows &nbsp;|&nbsp; Python 3.11+ &nbsp;|&nbsp; version 0.5.0 &nbsp;|&nbsp; [MIT license](LICENSE)
+
+[Workshop and projects](docs/workshop.md#english) · [State recovery](docs/state-backup.md)
 
 <br>
 
@@ -76,6 +78,8 @@ In agents that can hook into session events, these three moments happen by thems
 | `council_read` | Reads a note and its version fingerprint; a large note gives its outline of headings first, one section with `section`, all of it with `full` |
 | `council_list` | Lists note paths |
 | `council_flag` | Marks a note (or one section) found wrong or out of date; agents handed that text again see a warning, which drops once the text changes |
+| `council_work` | Reserves project areas, tracks collisions and asks the owner for decisions |
+| `council_experience` | Records a choice, its reason and outcome for the current persona |
 | `council_write` | Writes a new note or replaces a whole note |
 | `council_edit` | Changes part of a note |
 | `council_session` | Writes the session's card |
@@ -380,7 +384,7 @@ Updates are installed only from this repository's published releases, over an en
 - **[deploy/](deploy)**: example service and timer files for a Linux server
 - **[brand/](brand)**: logo files and the Council Halka typeface
 
-COUNCIL is at version 0.4.2 and grows through one person's daily use. Its idea was inspired by [Avenox Beyin](https://github.com/avenoxai/avenoxbeyin). The code has more than 800 tests, and setup is tried on Linux, macOS and Windows with every change: `pip install -e ".[dev]" && pytest`. To report a bug or suggest something, [open an issue](https://github.com/musalkeremlboz/council/issues).
+COUNCIL is at version 0.5.0 and grows through one person's daily use. Its idea was inspired by [Avenox Beyin](https://github.com/avenoxai/avenoxbeyin). The code has more than 800 tests, and setup is tried on Linux, macOS and Windows with every change: `pip install -e ".[dev]" && pytest`. To report a bug or suggest something, [open an issue](https://github.com/musalkeremlboz/council/issues).
 
 <p align="center">
   <picture>

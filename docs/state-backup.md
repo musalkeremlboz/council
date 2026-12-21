@@ -28,3 +28,5 @@ council --data ./kurtarma usage
 Önceki bir sürüm için `recover` komutuna `--revision` ile `council-state` dalındaki tam kayıt kimliğini verin. Yedek aynı anda alınan not sürümünü seçer. Hedef klasör önceden var olmamalıdır. Notların son değişiklik gününü, son işlemleri ve geri bildirim sayılarını kontrol edin. Geri alma denemesini yalnızca deneme kopyasında yapın. Kurtarılan kopyada uzak bağlantı yoktur. Yeni sunucuya geçerken sahip parolasını yeniden belirleyin, istemcileri yeniden bağlayın, özel uzak depoyu `backup` adıyla ekleyin ve zamanlayıcıyı doğrulayın. Eski sunucu aynı anda yazmasın.
 
 Yerel bir geçişte `council snapshot --key-file ./recovery.key --output ./state.enc` yalnızca şifreli durumu yazar. Kasanın Git geçmişini de saklayın. `recover` komutunda `--source` için bu kasanın yolunu, `--archive` için şifreli dosyayı verin.
+
+Mevcut bir `council backup` zamanlayıcısını değiştirmeden günlük durum yedeğini açmak için veri dizininde `state-key.path` oluşturabilirsiniz. Dosyaya yalnızca veri klasörü dışında tutulan anahtarın tam yolunu tek satır olarak yazın. Bu ayar ve anahtar kurtarılan kopyaya taşınmaz. Elle verilen `--state-key` önceliklidir.

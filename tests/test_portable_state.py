@@ -116,3 +116,12 @@ def test_corrupt_learning_stops_snapshot(source, tmp_path):
     out = tmp_path / "bad"
     assert cli.main(["--data", str(s.data), "snapshot", "--key-file", str(key), "--output", str(out)]) != 0
     assert not out.exists()
+
+
+def test_existing_timer_opts_in_with_a_local_path(source, monkeypatch):
+    store, key, _ = source
+    calls = []
+    monkeypatch.setattr(Store, "backup", lambda self, **args: calls.append(args) or {"ok": True})
+    (store.data / "state-key.path").write_text(str(key), encoding="utf-8")
+    assert cli.main(["--data", str(store.data), "backup"]) == 0
+    assert calls == [dict(state_daily=True, state_key=key)]

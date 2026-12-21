@@ -12,7 +12,7 @@ from pathlib import Path
 DEFAULT_DATA = os.environ.get("COUNCIL_DATA", "~/.council")
 # Commands that work on a memory that is already there: run against a folder without one (a mistyped --data),
 # they say so instead of starting an empty memory in it.
-NEEDS_MEMORY = {"context", "search", "check", "repair", "reindex", "usage", "backup", "watch-release", "watch-size", "panel"}
+NEEDS_MEMORY = {"context", "search", "check", "repair", "reindex", "usage", "backup", "watch-release", "watch-size", "panel", "workshop", "project"}
 # Commands that only read the notes: they seed nothing and commit nothing, so an edit made by hand stays
 # an uncommitted edit.
 READS_ONLY = {"context", "search", "check", "repair", "reindex", "usage"}
@@ -52,6 +52,18 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int, default=8765)
     s.add_argument("--public-host", action="append", default=[], help="extra allowed Host header, e.g. memory.example.com")
+
+    project = sub.add_parser("project", help="register a working folder without copying its contents")
+    actions = project.add_subparsers(dest="action", required=True)
+    actions.add_parser("list")
+    actions.add_parser("create").add_argument("name")
+    link = actions.add_parser("link")
+    link.add_argument("name")
+    link.add_argument("folder", type=Path)
+
+    ws = sub.add_parser("workshop", help="start the workshop on this computer, set a first password if needed")
+    ws.add_argument("--port", type=int, default=8766)
+    ws.add_argument("--service-port", type=int, default=8765)
 
     pn = sub.add_parser("panel", help="run the password-protected web panel")
     pn.add_argument("--host", default="127.0.0.1")
@@ -243,6 +255,15 @@ def main(argv: list[str] | None = None) -> int:
         uvicorn.run(app, host=a.host, port=a.port, log_level="warning", proxy_headers=True, timeout_graceful_shutdown=3)
         return 0
 
+    if a.cmd == "workshop":
+        if not (data / "owner.json").exists():
+            result = main(["--data", str(data), "set-password"])
+            if result:
+                return result
+        print(f"COUNCIL · http://127.0.0.1:{a.port}/panel/", flush=True)
+        return main(["--data", str(data), "panel", "--port", str(a.port),
+                     "--service-url", f"http://127.0.0.1:{a.service_port}"])
+
     if a.cmd == "panel":
         import uvicorn
 
@@ -260,6 +281,20 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     from .store import Store
+
+    if a.cmd == "project":
+        from .projects import projects
+        from .store import StoreError
+        store = Store(data, readonly=True)
+        try:
+            result = projects(store, a.action, getattr(a, "name", ""), getattr(a, "folder", None))
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
+        except (OSError, ValueError, StoreError) as e:
+            print(f"council project: {e}", file=sys.stderr)
+            return 2
+        finally:
+            store.index.db.close()
 
     if a.cmd in ("snapshot", "recover"):
         from . import portable
@@ -308,6 +343,12 @@ def main(argv: list[str] | None = None) -> int:
     elif a.cmd == "watch-size":
         return watch_size(store, a.notes, a.chunks, a.title, a.body)
     elif a.cmd == "backup":
+        schedule = data / "state-key.path"
+        if not a.state_key and schedule.is_file():
+            a.state_key = Path(schedule.read_text(encoding="utf-8").strip())
+            if not a.state_key.is_absolute() or a.state_key.resolve().is_relative_to(data.resolve()):
+                ap.error("state-key.path must point to an absolute key path outside the data directory")
+            a.state_daily = True
         if a.state_daily and not a.state_key:
             ap.error("--state-daily requires --state-key")
         res = store.backup(state_key=a.state_key, state_daily=a.state_daily)

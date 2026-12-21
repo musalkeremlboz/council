@@ -1,6 +1,6 @@
 [project]
 name = "council-memory"
-version = "0.4.2"
+version = "0.5.0"
 description = "COUNCIL: a source-backed, self-hosted memory system for AI agents (MCP + hooks)."
 readme = "README.md"
 requires-python = ">=3.11"

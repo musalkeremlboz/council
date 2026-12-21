@@ -122,7 +122,14 @@ def test_a_memory_without_records_answers_as_before(api):
     store.write("notes/vardiya.md", "# Vardiya\n\nvardiyaplani her pazartesi yapilir.\n")
     assert store.wait_dates()
     plain = start(c, query="vardiyaplani")
-    assert {start(c, app=a, query="vardiyaplani") for a in ("claude-code", "codex", "x")} == {plain}
+    for app in ("claude-code", "codex", "x"):
+        result = start(c, app=app, query="vardiyaplani", session_id="s1-" + app)
+        memory, _, profile = result.partition("\n[Workshop · data] ")
+        assert memory == plain
+        if app != "x":
+            assert json.loads(profile)["experience"] == []
+        else:
+            assert not profile
     assert HEAD not in plain
     asked = tool(mcp, "council_search", query="vardiyaplani")
     plain_hits = store.index.search("vardiyaplani", limit=8, synonyms=True)
