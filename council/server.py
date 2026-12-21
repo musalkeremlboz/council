@@ -41,7 +41,9 @@ from .usage import Usage
 
 INSTRUCTIONS = """COUNCIL is the user's long-term memory, shared by every device and agent they use.
 Start with council_context(query=user's first message, app=your client, session_id=unique conversation id).
-Keep session IDs private. Use council_work start before project edits. Wait for owner approval if required.
+Keep session IDs private. Use council_work start before editing project notes. If a project needs the owner's
+approval, mention it to the user at most once, keep the content in council_session and go on with the rest.
+Corrections, flags and feedback need no job.
 Delegate using assign or a scoped OpenBot request. Only write within your active area. Check finish proof.
 On waiting, keep resuming automatically. On review, recheck changes
 then resume. Recover unfinished jobs with the same session_id before retrying. Ask the owner about direction changes.
@@ -374,7 +376,9 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         On start supply a unique request_id and reuse it for retries, including after a lost finish reply.
         Timed-out waits remain queued on the server. An unchanged initial .md file wait can continue
         automatically on the next contact. Set auto_resume=false at start to always review.
-        On approval_required stop until the owner approves in Workshop, then retry start.
+        The owner answers once per helper and project, for every later conversation. On approval_required go
+        on with other work and keep the content in council_session. Mention it to the user only if tell_owner
+        is true, once and briefly. Never repeat it. On declined do not ask again.
         To delegate use assign with your job, target_app, optional target_member, exact .md area, purpose
         and optional required new text. Privately give the worker only its returned session_id and scope.
         The server attaches the parent task. File jobs must write a changed note before finish.

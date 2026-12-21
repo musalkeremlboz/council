@@ -150,14 +150,18 @@
           r.status==="approved" && !expired?small(new Date(r.until*1000).toLocaleString()):null]);
       }
       if(access) {
-        const open=r.status==="approved" && r.until*1000>Date.now();
+        const open=r.status==="approved" && r.until*1000>Date.now(), who=name(r.agent);
         const state=r.status==="approved" && !open?"expired":r.status;
-        return el("article",{class:"ws-row"},[small(t.ws_access+" · "+(agent?.app||"")+" / "+name(r.agent)),
-          el("strong",{dir:"ltr"},"projects/"+r.project+"/"+r.area),small(r.id.slice(0,8)),
-          el("p",{},r.purpose),waiting?small(t.ws_limit):small(t["ws_"+state]),
-          waiting?el("div",{class:"ws-actions"},buttons):null,
-          open?small(new Date(r.until*1000).toLocaleString()):null,
-          open?action(t.ws_revoke,()=>send(s,r.id,"revoke"),"ikincil"):null]);
+        const change=open?action(t.ws_revoke,()=>send(s,r.id,"revoke"),"ikincil")
+          :["declined","revoked"].includes(state)&&!r.issuer?action(t.ws_grant,()=>send(s,r.id,"approved"),"ikincil"):null;
+        if(!waiting) return el("article",{class:"ws-row"},[small(t.ws_access+" · "+(agent?.app||"")),
+          el("strong",{},who+" / "+pretty(r.project)),small(open&&r.standing?t.ws_standing:t["ws_"+state]),
+          open&&!r.standing?small(r.area+" · "+new Date(r.until*1000).toLocaleString()):null,
+          change?el("div",{class:"ws-actions"},[change]):null]);
+        return el("article",{class:"ws-row"},[small(t.ws_access+" · "+(agent?.app||"")),
+          el("strong",{},P.fill(t.ws_access_ask,{a:who,p:pretty(r.project)})),el("p",{},r.purpose),small(t.ws_limit),
+          el("div",{class:"ws-actions"},[buttons[0],s.data.open?null:action(t.ws_open_all,()=>send(s,"all","open"),"ikincil"),
+            ...buttons.slice(1)]),s.data.open?null:small(t.ws_never_info)]);
       }
       return el("article",{class:"ws-row"},[small(name(r.agent)+" / "+pretty(r.project)),el("strong",{},r.purpose),
         el("p",{},r.why), waiting ? el("div",{class:"ws-actions"},buttons):small(t["ws_"+r.status]),
@@ -194,6 +198,9 @@
       (d.review||[]).map(recipe),d.review?.length?null:small(t.ws_no_review),
       d.other_recipes?.length?el("details",{},[el("summary",{},t.ws_other_recipes),
         d.other_recipes.map(recipe)]):null];
+    const consent=()=>el("article",{class:"ws-row"},[el("p",{},d.open?t.ws_open:t.ws_ask),
+      el("div",{class:"ws-actions"},[action(d.open?t.ws_ask_again:t.ws_open_all,()=>send(s,"all",d.open?"ask":"open"),"ikincil")]),
+      d.open?small(t.ws_ask_info):null]);
     const now=new Date(), hour=now.getHours(), waiting=d.decisions.filter(r=>r.status==="pending");
     const earlier=d.decisions.filter(r=>r.status==="later"), history=d.decisions.filter(r=>!["pending","later"].includes(r.status));
     return [small(now.toLocaleDateString("tr-TR",{weekday:"long",day:"numeric",month:"long",year:"numeric"})),
@@ -202,7 +209,8 @@
       d.jobs.length?section(t.ws_activity):null,d.jobs.map(work),
       !d.projects.length?small(t.ws_no_projects):null,!d.agents.length?small(t.ws_no_agents):null,
       action(t.ws_lessons,nav("lessons")),action(t.ws_other,nav("projects")),action(t.ws_members,nav("agents")),
-      earlier.length?section(t.ws_hold):null,earlier.map(decision),history.length?section(t.ws_history):null,history.slice().reverse().map(decision)];
+      earlier.length?section(t.ws_hold):null,earlier.map(decision),
+      d.agents.length?section(t.ws_permissions):null,d.agents.length?consent():null,history.length?section(t.ws_history):null,history.slice().reverse().map(decision)];
   }
   function actionLink(){ return el("a",{href:"#geri-cekilenler",class:"ws-link"},t.ws_undo); }
   function draw(s){

@@ -154,3 +154,32 @@ def test_chatting_does_not_hold_the_project_but_writing_does(shop, monkeypatch):
     store.write_guard = store.before_write = store.after_write = None
     monkeypatch.setattr(time, "time", lambda: real() + 600 + LEASE + 5)
     assert start(shop, talk(shop, "b", member="Iris"))["status"] == "active"
+
+
+def recipe(shop, sid, name="Check archive", when="Copying files", steps="Read the target."):
+    from council.learn import Learning
+    return Learning(shop.store).propose_skill(name=name, when=when, steps=steps,
+                                              learned_from="Incomplete copy", session=sid, basis="requested",
+                                              evidence="The user asked to keep this")
+
+
+def test_never_ask_also_covers_a_skill_the_user_asked_for(shop):
+    talk(shop, "a")
+    waiting = recipe(shop, "a")
+    assert waiting["status"] == "pending"
+    unwanted = ("Greet the guests", "Somebody visits", "Offer tea.")
+    refused = recipe(shop, "a", *unwanted)["decision"]
+    shop.decide(refused, "declined")
+    shop.decide("all", "open")
+    assert recipe(shop, "a")["path"] == "skills/check-archive.md"
+    assert recipe(shop, "a", "Name the folders", "A new customer arrives", "Use the year first.")["path"]
+    assert recipe(shop, "a", *unwanted)["reason"] == "owner_declined"
+    assert not pending(shop)
+
+
+def test_the_helper_is_told_not_to_repeat_the_question():
+    from council import hook, server
+    text = " ".join(server.INSTRUCTIONS.split())
+    assert "mention it to the user at most once" in text and "Wait for owner approval if required" not in text
+    assert "Corrections, flags and feedback need no job" in text
+    assert "Project writes need an active" not in hook.review_question("s", [])

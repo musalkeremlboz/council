@@ -87,3 +87,14 @@ def test_owner_can_review_skill_before_approving(studio, panel_signed_in):
     review = panel_signed_in.get("/panel/api/workshop").json()["review"]
     assert review[0]["path"] == made["path"] and review[0]["reason"] == "muted"
     assert l.state_path.read_bytes() == before and studio.store.exists(made["path"])
+
+
+def test_owner_turns_the_questions_off_and_on_from_the_panel(studio, panel_signed_in):
+    studio.identify("openbot", member="Plutus", session_id="p")
+    data = dict(id="all", action="open")
+    assert panel_signed_in.post(URL, json=data).status_code == 403
+    assert studio.work("start", "p", "atlas", ".", "Plan")["status"] == "approval_required"
+    assert panel_signed_in.post(URL, json=data, headers=SAME).json()["open"] is True
+    assert panel_signed_in.get("/panel/api/workshop").json()["open"] is True
+    assert studio.work("start", "p", "atlas", ".", "Plan")["status"] == "active"
+    assert panel_signed_in.post(URL, json=dict(id="all", action="ask"), headers=SAME).json()["open"] is False

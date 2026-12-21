@@ -675,7 +675,11 @@ class Workshop:
             project = path.split("/")[1] if path.startswith("projects/") else ""
             state["decisions"][uid] = dict(id=uid, kind="skill", status="pending", at=now, agent=agent,
                 owner=owner, project=project, purpose=path, why=evidence, digest=digest, preview=preview)
-            return uid, "pending"
+            if state.get("open"):  # the owner asked not to be asked; the record stays, without a question
+                row = state["decisions"][uid]
+                row.pop("preview")
+                row.update(status="used", used=now, decided=now)
+            return uid, state["decisions"][uid]["status"]
 
     def decide(self, uid, action):
         """Only the authenticated owner's panel has this operation."""
@@ -693,6 +697,8 @@ class Workshop:
                         if (row.get("kind") == "access" and row["status"] in ("pending", "later")
                                 and not scope.closed(state, row["agent"], row["project"])):
                             scope.approve(state, row)
+                        elif row.get("kind") == "skill" and row["status"] in ("pending", "later"):
+                            row.update(status="approved", decided=time.time(), until=time.time() + scope.DURATION)
                 return {"id": uid, "open": state["open"]}
             decision = state["decisions"].get(uid)
             access = decision and decision.get("kind") == "access"

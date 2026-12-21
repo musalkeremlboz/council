@@ -65,7 +65,7 @@ def test_a_skill_needs_permission_in_the_project_but_no_running_job(client):
     recipe = dict(name="Check the plan", when="When a plan changes", steps="1. Read it", learned_from="It was wrong",
                   project="atlas", basis="requested", evidence="Save this")
     assert "no permission" in client("skill", **recipe)["error"]
-    client.shop.decide("all", "open")
+    client.shop.decide(client("work", action="start", project="atlas", purpose="Mine")["request"], "approved")
     job = client("work", action="start", project="atlas", purpose="Mine")["job"]
     client("work", action="finish", job=job)
     client.shop.decide(client("skill", **recipe)["decision"], "approved")
