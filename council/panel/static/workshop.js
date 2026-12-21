@@ -67,9 +67,14 @@
     });
     if (!rows.length) nodes.push(svg("path",{class:"ws-empty",d:arc(143,45,315)}));
     rows.forEach(({agent:a, start, end, mid}) => {
-      const job = d.jobs.find(j=>j.agent===a.id), tip = job && at.get(job.project);
+      const assigned = [...new Set(d.jobs.filter(j=>j.agent===a.id).map(j=>j.project))];
+      const job = assigned.length > 0;
+      const alone = assigned.length===1 && !d.jobs.some(j=>j.project===assigned[0] && j.agent!==a.id);
+      const tip = alone && at.get(assigned[0]);
       const pos = point(143,mid), btn = tip || pos;
-      if (tip) nodes.push(svg("path",{class:"ws-wire", d:"M"+pos+"L"+tip}));
+      assigned.filter(id=>at.has(id)).forEach(id=>{
+        nodes.push(svg("path",{class:"ws-wire", d:"M"+pos+"L"+at.get(id)}));
+      });
       nodes.push(selectable(a.label,go("agent",a.id), [
         svg("path",{class:"ws-seat",d:arc(143,start,end),opacity:active.size && !job ? .25 : 1}),
         svg("circle",{cx:btn[0],cy:btn[1],r:22,class:"ws-dot"}),

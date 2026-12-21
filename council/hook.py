@@ -1122,7 +1122,16 @@ def context_for(name: str, sid: str, prompt: str, delegation: bool = True, host:
         cfg = load_config()
         if start:
             caller = app or ("openbot" if os.environ.get(HOST_ENV) else "claude-code")
-            text = fetch(cfg, {"mode": "start", "session_id": sid, "app": caller})
+            body = {"mode": "start", "session_id": sid, "app": caller}
+            if caller in ("openbot", "antigravity"):
+                # Only the stable agent folder name travels. The host flag is not an agent id.
+                try:
+                    workspace = Path.cwd().resolve().relative_to((Path.home() / "OpenBot" / "Agents").resolve())
+                    if workspace.parts:
+                        body.update(app="openbot", member=workspace.parts[0])
+                except (ValueError, OSError):
+                    pass
+            text = fetch(cfg, body)
         elif machine_sent(prompt):
             text = ""
         else:

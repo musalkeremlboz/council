@@ -333,6 +333,8 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         text = context_for_tool(store, learning, usage, query, who, name)
         if name:
             text = apps.note(name) + "\n" + text
+        if not given and session_id.strip() and session_id.strip().replace("-", "").replace("_", "").isalnum():
+            given = session_id.strip()[:128]
         return own_stamp(given) + "\n" + text + identity(app, role, member, who)
 
     @mcp.tool()
