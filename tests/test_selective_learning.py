@@ -9,7 +9,7 @@ from council import learn
 from council.learn import Learning
 from council.usage import Usage
 from council.workshop import Workshop
-from tests.conftest import approve_scope, built
+from tests.conftest import built
 
 NOTE = dict(name="Dosya taşıma", when="Arşiv başka diske taşınırken",
             steps="Önce hedefteki dosyayı doğrula.", learned_from="Kopya yarım kaldı.")
@@ -27,18 +27,6 @@ def agent(tmp_path, monkeypatch):
         text = asyncio.run(mcp.call_tool(tool, args)).content[0].text
         return text if tool == "council_context" else json.loads(text)
 
-    def approved(**args):
-        sid = args.setdefault("session_id", "owner-test")
-        shop = Workshop(store)
-        from council.workshop import key
-        if key(sid) not in shop.load().get("sessions", {}):
-            shop.identify("codex", session_id=sid)
-        pending = call(**args)
-        assert pending["reason"] == "owner_required"
-        shop.decide(pending["decision"], "approved")
-        return call(**args)
-
-    call.approved = approved
     call.store = store
     return call
 
@@ -51,7 +39,7 @@ def test_repetition_requires_independent_sessions_and_scopes(agent):
     assert not Learning(agent.store).skills()
     start(agent, "beta", "Independent", area="skills", project="y")
     assert agent(**RECIPE, project="y", session_id="beta")["deferred"]
-    assert "error" in agent(**RECIPE, project="x", session_id="beta")
+    assert agent(**RECIPE, project="x", session_id="beta")["deferred"]  # no task of its own there
     later = {**RECIPE, "learned_from": "Başka bir arşivde hedef disk doldu."}
     assert agent(**later, project="x", session_id="alpha")["deferred"]
     agent("council_work", session_id="alpha", action="finish", job=first["job"])
@@ -67,7 +55,6 @@ def test_repetition_requires_independent_sessions_and_scopes(agent):
 
 def start(agent, sid, purpose, parent="", area=None, project="atlas"):
     agent("council_context", app="openbot", member=sid, session_id=sid)
-    approve_scope(Workshop(agent.store), sid, project)
     return agent("council_work", session_id=sid, action="start", project=project,
                  area=area or sid, purpose=purpose, parent_job=parent, wait_seconds=0)
 
@@ -123,7 +110,6 @@ def test_concurrent_shared_proposals_and_independent_retry(agent):
     sessions = [f"shared-long-session-{i}" for i in range(10)]
     for sid in sessions:
         w.identify("openbot", member=sid, session_id=sid)
-        approve_scope(w, sid)
         w.work("start", sid, "atlas", sid, "Archive move")
 
     def propose(sid):
@@ -136,7 +122,6 @@ def test_concurrent_shared_proposals_and_independent_retry(agent):
     assert not learning.skills() and len(learning._load()["observations"]) == 1
     later = "shared-long-session-later"
     w.identify("codex", session_id=later)
-    approve_scope(w, later)
     w.work("start", later, "atlas", "later", "Independent archive")
     with ThreadPoolExecutor(5) as pool:
         results = list(pool.map(propose, [later] * 5))
@@ -155,7 +140,7 @@ def test_old_observation_without_origin_needs_fresh_evidence(agent):
     assert agent(**RECIPE, session_id="b")["deferred"]
     same = {**RECIPE, "learned_from": "  KOPYA   YARIM KALDI! "}
     assert agent(**same, session_id="c")["deferred"]
-    assert agent.approved(**RECIPE, session_id="c", **EXCEPTION)["status"] == "candidate"
+    assert agent(**RECIPE, session_id="c", **EXCEPTION)["status"] == "candidate"
 
 
 def test_waiting_cancelled_or_untracked_peer_cannot_confirm_a_known_task(agent):
@@ -181,7 +166,7 @@ def test_explicit_or_costly_and_no_unverified_shortcut(agent):
                   evidence="Tek kopyanın kaybı geri alınamaz.", session_id="one")
     assert agent.store.exists(saved["path"])
     start(agent, "writer", "Save", area="skills", project="a")
-    assert agent.approved(**RECIPE, kind="lesson", **EXCEPTION, project="a", session_id="writer")["path"]
+    assert agent(**RECIPE, kind="lesson", **EXCEPTION, project="a", session_id="writer")["path"]
 
 
 @pytest.mark.parametrize("changes,reason", [
@@ -247,11 +232,11 @@ def test_invalid_or_sensitive_assessments_are_rejected_even_for_requested_skills
         result = agent(**{**RECIPE, **bad}, **EXCEPTION)
         assert "error" in result and "abc123456789" not in str(result)
     assert not Learning(agent.store)._load()
-    assert agent.approved(**NOTE, **EXCEPTION)["path"]
+    assert agent(**NOTE, **EXCEPTION)["path"]
 
 
 def test_failed_section_never_counts_as_an_open(agent):
-    path = agent.approved(**RECIPE, **EXCEPTION)["path"]
+    path = agent(**RECIPE, **EXCEPTION)["path"]
     assert "error" in agent("council_read", path=path, section="Missing")
     u = Usage(agent.store.data / "usage.sqlite3")
     assert not u.summary()["skills"]["opened"]
@@ -261,7 +246,7 @@ def test_failed_section_never_counts_as_an_open(agent):
 
 
 def test_wrong_retry_counts_once_even_across_restarts(agent):
-    path = agent.approved(**RECIPE, **EXCEPTION)["path"]
+    path = agent(**RECIPE, **EXCEPTION)["path"]
     for _ in range(2):
         assert Learning(agent.store).feedback(path, "wrong", "same")["status"] == "candidate"
     assert len(Learning(agent.store)._load()["feedback"]) == 1
@@ -272,7 +257,7 @@ def test_reuse_window_separates_creation_and_repeat_reports(agent, monkeypatch):
     now = dt.datetime(2026, 6, 1, tzinfo=dt.timezone.utc)
     monkeypatch.setattr(learn, "now_local", lambda: now)
     l = Learning(agent.store)
-    path = agent.approved(**RECIPE, **EXCEPTION, session_id="created")["path"]
+    path = agent(**RECIPE, **EXCEPTION, session_id="created")["path"]
     l.feedback(path, "helped", "created")
     assert l.reuse()["eligible"] == 0
     now += dt.timedelta(days=4)
@@ -302,7 +287,7 @@ def test_free_note_writes_cannot_silently_create_a_skill(agent):
 
 
 def test_retries_do_not_mute_a_skill_and_missing_sessions_do_not_retire_it(agent):
-    path = agent.approved(**RECIPE, **EXCEPTION)["path"]
+    path = agent(**RECIPE, **EXCEPTION)["path"]
     l = Learning(agent.store)
     for _ in range(6):
         l.note_pointed([path], session="same")
@@ -314,7 +299,7 @@ def test_retries_do_not_mute_a_skill_and_missing_sessions_do_not_retire_it(agent
 def test_archive_routes_keep_old_names_from_recreating_skills(agent):
     learning = Learning(agent.store)
     source = learn.skill_path(NOTE["name"], "atlas")
-    target = agent.approved(**{**RECIPE, "name": "Safe transfer"}, **EXCEPTION)["path"]
+    target = agent(**{**RECIPE, "name": "Safe transfer"}, **EXCEPTION)["path"]
     state = learning._load()
     state["skill_redirects"] = {source: target}
     learning._save(state)
@@ -331,7 +316,7 @@ def test_archive_does_not_expose_other_projects_or_restore_retirements(agent):
     learning = Learning(agent.store)
     source = learn.skill_path(NOTE["name"], "atlas")
     start(agent, "writer", "Save", area="skills", project="other")
-    target = agent.approved(**{**RECIPE, "name": "Private procedure"}, project="other", session_id="writer", **EXCEPTION)["path"]
+    target = agent(**{**RECIPE, "name": "Private procedure"}, project="other", session_id="writer", **EXCEPTION)["path"]
     state = learning._load()
     for route in (target, "skills/missing.md", None, ["malformed"]):
         state["skill_redirects"] = {source: route}
@@ -342,4 +327,4 @@ def test_archive_does_not_expose_other_projects_or_restore_retirements(agent):
     state["skill_redirects"] = {source: None}
     learning._save(state)
     start(agent, "writer", "Save", area="skills")
-    assert agent.approved(**RECIPE, project="atlas", session_id="writer", **EXCEPTION)["path"] == source
+    assert agent(**RECIPE, project="atlas", session_id="writer", **EXCEPTION)["path"] == source

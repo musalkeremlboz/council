@@ -169,43 +169,37 @@ def event(tmp_path, main="claude-fable-5-2", **tool_input):
 
 def run_check(tmp_path, monkeypatch, capsys, ev):
     monkeypatch.setattr(hook, "STATE", tmp_path / "state")
-    monkeypatch.setattr(hook, "DELEGATION_LOG", tmp_path / "state" / "delegation.jsonl")
     hook.delegation_check(ev)
     out = capsys.readouterr().out
-    log = tmp_path / "state" / "delegation.jsonl"
-    lines = [json.loads(x) for x in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
-    return (json.loads(out) if out else None), lines
+    assert not (tmp_path / "state").exists()  # no record is kept of what was started
+    return json.loads(out) if out else None
 
 def test_the_handler_rewrites_the_model_and_never_decides_permission(tmp_path, monkeypatch, capsys):
-    out, lines = run_check(tmp_path, monkeypatch, capsys, event(tmp_path))
+    out = run_check(tmp_path, monkeypatch, capsys, event(tmp_path))
     spec = out["hookSpecificOutput"]
     assert spec["hookEventName"] == "PreToolUse" and spec["updatedInput"]["model"] == "opus"
     assert "permissionDecision" not in spec and set(out) == {"hookSpecificOutput"}
-    assert lines == [{"ts": lines[0]["ts"], "session": "s" * 16, "tool_use_id": "toolu_1", "type": "general-purpose",
-                      "asked": None, "model": "opus", "main": "claude-fable-5-2", "reason": "set"}]
-    assert isinstance(lines[0]["ts"], float)
 
-def test_the_handler_is_silent_when_nothing_changes_but_still_logs(tmp_path, monkeypatch, capsys):
-    out, lines = run_check(tmp_path, monkeypatch, capsys, event(tmp_path, model="sonnet"))
-    assert out is None and lines[0]["reason"] == "kept" and lines[0]["model"] is None and lines[0]["asked"] == "sonnet"
+def test_the_handler_is_silent_when_nothing_changes(tmp_path, monkeypatch, capsys):
+    out = run_check(tmp_path, monkeypatch, capsys, event(tmp_path, model="sonnet"))
+    assert out is None
 
 @pytest.mark.parametrize("mode", ["advise", "off"])
 def test_the_handler_does_nothing_unless_enforcing(tmp_path, monkeypatch, capsys, mode):
     (tmp_path / "c.json").write_text(json.dumps({"delegation": mode}), encoding="utf-8")
     monkeypatch.setattr(hook, "CONFIG", tmp_path / "c.json")
-    out, lines = run_check(tmp_path, monkeypatch, capsys, event(tmp_path))
-    assert out is None and lines[0]["reason"] == mode and lines[0]["tool_use_id"] == "toolu_1"
+    out = run_check(tmp_path, monkeypatch, capsys, event(tmp_path))
+    assert out is None
 
 def test_other_tools_and_broken_events_pass_untouched(tmp_path, monkeypatch, capsys):
     for ev in ({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "ls"}},
                {"hook_event_name": "PreToolUse", "tool_name": "Agent", "tool_input": "not a dict"},
                {"hook_event_name": "PreToolUse", "tool_name": "Agent"}):
-        out, lines = run_check(tmp_path, monkeypatch, capsys, ev)
+        out = run_check(tmp_path, monkeypatch, capsys, ev)
         assert out is None
-        assert lines == []
 
 def test_the_old_tool_name_is_handled_too(tmp_path, monkeypatch, capsys):
-    out, _ = run_check(tmp_path, monkeypatch, capsys, {**event(tmp_path), "tool_name": "Task"})
+    out = run_check(tmp_path, monkeypatch, capsys, {**event(tmp_path), "tool_name": "Task"})
     assert out["hookSpecificOutput"]["updatedInput"]["model"] == "opus"
 
 def stdin(text):
@@ -237,80 +231,20 @@ def test_the_hook_file_ignores_input_that_is_not_utf8(tmp_path):
     done = run_hook_file(tmp_path, b"\x81\x8d{")
     assert done.returncode == 0 and done.stdout == b"", done.stderr
 
-def test_parallel_decisions_are_whole_lines(tmp_path, monkeypatch):
-    import threading
-    monkeypatch.setattr(hook, "DELEGATION_LOG", tmp_path / "d.jsonl")
-    threads = [threading.Thread(target=hook.log_decision, args=({"n": i, "pad": "x" * 2000},)) for i in range(40)]
-    [t.start() for t in threads]; [t.join() for t in threads]
-    rows = [json.loads(x) for x in (tmp_path / "d.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert sorted(r["n"] for r in rows) == list(range(40))
-
-def test_on_windows_a_far_byte_is_locked_around_the_write(tmp_path, monkeypatch):
-    """Windows appends by seeking and then writing, so writers must take turns (seen on CI: rows replaced)."""
-    log = tmp_path / "d.jsonl"
-    calls = []
-
-    class FakeMsvcrt:
-        LK_NBLCK, LK_UNLCK = 2, 0
-        busy = 3                                          # the first three tries find the byte taken
-
-        @classmethod
-        def locking(cls, fd, mode, nbytes):
-            if mode == cls.LK_NBLCK and cls.busy:
-                cls.busy -= 1
-                raise OSError("locked")
-            calls.append((mode, os.lseek(fd, 0, os.SEEK_CUR), nbytes))
-
-    monkeypatch.setitem(sys.modules, "msvcrt", FakeMsvcrt)
-    monkeypatch.setattr(hook, "LOCK_WAIT", 0)
-    monkeypatch.setattr(os, "name", "nt")
-    try:
-        hook.append_line(log, b"one\n")
-        FakeMsvcrt.busy = 10 ** 6                         # never won: the row is written all the same
-        hook.append_line(log, b"two\n")
-    finally:
-        monkeypatch.setattr(os, "name", "posix" if os.sep == "/" else "nt")
-    assert calls == [(2, hook.LOCK_AT, 1), (0, hook.LOCK_AT, 1)]
-    assert log.read_bytes() == b"one\ntwo\n"
-
-def test_the_log_is_trimmed_to_its_newer_half_and_stays_whole(tmp_path, monkeypatch):
-    log = tmp_path / "d.jsonl"
-    monkeypatch.setattr(hook, "DELEGATION_LOG", log)
-    monkeypatch.setattr(hook, "LOG_LIMIT", 10_000)
-    for i in range(200):                                          # about 60 bytes a row: several trims
-        hook.log_decision({"n": i, "pad": "x" * 40})
-        assert log.stat().st_size <= hook.LOG_LIMIT
-    rows = [json.loads(x) for x in log.read_text(encoding="utf-8").splitlines()]
-    assert rows[-1]["n"] == 199 and [r["n"] for r in rows] == list(range(rows[0]["n"], 200))
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["d.jsonl"]            # no temp file left behind
-
-def test_processes_appending_at_once_leave_whole_lines(tmp_path):
-    data = json.dumps(event(tmp_path)).encode("utf-8")
-    env = {**os.environ, "HOME": str(tmp_path), "USERPROFILE": str(tmp_path),
-           "COUNCIL_CONFIG": str(tmp_path / "no-config.json")}
-    procs = [subprocess.Popen([sys.executable, str(HOOK_FILE)], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
-                              stderr=subprocess.DEVNULL, env=env) for _ in range(12)]
-    for p in procs:
-        p.stdin.write(data); p.stdin.close()
-    assert all(p.wait(timeout=60) == 0 for p in procs)
-    lines = (tmp_path / ".council" / "state" / "delegation.jsonl").read_text(encoding="utf-8").splitlines()
-    rows = [json.loads(x) for x in lines]
-    assert len(rows) == 12 and all(r["reason"] == "set" for r in rows)
-
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "pretooluse_agent.json").read_text(encoding="utf-8"))
 
 def real(tmp_path, key):
     return {**FIXTURE[key], "cwd": str(tmp_path), "transcript_path": record(tmp_path, [assistant("claude-fable-5-2")])}
 
 def test_a_real_input_is_rewritten_and_keeps_its_other_fields(tmp_path, monkeypatch, capsys):
-    out, _ = run_check(tmp_path, monkeypatch, capsys, real(tmp_path, "main"))
+    out = run_check(tmp_path, monkeypatch, capsys, real(tmp_path, "main"))
     new, old = out["hookSpecificOutput"]["updatedInput"], FIXTURE["main"]["tool_input"]
     assert new["model"] == "opus" and new["prompt"].startswith(old["prompt"])
     assert {k: new[k] for k in old if k != "prompt"} == {k: v for k, v in old.items() if k != "prompt"}
 
 def test_a_call_from_inside_a_sub_agent_is_left_alone(tmp_path, monkeypatch, capsys):
-    out, lines = run_check(tmp_path, monkeypatch, capsys, real(tmp_path, "nested"))   # the input carries agent_id
-    assert out is None and lines[0]["reason"] == "nested"
+    out = run_check(tmp_path, monkeypatch, capsys, real(tmp_path, "nested"))   # the input carries agent_id
+    assert out is None
 
 
 def start(monkeypatch, capsys, fetch):
@@ -379,12 +313,11 @@ def test_a_bare_proposal_id_is_started_as_proposed():
 
 def test_the_handler_lowers_a_session_started_from_this_one(tmp_path, monkeypatch, capsys):
     ev = {**event(tmp_path), "tool_name": "mcp__ccd_session__start_session", "tool_input": dict(START)}
-    out, lines = run_check(tmp_path, monkeypatch, capsys, ev)
+    out = run_check(tmp_path, monkeypatch, capsys, ev)
     spec = out["hookSpecificOutput"]
     assert spec["updatedInput"] == {**START, "model": "opus"} and "permissionDecision" not in spec
-    assert (lines[0]["type"], lines[0]["model"], lines[0]["reason"]) == ("session", "opus", "set")
 
 def test_a_session_started_by_a_sub_agent_is_left_alone(tmp_path, monkeypatch, capsys):
     ev = {**event(tmp_path), "tool_name": "mcp__ccd_session__start_session", "tool_input": dict(START), "agent_id": "a1"}
-    out, lines = run_check(tmp_path, monkeypatch, capsys, ev)
-    assert out is None and lines[0]["reason"] == "nested"
+    out = run_check(tmp_path, monkeypatch, capsys, ev)
+    assert out is None

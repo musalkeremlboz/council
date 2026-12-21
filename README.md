@@ -16,9 +16,9 @@ https://raw.githubusercontent.com/musalkeremlboz/council/main/INSTALL.md
 
 **[Kurulum](#kurulum)** · [Nasıl çalışır](#nasil-calisir) · [Yol haritası](#yol-haritasi) · [Desteklenen yardımcılar](#desteklenen-yardimcilar) · [Sık sorulanlar](#sik-sorulanlar) · [English](README.en.md)
 
-macOS · Linux · Windows &nbsp;|&nbsp; Python 3.11+ &nbsp;|&nbsp; sürüm 0.5.3 &nbsp;|&nbsp; [MIT lisansı](LICENSE)
+macOS · Linux · Windows &nbsp;|&nbsp; Python 3.11+ &nbsp;|&nbsp; sürüm 0.6.0 &nbsp;|&nbsp; [MIT lisansı](LICENSE)
 
-[Yaşayan Atölye, projeler ve 0.5.3 geçişi](docs/workshop.md) · [Şifreli durum yedeği](docs/state-backup.md)
+[Yardımcıların birlikte çalışması, projeler ve 0.6.0 geçişi](docs/workshop.md) · [Şifreli durum yedeği](docs/state-backup.md)
 
 <br>
 
@@ -106,7 +106,7 @@ Bu iki özellik 0.3.0 ile gelir ve ölçülmeye devam ediyor; halkada adları ya
 
 **Kapanmış konular.** Konu kapandığında yardımcı, ilgili notları `council_recall` ile geri çeker. COUNCIL bu notları oturum başında, mesajlarla veya beceri dizininde kendiliğinden göstermez. Geri çekme erişimi kısıtlamaz. Notlar ve geri çekme gerekçelerinin tutulduğu `geri-cekilenler.md` dosyası aramayla bulunabilir ve okunabilir. Kalıcı işaretlenen notlar ve dersler gösterilmeye devam eder.
 
-Panelde “Geri çekilenler” bölümünden “Geri getir”i seç. Hem not hem de üst klasörü geri çekildiyse önce klasörü, ardından notu geri getir. Konunun bir notuna yeniden yazıldığında konu kendiliğinden açılır. Listeyi elle düzenleyebilirsin. `projects/` gibi bütün bir alanı kapsayan satırlar yok sayılır. `council check recall` okuma sorunlarını, geçersiz satırları ve tekrarlanan başlık veya kayıtları bildirir.
+Konuyu yeniden açmak için yardımcına söylemen yeterlidir. Hem not hem de üst klasörü geri çekildiyse önce klasörü, ardından notu geri getir. Konunun bir notuna yeniden yazıldığında konu kendiliğinden açılır. Listeyi elle düzenleyebilirsin. `projects/` gibi bütün bir alanı kapsayan satırlar yok sayılır. `council check recall` okuma sorunlarını, geçersiz satırları ve tekrarlanan başlık veya kayıtları bildirir.
 
 **Model kademesi.** Claude Code'da yardımcı bir alt yardımcı başlattığında, alt yardımcı oturumun modelinin en çok bir kademe altında çalışır. Kapatmak ya da yalnız öneriye çevirmek için: [kurulum rehberi](docs/kurulum.md).
 
@@ -384,7 +384,7 @@ Güncelleme yalnız bu deponun yayınlanmış sürümlerinden, şifreli bağlant
 - **[deploy/](deploy)**: Linux sunucu için örnek servis ve zamanlayıcı dosyaları
 - **[brand/](brand)**: logo dosyaları ve Council Halka yazı tipi
 
-COUNCIL 0.5.3 sürümündedir ve tek kişinin günlük kullanımında gelişiyor. Fikir olarak [Avenox Beyin](https://github.com/avenoxai/avenoxbeyin)'den esinlenmiştir. Kodun 800'den fazla testi var ve kurulum her değişiklikte Linux, macOS ve Windows'ta denenir: `pip install -e ".[dev]" && pytest`. Hata bildirimi ve öneri için [bir konu aç](https://github.com/musalkeremlboz/council/issues).
+COUNCIL 0.6.0 sürümündedir ve tek kişinin günlük kullanımında gelişiyor. Fikir olarak [Avenox Beyin](https://github.com/avenoxai/avenoxbeyin)'den esinlenmiştir. Kodun 800'den fazla testi var ve kurulum her değişiklikte Linux, macOS ve Windows'ta denenir: `pip install -e ".[dev]" && pytest`. Hata bildirimi ve öneri için [bir konu aç](https://github.com/musalkeremlboz/council/issues).
 
 <p align="center">
   <picture>

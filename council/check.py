@@ -242,28 +242,6 @@ def _by_stem(notes: set[str]) -> dict[str, str]:
     return out
 
 
-def note_links(store: Store) -> dict[str, list[str]]:
-    """For every note (history included), the notes its links lead to: each once, never itself, none that
-    do not resolve. Paths only; no text of any note leaves this function."""
-    listed = _listed(store)
-    notes = set(listed)
-    by_stem = _by_stem(notes)
-    out: dict[str, list[str]] = {}
-    for note in sorted(notes):
-        try:
-            text = _nfc(store.read(listed[note]).text)
-        except (StoreError, OSError, ValueError):
-            out[listed[note]] = []
-            continue
-        leads: list[str] = []
-        for target, wiki in _targets(text):
-            found = _resolve(note, target, wiki, notes, by_stem)
-            if found and found != note and listed[found] not in leads:
-                leads.append(listed[found])
-        out[listed[note]] = leads
-    return out
-
-
 def link_report(store: Store) -> dict:
     """Links between notes that lead nowhere. History (the log, session cards) is not read: it shows the
     day it was written. A broken link comes with notes of the same file name elsewhere, if there are any."""

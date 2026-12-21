@@ -318,50 +318,40 @@ The timer runs every 15 minutes. If the backup fails for two days, your agent te
 
 The same backup works for the memory on your own computer: add the remote inside `~/.council/vault` and run `council backup`.
 
-### Set up the panel
+### Protect a page of your own with the owner password
 
-The panel lets you watch how the memory works from a browser. It shows how the memory works as live blocks, today's events, the health, the map of notes, how notes are used, the releases, and the settings (theme, password change, closing other sessions). It shows note paths, counts and times; it never shows note text.
-
-The panel only reads the memory. Its own file is `panel.sqlite3` in the data folder: sessions, failed sign-ins, health samples and check results (no question text) are kept there. The one other file it writes is `owner.json`, and only when you change the owner password in its Settings section.
-
-You need the owner password to sign in (`council set-password`, see the server setup above). Five wrong passwords lock the sign-in for 15 minutes. This lock is shared by everyone who can reach the sign-in page: someone else's wrong attempts can lock you out for 15 minutes at a time. The memory service's own sign-in works the same way. As long as someone keeps trying wrong passwords the lock stays closed; sessions already signed in keep working meanwhile.
-
-You can also change the owner password in the panel's Settings section: you give the current password and a new one of at least 10 and at most 200 characters twice. The same password is asked when a Claude app is connected to the memory; the memory service reads `owner.json` again on every check, so the new password holds there at once (no restart needed). Changing the password does not disconnect apps that are already connected. A wrong current password counts towards the lock like a wrong sign-in. The panel never leaves the file half written: it writes the new record to a temporary file in the same folder, makes it readable by the owner only and puts it in place of the old one.
-
-Sessions are kept in `panel.sqlite3`. Changing the password in the panel closes every panel session except the one you changed it from; changing it with `council set-password` or restarting the panel service does not end the open ones. The Settings section shows how many sessions are open and when yours ends; its "Close other sessions" button closes all but yours after one confirmation. A session ends when you sign out, or 12 hours after signing in. To end them all at once, your own included, stop the panel service, delete `panel.sqlite3` (the health history and check results go with it) and start the service again.
-
-To run it by hand:
+This part is optional; the memory does not need it. If the same server has another page that only you should see, `council door` is its sign-in. It asks for the owner password (`council set-password`) and shows nothing of the memory. The proxy that serves the page (here Caddy) asks the door on every request whether you are signed in.
 
 ```sh
-sudo COUNCIL_DATA=/var/lib/council /opt/council/.venv/bin/council panel
+sudo COUNCIL_DATA=/var/lib/council /opt/council/.venv/bin/council door --open /panel/my-page/
 ```
 
 | Option | Default | What it does |
 |---|---|---|
-| `--host` | `127.0.0.1` | The address the panel listens on |
-| `--port` | `8766` | The panel's port |
-| `--base-path` | `/panel` | The path the panel lives under |
-| `--service-url` | `http://127.0.0.1:8765` | Where to find the memory service for the health samples |
+| `--host` | `127.0.0.1` | The address the door listens on |
+| `--port` | `8766` | The door's port |
+| `--base-path` | `/panel` | The path the door lives under |
+| `--open` | none | The path on this site that opens after signing in |
 
-To keep it running, copy [`deploy/council-panel.service`](../deploy/council-panel.service) into `/etc/systemd/system/`:
+To keep it running, copy [`deploy/council-door.service`](../deploy/council-door.service) into `/etc/systemd/system/`, set `--open` to your page and start it:
 
 ```sh
-sudo systemctl enable --now council-panel.service
+sudo systemctl enable --now council-door.service
 ```
 
-Then add these lines from [`deploy/Caddyfile`](../deploy/Caddyfile) to your own Caddy configuration: exactly `/panel` and the paths under `/panel/` go to the panel (`/panelx` does not), everything else to the memory service.
+An example for Caddy is at the end of [`deploy/Caddyfile`](../deploy/Caddyfile). The protected page has to live under the door's path (`/panel/my-page/`), because the sign-in cookie is valid only there. The door answers `/panel/check` with 200 when you are signed in and 401 when you are not. The `Host` header must reach the door unchanged; Caddy does this by default.
 
-```
-@panel path /panel /panel/*
-handle @panel {
-	reverse_proxy 127.0.0.1:8766
-}
-handle {
-	reverse_proxy 127.0.0.1:8765
-}
+Five wrong passwords lock the sign-in for 15 minutes. The lock is shared by everyone who can reach the page; sessions already signed in keep working. A session ends after 12 hours, when you sign out, or when the owner password changes. Sessions are kept in `panel.sqlite3` in the data folder.
+
+### Moving from 0.5
+
+The monitoring panel and the commands `council panel` and `council workshop` were removed in 0.6.0. If you had set up the panel service, stop it and delete its file:
+
+```sh
+sudo systemctl disable --now council-panel.service
 ```
 
-The panel's address is `https://your-domain/panel/`. Behind a proxy, the `Host` header must reach the panel unchanged (Caddy's `reverse_proxy` does this by default). A proxy that rewrites `Host` makes sign-in answer 403, because the panel compares the request's Origin with its Host.
+If you protect a page of your own under `/panel/`, run `council door` in its place. The old address of the sign-in check, `/panel/api/settings`, still works, so the proxy needs no change. Open sessions end once and you sign in again.
 
 ## 5. Commands
 
@@ -382,7 +372,7 @@ The panel's address is `https://your-domain/panel/`. Behind a proxy, the `Host` 
 | `council reindex` | Rebuilds the search index from the notes |
 | `council usage --days 7` | Summarizes what the memory handed out lately |
 | `council backup` | Pushes the notes to the remote named `backup` |
-| `council panel` | Runs the read-only monitoring panel (`--host`, `--port`, `--base-path`, `--service-url`) |
+| `council door` | Runs a sign-in with the owner password for a page of your own (`--host`, `--port`, `--base-path`, `--open`) |
 | `council sessions sync` | Sends the records of your new sessions (`--dry-run` only says what it would send); `list`, `show ID`, `off` and `on` are the other parts ([details](#sessions)) |
 | `council connect codex` | Connects Codex to this memory (`--force`, `--replace`) ([details](#codex)) |
 | `council duet [PROJECT]` | Prints the plain text to paste into a Claude Duet channel's instructions (`--lang tr` for Turkish); needs no memory folder |

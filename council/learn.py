@@ -41,6 +41,7 @@ SKILL_LIMIT = 2  # skills offered for one message
 POINTER_WHEN_CHARS = 200  # a pointer line carries at most this much of the skill's When
 RARITY_LIBRARY = 10  # rarity counts the library as at least this big, so scores do not depend on how many skills exist
 INDEX_BUDGET = 3000  # characters of the skill index served at session start, heading and "more" line included
+INDEX_LIMIT = 5  # skills listed at session start: a skill is also pointed at when a message fits it, so a long list only fills the context
 STEM_PREFIX_MIN = 4  # a stem matches a longer one it prefixes only when it has this many characters
 # Measured on the first two weeks of real use (2026-12-05): past MUTE_AFTER pointers in a row that nobody opened,
 # no skill was opened from a later pointer, and those pointers were 9% of all; with 3 instead, seven openings went.
@@ -191,6 +192,11 @@ _LEAD_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 def more_line(n: int) -> str:
     """The index's closing line, for the ``n`` live skills it leaves out."""
     return f"[… {n} more not listed]\n"
+
+
+def more_skills(n: int) -> str:
+    """The same for the skill index, with the way to the others."""
+    return f"[… {n} more: one that fits a message is named with it, council_search finds the others]\n"
 
 
 def as_skill(path: str, text: str) -> dict | None:
@@ -354,7 +360,7 @@ def _review_value(basis, evidence, assessment, when, steps):
         if len(value) > 300 or find_secret(value):
             raise StoreError(f"provide a short {field} without secrets (300 characters maximum)")
         assessment[field] = " ".join(value.split())
-    if basis == "requested":  # The authenticated owner must still approve this exact proposal.
+    if basis == "requested":  # the user asked for it: that is the assessment
         return None
     if not all(assessment.values()):
         return _defer("assessment_required", "Assess reuse and necessity. Give a concrete next_use and benefit.")
@@ -590,7 +596,7 @@ class Learning:
         if secret:
             raise StoreError(f"refused: looks like a secret ({secret})")
 
-        token = approval = task = ""
+        token = task = ""
         assessment = dict(reuse=reuse, necessity=necessity, next_use=next_use, benefit=benefit)
         if basis is not None and not expected_sha:
             decision = self._consider(path, kind or "recipe", when, steps, basis, evidence, kind == "lesson" and new_lesson)
@@ -637,16 +643,6 @@ class Learning:
                 pass
         kind = kind or "recipe"
         text = render_skill(title, when, steps, learned_from, pitfalls, status, source, revised, kind)
-        if basis == "requested" and not expected_sha:
-            from .workshop import Workshop
-            preview = dict(name=title, kind=kind, when=when, steps=steps, learned_from=learned_from, pitfalls=pitfalls)
-            approval, status_code = Workshop(self.store).skill_permission(session, path, preview, evidence, task)
-            if status_code != "used":
-                declined = status_code == "declined"
-                result = _defer("owner_declined" if declined else "owner_required",
-                    "The owner declined this request." if declined else
-                    "Check the Workshop decision. Only after owner approval retry the identical proposal in this session.")
-                return dict(result, decision=approval, status=status_code)
         # Comeback: move the retired note to its live path first, then write over it, so a note exists throughout.
         retired_path_used: str | None = None
         if expected_sha:
@@ -663,7 +659,6 @@ class Learning:
                       "kind": "skill_edit" if edited else "skill_new", "path": path,
                       "session": session[:SESSION_KEY], "before": before, "retired_path": retired_path_used,
                       "after": note.sha, "undone": False,
-                      **({"approval": approval} if approval else {}),
                       **({"task": task} if task else {}),
                       **({"basis": basis, "evidence": evidence} if basis and not edited else {}),
                       **({"assessment": assessment} if token and basis != "requested" else {})}, consumed=token)
@@ -968,11 +963,13 @@ class Learning:
             return ""
         return next((ln[2:].strip() for ln in text.splitlines() if ln.startswith("# ")), "")
 
-    def index(self, budget: int = INDEX_BUDGET, reserve: int = 0, query: str | None = None) -> tuple[list[str], int]:
-        """Paths of live recipes to list, in order, and how many are left out (lessons have their own section;
+    def index(self, budget: int = INDEX_BUDGET, reserve: int = 0, query: str | None = None,
+              limit: int = INDEX_LIMIT) -> tuple[list[str], int]:
+        """Paths of at most ``limit`` live recipes to list, in order, and how many are left out (lessons have their own section;
         recipes of a withdrawn topic are neither listed nor counted).
 
-        Established before candidate, then the later revision (else source) date, then path. A path is
+        Those that fit ``query`` come first; then established before candidate, the later revision (else source)
+        date and the path. A path is
         taken only while ``reserve`` plus the lines so far plus the "more" line still fit in ``budget``;
         a line is never cut. A path that is not a plain slug is not counted at all.
         """
@@ -981,6 +978,7 @@ class Learning:
         rows = []
         muted = self._muted() if query is not None else set()
         terms = set(re.findall(r"[a-z0-9]+", fold(current_request(query or ""))))
+        fits = {m["path"] for m in self.match(query, limit)} if terms else set()
         named: dict[str, bool] = {}
         for path, (_, f) in self.skills().items():
             if f["status"] not in LIVE or f["kind"] == "lesson" or not INDEXABLE.fullmatch(path) or not shown(path):
@@ -994,7 +992,7 @@ class Learning:
                 if not named[project] and not _named(path.rsplit("/", 1)[1].split("-")[0].removesuffix(".md"), "", terms):
                     continue
             established, day = self._rank(f)
-            rows.append(((bool(terms and project), established), day, path))
+            rows.append(((path in fits, bool(terms and project), established), day, path))
         rows.sort(key=lambda r: r[2])  # stable sorts, least important key first
         rows.sort(key=lambda r: r[1], reverse=True)
         rows.sort(key=lambda r: r[0], reverse=True)
@@ -1002,7 +1000,7 @@ class Learning:
         for i, (_, _, path) in enumerate(rows):
             line = len(f"- {path}\n")
             left = len(rows) - i - 1
-            if used + line + (len(more_line(left)) if left else 0) > budget:
+            if i == limit or used + line + (len(more_skills(left)) if left else 0) > budget:
                 break
             paths.append(path)
             used += line
@@ -1111,39 +1109,6 @@ class Learning:
                 asked = state["reviews"] = []
             asked.append(now_local().isoformat(timespec="seconds"))
             self._save(state)
-
-    def review(self, skills=None, *, include_others=False) -> list[dict]:
-        """Read-only review queue. Lack of telemetry is never grounds for removal."""
-        state = self._load()
-        by_path = state.get("skills", {})
-        rows = []
-        if not isinstance(by_path, dict):
-            return rows
-        for path, (_, fields) in (self.skills() if skills is None else skills).items():
-            if fields["status"] not in LIVE or fields["kind"] != "recipe":
-                continue
-            entry = by_path.get(path, {})
-            if not isinstance(entry, dict):
-                continue
-            opened = entry.get("opened", "")
-            applied = len(entry["applied"]) if isinstance(entry.get("applied"), list) else 0
-            helped = len(entry["helped"]) if isinstance(entry.get("helped"), list) else 0
-            ignored = self._unopened(entry)
-            day = _LEAD_DATE.match(fields["revised"] or fields["source"])
-            try:
-                age = (now_local().date() - dt.date.fromisoformat(day.group())).days if day else None
-            except ValueError:
-                age = None
-            reason = ""
-            if ignored >= MUTE_AFTER:
-                reason = "muted"
-            elif not helped and age is not None and age >= 30:
-                reason = "unconfirmed" if applied else "unused" if opened else "unopened"
-            if not reason and not include_others:
-                continue
-            rows.append(dict(path=path, reason=reason, opened=opened, applied=applied,
-                             helped=helped, ignored=ignored, age=age))
-        return sorted(rows, key=lambda r: (-r["ignored"], -(r["age"] or 0), r["path"]))
 
     def reuse(self) -> dict:
         """First 30 days of observed skills with a full window and an identifiable origin session."""

@@ -29,7 +29,7 @@ def test_timed_out_queue_is_advanced_without_polling_and_rejoins(clients):
     with pytest.raises(StoreError):
         shop.check_write(NOTE, "b")
     ctx = asyncio.run(call("b", "", tool="context", app="openbot", member="b"))
-    row, = json.loads(ctx.split("[Workshop · data] ")[-1])["unfinished"]
+    row, = json.loads(ctx.split("[COUNCIL work · data] ")[-1])["unfinished"]
     assert row["job"] == b and row["status"] == "active" and row["auto_resumed"]
     assert "sha" in asyncio.run(call("b", "", tool="write", path=NOTE, content="Blue"))
     shop.work("finish", "b", job=b)
@@ -39,7 +39,7 @@ def test_timed_out_queue_is_advanced_without_polling_and_rejoins(clients):
     assert shop.work("resume", "c", job=c, review=row["revision"], message="Preserve Blue")["status"] == "active"
 
 
-def test_abandoned_and_revoked_waiters_do_not_block_the_next(clients):
+def test_abandoned_waiters_do_not_block_the_next(clients):
     shop, _ = clients
     a, b, c = (start(shop, sid) for sid in "abc")
     with shop.change() as state:
@@ -51,8 +51,7 @@ def test_abandoned_and_revoked_waiters_do_not_block_the_next(clients):
     shop.tick()
     assert shop.load()["jobs"][c]["status"] == "review"
     assert shop.reconnect("b")[0]["status"] == "waiting"
-    shop.decide(shop.load()["jobs"][c]["grant"], "revoke")
-    assert shop.reconnect("c")[0]["status"] == "permission_required"
+    shop.work("cancel", "c", job=c)
     assert shop.reconnect("b")[0]["status"] == "active"
     assert shop.reconnect("a")[0]["status"] == "waiting"
 
@@ -66,8 +65,6 @@ def test_returning_owner_gets_checkpoint_not_a_second_lease(clients):
     before = shop.path.read_bytes()
     assert shop.work("status", "a")["jobs"][0]["status"] == "expired"
     assert shop.path.read_bytes() == before
-    row, = shop.overview()["recoverable"]
-    assert row["status"] == "expired" and row["checkpoint"] == "Read source"
     assert shop.reconnect("a")[0]["status"] == "review"
     assert shop.reconnect("b") == []
     assert "Read source" not in str(shop.work("status", "b"))
@@ -154,7 +151,7 @@ def test_new_transport_sees_directory_write_and_does_not_replay(clients):
     first = asyncio.run(call("a", "", tool="write", path=NOTE, content="Blue"))
     before = shop.store._head()
     ctx = asyncio.run(call("a", "", tool="context"))
-    row, = json.loads(ctx.split("[Workshop · data] ")[-1])["unfinished"]
+    row, = json.loads(ctx.split("[COUNCIL work · data] ")[-1])["unfinished"]
     assert row["last_write"] == {"path": NOTE, "sha": first["sha"], "current": True}
     assert shop.store._head() == before
     shop.store.write(NOTE, "Changed", first["sha"])
@@ -168,7 +165,7 @@ def test_stop_hook_requests_continuation_once_per_job(tmp_path, monkeypatch):
     event = dict(session_id="same", transcript_path="")
     job = "a" * 32
     replies = []
-    for status in ("permission_required", "waiting", "waiting"):
+    for status in ("assignment_expired", "waiting", "waiting"):
         def info(*a, **kw):
             return {"unfinished": [{"job": job, "status": status, "purpose": "Never inject me"}]}
         hook.stop_check(event, session_info=info, reply=replies.append)
@@ -183,13 +180,11 @@ def test_server_start_reconciles_a_real_process_exit(tmp_path, monkeypatch):
     from pathlib import Path
     from starlette.testclient import TestClient
     from council.server import build
-    from tests.conftest import approve_scope
 
     data = tmp_path / "data"
     store = Store(data)
     shop = Workshop(store)
     shop.identify("codex", session_id="stable")
-    approve_scope(shop, "stable")
     job = start(shop, "stable")
     store.index.db.close()
     child = """
@@ -226,18 +221,16 @@ s.write("projects/atlas/list.md", "Blue")
 
 @pytest.mark.parametrize("app", ["codex", "chatgpt", "gemini", "antigravity", "openbot"])
 def test_client_context_automatically_restores_the_same_session_only(clients, app):
-    from tests.conftest import approve_scope
     shop, call = clients
     member = "worker" if app == "openbot" else ""
     sid = "worker-" + app
     shop.identify(app, member=member, session_id=sid)
-    approve_scope(shop, sid)
     job = start(shop, sid)
     shop.work("renew", sid, job=job, message="Checked the first line")
     written = asyncio.run(call(sid, "", tool="write", path=NOTE, content="First"))
     def context(session):
         text = asyncio.run(call(session, "", tool="context", app=app, member=member))
-        return json.loads(text.split("[Workshop · data] ")[-1])
+        return json.loads(text.split("[COUNCIL work · data] ")[-1])
     assert "unfinished" not in context(sid + "-other")
     row, = context(sid)["unfinished"]
     assert row["job"] == job and row["checkpoint"] == "Checked the first line"

@@ -50,7 +50,7 @@ CHATGPT_CALLBACK = re.compile(r"https://chatgpt\.com/connector/oauth/[A-Za-z0-9_
 LOCAL_CALLBACK = re.compile(r"/callback(/[A-Za-z0-9_-]+)?")  # Codex adds an id of its own
 MAX_FAILURES = 5
 FAILURE_WINDOW = 900
-MIN_PASSWORD = 10   # characters, not bytes; the command line and the panel ask the same
+MIN_PASSWORD = 10   # characters, not bytes; the command line asks the same
 MAX_PASSWORD = 200
 
 
@@ -176,19 +176,19 @@ class OwnerOAuthProvider:
         rid = request.query_params.get("req", "") if request.method == "GET" else (await request.form()).get("req", "")
         pending = self._pending(str(rid))
         if not pending:
-            return HTMLResponse(_page("This sign-in link expired. Start the connection again from your app."), 400)
+            return HTMLResponse(page_html("This sign-in link expired. Start the connection again from your app."), 400)
         client_id, params = pending
         client = await self.get_client(client_id)
         host = urlparse(str(params.redirect_uri)).hostname or "?"
         name = html.escape((client.client_name if client else None) or "Claude")
         if request.method == "GET":
-            return HTMLResponse(_page(_form(rid, name, host)))
+            return HTMLResponse(page_html(_form(rid, name, host)))
 
         form = await request.form()
         now = time.time()
         self._failures = [t for t in self._failures if now - t < FAILURE_WINDOW]
         if len(self._failures) >= MAX_FAILURES:
-            return HTMLResponse(_page("Too many wrong attempts. Wait 15 minutes and try again."), 429)
+            return HTMLResponse(page_html("Too many wrong attempts. Wait 15 minutes and try again."), 429)
         record = self.owner_record()
         # Only the Deny button denies. Enter in the password field, or a password manager that submits the form
         # itself, sends no button or the first one; the password below is what approves.
@@ -198,7 +198,7 @@ class OwnerOAuthProvider:
         if not record or not check_password(str(form.get("password", "")), record):
             self._failures.append(now)
             await asyncio.sleep(1)
-            return HTMLResponse(_page(_form(rid, name, host, error="Wrong password.")), 401)
+            return HTMLResponse(page_html(_form(rid, name, host, error="Wrong password.")), 401)
 
         self._q("DELETE FROM pending WHERE id=?", (rid,))
         code = secrets.token_urlsafe(32)
@@ -261,7 +261,8 @@ class OwnerOAuthProvider:
         self._q("DELETE FROM tokens WHERE hash=?", (_h(token.token),))
 
 
-def _page(body: str) -> str:
+def page_html(body: str) -> str:
+    """The one page shape of COUNCIL's own sign-in pages."""
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>COUNCIL</title>
 <style>

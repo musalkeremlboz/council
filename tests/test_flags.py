@@ -9,7 +9,7 @@ from council import cli, flags
 from council.context import bootstrap, relevant
 from council.flags import FLAGS_FILE, Flags
 from council.store import MIRROR_DIR, MIRRORED, StoreError
-from tests.conftest import approve_scope, built
+from tests.conftest import built
 from council.workshop import Workshop
 
 NOTE = ("# Havuz\n\nGenel bilgi.\n\n## Vardiya\n\nVardiya sabah yedide başlar.\n\n"
@@ -24,7 +24,6 @@ def tools(tmp_path, monkeypatch):
 
     shop = Workshop(store)
     shop.identify("codex", session_id="reviewer")
-    approve_scope(shop, "reviewer", "ornek")
     shop.work("start", "reviewer", "ornek", ".", "Review notes")
 
     def call(name, **args):

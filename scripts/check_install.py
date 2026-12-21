@@ -208,7 +208,6 @@ def verify():
     check_delegation(settings, command)
     check_learning(command)
     assert council("check").returncode == 0, "council check failed"
-    assert council("delegation", "report", "--days", "1").returncode == 0, "the delegation report failed"
 
     assert council("update").returncode in (0, 1)  # 1 only when GitHub cannot be reached from here
     for _ in range(40):  # a real update restarts the service; it answers again a moment later

@@ -27,7 +27,7 @@ NEVER_PREFIX = ("log/",)
 
 WITHDRAWN, KEPT, HISTORY = "Geri çekilen konular", "Kalıcı", "Geçmiş"
 INTRO = ("COUNCIL bu listedeki konuların notlarını yardımcılara kendiliğinden getirmez. Notlar silinmedi: aranınca "
-         "bulunur ve\nokunur. Geri almak için satırı sil ya da panelde \"Geri getir\"e bas. Konuya yeniden yazılınca "
+         "bulunur ve\nokunur. Geri almak için satırı sil ya da yardımcına söyle. Konuya yeniden yazılınca "
          "kendiliğinden döner.")
 ACTIONS = {"retract": "geri çekildi", "restore": "geri getirildi", "keep": "kalıcı yapıldı",
            "unkeep": "kalıcılık kaldırıldı"}

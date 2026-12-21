@@ -33,7 +33,7 @@ fi
 
 if [ "${DOGRULA_SAYFALAR_YALNIZ:-}" != 1 ]; then
   for y in /health /icon.svg /.well-known/oauth-authorization-server; do kontrol "$y" 200; done
-  for y in /mcp /panel/ /login; do kontrol "$y" yok404; done
+  for y in /mcp /login; do kontrol "$y" yok404; done
 fi
 
 exit "$hata"

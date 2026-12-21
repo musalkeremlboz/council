@@ -144,9 +144,3 @@ def test_repair_retries_staged_deletion(tmp_path):
     s.repair()
     assert s.diagnostics()["ok"]
     assert "gone.md" not in s._git("ls-tree", "-r", "--name-only", "HEAD").stdout
-
-
-def test_panel_displays_pending_history_and_index(leaky_panel):
-    data = leaky_panel.get("/panel/api/health").json()["memory"]
-    assert "last_commit" in data and "last_backup" in data and "index_lag" in data
-    assert data["history"] in ("ok", "pending")

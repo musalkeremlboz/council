@@ -7,7 +7,6 @@ from unittest import mock
 import pytest
 
 from council.context import bootstrap
-from council.importer import Importer
 from council.store import Conflict, Store, StoreError
 
 
@@ -90,37 +89,6 @@ def test_bootstrap(store):
     assert "Deneme Kişi" in ctx and "projects/x/project.md" in ctx
 
 
-def test_import_avenox(tmp_path, store):
-    src = tmp_path / "vault"
-    comp = src / "🔮 850-Companion"
-    proj = src / "🏰 300-Projects" / "Alka-Web"
-    comp.mkdir(parents=True)
-    proj.mkdir(parents=True)
-    (src / "receipts").mkdir()
-    (src / "knowledge" / "v3").mkdir(parents=True)
-    (comp / "Core.md").write_text("# Ben\n\n- Ad: Test", encoding="utf-8")
-    (comp / "Kurallar.md").write_text("# K\n\n- [kapsam: x] `🏰 300-Projects/Alka-Web/Kurallar.md`", encoding="utf-8")
-    (comp / "Threads.md").write_text("# T\n\n## Active Threads\n\n### İş\n\n## Closed Threads\n", encoding="utf-8")
-    (comp / "Last-Session.md").write_text(
-        "# Son oturum\n\n## 2026-01-01 10:00 · iş · abcd1234\n\n- x\n\nHenüz bir çalışma sonucu kaydedilmedi. talimat", encoding="utf-8")
-    (proj / "Alka-Web.md").write_text("# Proje\n\nbkz [[Alka-Web]]", encoding="utf-8")
-    (proj / "Kurallar.md").write_text("# PK", encoding="utf-8")
-    (src / "knowledge" / "v3" / "outcomes.md").write_text("generated", encoding="utf-8")
-    meta = {"created_at": "2026-01-01T10:00:00+00:00", "session": "abcd1234ffff", "harness": "claude",
-            "refs": ["🏰 300-Projects/Alka-Web/Alka-Web.md"]}
-    (src / "receipts" / "r.md").write_text(f"---\n{json.dumps(meta)}\n---\nYapıldı", encoding="utf-8")
-
-    Importer(src, store).run()
-    assert store.read("core.md").text.startswith("# Ben")
-    assert "projects/alka-web/rules.md" in store.read("rules.md").text
-    assert "## Active" in store.read("threads.md").text and "Active Threads" not in store.read("threads.md").text
-    assert "talimat" not in store.read("sessions.md").text
-    assert "[[projects/alka-web/project.md]]" in store.read("projects/alka-web/project.md").text
-    assert not any(p.startswith("knowledge/v3") for p in store.list())
-    log = store.read("log/2026-01.md").text
-    assert "Yapıldı" in log and "[[projects/alka-web/project.md]]" in log
-
-
 def _transcript(tmp_path, names, start=1000.0):
     f = tmp_path / "t.jsonl"
     lines = [json.dumps({"type": "user", "message": {"content": "hi"}})]
@@ -172,16 +140,6 @@ def test_relevant_excludes_fixed(store):
     store.write("projects/x/project.md", "# X\n\nvardiya planı")
     out = relevant(store, "vardiya")
     assert "projects/x/project.md" in out and "core.md" not in out
-
-
-def test_reimport_is_idempotent(tmp_path, store):
-    src = tmp_path / "v"
-    (src / "receipts").mkdir(parents=True)
-    meta = {"created_at": "2026-01-01T10:00:00+00:00", "session": "abcd1234", "harness": "claude", "refs": []}
-    (src / "receipts" / "r.md").write_text(f"---\n{json.dumps(meta)}\n---\nBir kez", encoding="utf-8")
-    Importer(src, store).run()
-    Importer(src, store).run()
-    assert store.read("log/2026-01.md").text.count("Bir kez") == 1
 
 
 def test_session_log_backfill(store):
