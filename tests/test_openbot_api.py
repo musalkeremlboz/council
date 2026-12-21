@@ -157,7 +157,7 @@ def test_send_waits_for_the_answer(door, fake):
     fake.statuses["d1"] = ["queued", "running", "completed"]
     fake.answer = "tamam"
     out = door.send("Hephaistos", "dene", sender="Claude Duet")
-    assert out == {"status": "done", "agent": "Hephaistos", "answer": "tamam"}
+    assert out == {"status": "done", "agent": "Hephaistos", "delivery": "d1", "answer": "tamam"}
     assert fake.bodies[0]["text"] == "[COUNCIL · Claude Duet]\ndene"
     assert fake.bodies[0]["clientMessageId"].startswith("council-")
 
@@ -168,7 +168,7 @@ def test_slow_agent_gives_a_number_then_the_answer(door, fake):
     assert out["status"] == "working" and out["delivery"] == "d1" and "hint" in out
     fake.statuses["d1"] = ["completed"]
     fake.answer = "bitti"
-    assert door.reply("Hephaistos", "d1") == {"status": "done", "agent": "Hephaistos", "answer": "bitti"}
+    assert door.reply("Hephaistos", "d1") == {"status": "done", "agent": "Hephaistos", "delivery": "d1", "answer": "bitti"}
 
 
 def test_agent_waiting_for_owner(door, fake):
@@ -181,7 +181,7 @@ def test_agent_waiting_for_owner(door, fake):
 def test_failed_turn(door, fake):
     fake.statuses["d1"] = ["failed"]
     fake.error = "boom"
-    assert door.send("Hephaistos", "x") == {"status": "failed", "agent": "Hephaistos", "error": "boom"}
+    assert door.send("Hephaistos", "x") == {"status": "failed", "agent": "Hephaistos", "delivery": "d1", "error": "boom"}
 
 
 def test_interrupted_and_cancelled_turns_are_failures(door, fake):
@@ -220,7 +220,7 @@ def test_a_dropped_connection_is_retried_even_if_the_files_did_not_change(door, 
     fake.restart_on_drop = False
     fake.statuses["d1"] = ["completed"]
     out = door.send("Hephaistos", "bir kez")
-    assert out == {"status": "done", "agent": "Hephaistos", "answer": "tamam"}
+    assert out == {"status": "done", "agent": "Hephaistos", "delivery": "d1", "answer": "tamam"}
     assert fake.messages_queued == 1 and len({b["clientMessageId"] for b in fake.bodies}) == 1
 
 
@@ -233,7 +233,7 @@ def test_an_agent_without_a_name_does_not_break_the_list(door, fake):
 def test_a_failing_pending_look_keeps_the_wait_going(door, fake):
     fake.fail_pending = True
     fake.statuses["d1"] = ["running", "running", "completed"]
-    assert door.send("Hephaistos", "x") == {"status": "done", "agent": "Hephaistos", "answer": "tamam"}
+    assert door.send("Hephaistos", "x") == {"status": "done", "agent": "Hephaistos", "delivery": "d1", "answer": "tamam"}
     fake.statuses["d1"] = ["running"]
     assert door.reply("Hephaistos", "d1")["status"] == "working"
 
@@ -450,3 +450,21 @@ def test_a_redirect_is_not_followed(door, fake):
     with pytest.raises(OpenBotError, match="HTTP 302"):
         door.agents()
     assert fake.requests == 1
+
+
+def test_two_open_deliveries_complete_in_reverse_order(door, fake):
+    fake.statuses.update(d1=["running"], d2=["running"])
+    door.wait = 0
+    a, b = [door.send("Hephaistos", text) for text in ("bir", "iki")]
+    assert a["delivery"] != b["delivery"]
+    for delivery in [b["delivery"], a["delivery"]]:
+        fake.answer = "reply to " + delivery
+        fake.statuses[delivery] = ["completed"]
+        out = door.reply("Hephaistos", delivery)
+        assert out["delivery"] == delivery and out["answer"] == fake.answer
+
+
+def test_wrong_delivery_is_rejected(door, monkeypatch):
+    monkeypatch.setattr(door, "_request", lambda *args: {"id": "d2", "status": "completed"})
+    with pytest.raises(OpenBotError):
+        door._state({"id": "a", "name": "A"}, "d1")

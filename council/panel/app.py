@@ -1,8 +1,4 @@
-"""The panel's web app: a sign-in door in front of eight sections, each asking the API for its answer. Nothing but
-static files is served without a session. The panel now writes in three places, each a POST from the page itself
-only: the owner password (owner.json, the one file the panel writes besides panel.sqlite3), closing the other
-sessions, and restoring a withdrawn topic (one line of the vault note geri-cekilenler.md, written through the
-same Store and lock the server uses)."""
+"""Authenticated COUNCIL workshop and management views. Owner actions require a same-origin POST."""
 from __future__ import annotations
 
 import asyncio
@@ -32,7 +28,7 @@ from ..store import now_local as store_now
 from .gate import SESSION_TTL, Gate
 from .sampler import Sampler
 
-SECTIONS = ("schema", "today", "health", "map", "notes", "releases", "recall", "settings")
+SECTIONS = ("workshop", "schema", "today", "health", "map", "notes", "releases", "recall", "settings")
 VIEWS = {"map": "memory_map"}  # the one section whose view is not named after it
 COOKIE = "council_panel"
 STATIC = Path(__file__).parent / "static"
@@ -221,6 +217,32 @@ def build(data_dir, base_path: str = "/panel", service_url: str = "http://127.0.
             return signed_out()
         return JSONResponse({"closed": gate.sign_out_others(request.cookies.get(COOKIE, ""))})
 
+    async def workshop_action(request: Request):
+        if not signed_in(request):
+            return signed_out()
+        if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+            return JSONResponse({"error": "bad_request"}, status_code=400)
+        try:
+            body = json.loads(await read_limited(request, MAX_BODY) or b"")
+            if not isinstance(body, dict) or not all(isinstance(body.get(k), str) for k in ("id", "action")):
+                raise ValueError
+        except ValueError:
+            return JSONResponse({"error": "bad_request"}, status_code=400)
+
+        def act():
+            from ..workshop import Workshop
+            with views._memory(data_dir) as store:
+                workshop = Workshop(store)
+                if body["action"] == "read":
+                    return workshop.detail(body["id"])
+                return workshop.decide(body["id"], body["action"])
+        try:
+            return JSONResponse(await run_in_threadpool(act))
+        except (StoreError, ValueError):
+            return JSONResponse({"error": "unavailable"}, status_code=409)
+        except OSError:
+            return JSONResponse({"error": "unavailable"}, status_code=503)
+
     async def restore(request: Request):
         if not signed_in(request):
             return signed_out()
@@ -267,6 +289,7 @@ def build(data_dir, base_path: str = "/panel", service_url: str = "http://127.0.
         Route(base + "/api/pulse", pulse),  # before the section route, which would answer 404 to it
         Route(base + "/api/password", password, methods=["POST"]),
         Route(base + "/api/sessions/close-others", close_others, methods=["POST"]),
+        Route(base + "/api/workshop/action", workshop_action, methods=["POST"]),
         Route(base + "/api/recall/restore", restore, methods=["POST"]),
         Route(base + "/api/{section}", api),
         Mount(base + "/static", StaticFiles(directory=STATIC), name="static"),
@@ -274,7 +297,7 @@ def build(data_dir, base_path: str = "/panel", service_url: str = "http://127.0.
     if base:
         routes.insert(0, Route(base, index))
 
-    strict = frozenset({base + "/api/password", base + "/api/sessions/close-others", base + "/api/recall/restore"})
+    strict = frozenset({base + "/api/workshop/action", base + "/api/password", base + "/api/sessions/close-others", base + "/api/recall/restore"})
 
     @contextlib.asynccontextmanager
     async def lifespan(app):

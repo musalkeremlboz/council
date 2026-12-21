@@ -131,7 +131,7 @@ def started(c, sid="start"):
 def test_the_server_stops_pointing_at_a_skill_no_session_opens(api):
     c, store, _ = api
     assert [pointed(c, f"s{n}") for n in range(learn.MUTE_AFTER + 1)] == [True] * learn.MUTE_AFTER + [False]
-    assert f"- {PATH}\n" in started(c)                              # the session start still lists it
+    assert f"- {PATH}\n" not in started(c)  # the inventory still has it, the automatic index respects mute
 
 
 def test_reading_the_skill_through_the_tool_brings_the_pointer_back(api):

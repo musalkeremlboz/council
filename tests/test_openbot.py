@@ -318,3 +318,14 @@ def test_command_line_takes_skip_more_than_once(home, monkeypatch, capsys):
     assert code == 1  # nothing is left to connect
     assert not has_hooks(home, "agent-a") and not has_hooks(home, "agent-b")
     assert "left out" in capsys.readouterr().out
+
+
+def test_openbot_member_is_taken_only_from_the_agent_workspace(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv(hook.HOST_ENV, "1")
+    monkeypatch.setattr(hook.Path, "home", lambda: tmp_path)
+    wd = tmp_path / "OpenBot" / "Agents" / "Ada" / "notes"
+    wd.mkdir(parents=True)
+    monkeypatch.chdir(wd)
+    sent = run_hook(monkeypatch, {"hook_event_name": "SessionStart", "session_id": "s1"})
+    assert sent[0]["app"] == "openbot" and sent[0]["member"] == "Ada"
+    assert str(tmp_path) not in json.dumps(sent[0])

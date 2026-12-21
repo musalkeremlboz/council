@@ -632,6 +632,7 @@ def install(s: Setup, auto_update: bool = True, do_import: bool = True, sources:
     carry_sessions_over(s)
     say("4/4 updates       " + ("checked every day, installed automatically" if auto_update else "off (run `council update` yourself)"))
     say("")
+    say(f"Open your private workshop: council workshop --service-port {s.port}")
     say("Done. Open a new Claude Code session and say hello: it already knows what is in the memory.")
     say(f"Your notes are plain files in {store.vault}")
     say(f"The command, for later: {s.link_command()}")

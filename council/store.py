@@ -90,6 +90,7 @@ class Store:
         ``frozen`` writes nothing at all: no folder is created, no git command runs, nothing is seeded and
         the search index is opened read-only and not synced. The data must already exist. Its write methods
         are not guarded; whoever freezes a store does not call them."""
+        self.write_guard = None
         self._frozen = frozen
         self._dates: dict[str, str] = {}  # note path -> local day of its last commit, as of _dates_head
         self._dates_head, self._dates_ok, self._dates_building, self._dates_retry_at = "", False, False, 0.0
@@ -138,8 +139,8 @@ class Store:
 
     # ---------- locking / git ----------
     @contextlib.contextmanager
-    def _locked(self):
-        with open(self._lock_path, "a+") as fh:
+    def _locked(self, name=".write.lock"):
+        with open(self.data / name, "a+") as fh:
             if fcntl:
                 fcntl.flock(fh, fcntl.LOCK_EX)
             else:
@@ -264,7 +265,9 @@ class Store:
         status = self._backup_status() or {}
         report["backup"] = ("failed" if status.get("error") or self.backup_problem() else
                             "ok" if status.get("last_ok") else "unknown")
-        report["ok"] = report["history"] == report["index"] == "ok" and report["backup"] != "failed"
+        report["state_backup"] = state_backup_status(status)
+        report["ok"] = report["history"] == report["index"] == "ok" and report["backup"] != "failed" \
+            and report["state_backup"] not in ("failed", "stale")
         return report
 
     # ---------- reads ----------
@@ -481,7 +484,7 @@ class Store:
                     yield rel.as_posix()
 
     # ---------- writes ----------
-    def write(self, path: str, content: str, expected_sha: str = "", reason: str = "") -> Note:
+    def write(self, path: str, content: str, expected_sha: str = "", reason: str = "", *, validate=None) -> Note:
         """Create a note, or replace it when ``expected_sha`` matches the current version."""
         rel, full = self.resolve(path)
         with self._locked():
@@ -493,10 +496,12 @@ class Store:
                     raise Conflict(f"{rel} changed since you read it (now sha={current}); read it again")
             elif expected_sha:
                 raise Conflict(f"{rel} does not exist; omit expected_sha to create it")
+            if validate:
+                validate(rel, content)
             self._save(rel, full, content, reason or f"write {rel}")
         return Note(rel, content, sha_of(content))
 
-    def edit(self, path: str, edits: list[dict], expected_sha: str = "", reason: str = "") -> Note:
+    def edit(self, path: str, edits: list[dict], expected_sha: str = "", reason: str = "", *, validate=None) -> Note:
         """Apply exact-match replacements. Each ``old`` must occur exactly once."""
         rel, full = self.resolve(path)
         if not edits:
@@ -515,6 +520,8 @@ class Store:
                 if n != 1:
                     raise StoreError(f"edit {i}: 'old' occurs {n} times in {rel}; it must occur exactly once")
                 text = text.replace(old, new, 1)
+            if validate:
+                validate(rel, text)
             self._save(rel, full, text, reason or f"edit {rel}")
         return Note(rel, text, sha_of(text))
 
@@ -524,6 +531,8 @@ class Store:
         with self._locked():
             if not full.is_file():
                 raise StoreError(f"note not found: {rel}")
+            if self.write_guard:
+                self.write_guard(rel)
             full.unlink()
             self._finish(reason or f"remove {rel}", rel, removed=rel)
 
@@ -537,6 +546,9 @@ class Store:
             if dst_full.exists():
                 raise Conflict(f"{dst_rel} already exists; pick another destination")
             text = src_full.read_text(encoding="utf-8")
+            if self.write_guard:
+                self.write_guard(src_rel)
+                self.write_guard(dst_rel)
             dst_full.parent.mkdir(parents=True, exist_ok=True)
             os.replace(src_full, dst_full)
             self._finish(reason or f"move {src_rel} to {dst_rel}", dst_rel, text, src_rel)
@@ -551,6 +563,9 @@ class Store:
     def _write_many(self, files: dict[str, str], reason: str) -> list[str]:
         # For callers that already hold the lock, so that reading, deciding and writing are one step.
         resolved = [(*self.resolve(path), content) for path, content in files.items()]
+        if self.write_guard:
+            for rel, _, _ in resolved:
+                self.write_guard(rel)
         changed = []
         for rel, full, content in resolved:
             if full.is_file() and full.read_text(encoding="utf-8") == content:
@@ -575,6 +590,8 @@ class Store:
         return [rel for rel, _ in changed]
 
     def _save(self, rel: str, full: Path, content: str, message: str) -> None:
+        if self.write_guard:
+            self.write_guard(rel)
         full.parent.mkdir(parents=True, exist_ok=True)
         tmp = full.with_name(f".{full.name}.tmp")
         tmp.write_text(content, encoding="utf-8")
@@ -659,21 +676,38 @@ class Store:
         self.write(THREADS, text, expected_sha=note.sha, reason=reason)
 
     # ---------- off-site backup ----------
-    def backup(self) -> dict:
+    def backup(self, state_key: Path | None = None, state_daily: bool = False) -> dict:
         """Push the vault history to the ``backup`` git remote and remember how it went."""
+        previous = self._backup_status() or {}
+        if state_daily and state_key and state_backup_status(previous) == "ok":
+            last = (previous.get("state") or {}).get("at")
+            if isinstance(last, (int, float)) and 0 <= time.time() - last < 86400:
+                state_key = None  # keep pushing the vault on its normal, more frequent schedule
         try:
             if BACKUP_REMOTE not in self._checked("remote").split():
                 return {"ok": False, "error": f"no `{BACKUP_REMOTE}` git remote in the vault"}
             self._mirror()
-            r = run_hidden(["git", "-C", str(self.vault), "push", "-q", BACKUP_REMOTE, "HEAD:refs/heads/main"],
-                               capture_output=True, text=True, encoding="utf-8", errors="replace",
-                               timeout=120, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
-            error = "" if r.returncode == 0 else (r.stderr.strip().splitlines() or ["push failed"])[-1][:200]
+            if state_key is not None:
+                from . import portable
+                try:
+                    state = portable.push(self, state_key)
+                except portable.FAILURES as exc:
+                    raise StoreError(f"state backup failed ({type(exc).__name__})") from exc
+                error = ""
+            else:
+                r = run_hidden(["git", "-C", str(self.vault), "push", "-q", BACKUP_REMOTE, "HEAD:refs/heads/main"],
+                                   capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                   timeout=120, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+                error = "" if r.returncode == 0 else (r.stderr.strip().splitlines() or ["push failed"])[-1][:200]
         except subprocess.TimeoutExpired:
             error = "push timed out"
         except (StoreError, OSError) as exc:
             error = str(exc) if isinstance(exc, StoreError) else "backup incomplete: file or git error"
         status = self._backup_status() or {"first_run": time.time(), "last_ok": None}
+        if state_key is not None:
+            status["state_error"] = error
+            if not error:
+                status["state"] = state
         status["error"] = error
         if not error:
             status["last_ok"] = time.time()
@@ -743,3 +777,11 @@ class Store:
                 t = dt.datetime.strptime(m.group(1), "%Y-%m-%d %H:%M").replace(tzinfo=tz).timestamp() + 59
                 marks[m.group(2)] = max(marks.get(m.group(2), 0.0), t)
         return marks
+
+def state_backup_status(status: dict) -> str:
+    if status.get("state_error"):
+        return "failed"
+    record = status.get("state")
+    if not isinstance(record, dict) or not isinstance(at := record.get("at"), (int, float)):
+        return "unknown"
+    return "ok" if 0 <= time.time() - at <= BACKUP_GRACE else "stale"

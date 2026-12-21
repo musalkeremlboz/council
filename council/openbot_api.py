@@ -206,6 +206,8 @@ class Door:
         deliveries = made.get("deliveries") if isinstance(made, dict) else None
         if not deliveries or not isinstance(deliveries[0], dict) or "id" not in deliveries[0]:
             raise OpenBotError("OpenBot took the message but named no delivery.")
+        if deliveries[0].get("recipientAgentId", found["id"]) != found["id"]:
+            raise OpenBotError("OpenBot returned a different recipient.")
         delivery = str(deliveries[0]["id"])
         end = time.monotonic() + self.wait
         while True:
@@ -223,12 +225,14 @@ class Door:
         d = self._request("GET", f"/v1/agents/{aid}/deliveries/{urllib.parse.quote(delivery, safe='')}")
         if not isinstance(d, dict):
             raise OpenBotError("OpenBot's answer about the delivery was not understood.")
+        if str(d.get("id", delivery)) != delivery or str(d.get("recipientAgentId", found["id"])) != found["id"]:
+            raise OpenBotError("OpenBot returned a different delivery.")
         status, name = d.get("status"), found["name"]
         if status in DONE:
-            return {"status": "done", "agent": name, "answer": d.get("answer") or ""}
+            return {"status": "done", "agent": name, "delivery": delivery, "answer": d.get("answer") or ""}
         if status in FAILED:
             error = d.get("error") or f"The agent's turn ended as {status}."
-            return {"status": "failed", "agent": name, "error": str(error)}
+            return {"status": "failed", "agent": name, "delivery": delivery, "error": str(error)}
         try:
             pending = self._request("GET", f"/v1/agents/{aid}/pending")
         except OpenBotError:

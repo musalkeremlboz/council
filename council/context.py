@@ -7,7 +7,7 @@ import re
 
 from . import history
 from .flags import flag_lines
-from .learn import INDEX_BUDGET, LESSON_BUDGET, POINTER_WHEN_CHARS, Learning, is_retired, more_line, parse_skill
+from .learn import INDEX_BUDGET, LESSON_BUDGET, POINTER_WHEN_CHARS, Learning, current_request, is_retired, more_line, parse_skill
 from .local import update_notice
 from .similar import weekly_line
 from .store import CORE, RULES, SESSIONS, THREADS, Store, StoreError
@@ -101,6 +101,38 @@ def _ordinary(store: Store):
     return lambda p: p != RECALL and p not in skills and not is_retired(p) and not history.is_history(p) and shown(p)
 
 
+def _automatic_hits(store, query, limit):
+    """Treat an explicitly named project as a scope, leaving manual search unrestricted."""
+    if not query.strip():
+        return []
+    from .index import fold
+    words = re.findall(r"[a-z0-9]+", fold(query))
+    scope = ""
+    if any(w == "project" or w.startswith("proje") for w in words):
+        phrase = " " + " ".join(words) + " "
+        projects = {p.split("/")[1] for p in store.list("projects/") if p.count("/") >= 2}
+        named = {p: " ".join(re.findall(r"[a-z0-9]+", fold(p))) for p in projects}
+        named = {p:n for p,n in named.items() if n and " " + n + " " in phrase}
+        if len(named) == 1:
+            slug, name = next(iter(named.items()))
+            if re.search(rf" (?:{re.escape(name)} (?:proje[a-z]*|project)|project {re.escape(name)}) ", phrase):
+                scope = "projects/" + slug + "/"
+    args = dict(exclude=FIXED, content_only=True, where=_ordinary(store), exclude_prefix=history.HISTORY_DIR + "/")
+    if not scope:
+        return store.index.search(query, limit=limit, **args)
+    hits = store.index.search(query, prefix=scope, limit=limit * 3, **args)
+    # Prefer exact topical words in headings when scores are close. Keep the original score for the floor.
+    topic = {w for w in words if len(w) >= 5 and not w.startswith("proje")} - set(name.split())
+    def rank(hit):
+        heading = set(re.findall(r"[a-z0-9]+", fold(hit.get("heading", ""))))
+        return hit["score"] * (1.2 if topic & heading else 1)
+    if hits and store.index.size() >= MIN_SCORE_SECTIONS:
+        hits.sort(key=lambda h: (h["score"] >= MESSAGE_MIN_SCORE, rank(h)), reverse=True)
+    else:
+        hits.sort(key=rank, reverse=True)
+    return hits[:limit]
+
+
 def _head(store: Store, hit: dict) -> str:
     """``- path › heading · date`` of a matched note; the date is the day the note last changed."""
     head = f"- {hit['path']}" + (f" › {hit['heading']}" if hit["heading"] else "")
@@ -120,8 +152,8 @@ def relevant(store: Store, query: str, budget: int = MESSAGE_BUDGET, limit: int 
     and the sections sent (``shown``).
     ``min_score`` leaves out sections that match more weakly; by default MESSAGE_MIN_SCORE in a large memory.
     """
-    hits = store.index.search(query, limit=limit, exclude=FIXED, content_only=True,
-                              where=_ordinary(store), exclude_prefix=history.HISTORY_DIR + "/") if query.strip() else []
+    query = current_request(query)
+    hits = _automatic_hits(store, query, limit)
     if trace is not None:
         trace.update(top=hits[0]["score"] if hits else None, shown=[])
     if min_score is None:
@@ -176,7 +208,7 @@ def skills_block(learning: Learning, query: str, seen: set | None) -> tuple[str,
     return (heading + "\n" + "\n".join(lines) + "\n", shown) if shown else ("", [])
 
 
-def skills_index(learning: Learning, budget: int = INDEX_BUDGET) -> str:
+def skills_index(learning: Learning, budget: int = INDEX_BUDGET, query: str | None = None) -> str:
     """The saved skills' paths under their own budget, or "" when there are none or anything fails.
 
     Only paths are listed: the agent opens a note with council_read when its work is the one named.
@@ -184,7 +216,7 @@ def skills_index(learning: Learning, budget: int = INDEX_BUDGET) -> str:
     heading = ("[COUNCIL · saved skills · when the work asked for is the work one of these names, open the note "
                "with council_read and follow it; a mention of its subject is not a reason]\n")
     try:
-        paths, left = learning.index(budget, reserve=len(heading))
+        paths, left = learning.index(budget, reserve=len(heading), query=query)
         if not paths:
             return ""
         return heading + "".join(f"- {p}\n" for p in paths) + (more_line(left) if left else "")
@@ -194,7 +226,7 @@ def skills_index(learning: Learning, budget: int = INDEX_BUDGET) -> str:
 
 
 def lessons_block(learning: Learning, budget: int = LESSON_BUDGET) -> str:
-    """The live lessons, one ``- title — when`` line each while they fit, then a line naming the rest.
+    """The live lessons, one line with trigger, action and source each while they fit, then a line naming the rest.
 
     Lessons are never withdrawn. "" when there are none or anything fails: the start context is served anyway.
     """
@@ -203,8 +235,14 @@ def lessons_block(learning: Learning, budget: int = LESSON_BUDGET) -> str:
         rows = learning.lessons()
         if not rows:
             return ""
-        lines = [f"- {' '.join(f['title'].split())} — {' '.join(f['when'].split())[:POINTER_WHEN_CHARS].rstrip()}\n"
-                 for _, f in rows]
+        lines = []
+        for path, f in rows:
+            title = " ".join(f["title"].split())
+            when = " ".join(f["when"].split())[:POINTER_WHEN_CHARS].rstrip()
+            action = " ".join(f["steps"].split())
+            if len(action) > 160:
+                action = action[:159].rsplit(" ", 1)[0] + "…"
+            lines.append(f"- {title} — {when} · {action} ({path})\n")
         used, shown = len(heading), []
         for i, line in enumerate(lines):
             left = len(lines) - i - 1
@@ -220,10 +258,10 @@ def lessons_block(learning: Learning, budget: int = LESSON_BUDGET) -> str:
         return ""
 
 
-def skills_start(learning: Learning) -> str:
+def skills_start(learning: Learning, query: str = "") -> str:
     """Lessons, then the skill index under what the lessons leave of INDEX_BUDGET; "" when both are empty."""
     lessons = lessons_block(learning)
-    index = skills_index(learning, INDEX_BUDGET - len(lessons))
+    index = skills_index(learning, INDEX_BUDGET - len(lessons), query=query)
     return "\n".join(b for b in (lessons, index) if b)
 
 
@@ -246,7 +284,7 @@ def _section_block(title: str, path: str, units: list[str], sep: str, shown: int
     return _section(title, path, body)
 
 
-def start_plan(store: Store, budget: int = START_BUDGET, cards: int = START_CARDS, announce: bool = True) -> dict:
+def start_plan(store: Store, budget: int = START_BUDGET, cards: int = START_CARDS, announce: bool = True, query: str = "") -> dict:
     """What the session-start context holds, as data: maintenance notices and the four fixed sections.
 
     ``used`` is the character count after the header and notices, before the first section. Each section
@@ -260,6 +298,10 @@ def start_plan(store: Store, budget: int = START_BUDGET, cards: int = START_CARD
             return ""
 
     threads = _blocks(_active_threads(read(THREADS)), "### ")
+    if query and threads:
+        from .learn import _stems
+        terms = _stems(query)
+        threads.sort(key=lambda u: len(terms & _stems(u.splitlines()[0])) * 3 + len(terms & _stems(u)), reverse=True)
     session_cards = [c for c in _blocks(read(SESSIONS), "## ") if c.startswith("## ")][:cards]
     fixed = [
         ("Core", CORE, read(CORE).strip().splitlines(), "\n"),
@@ -287,13 +329,18 @@ def start_plan(store: Store, budget: int = START_BUDGET, cards: int = START_CARD
     if notices:
         used += len("[COUNCIL maintenance] " + " ".join(notices)) + 1
     start, sections = used, []
-    for title, path, units, sep in fixed:
+    for i, (title, path, units, sep) in enumerate(fixed):
         # Under pressure leave space for a whole recent card, without ever editing source notes.
         reserve = 0
         if over and session_cards and path != SESSIONS:
             card = len(session_cards[0]) + 100
             if card <= budget * 0.25:
                 reserve = card
+        # Even an omitted section needs a pointer. Under heavy pressure those pointers
+        # used to consume the room set aside for the first question.
+        if query:
+            reserve += sum(len(_section_block(t, p, u, sep2, 0)) + 1
+                           for t, p, u, sep2 in fixed[i + 1:] if u and not (p == SESSIONS and reserve))
         room = budget - used - reserve
         shown = len(_take(units, room - 120, sep)) if units else 0
         while shown and len(_section_block(title, path, units, sep, shown)) > room:
@@ -316,7 +363,14 @@ def bootstrap(store: Store, query: str = "", budget: int = START_BUDGET, cards: 
     reserve = 0
     if store.list(history.HISTORY_DIR + "/") and history.start_section(store, app):
         reserve = min(history.START_CHARS, budget // 4)
-    plan = start_plan(store, budget - reserve, cards, announce=True)
+    query = current_request(query)
+    hits = _automatic_hits(store, query, START_RELEVANT_LIMIT)
+    if hits and store.index.size() >= MIN_SCORE_SECTIONS:
+        hits = [h for h in hits if h["score"] >= MESSAGE_MIN_SCORE]
+    # Reserve space only for actual matches, leaving a quiet start unchanged.
+    needed = sum(min(START_RELEVANT_CLIP, len(h["text"])) + len(h["path"]) + len(h["heading"]) + 72 for h in hits)
+    query_room = min(2000, budget // 4, max(MIN_ROOM + 32, needed)) if hits else 0
+    plan = start_plan(store, budget - reserve - query_room, cards, announce=True, query=query if hits else "")
     parts = [HEADER, ""]
     if plan["notices"]:
         parts[1:1] = ["[COUNCIL maintenance] " + " ".join(plan["notices"])]
@@ -336,19 +390,17 @@ def bootstrap(store: Store, query: str = "", budget: int = START_BUDGET, cards: 
         if block and len(block) <= max(reserve, budget - used):
             parts.append(block)
             used += len(block)
-    if query.strip():
-        hits = store.index.search(query, limit=START_RELEVANT_LIMIT, exclude=shown, content_only=True,
-                                  where=_ordinary(store), exclude_prefix=history.HISTORY_DIR + "/")
-        if hits:
-            parts.append("[Relevant notes]")
-            warned = flag_lines(store, hits)
-            for i, h in enumerate(hits):
-                room = budget - used
-                if room < MIN_ROOM:
-                    break
-                head = _head(store, h)
-                head += "".join("\n  " + w for w in warned.get(i, []))
-                block = head + "\n" + _clip(h["text"], min(START_RELEVANT_CLIP, room - len(head) - 10)) + "\n"
-                parts.append(block)
-                used += len(block)
+    if hits:
+        warned = flag_lines(store, hits)
+        label = "[Relevant notes]"
+        room = budget - len("\n".join(parts)) - len(label) - 3
+        for i, h in enumerate(hits):
+            head = _head(store, h) + "".join("\n  " + w for w in warned.get(i, []))
+            if room < max(MIN_ROOM, len(head) + 80):
+                break
+            if not i:
+                parts.append(label)
+            block = head + "\n" + _clip(h["text"], min(START_RELEVANT_CLIP, room - len(head) - 4)) + "\n"
+            parts.append(block)
+            room -= len(block) + 1
     return "\n".join(parts).strip() + "\n"

@@ -575,3 +575,90 @@ button:disabled, button:disabled:hover { cursor: default; background: var(--saki
 .geri-gecmis li { font-size: 12px; line-height: 20px; color: var(--ikincil); overflow-wrap: anywhere; }
 .geri-cekilenler .cevap { margin-top: 12px; font-size: 14px; }
 .geri-cekilenler .cevap:empty { margin: 0; min-height: 0; }
+
+/* The selected evening palette on first use. Explicit theme choices still win. */
+:root:not([data-theme]):has(.ws) {
+  color-scheme: dark;
+  --zemin: #111416;
+  --yuzey: #1A1E21;
+  --sakin: #23282C;
+  --murekkep: #F4F5F3;
+  --ikincil: #B4BBC0;
+  --kil: #2E3438;
+  --kontrol: #8A9299;
+}
+
+/* Round workshop. The only signal in ember is the owner's waiting paper. */
+body:has(.ws) .cerceve { max-width: 1460px; padding: 24px clamp(16px,4vw,68px) 0; }
+body:has(.ws) .ust { border-bottom: 1px solid var(--kil); padding-bottom: 17px; gap: 16px 28px; }
+body:has(.ws) .ust nav { gap: 20px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+body:has(.ws) .ust nav a { flex: none; border: 0; border-radius: 0; color: var(--ikincil); padding: 0; font-weight: 500; }
+body:has(.ws) .ust nav a:hover, body:has(.ws) .ust nav a[aria-current="page"] {
+  background: none; color: var(--murekkep); text-decoration: underline; text-underline-offset: 8px; }
+body:has(.ws) .ust .ikincil { border: 0; padding: 0; font-size: 13px; color: var(--ikincil); }
+.ws { display: grid; grid-template-columns: minmax(0,1.9fr) minmax(320px,1fr); min-height: calc(100svh - 100px); }
+.ws-floor { position: relative; display: grid; align-items: center; justify-items: center; min-width: 0; }
+.ws-floor h1, .ws h3, .ws-small, .ws-return { font: 12px/1.6 var(--mono); color: var(--ikincil); }
+.ws-floor h1 { position: absolute; top: 24px; left: 0; letter-spacing: .1em; text-transform: uppercase; margin: 0; }
+.ws-wheel { width: 100%; max-height: calc(100svh - 110px); overflow: visible; }
+.ws-wall, .ws-empty, .ws-wire, .ws-wave, .ws-orbit, .ws-bench, .ws-seat {
+  fill: none; stroke: var(--kil); stroke-width: 1.5; }
+.ws-empty { stroke-width: 17; }
+.ws-wire, .ws-wave, .ws-orbit { stroke: var(--ikincil); }
+.ws-wave { stroke-width: 2.5; }
+.ws-orbit { stroke-width: 2; transform-box: view-box; animation: ws-turn 10s linear infinite; }
+@keyframes ws-turn { from { rotate: 0deg; } to { rotate: 360deg; } }
+.ws-dashed { stroke-dasharray: 3 6; stroke: var(--vurgu); }
+.ws-tap { cursor: pointer; }
+.ws-bench { stroke-width: 60; stroke: var(--sakin); }
+.ws-name, .ws-caption, .ws-initial, .ws-desk-label { font: 600 16px var(--metin); fill: var(--murekkep); }
+.ws-caption { font: 14px var(--mono); fill: var(--ikincil); }
+.ws-seat { stroke-width: 16; stroke: var(--murekkep); transition: opacity .5s; }
+.ws-shelf { opacity: .6; }
+.ws-dot { fill: var(--murekkep); stroke: var(--zemin); stroke-width: 3; }
+.ws-initial { fill: var(--zemin); font-size: 15px; }
+.ws-port { fill: var(--murekkep); }
+.ws-core { fill: var(--yuzey); stroke: var(--kil); stroke-width: 1.5; }
+.ws-paper { fill: var(--vurgu); stroke: var(--yuzey); stroke-width: 2; }
+.ws-needed .ws-core { stroke: var(--vurgu); stroke-width: 3; }
+.ws-desk-label { font-size: 20px; }
+.ws-tap:is(:hover,:focus,.ws-chosen) .ws-bench { stroke: var(--murekkep); }
+.ws-tap:is(:hover,:focus,.ws-chosen) .ws-name { fill: var(--zemin); }
+.ws-tap:is(:hover,:focus,.ws-chosen) .ws-dot { stroke: var(--kontrol); }
+.ws-aside { padding: clamp(30px,6vh,72px) 0 48px clamp(24px,3vw,52px); border-left: 1px solid var(--kil);
+  max-height: calc(100svh - 90px); overflow-y: auto; overflow-wrap: anywhere; scrollbar-width: thin; }
+.ws-aside h2 { font: 500 clamp(30px,3.5vw,54px)/1.07 var(--gosterim); letter-spacing: -.035em; margin: 20px 0; }
+.ws-aside h3 { margin: 32px 0 10px; text-transform: uppercase; letter-spacing: .06em; }
+.ws-lead { font: 400 19px/1.45 var(--metin); margin: 18px 0 36px; max-width: 25ch; }
+.ws-small { margin: 10px 0; }
+.ws-row { border-top: 1px solid var(--kil); padding: 12px 0 20px; }
+.ws-row strong { font: 600 21px/1.25 var(--metin); }
+.ws-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ws-actions button { font-size: 14px; padding: 9px 16px; }
+.ws-link, .ws-return { font-size: 15px; display: flex; align-items: center; text-align: left; justify-content: space-between;
+  gap: 12px; border: 0; border-radius: 0; padding: 16px 0; color: var(--murekkep); background: transparent;
+  text-decoration: none; width: 100%; }
+.ws-link { border-top: 1px solid var(--kil); }
+.ws-link::after { content: "↗"; font-size: 18px; }
+.ws-link:hover, .ws-return:hover { background: var(--yuzey); }
+.ws-return { font-size: 13px; }
+.ws-prose { white-space: pre-wrap; font: 16px/1.65 var(--metin); margin-bottom: 36px; }
+@media (max-width: 1120px) {
+  body:has(.ws) .ust nav { order: 4; flex-basis: 100%; }
+  body:has(.ws) .ust form { margin-left: auto; }
+  body:has(.ws) .ust { gap: 4px; padding-bottom: 6px; }
+}
+@media (max-width: 799px) {
+  .ws { display: block; }
+  .ws-wheel { max-width: 540px; max-height: none; margin-top: 24px; }
+  .ws-floor h1 { top: 12px; font-size: 10px; }
+  .ws-aside { max-height: none; padding: 16px 0 44px; border: none; border-top: 1px solid var(--kil); }
+  .ws-aside h2 { font-size: 36px; }
+  .ws-name, .ws-caption { font-size: 19px; }
+  .ws-desk-label { font-size: 23px; }
+  .ws-initial { font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-orbit { animation: none; }
+  .ws-seat { transition: none; }
+}

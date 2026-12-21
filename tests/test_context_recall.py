@@ -71,6 +71,7 @@ def test_lessons_block_at_start(store):
     index = text[text.index("[COUNCIL · saved skills"):]
     assert "tarif-bir" in index and "ders-numara" not in index
     assert "- Ders numara 0 farklı — Durum 0 ortaya çıkınca" in text
+    assert "Önce yedek al" in text and "(skills/ders-numara-0-farkli.md)" in text
 
 
 def test_lessons_block_fits_budget_and_names_the_rest(store):
@@ -386,3 +387,40 @@ def test_filtered_ranking_prefers_note_to_log_and_stops_at_limit(store):
     hits = store.index.search(query, limit=1, where=visible)
     assert seen == ["projects/yeni/not.md"] and hits[0]["path"] == seen[0]
     assert store.index.search(query, where=lambda path: False) == []
+
+
+def test_first_question_has_room_when_fixed_notes_are_full(store):
+    for path in ("core.md", "rules.md", "threads.md"):
+        lines = "".join(f"### Dosya {i}\n" + "bilgi " * 44 + "\n" for i in range(40))
+        store.write(path, lines, store.read(path).sha)
+    note(store, "projects/kilit/plan.md", "# Kilit\nAmetist taşı")
+    text = bootstrap(store, "ametist taşı")
+    assert "projects/kilit/plan.md" in text and not text.rstrip().endswith("[Relevant notes]")
+    assert "[Relevant notes]" not in bootstrap(store, "kuvars kristali")
+    assert len(text) <= 9000
+
+
+def test_start_index_matches_project_and_respects_mute(store):
+    l = Learning(store)
+    x = l.write_skill("Süreyi ölç", "Çizim yapılırken", STEPS, FROM, project="atlas")["path"]
+    y = l.write_skill("Süreyi ölç", "Çizim yapılırken", STEPS, FROM, project="kuzey")["path"]
+    text = skills_start(l, query="Atlas projesini gözden geçir")
+    assert x in text and y not in text
+    for i in range(4):
+        l.note_pointed([x], session=str(i))
+    assert x not in skills_start(l, query="Atlas projesini gözden geçir")
+    assert x in store.list()
+
+
+def test_explicit_project_query_scopes_automatic_notes_only(store):
+    note(store, "projects/atlas/old.md", "# Eski\nYeni sürüm taslağı")
+    note(store, "projects/atlas/decisions.md", "# Kurul kararları\nYeni sürüm için kararları derledik.")
+    note(store, "projects/other/plan.md", "# Atlas projesinde yeni sürüm\nHangi kararları aldık?")
+    note(store, "projects/atlas/closed.md", "# Yeni sürüm kararları\nYeni sürüm için kararları derledik.")
+    Recall(store).apply("retract", "projects/atlas/closed.md", "bitti")
+    for render in (bootstrap, relevant):
+        text = render(store, "Atlas projesinde yeni sürüm için hangi kararları aldık?")
+        assert "projects/atlas/decisions.md" in text
+        assert "projects/other" not in text and "closed.md" not in text
+        assert "projects/other" in render(store, "Atlas ve Other projesinde hangi kararları aldık?")
+        assert "projects/other" in render(store, "Yeni sürüm için hangi kararları aldık?")

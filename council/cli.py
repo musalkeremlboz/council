@@ -12,7 +12,7 @@ from pathlib import Path
 DEFAULT_DATA = os.environ.get("COUNCIL_DATA", "~/.council")
 # Commands that work on a memory that is already there: run against a folder without one (a mistyped --data),
 # they say so instead of starting an empty memory in it.
-NEEDS_MEMORY = {"context", "search", "check", "repair", "reindex", "usage", "backup", "watch-release", "watch-size", "panel"}
+NEEDS_MEMORY = {"context", "search", "check", "repair", "reindex", "usage", "backup", "watch-release", "watch-size", "panel", "workshop", "project"}
 # Commands that only read the notes: they seed nothing and commit nothing, so an edit made by hand stays
 # an uncommitted edit.
 READS_ONLY = {"context", "search", "check", "repair", "reindex", "usage"}
@@ -53,6 +53,18 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--port", type=int, default=8765)
     s.add_argument("--public-host", action="append", default=[], help="extra allowed Host header, e.g. memory.example.com")
 
+    project = sub.add_parser("project", help="register a working folder without copying its contents")
+    actions = project.add_subparsers(dest="action", required=True)
+    actions.add_parser("list")
+    actions.add_parser("create").add_argument("name")
+    link = actions.add_parser("link")
+    link.add_argument("name")
+    link.add_argument("folder", type=Path)
+
+    ws = sub.add_parser("workshop", help="start the workshop on this computer, set a first password if needed")
+    ws.add_argument("--port", type=int, default=8766)
+    ws.add_argument("--service-port", type=int, default=8765)
+
     pn = sub.add_parser("panel", help="run the password-protected web panel")
     pn.add_argument("--host", default="127.0.0.1")
     pn.add_argument("--port", type=int, default=8766)
@@ -90,7 +102,17 @@ def main(argv: list[str] | None = None) -> int:
     z.add_argument("--body", default="", help="what to do, written into the thread")
 
     sub.add_parser("repair", help="reconcile note history and search without replaying writes")
-    sub.add_parser("backup", help="push the vault history to its `backup` git remote (run on a timer)")
+    backup = sub.add_parser("backup", help="push the vault history to its backup remote")
+    backup.add_argument("--state-key", type=Path, help="also send authenticated state to the council-state branch")
+    backup.add_argument("--state-daily", action="store_true", help="send encrypted state at most once per day")
+    for cmd in ("snapshot", "recover"):
+        job = sub.add_parser(cmd, help="encrypt private state" if cmd == "snapshot" else "recover to a new directory")
+        job.add_argument("--key-file", type=Path, required=True)
+        job.add_argument("--output", type=Path, required=True)
+        if cmd == "recover":
+            job.add_argument("--source", required=True, help="vault repository path or URL")
+            job.add_argument("--archive", type=Path)
+            job.add_argument("--revision")
 
     u = sub.add_parser("usage", help="what the memory handed out lately")
     u.add_argument("--days", type=float, default=7)
@@ -233,6 +255,15 @@ def main(argv: list[str] | None = None) -> int:
         uvicorn.run(app, host=a.host, port=a.port, log_level="warning", proxy_headers=True, timeout_graceful_shutdown=3)
         return 0
 
+    if a.cmd == "workshop":
+        if not (data / "owner.json").exists():
+            result = main(["--data", str(data), "set-password"])
+            if result:
+                return result
+        print(f"COUNCIL · http://127.0.0.1:{a.port}/panel/", flush=True)
+        return main(["--data", str(data), "panel", "--port", str(a.port),
+                     "--service-url", f"http://127.0.0.1:{a.service_port}"])
+
     if a.cmd == "panel":
         import uvicorn
 
@@ -250,6 +281,41 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     from .store import Store
+
+    if a.cmd == "project":
+        from .projects import projects
+        from .store import StoreError
+        store = Store(data, readonly=True)
+        try:
+            result = projects(store, a.action, getattr(a, "name", ""), getattr(a, "folder", None))
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
+        except (OSError, ValueError, StoreError) as e:
+            print(f"council project: {e}", file=sys.stderr)
+            return 2
+        finally:
+            store.index.db.close()
+
+    if a.cmd in ("snapshot", "recover"):
+        from . import portable
+        from .store import StoreError
+
+        try:
+            if a.cmd == "snapshot":
+                if not (data / "vault" / ".git").is_dir():
+                    raise StoreError("no vault history")
+                frozen = Store(data, frozen=True)
+                try:
+                    head = portable.snapshot(frozen, a.key_file, a.output)
+                finally:
+                    frozen.index.db.close()
+            else:
+                head = portable.recover(a.source, a.key_file, a.output, a.archive, a.revision)
+            print(f"{a.cmd} ok ({head})")
+            return 0
+        except portable.FAILURES as exc:
+            print(f"{a.cmd} failed ({exc if isinstance(exc, StoreError) else type(exc).__name__})", file=sys.stderr)
+            return 1
 
     store = Store(data, readonly=a.cmd in READS_ONLY)
     if a.cmd == "context" or (a.cmd == "check" and a.what not in ("add", "remove")):
@@ -277,7 +343,15 @@ def main(argv: list[str] | None = None) -> int:
     elif a.cmd == "watch-size":
         return watch_size(store, a.notes, a.chunks, a.title, a.body)
     elif a.cmd == "backup":
-        res = store.backup()
+        schedule = data / "state-key.path"
+        if not a.state_key and schedule.is_file():
+            a.state_key = Path(schedule.read_text(encoding="utf-8").strip())
+            if not a.state_key.is_absolute() or a.state_key.resolve().is_relative_to(data.resolve()):
+                ap.error("state-key.path must point to an absolute key path outside the data directory")
+            a.state_daily = True
+        if a.state_daily and not a.state_key:
+            ap.error("--state-daily requires --state-key")
+        res = store.backup(state_key=a.state_key, state_daily=a.state_daily)
         print("backup ok" if res["ok"] else f"backup failed: {res['error']}")
         return 0 if res["ok"] else 1
     elif a.cmd == "usage":
@@ -299,6 +373,9 @@ def main(argv: list[str] | None = None) -> int:
         rate = "no feedback yet" if ls["helped_rate"] is None else f"helped {ls['helped_rate']:.0%}"
         print(f"skills now: {ls['established']} established, {ls['retired']} retired, {rate}")
         print(f"skills: {s['skills']['pointers']} pointers sent, {s['skills']['opened']} opened")
+        cohort = Learning(store).reuse()
+        print(f"first 30 days, other sessions: {cohort['eligible']} observed, "
+              f"{cohort['applied']} applied, {cohort['helped']} helpful")
         for r in ls["possible_repeats"]:
             print(f"possible repeat: {r['line']}  ~  {r['repeat_of']}")
     elif a.cmd == "import":

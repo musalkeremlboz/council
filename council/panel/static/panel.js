@@ -13,9 +13,9 @@
   var SVG_NS = "http" + "://www.w3.org/2000/svg";
   var EVERY = 5000;
   // fragment -> the section's API name (also its key in Panel.sections)
-  var ROUTES = { sema: "schema", bugun: "today", saglik: "health", harita: "map", notlar: "notes",
+  var ROUTES = { atolye: "workshop", sema: "schema", bugun: "today", saglik: "health", harita: "map", notlar: "notes",
     guncellemeler: "releases", "geri-cekilenler": "recall", ayarlar: "settings" };
-  var FIRST = "sema";
+  var FIRST = "atolye";
 
   function SignedOut() { this.name = "SignedOut"; }
 

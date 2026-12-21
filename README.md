@@ -16,7 +16,9 @@ https://raw.githubusercontent.com/musalkeremlboz/council/main/INSTALL.md
 
 **[Kurulum](#kurulum)** · [Nasıl çalışır](#nasil-calisir) · [Yol haritası](#yol-haritasi) · [Desteklenen yardımcılar](#desteklenen-yardimcilar) · [Sık sorulanlar](#sik-sorulanlar) · [English](README.en.md)
 
-macOS · Linux · Windows &nbsp;|&nbsp; Python 3.11+ &nbsp;|&nbsp; sürüm 0.4.2 &nbsp;|&nbsp; [MIT lisansı](LICENSE)
+macOS · Linux · Windows &nbsp;|&nbsp; Python 3.11+ &nbsp;|&nbsp; sürüm 0.5.0 &nbsp;|&nbsp; [MIT lisansı](LICENSE)
+
+[Yaşayan Atölye, projeler ve 0.5.0 geçişi](docs/workshop.md) · [Şifreli durum yedeği](docs/state-backup.md)
 
 <br>
 
@@ -76,6 +78,8 @@ Oturum olaylarına bağlanabilen yardımcılarda bu üç an kendiliğinden gerç
 | `council_read` | Bir notu ve sürüm özetini okur; büyük notta önce başlık dökümünü verir, `section` ile tek bölümü, `full` ile tamamını |
 | `council_list` | Not yollarını listeler |
 | `council_flag` | Yanlış ya da eskimiş bulunan bir notu (ya da bir bölümünü) işaretler; o metin yeniden verildiğinde ajan uyarıyı görür, metin değişince işaret düşer |
+| `council_work` | İş alanını ayırır, çakışmaları ve sahibin kararını izler |
+| `council_experience` | Kararı, gerekçesini ve sonucunu yardımcının deneyimine ekler |
 | `council_write` | Yeni not yazar ya da bir notu bütünüyle değiştirir |
 | `council_edit` | Bir notun bir bölümünü değiştirir |
 | `council_session` | Oturumun kartını yazar |
@@ -380,7 +384,7 @@ Güncelleme yalnız bu deponun yayınlanmış sürümlerinden, şifreli bağlant
 - **[deploy/](deploy)**: Linux sunucu için örnek servis ve zamanlayıcı dosyaları
 - **[brand/](brand)**: logo dosyaları ve Council Halka yazı tipi
 
-COUNCIL 0.4.2 sürümündedir ve tek kişinin günlük kullanımında gelişiyor. Fikir olarak [Avenox Beyin](https://github.com/avenoxai/avenoxbeyin)'den esinlenmiştir. Kodun 800'den fazla testi var ve kurulum her değişiklikte Linux, macOS ve Windows'ta denenir: `pip install -e ".[dev]" && pytest`. Hata bildirimi ve öneri için [bir konu aç](https://github.com/musalkeremlboz/council/issues).
+COUNCIL 0.5.0 sürümündedir ve tek kişinin günlük kullanımında gelişiyor. Fikir olarak [Avenox Beyin](https://github.com/avenoxai/avenoxbeyin)'den esinlenmiştir. Kodun 800'den fazla testi var ve kurulum her değişiklikte Linux, macOS ve Windows'ta denenir: `pip install -e ".[dev]" && pytest`. Hata bildirimi ve öneri için [bir konu aç](https://github.com/musalkeremlboz/council/issues).
 
 <p align="center">
   <picture>
