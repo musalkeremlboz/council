@@ -869,7 +869,12 @@ class Learning:
         from .workshop import Workshop
         with self.store._locked():
             scope = path.split("/")[1] if path.startswith("projects/") else ""
-            task = Workshop(self.store).learning_task(session, scope, job) if session or job else ""
+            try:
+                task = Workshop(self.store).learning_task(session, scope, job) if session or job else ""
+            except StoreError:
+                if job:
+                    raise
+                task = ""  # waiting for a turn, or several tasks: the outcome counts for the session
             signal = "task:" + task if task else self._evidence_key(key)
             if self.store.write_guard:
                 self.store.write_guard(path)

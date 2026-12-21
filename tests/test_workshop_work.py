@@ -99,7 +99,7 @@ def test_end_to_end_mcp(tmp_path, monkeypatch):
     job = call("work", "one", action="start", project="atlas", purpose="Check")
     path = "projects/atlas/test.md"
     assert "error" in call("write", "two", path=path, content="X")
-    assert "error" in call("rule", "two", project="atlas", text="X")
+    assert "sha" in call("rule", "two", project="atlas", text="X")  # a correction never waits for a job
     assert "sha" in call("write", "one", path=path, content="X")
     call("work", "one", action="finish", job=job["job"])
     assert "error" in call("write", "two", path="projects/atlas/other.md", content="X")

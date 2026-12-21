@@ -23,6 +23,13 @@ PRIVATE = ("openbot", "council")
 LEASE = 900
 REVIEW_TURN = 45
 RECEIPTS = 256
+MAIN = ("core.md", "rules.md", "threads.md")
+KEEP_GOING = "Keep the content in council_session and go on with everything that does not need this project note."
+ASK_ONCE = ("The owner has not allowed this helper in this project yet. Mention it once, in one short sentence: one "
+            "approval in Workshop covers every later conversation. " + KEEP_GOING)
+ALREADY_ASKED = "The owner already has this question in Workshop. Do not bring it up again. " + KEEP_GOING
+DECLINED = ("The owner closed this project to this helper. Do not ask for access. Mention it only if the owner asks for "
+            "this work: they can allow it again in Workshop. " + KEEP_GOING)
 
 
 def clean(value, limit=240):
@@ -103,7 +110,7 @@ class Workshop:
             info = {"agent": agent["id"], "profile": profile, "experience": entries[-3:]}
             if session_id:
                 pending = [self._summary(j) for j in state["jobs"].values() if j["owner"] == sid]
-                info["assignments"] = [scope.describe(d) for d in scope.scopes(state, sid)
+                info["assignments"] = [scope.describe(d) for d in scope.held(state, sid, agent["id"])
                                        if scope.valid(state, d, time.time())]
                 if pending:
                     info["unfinished"] = pending
@@ -118,7 +125,7 @@ class Workshop:
     def experience(self, session_id, project, stance, reason, outcome, mistake=""):
         with self.change() as state:
             agent = self._session(state, session_id)
-            self._covering_job(state, key(session_id), self._project(project), ".")
+            self._check_learning(state, key(session_id), "", ["projects", self._project(project)])
             entry = dict(agent=agent, at=time.time(), project=clean(project, 80),
                          profile=self.persona(state["agents"][agent]), stance=clean(stance),
                          reason=clean(reason), outcome=clean(outcome), mistake=clean(mistake) if mistake else "")
@@ -208,7 +215,8 @@ class Workshop:
                 self._save(state)
 
     def reconnect(self, session_id):
-        """Refresh the caller's own work. Recheck under lock for every job, including after a restart."""
+        """Report the caller's own work. Recheck under lock for every job, including after a restart.
+        A message or a finished turn is not work: it never extends an active lease other helpers wait for."""
         if not session_id:
             return []
         owner = key(session_id)
@@ -216,7 +224,7 @@ class Workshop:
         result = []
         for j in jobs:
             try:
-                out = self.work("recover", session_id, job=j["id"])
+                out = self.work("recover", session_id, job=j["id"], hold=False)
             except StoreError:
                 state = self.load()
                 current = state["jobs"].get(j["id"])
@@ -298,11 +306,17 @@ class Workshop:
             return j
         raise StoreError("no active assignment covers this path, use council_work start for the assigned area")
 
-    def check_write(self, path, session_id):
-        """Called inside the store lock, including for non-note changes like flags."""
+    def check_write(self, path, session_id, learning=False):
+        """Called inside the store lock, including for non-note changes like flags.
+        ``learning`` is a correction, a flag, feedback or an experience: it needs no job, only an open project.
+        ``learning="skill"`` is a recipe the helper worked out itself: it also needs the owner's permission there."""
         rel = scope.canonical(path.replace(chr(92), "/").strip("/"))
         parts = rel.split("/", 2)
+        if learning:
+            return self._check_learning(self.load(), key(session_id), rel, parts, learning == "skill")
         if parts[0] != "projects":
+            if scope.assigned(self.load(), key(session_id)):
+                raise StoreError("a delegated session may only change its assigned file")
             return None
         if len(parts) < 2 or not parts[1] or parts[1].endswith(".md"):
             raise StoreError("use projects/<project>/<note>.md")
@@ -311,6 +325,24 @@ class Workshop:
             raise StoreError("use the canonical projects/<slug>/ path")
         area = raw[2] if len(raw) > 2 else "."
         return self._covering_job(self.load(), key(session_id), parts[1], area)
+
+    def _check_learning(self, state, owner, rel, parts, skill=False):
+        if parts[0] != "projects":
+            if rel in MAIN and scope.assigned(state, owner):
+                raise StoreError("a delegated session cannot change the main notes, report this to the lead session")
+            return None
+        project, area = parts[1] if len(parts) > 1 else "", parts[2] if len(parts) > 2 else "."
+        if scope.assigned(state, owner):
+            return self._covering_job(state, owner, project, area)
+        agent = state.get("sessions", {}).get(owner)
+        if agent and scope.closed(state, agent, project):
+            raise StoreError("the owner closed this project to this helper, keep this in council_session")
+        now = time.time()
+        if skill and not (agent and scope.allowed(state, owner, agent, project, now)):
+            raise StoreError("this helper has no permission in this project, keep the skill in council_session")
+        return next((j for j in state["jobs"].values() if j["owner"] == owner and j["project"] == project
+                     and j["status"] == "active" and j["expires"] > now and scope.covers(j["area"], area)
+                     and scope.valid(state, state["decisions"].get(j.get("grant")), now)), None)
 
     @staticmethod
     def _file_id(path):
@@ -375,6 +407,8 @@ class Workshop:
             if (j["owner"] == key(session_id) and j["status"] == "active"
                     and path == pending.get("path") and sha == pending.get("sha")):
                 self._delivered(j, path, sha)
+                grant = state["decisions"].get(j.get("grant"), {})
+                j["expires"] = max(j["expires"], min(time.time() + LEASE, grant.get("until", 0)))
                 self._save(state)
                 return
 
@@ -431,7 +465,7 @@ class Workshop:
         return dict(out, assignment=uid, verified=verified)
 
     def work(self, action, session_id, project="", area=".", purpose="", job="", review="", message="", peer="",
-             *, wait_seconds=0, parent_job="", request_id="", auto_resume=True):
+             *, wait_seconds=0, parent_job="", request_id="", auto_resume=True, hold=True):
         if action == "status":
             state = self.load()
             agent = self._session(state, session_id)
@@ -442,7 +476,9 @@ class Workshop:
                                   status=self._summary(j)["status"])
                              for j in state["jobs"].values() if j["owner"] == owner or self._until(j) > now],
                     "decisions": [r for r in state["decisions"].values() if r["agent"] == agent
-                                  and r.get("owner", owner) == owner]}
+                                  and r.get("owner", owner) == owner]
+                    + [{k: v for k, v in r.items() if k != "owner"} for r in scope.held(state, owner, agent)
+                       if r["owner"] != owner]}
         with self.change() as state:
             agent = self._session(state, session_id)
             owner = key(session_id)
@@ -466,13 +502,18 @@ class Workshop:
                         if row["status"] in ("finish", "cancel"):
                             return dict(status=row["status"], job=row["id"],
                                         **({"verified": row["verified"]} if "verified" in row else {}))
-                grant = scope.select(state, owner, agent, project, area, parent_job)
+                grant = scope.select(state, owner, agent, project, area, parent_job, purpose)
                 if not grant:
                     if parent_job:
                         raise StoreError("a parent job does not grant access, use a delegated session")
+                    if scope.closed(state, agent, project):
+                        return dict(status="declined", request=scope.ruling(state, agent, project)["id"],
+                                    project=project, area=area, error=DECLINED)
                     req = scope.request(state, owner, agent, project, area, purpose)
+                    first = not req.get("told")
+                    req["told"] = True
                     return dict(status="approval_required", request=req["id"], project=project, area=area,
-                                error="No assignment. The owner can approve this scope in Workshop. Retry start after approval.")
+                                tell_owner=first, error=ASK_ONCE if first else ALREADY_ASKED)
                 if grant.get("verified"):
                     return dict(status="finish", job=grant["job"], verified=grant["verified"])
                 prior = next((j for j in jobs.values() if j["project"] == project and j["owner"] == owner
@@ -564,6 +605,7 @@ class Workshop:
                     j.update(status="waiting", expires=0)
                     return dict(status="waiting", job=job, peer=other["id"], purpose=other["purpose"],
                                 until=self._until(other), next_action="resume")
+                hold = True  # work starts or resumes here
                 if j["status"] != "new":
                     automatic = action in ("recover", "resume", "start") and not review and self._unchanged(j, head)
                     if automatic:
@@ -586,7 +628,8 @@ class Workshop:
                 j.update(status="active", head=head)
                 j.pop("review", None)
                 j.pop("turn_until", None)
-            j["expires"] = min(now + LEASE, grant["until"])
+            if hold:
+                j["expires"] = min(now + LEASE, grant["until"])
             if recovering or automatic:
                 return dict(status="active", job=job, expires=j["expires"], purpose=j["purpose"],
                             checkpoint=j.get("checkpoint", ""), changed=self._changed(j, head),
@@ -610,7 +653,7 @@ class Workshop:
         """One owner decision for this exact request. Never run agent code on approval."""
         with self.change() as state:
             agent = self._session(state, session)
-            self.check_write(path, session)
+            self.check_write(path, session, learning="skill")
             now = time.time()
             owner = key(session)
             digest = hashlib.sha256(json.dumps([path, preview, evidence, task], sort_keys=True).encode()).hexdigest()
@@ -643,22 +686,28 @@ class Workshop:
                     raise StoreError("cannot change that identity")
                 agent["separate"] = action == "separate"
                 return {"id": uid, "separate": agent["separate"]}
+            if uid == "all" and action in ("open", "ask"):
+                state["open"] = action == "open"
+                if state["open"]:
+                    for row in list(state["decisions"].values()):
+                        if (row.get("kind") == "access" and row["status"] in ("pending", "later")
+                                and not scope.closed(state, row["agent"], row["project"])):
+                            scope.approve(state, row)
+                return {"id": uid, "open": state["open"]}
             decision = state["decisions"].get(uid)
-            if action == "revoke" and decision and decision.get("kind") == "access":
-                decision.update(status="revoked", decided=time.time())
-                for j in state["jobs"].values():
-                    grant = state["decisions"].get(j.get("grant"), {})
-                    if uid in (grant.get("id"), grant.get("issuer")):
-                        j.update(expires=0, turn_until=0)
-                for child in state["decisions"].values():
-                    if child.get("issuer") == uid:
-                        child.update(status="revoked", decided=time.time())
-                return dict(decision)
-            if not decision or action not in ("approved", "later", "declined") or decision["status"] not in ("pending", "later"):
+            access = decision and decision.get("kind") == "access"
+            if action == "revoke" and access:
+                return dict(scope.revoke(state, decision))
+            changeable = ("pending", "later")
+            if access and action == "approved" and not decision.get("issuer"):
+                changeable += ("declined", "revoked")  # the owner can change their mind without a new request
+            if not decision or action not in ("approved", "later", "declined") or decision["status"] not in changeable:
                 raise StoreError("decision no longer available")
+            if access and action == "approved":
+                return dict(scope.approve(state, decision))
             if decision.get("kind") == "skill" and action == "declined":
                 decision.pop("preview", None)
-            if decision.get("kind") in ("access", "skill") and action == "approved":
+            if decision.get("kind") == "skill" and action == "approved":
                 decision["until"] = time.time() + scope.DURATION
             decision.update(status=action, decided=time.time())
             return dict(decision)
@@ -709,7 +758,7 @@ class Workshop:
         return {"projects": list(projects.values()), "agents": agents,
                 "recoverable": recoverable,
                 "jobs": [{k: j[k] for k in ("agent", "project", "area", "purpose", "expires")} for j in jobs],
-                "decisions": list(state["decisions"].values()), "lessons": list(lessons),
+                "decisions": list(state["decisions"].values()), "open": bool(state.get("open")), "lessons": list(lessons),
                 "review": [r for r in recipes if r["reason"]],
                 "other_recipes": [r for r in recipes if not r["reason"]],
                 "reuse": learning.reuse(), "muted": len(learning._muted()),

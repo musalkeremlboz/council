@@ -32,7 +32,7 @@ from .context import (MIN_SCORE_SECTIONS, START_BUDGET, SessionSeen, bootstrap, 
                       skills_start)
 from .flags import Flags, flag_lines, warning
 from .index import excerpt, find_section, outline
-from .workshop import APPS, PRIVATE, Workshop
+from .workshop import APPS, MAIN, PRIVATE, Workshop
 from .learn import Learning, as_skill
 from .oauth import OwnerOAuthProvider
 from .recall import RECALL, Recall
@@ -114,6 +114,7 @@ def compact(hits: list[dict], query: str) -> list[dict]:
 # 14 days 389 reads sent 7.39 million characters, 14 times what 118 searches did, one 220,000-character note
 # 64% of it; most reads came before an edit of one part. A search result is about 4,200 characters.
 READ_OUTLINE_FROM = 5000
+MAIN_LINES = 8  # a main note this long cannot lose most of its lines in one change
 READ_HINT = ("Large note: these are its headings, not its text. Read one with section=<heading>, search inside "
              "it with council_search(query, path=<this note>), or pass full=true for all of it.")
 
@@ -252,10 +253,11 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
 
     workshop = Workshop(store)
     writer = ContextVar("writer", default=None)
+    saving = ContextVar("saving", default=False)  # a correction or feedback: it needs no job
 
     def guard(path):
         if writer.get() is not None:
-            return workshop.check_write(path, writer.get())
+            return workshop.check_write(path, writer.get(), learning=saving.get())
 
     def record(path, sha):
         if writer.get() is not None:
@@ -265,11 +267,12 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
     store.write_guard = guard
     store.after_write = record
 
-    def writing(session_id, fn):
-        token = writer.set(session_id)
+    def writing(session_id, fn, learning=False):
+        token, kind = writer.set(session_id), saving.set(learning)
         try:
             return run(fn)
         finally:
+            saving.reset(kind)
             writer.reset(token)
 
     def identity(app, role, member, sid):
@@ -506,7 +509,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         (if you know the truth, fix the note with council_edit instead). `kind` is `wrong` or `stale`; `why` says
         what is wrong and what you know instead. Agents that are handed that text again see the warning; it drops
         once the text changes. `kind` = `clear` takes a flag off."""
-        return writing(session_id, lambda: Flags(store).set(path, section, kind, why, session_id))
+        return writing(session_id, lambda: Flags(store).set(path, section, kind, why, session_id), learning=True)
 
     @mcp.tool()
     def council_list(prefix: str = "") -> list[str]:
@@ -518,6 +521,17 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
             raise StoreError("use council_recall to change the recall registry")
         if as_skill(path, text):
             raise StoreError("use council_skill for structured skill notes")
+        if path.casefold() in MAIN and store.exists(path):
+            old = [line for line in store.read(path).text.splitlines() if line.strip()]
+            kept = set(text.splitlines())
+            if len(old) >= MAIN_LINES and sum(line in kept for line in old) * 2 < len(old):
+                raise StoreError(f"refused: this drops most of {path}, a note every session starts with. "
+                                 "Change it in smaller steps with council_edit")
+
+    def edit_note(path, edits, expected_sha, reason):
+        if not expected_sha and store.resolve(path)[0].casefold() in MAIN:
+            raise StoreError(f"{path} is a main note: read it with council_read and pass its sha as expected_sha")
+        return store.edit(path, edits, expected_sha, reason, validate=plain_note)
 
     @mcp.tool()
     def council_write(path: str, content: str, expected_sha: str = "", reason: str = "", session_id: str = "") -> dict:
@@ -529,8 +543,9 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
     @mcp.tool()
     def council_edit(path: str, edits: list[dict], expected_sha: str = "", reason: str = "", session_id: str = "") -> dict:
         """Change part of a note. `edits` is a list of {"old": exact text, "new": replacement};
-        each `old` must occur exactly once. Pass expected_sha from council_read (required for project edits)."""
-        out = writing(session_id, lambda: {"path": (n := store.edit(path, edits, expected_sha, reason, validate=plain_note)).path, "sha": n.sha})
+        each `old` must occur exactly once. Pass expected_sha from council_read (required for projects/, core.md, rules.md
+        and threads.md)."""
+        out = writing(session_id, lambda: {"path": (n := edit_note(path, edits, expected_sha, reason)).path, "sha": n.sha})
         return reopened(out, out.get("path", ""), "council_edit")
 
     @mcp.tool()
@@ -572,7 +587,8 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         out = writing(session_id, lambda: learning.propose_skill(name, when, steps, learned_from, pitfalls, project,
                                                expected_sha, session_id, kind, new_lesson,
                                                basis=basis, evidence=evidence, job=job, reuse=reuse,
-                                               necessity=necessity, next_use=next_use, benefit=benefit))
+                                               necessity=necessity, next_use=next_use, benefit=benefit),
+                      learning="skill")
         return reopened(out, out.get("path", "") if "similar" not in out else "", "council_skill")
 
     @mcp.tool()
@@ -581,26 +597,27 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         them back (`restore`), or mark a note or folder permanent so nothing withdraws it (`keep`, only when the
         user asks) / `unkeep`. Nothing is deleted: search and read still find withdrawn notes. Withdraw when a
         topic is closed (the user says it is done, or the work is finished), never because a note is old."""
-        return writing(session_id, lambda: Recall(store).apply(action, path, why, session_id))
+        return writing(session_id, lambda: Recall(store).apply(action, path, why, session_id), learning=True)
 
     @mcp.tool()
     def council_rule(text: str, project: str = "", session_id: str = "") -> dict:
         """Record a user correction as one dated line in rules.md (or the project's rules.md)."""
-        out = writing(session_id, lambda: learning.add_rule(text, project, session_id))
+        out = writing(session_id, lambda: learning.add_rule(text, project, session_id), learning=True)
         return out
 
     @mcp.tool()
     def council_skill_feedback(name: str, outcome: str, project: str = "", session_id: str = "", job: str = "") -> dict:
         """Pass your own job if available. Say whether a skill you opened worked: report `applied` for use, then `helped`, `not_helped` or `wrong` for the result. `name` is the
         skill's path (e.g. `skills/x.md`, `projects/p/skills/x.md`; `project` is then not needed) or its title."""
-        out = writing(session_id, lambda: learning.feedback(name, outcome, session_id, project, job))
+        out = writing(session_id, lambda: learning.feedback(name, outcome, session_id, project, job),
+                      learning=True)
         return out
 
     @mcp.tool()
     def council_unlearn(session_id: str = "") -> dict:
         """Undo the last thing learned in this session (a rule or a skill). Pass your session id: with an empty
         one, the latest learning of any session is undone."""
-        out = writing(session_id, lambda: learning.unlearn(session_id))
+        out = writing(session_id, lambda: learning.unlearn(session_id), learning=True)
         return out
 
     async def at_the_door(fn):

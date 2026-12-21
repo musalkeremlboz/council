@@ -55,7 +55,6 @@ def test_owner_must_approve_real_access_and_active_lease(client):
     assert "error" in call("write", path=PATH, content="A")
     call.shop.decide(req["request"], "approved")
     assert "error" in call("write", path=PATH, content="A")
-    assert start(call, area=".")["status"] == "approval_required"
     assert start(call, project="other")["status"] == "approval_required"
     job = start(call)["job"]
     for sid in ("", "another"):
@@ -69,16 +68,17 @@ def test_owner_must_approve_real_access_and_active_lease(client):
     assert "error" in call("write", path=PATH, expected_sha=call.shop.store.read(PATH).sha, content="B")
 
 
-def test_metadata_and_observations_cannot_escape_scope(client):
+def test_owner_answer_covers_the_whole_project(client):
+    client.shop.decide(start(client)["request"], "approved")
+    assert start(client, area=".")["status"] == "active"
+
+
+def test_a_skill_or_a_disguised_path_cannot_escape_scope(client):
     call = client
     store = call.shop.store
     store.write(PATH, "A")
     original = store._head()
-    assert "error" in call("flag", path=PATH, why="Old")
-    assert "error" in call("recall", action="retract", path="projects/atlas/", why="Ended")
     assert "error" in call("write", path="geri-cekilenler.md", content="new registry")
-    assert "error" in call("rule", project="atlas", text="Use red")
-    assert "error" in call("experience", project="atlas", stance="Plan", reason="Test", outcome="OK")
     assert "error" in call("skill", project="atlas", name="Archive", when="When archiving files",
                            steps="Check totals", learned_from="Copy failed", reuse="likely",
                            necessity="critical", next_use="During every monthly archive",
@@ -103,7 +103,7 @@ def test_delegation_scope_parent_and_revoke(client):
     grant, job = root(call)
     call("context", "peer", app="gemini")
     assert "error" in start(call, "peer", parent_job=job)
-    for area in ("other/a.md", "docs", ".", "docs/../outside.md"):
+    for area in ("docs", ".", "docs/../outside.md"):
         assert "error" in call("work", action="assign", target_app="gemini", area=area, job=job, purpose="Check")
     sid = worker(call, job)
     assert "error" in call("context", sid, app="chatgpt")
