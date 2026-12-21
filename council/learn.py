@@ -231,6 +231,18 @@ _RESOLVED = re.compile(
 )
 
 
+# "Not resolved" is an open problem, and "please fix it" names its subject only in the sentence before.
+_NEGATED = re.compile(r"\b(?:degil\w*|hic|not|never|hardly|barely|no longer|\w{2,}m[aeiu](?:di|mis|yor|yacak|yecek)\w*|"
+                      r"\w{2,}m[ae]z(?:di|mis)?)\b|n['’]t\b")
+_REFERS_BACK = re.compile(r"\b(?:bun(?:u|a|un|da|dan|lar\w*)|sun(?:u|a|un)|on(?:u|a|un)|boyle|it|its|this|that|them|these|those)\b")
+_REFERS_WITHIN = 9  # words: further on, the pronoun usually stands for something the request itself names
+
+
+def _still_open(clause: str, matched: str, rest: str) -> bool:
+    return bool(_NEGATED.search(clause.replace(matched, " ", 1))
+                or _REFERS_BACK.search(" ".join(rest.split()[:_REFERS_WITHIN])))
+
+
 def current_request(query: str) -> str:
     folded = fold(query)
     start = 0
@@ -238,9 +250,24 @@ def current_request(query: str) -> str:
         boundary = re.search(r"[.;!](?=\s)|,?\s+(?:ama|ancak|but|instead|simdi)\s+", folded[match.end():])
         if boundary:
             after = match.end() + boundary.end()
-            if len(query[after:].split()) >= 4:
+            before = max((m.end() for m in re.finditer(r"[.;!?](?=\s)", folded[:match.start()])), default=0)
+            clause = folded[before:match.end() + boundary.start()]
+            if len(query[after:].split()) >= 4 and not _still_open(clause, match.group(), folded[after:]):
                 start = after
     return query[start:].strip()
+
+
+_GENERIC = frozenset("proje projesi project notes notlar notlari plan genel".split())
+
+
+def _named(project: str, title: str, terms: set[str]) -> bool:
+    """Whether a message with the words ``terms`` names this project: its folder, a word of it, or its title."""
+    folder = project.split("-")
+    if set(folder).issubset(terms):
+        return True
+    title = re.split(r"\s[-–—·|(]|:", title, maxsplit=1)[0]  # "Compass: sailing school" is known as Compass
+    names = {w for w in [*folder, *re.findall(r"[a-z0-9]+", fold(title))] if len(w) >= 4} - _GENERIC
+    return any(t.startswith(n) or (len(t) >= 5 and n.startswith(t)) for n in names for t in terms)
 
 
 def _stems(text: str) -> set[str]:
@@ -933,6 +960,14 @@ class Learning:
         rows.sort(key=lambda r: self._rank(r[1])[0], reverse=True)
         return rows
 
+    def _project_title(self, project: str) -> str:
+        path = f"projects/{project}/project.md"
+        try:
+            text = self.store.read(path).text if self.store.exists(path) else ""
+        except (StoreError, OSError, ValueError):
+            return ""
+        return next((ln[2:].strip() for ln in text.splitlines() if ln.startswith("# ")), "")
+
     def index(self, budget: int = INDEX_BUDGET, reserve: int = 0, query: str | None = None) -> tuple[list[str], int]:
         """Paths of live recipes to list, in order, and how many are left out (lessons have their own section;
         recipes of a withdrawn topic are neither listed nor counted).
@@ -946,14 +981,18 @@ class Learning:
         rows = []
         muted = self._muted() if query is not None else set()
         terms = set(re.findall(r"[a-z0-9]+", fold(current_request(query or ""))))
+        named: dict[str, bool] = {}
         for path, (_, f) in self.skills().items():
             if f["status"] not in LIVE or f["kind"] == "lesson" or not INDEXABLE.fullmatch(path) or not shown(path):
                 continue
             if path in muted:
                 continue
             project = path.split("/")[1] if path.startswith("projects/") else ""
-            if terms and project and not set(project.split("-")).issubset(terms):
-                continue
+            if terms and project:
+                if project not in named:
+                    named[project] = _named(project, self._project_title(project), terms)
+                if not named[project] and not _named(path.rsplit("/", 1)[1].split("-")[0].removesuffix(".md"), "", terms):
+                    continue
             established, day = self._rank(f)
             rows.append(((bool(terms and project), established), day, path))
         rows.sort(key=lambda r: r[2])  # stable sorts, least important key first
