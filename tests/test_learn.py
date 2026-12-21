@@ -345,7 +345,7 @@ def test_summary_counts_skills_by_their_status_in_the_vault(store):
     L.write_skill("kalici", **SK); L.write_skill("eski", **SK)
     for n in range(3):
         L.feedback("kalici", "helped", session=f"s{n}")
-    L.feedback("eski", "wrong"); L.feedback("eski", "wrong")
+    L.feedback("eski", "wrong", "a"); L.feedback("eski", "wrong", "b")
     s = L.summary(days=0)
     assert s["established"] == 1 and s["retired"] == 1
 

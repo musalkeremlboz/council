@@ -9,6 +9,7 @@ operation reads it from disk and every change is saved under the store's write l
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import math
 import os
@@ -32,7 +33,7 @@ REPEAT_MIN = 3  # ...and at least this many stems
 PROMOTE_AFTER = 3  # a candidate becomes established after 'helped' feedback in this many different sessions
 RETIRE_WRONG = 2  # a skill retires after this many 'wrong' feedbacks...
 RETIRE_NOT_HELPED = 5  # ...or after 'not_helped' from this many different sessions and 'helped' from none
-OUTCOMES = ("helped", "not_helped", "wrong")
+OUTCOMES = ("helped", "not_helped", "wrong", "applied")
 HEAD_WEIGHT = 4.0  # a message word in a skill's title or When line counts this many times its rarity
 MIN_HEAD_WORDS = 2  # a skill is offered only when this many different message words are in its title or When line...
 MIN_SCORE = 6.0  # ...and its score, divided by the square root of the message's word count, reaches this
@@ -256,6 +257,15 @@ def _closest_rule(text: str, lines: list[str]) -> str | None:
     return None
 
 
+def _similar_procedure(when, steps, fields):
+    """Both the trigger and the action must agree. A shared title alone is weak evidence."""
+    for new, old in ((when, fields["when"]), (steps, fields["steps"])):
+        a, b = _stems(new), _stems(old)
+        if len(a & b) < 3 or len(a & b) < 0.8 * len(a | b):
+            return False
+    return True
+
+
 def _closest_lesson(text: str, lessons: list[tuple[str, dict]]) -> str | None:
     """Path of the live lesson most like ``text`` (a title and When line) when it is similar enough to be a repeat.
 
@@ -361,9 +371,52 @@ class Learning:
             ledger.append(entry)
             self._save(state)
 
+    def propose_skill(self, *args, basis="repeat", evidence="", **kwargs):
+        """Agent entry point. Serialize the similarity check and write across workers."""
+        with self.store._locked(".skill.lock"):
+            return self.write_skill(*args, **kwargs, basis=basis, evidence=evidence)
+
+    def _consider(self, path, kind, when, steps, session, basis, evidence, distinct):
+        if basis not in ("repeat", "requested", "costly"):
+            raise StoreError("basis must be repeat, requested or costly")
+        if basis != "repeat" and not evidence.strip():
+            raise StoreError("describe the user's request or the specific cost of another failure in evidence")
+        if len(evidence) > 400 or find_secret(evidence):
+            raise StoreError("provide short evidence without secrets")
+        folder = path.rsplit("/", 1)[0]
+        trigger = " ".join(fold(when).split())
+        procedure = " ".join(steps.split())
+        for other, (_, fields) in self.skills().items():
+            if fields["status"] not in LIVE or fields["kind"] != kind:
+                continue
+            if kind == "recipe" and other.rsplit("/", 1)[0] != folder:
+                continue
+            same = (trigger == " ".join(fold(fields["when"]).split())
+                    and procedure == " ".join(fields["steps"].split()))
+            if other == path or same or (not distinct and _similar_procedure(when, steps, fields)):
+                return {"similar": other, "notice": f"Read {other} before saving. Improve it with expected_sha "
+                        "if this experience adds something. No new skill was written."}
+        if basis != "repeat":
+            return None
+        # Keep only a scoped fingerprint and a session key. The experience belongs in the session card.
+        token = hashlib.sha256(json.dumps([folder, kind, trigger, procedure]).encode()).hexdigest()
+        sid = session.strip()[:SESSION_KEY]
+        if sid:
+            with self.store._locked():
+                state = self._load()
+                signals = state.setdefault("observations", {})
+                first = signals.get(token)
+                if first and first != sid:
+                    return None
+                if not first:
+                    signals[token] = sid
+                    self._save(state)
+        return {"deferred": True, "notice": "Keep this in council_session. No skill saved. Reconsider only "
+                "if another session independently needs it. Pass session_id on each occurrence."}
+
     def write_skill(self, name: str, when: str, steps: str, learned_from: str, pitfalls: str = "",
                     project: str = "", expected_sha: str = "", session: str = "", kind: str = "",
-                    new_lesson: bool = False) -> dict:
+                    new_lesson: bool = False, *, basis: str | None = None, evidence: str = "") -> dict:
         """Create a candidate skill, or revise one (status, source and kind stay) when ``expected_sha`` matches.
 
         ``kind`` is recipe or lesson; empty keeps the kind of the note being revised, recipe on creation.
@@ -394,6 +447,12 @@ class Learning:
         secret = find_secret("\n".join((title, when, steps, pitfalls, learned_from)))
         if secret:
             raise StoreError(f"refused: looks like a secret ({secret})")
+
+        if basis is not None and not expected_sha:
+            decision = self._consider(path, kind or "recipe", when, steps, session, basis, evidence,
+                                      kind == "lesson" and new_lesson)
+            if decision:
+                return decision
 
         promoting = False  # a recipe revised into a lesson is a new lesson as far as repeats go
         if kind == "lesson" and expected_sha and not new_lesson:
@@ -437,7 +496,8 @@ class Learning:
         self._record({"id": uuid.uuid4().hex[:8], "ts": now_local().isoformat(timespec="seconds"),
                       "kind": "skill_edit" if edited else "skill_new", "path": path,
                       "session": session[:SESSION_KEY], "before": before, "retired_path": retired_path_used,
-                      "after": note.sha, "undone": False})
+                      "after": note.sha, "undone": False,
+                      **({"basis": basis, "evidence": evidence} if basis and not edited else {})})
         verb = "Revised" if edited else "Learned"
         display = display_line(f"{what}_{'edit' if edited else 'new'}" if what == "lesson"
                                else "skill_edit" if edited else "skill_new", title,
@@ -663,13 +723,22 @@ class Learning:
         live = self.skills().get(path)
         if live is None or live[1]["status"] not in LIVE:
             raise StoreError(f"no live skill named {name!r} at {path}")
-        key = session[:SESSION_KEY]
+        key = session.strip()[:SESSION_KEY]
+        signal = self._evidence_key(key)
         with self.store._locked():
             state = self._load()
             entry = self._skill_state(state, path)
-            if outcome in ("helped", "not_helped") and self._evidence_key(session) not in entry[outcome]:
-                entry[outcome].append(self._evidence_key(session))
-            elif outcome == "wrong":
+            birth = next((r for r in reversed(state.get("ledger", [])) if isinstance(r, dict)
+                          and r.get("kind") == "skill_new" and r.get("path") == path and not r.get("undone")), {})
+            # A creator can report a result, but cannot establish usefulness in a later session.
+            own = key and key == birth.get("session") and outcome == "helped"
+            bucket = "creator_helped" if own else "wrong_sessions" if outcome == "wrong" else outcome
+            if not isinstance(entry.get(bucket), list):
+                entry[bucket] = []
+            if signal in entry[bucket]:
+                return {"path": path, "status": live[1]["status"]}
+            entry[bucket].append(signal)
+            if outcome == "wrong":
                 entry["wrong"] += 1
             events = state.get("feedback")
             if not isinstance(events, list):
@@ -791,7 +860,7 @@ class Learning:
         value = entry.get("unopened") if isinstance(entry, dict) else None
         return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
 
-    def note_pointed(self, paths: list) -> None:
+    def note_pointed(self, paths: list, session: str = "") -> None:
         """Count one pointer for each of these live skills; opening a skill starts its count again."""
         live = self.live_among(paths)
         if not live:
@@ -800,6 +869,11 @@ class Learning:
             state = self._load()
             for path in live:
                 entry = self._skill_state(state, path)
+                if session:
+                    sessions = entry.setdefault("pointer_sessions", [])
+                    if session[:SESSION_KEY] in sessions:
+                        continue
+                    sessions.append(session[:SESSION_KEY])
                 entry["unopened"] = self._unopened(entry) + 1
             self._save(state)
 
@@ -812,6 +886,7 @@ class Learning:
             state = self._load()
             entry = self._skill_state(state, live[0])
             entry["unopened"] = 0
+            entry.pop("pointer_sessions", None)
             entry["opened"] = now_local().isoformat(timespec="seconds")
             self._save(state)
 
@@ -831,6 +906,40 @@ class Learning:
             asked.append(now_local().isoformat(timespec="seconds"))
             self._save(state)
 
+    def reuse(self) -> dict:
+        """First 30 days of observed skills with a full window and an identifiable origin session."""
+        state = self._load()
+        now = now_local()
+        window = dt.timedelta(days=30)
+        events = {}
+        for event in state.get("feedback", []):
+            if isinstance(event, dict) and event.get("session"):
+                events.setdefault(event.get("path"), []).append(event)
+        eligible = applied = helped = 0
+        for row in state.get("ledger", []):
+            if not isinstance(row, dict) or row.get("kind") != "skill_new" or not row.get("session") or row.get("undone"):
+                continue
+            try:
+                birth = dt.datetime.fromisoformat(row["ts"])
+                if now - birth < window:
+                    continue
+            except (TypeError, ValueError, KeyError):
+                continue
+            eligible += 1
+            seen = set()
+            for event in events.get(row.get("path"), []):
+                if event["session"] == row["session"]:
+                    continue
+                try:
+                    if birth <= dt.datetime.fromisoformat(event["ts"]) < birth + window:
+                        seen.add(event.get("outcome"))
+                except (TypeError, ValueError, KeyError):
+                    continue
+            applied += "applied" in seen
+            helped += "helped" in seen
+        return {"eligible": eligible, "applied": applied, "helped": helped,
+                "rate": helped / eligible if eligible else None}
+
     def summary(self, days: float = 7) -> dict:
         """What was learned in the last ``days``, plus how many skills are established or retired right now."""
         state = self._load()
@@ -849,7 +958,7 @@ class Learning:
         ledger = events("ledger")
         kinds = [e.get("kind") for e in ledger]
         reviews = state.get("reviews") if isinstance(state.get("reviews"), list) else []
-        verdicts = [e.get("outcome") for e in events("feedback")]
+        verdicts = [e.get("outcome") for e in events("feedback") if e.get("outcome") != "applied"]
         paths = self.store.list()
         # skills() skips a note that vanished or cannot be read since listing: a count must not fail usage.
         established = sum(1 for _, fields in self.skills().values() if fields["status"] == "established")

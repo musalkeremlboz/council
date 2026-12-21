@@ -71,6 +71,7 @@ def test_lessons_block_at_start(store):
     index = text[text.index("[COUNCIL · saved skills"):]
     assert "tarif-bir" in index and "ders-numara" not in index
     assert "- Ders numara 0 farklı — Durum 0 ortaya çıkınca" in text
+    assert "Önce yedek al" in text and "(skills/ders-numara-0-farkli.md)" in text
 
 
 def test_lessons_block_fits_budget_and_names_the_rest(store):

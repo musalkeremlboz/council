@@ -50,7 +50,7 @@ def test_write_outside_does_not_say_reopened(tools):
 
 
 def test_feedback_does_not_reopen(tools):
-    r = tools("council_skill", name="Servisi yeniden kurarken beklet", project="eski", **SK)
+    r = tools("council_skill", basis="requested", evidence="Kullanıcı istedi.", name="Servisi yeniden kurarken beklet", project="eski", **SK)
     path = r["path"]
     assert path.startswith("projects/eski/")
     tools("council_recall", path="projects/eski/", action="retract", why="iş bitti")
@@ -90,7 +90,7 @@ def test_reopen_failure_does_not_fail_write(tools, monkeypatch):
 
 
 def test_skill_tool_passes_kind_and_new_lesson(tools):
-    r = tools("council_skill", name="Beklemeyi unutma", kind="lesson", new_lesson=True, **SK)
+    r = tools("council_skill", basis="requested", evidence="Kullanıcı istedi.", name="Beklemeyi unutma", kind="lesson", new_lesson=True, **SK)
     assert "error" not in r and "Kind:** lesson" in tools.store.read(r["path"]).text
 
 
@@ -133,8 +133,8 @@ def test_recall_tool_reports_blocking_parent(tools):
 
 
 def test_read_and_search_only_mark_the_recipe_in_a_withdrawn_folder(tools):
-    lesson = tools("council_skill", name="Beklemeyi unutma", project="eski", kind="lesson", **SK)["path"]
-    recipe = tools("council_skill", name="Servisi kur", project="eski", kind="recipe", **SK)["path"]
+    lesson = tools("council_skill", basis="requested", evidence="Kullanıcı istedi.", name="Beklemeyi unutma", project="eski", kind="lesson", **SK)["path"]
+    recipe = tools("council_skill", basis="requested", evidence="Kullanıcı istedi.", name="Servisi kur", project="eski", kind="recipe", **SK)["path"]
     tools("council_recall", path="projects/eski/", action="retract", why="kapandı")
     assert "recalled_from" not in tools("council_read", path=lesson)
     assert "recalled_from" in tools("council_read", path=recipe)

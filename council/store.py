@@ -138,8 +138,8 @@ class Store:
 
     # ---------- locking / git ----------
     @contextlib.contextmanager
-    def _locked(self):
-        with open(self._lock_path, "a+") as fh:
+    def _locked(self, name=".write.lock"):
+        with open(self.data / name, "a+") as fh:
             if fcntl:
                 fcntl.flock(fh, fcntl.LOCK_EX)
             else:
@@ -483,7 +483,7 @@ class Store:
                     yield rel.as_posix()
 
     # ---------- writes ----------
-    def write(self, path: str, content: str, expected_sha: str = "", reason: str = "") -> Note:
+    def write(self, path: str, content: str, expected_sha: str = "", reason: str = "", *, validate=None) -> Note:
         """Create a note, or replace it when ``expected_sha`` matches the current version."""
         rel, full = self.resolve(path)
         with self._locked():
@@ -495,10 +495,12 @@ class Store:
                     raise Conflict(f"{rel} changed since you read it (now sha={current}); read it again")
             elif expected_sha:
                 raise Conflict(f"{rel} does not exist; omit expected_sha to create it")
+            if validate:
+                validate(rel, content)
             self._save(rel, full, content, reason or f"write {rel}")
         return Note(rel, content, sha_of(content))
 
-    def edit(self, path: str, edits: list[dict], expected_sha: str = "", reason: str = "") -> Note:
+    def edit(self, path: str, edits: list[dict], expected_sha: str = "", reason: str = "", *, validate=None) -> Note:
         """Apply exact-match replacements. Each ``old`` must occur exactly once."""
         rel, full = self.resolve(path)
         if not edits:
@@ -517,6 +519,8 @@ class Store:
                 if n != 1:
                     raise StoreError(f"edit {i}: 'old' occurs {n} times in {rel}; it must occur exactly once")
                 text = text.replace(old, new, 1)
+            if validate:
+                validate(rel, text)
             self._save(rel, full, text, reason or f"edit {rel}")
         return Note(rel, text, sha_of(text))
 

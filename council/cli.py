@@ -332,6 +332,9 @@ def main(argv: list[str] | None = None) -> int:
         rate = "no feedback yet" if ls["helped_rate"] is None else f"helped {ls['helped_rate']:.0%}"
         print(f"skills now: {ls['established']} established, {ls['retired']} retired, {rate}")
         print(f"skills: {s['skills']['pointers']} pointers sent, {s['skills']['opened']} opened")
+        cohort = Learning(store).reuse()
+        print(f"first 30 days, other sessions: {cohort['eligible']} observed, "
+              f"{cohort['applied']} applied, {cohort['helped']} helpful")
         for r in ls["possible_repeats"]:
             print(f"possible repeat: {r['line']}  ~  {r['repeat_of']}")
     elif a.cmd == "import":

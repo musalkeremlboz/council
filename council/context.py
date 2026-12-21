@@ -194,7 +194,7 @@ def skills_index(learning: Learning, budget: int = INDEX_BUDGET) -> str:
 
 
 def lessons_block(learning: Learning, budget: int = LESSON_BUDGET) -> str:
-    """The live lessons, one ``- title — when`` line each while they fit, then a line naming the rest.
+    """The live lessons, one line with trigger, action and source each while they fit, then a line naming the rest.
 
     Lessons are never withdrawn. "" when there are none or anything fails: the start context is served anyway.
     """
@@ -203,8 +203,14 @@ def lessons_block(learning: Learning, budget: int = LESSON_BUDGET) -> str:
         rows = learning.lessons()
         if not rows:
             return ""
-        lines = [f"- {' '.join(f['title'].split())} — {' '.join(f['when'].split())[:POINTER_WHEN_CHARS].rstrip()}\n"
-                 for _, f in rows]
+        lines = []
+        for path, f in rows:
+            title = " ".join(f["title"].split())
+            when = " ".join(f["when"].split())[:POINTER_WHEN_CHARS].rstrip()
+            action = " ".join(f["steps"].split())
+            if len(action) > 160:
+                action = action[:159].rsplit(" ", 1)[0] + "…"
+            lines.append(f"- {title} — {when} · {action} ({path})\n")
         used, shown = len(heading), []
         for i, line in enumerate(lines):
             left = len(lines) - i - 1
