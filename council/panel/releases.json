@@ -30,6 +30,17 @@
   ],
   "versions": [
     {
+      "version": "0.5.3",
+      "state": "released",
+      "date": "22.12.2026",
+      "summary": "Bir yardımcı yeniden bağlandığında son adımını ve kaydedilen dosyayı görerek devam eder.",
+      "added": [
+        "Bekleme süresi dolduktan sonra da sunucuda sıra takibi",
+        "Kesintiden sonra teslim kaydını doğrulama ve yinelenen başlangıçları önleme",
+        "Atölye’de bekleyen, süresi dolan ve yeniden izin gerektiren görevler"
+      ]
+    },
+    {
       "version": "0.5.2",
       "state": "released",
       "date": "21.12.2026",

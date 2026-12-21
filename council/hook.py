@@ -458,6 +458,7 @@ def server_session(session_id: str, review: bool = False, read: list[str] | None
         skills = body.get("skills") or []
         handled = body.get("history")
         return {"last_log": float(last_log) if last_log else None,
+                **({"unfinished": body["unfinished"]} if isinstance(body.get("unfinished"), list) else {}),
                 "skills": [s for s in skills if isinstance(s, str)],
                 "history": handled if isinstance(handled, dict) else None}
     except Exception:
@@ -985,11 +986,22 @@ def stop_check(event: dict, session_info=server_session, reply=block_stop, histo
     if review_due:
         reviewed = max(i for i, _, _ in uses)
         parts.append(review_question(sid, [s for s in info.get("skills") or [] if isinstance(s, str)]))
+    unfinished = info.get("unfinished") or []
+    continuation = [r["job"] for r in unfinished if isinstance(r, dict)
+                    and r.get("status") in ("waiting", "review", "active")
+                    and re.fullmatch(r"[0-9a-f]{32}", str(r.get("job", "")))]
+    if continuation and state.get("continued") != continuation:
+        parts.append("COUNCIL has unfinished work in this session. Unless the user stopped or changed direction, "
+                     "call council_work recover for each job using the same session_id. Check last_write and "
+                     "checkpoint, resume while waiting, review changes before writing, and skip completed steps. "
+                     "Never replay external actions. Jobs: " + ", ".join(continuation))
     if not parts:
         return
     try:
         STATE.mkdir(parents=True, exist_ok=True)
         saved = {"line": reminded, "review_line": reviewed if review_due else review_line}
+        if continuation:
+            saved["continued"] = continuation
         state_file.write_text(json.dumps(saved))
     except OSError:
         pass
