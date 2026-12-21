@@ -95,9 +95,10 @@ def _ordinary(store: Store):
     Anything else in a skills folder is an ordinary note and is served like one.
     """
     skills = Learning(store).skills()
-    from .recall import Recall  # not at the top: recall imports learn, which this module also imports
+    from .recall import RECALL, Recall  # not at the top: recall imports learn, which this module also imports
     shown = Recall(store).filter()  # never raises: a broken registry withdraws nothing
-    return lambda p: p not in skills and not is_retired(p) and not history.is_history(p) and shown(p)
+    # The registry repeats the reasons for closing topics, including in its history.
+    return lambda p: p != RECALL and p not in skills and not is_retired(p) and not history.is_history(p) and shown(p)
 
 
 def _head(store: Store, hit: dict) -> str:

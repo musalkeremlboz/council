@@ -26,7 +26,7 @@ from starlette.staticfiles import StaticFiles
 
 from .. import oauth
 from . import text_tr, views
-from ..recall import Recall
+from ..recall import Covered, Recall, Unreadable
 from ..store import Conflict, Store, StoreError
 from ..store import now_local as store_now
 from .gate import SESSION_TTL, Gate
@@ -243,6 +243,10 @@ def build(data_dir, base_path: str = "/panel", service_url: str = "http://127.0.
 
         try:
             await run_in_threadpool(write)
+        except Covered as exc:
+            return JSONResponse({"error": "covered", "parent": exc.parent}, status_code=409)
+        except Unreadable:
+            return JSONResponse({"error": "unavailable"}, status_code=503)
         except Conflict:
             return JSONResponse({"error": "conflict"}, status_code=409)
         except StoreError:

@@ -121,3 +121,29 @@ def test_recall_conflict_says_try_again(tools, monkeypatch):
     monkeypatch.setattr(Store, "write", write)
     out = tools("council_recall", path="projects/eski/", action="retract", why="iş bitti")
     assert "try again" in out["error"] and "read it again" not in out["error"]
+
+
+def test_recall_tool_reports_blocking_parent(tools):
+    child = "projects/eski/not.md"
+    for path in ("projects/eski/", child):
+        tools("council_recall", path=path, action="retract", why="kapandı")
+    out = tools("council_recall", path=child, action="restore")
+    assert "projects/eski/" in out["error"] and "display" not in out
+    assert len(Recall(tools.store).entries()[0]) == 2
+
+
+def test_read_and_search_only_mark_the_recipe_in_a_withdrawn_folder(tools):
+    lesson = tools("council_skill", name="Beklemeyi unutma", project="eski", kind="lesson", **SK)["path"]
+    recipe = tools("council_skill", name="Servisi kur", project="eski", kind="recipe", **SK)["path"]
+    tools("council_recall", path="projects/eski/", action="retract", why="kapandı")
+    assert "recalled_from" not in tools("council_read", path=lesson)
+    assert "recalled_from" in tools("council_read", path=recipe)
+    hits = tools("council_search", query="bekleyince")["hits"]
+    marked = {h["path"]: "recalled_from" in h for h in hits}
+    assert not marked[lesson] and marked[recipe]
+
+
+def test_check_recall_reports_unreadable_registry(tools, capsys):
+    (tools.store.vault / "geri-cekilenler.md").write_bytes(b"\xff")
+    assert cli.run_check(tools.store, "recall", []) == 1
+    assert "UTF-8" in capsys.readouterr().out

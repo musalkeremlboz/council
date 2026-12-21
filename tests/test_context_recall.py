@@ -344,3 +344,45 @@ def test_cli_context_waits_for_the_dates(tmp_path, capsys):
     out = capsys.readouterr().out
     head = next(l for l in out.splitlines() if l.startswith("- projects/a/project.md"))
     assert head.endswith(" · " + now_local().strftime("%Y-%m-%d"))
+
+
+def test_registry_reason_only_appears_in_deliberate_search(store):
+    query = "ceviztasi"
+    r = Recall(store)
+    r.apply("retract", "projects/eski/", query)
+    for action in ("withdrawn", "restored"):
+        if action == "restored":
+            r.apply("restore", "projects/eski/")
+        assert any(h["path"] == RECALL for h in store.index.search(query))
+        for text in (bootstrap(store, query), relevant(store, query)):
+            assert RECALL not in text and query not in text
+
+
+def test_visible_note_after_more_than_200_withdrawn_sections(store):
+    query = "ceviztasi"
+    path = "projects/yeni/kitap.md"
+    note(store, "projects/eski/kitap.md", "".join(f"# Kayıt {i}\n{query}\n" for i in range(220)))
+    note(store, path, f"# Ek not\n{query}" + " başka" * 70)
+    r = Recall(store)
+    r.apply("retract", "projects/eski/", "kapandı")
+    assert store.index.search(query, prefix="projects/yeni/")[0]["path"] == path
+    assert [h["path"] for h in store.index.search(query, limit=1, where=r.filter())] == [path]
+    assert path in relevant(store, query, min_score=0)
+    assert path in bootstrap(store, query)
+
+
+def test_filtered_ranking_prefers_note_to_log_and_stops_at_limit(store):
+    query = "ceviztasi"
+    note(store, "log/2026-12.md", "# Günlük\nceviztasi\n")
+    note(store, "projects/yeni/not.md", "# Günlük\nceviztasi\n")
+    # Ensure the term has a nonzero rounded BM25 score.
+    note(store, "projects/yeni/baska.md", "".join(f"# Ek {i}\nbaşka\n" for i in range(5)))
+    seen = []
+
+    def visible(path):
+        seen.append(path)
+        return True
+
+    hits = store.index.search(query, limit=1, where=visible)
+    assert seen == ["projects/yeni/not.md"] and hits[0]["path"] == seen[0]
+    assert store.index.search(query, where=lambda path: False) == []

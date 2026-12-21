@@ -80,6 +80,8 @@
         s.data = { withdrawn: s.data.withdrawn.filter(function (e) { return e.path !== path; }), kept: s.data.kept,
           history: s.data.history, problems: s.data.problems };
         s.line = { text: P.fill(t.recall_done, { path: path }), bad: false };
+      } else if (answer.status === 409 && answer.data && answer.data.error === "covered") {
+        s.line = { text: P.fill(t.recall_covered, { path: answer.data.parent }), bad: true };
       } else if (answer.status === 400) {
         s.data = { withdrawn: s.data.withdrawn.filter(function (e) { return e.path !== path; }), kept: s.data.kept,
           history: s.data.history, problems: s.data.problems };

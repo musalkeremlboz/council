@@ -21,7 +21,7 @@ from .store import Conflict, Store, StoreError, now_local
 log = logging.getLogger("council.recall")
 
 RECALL = "geri-cekilenler.md"
-# Notes that are always pushed, whatever a line says: the fixed notes, this registry and the logs.
+# Registry entries cannot target the fixed notes, the registry itself or the logs.
 NEVER = frozenset({"core.md", "rules.md", "threads.md", "sessions.md", RECALL})
 NEVER_PREFIX = ("log/",)
 
@@ -96,11 +96,17 @@ def parse(text: str) -> tuple[list[Entry], list[Entry], list[str], list[str]]:
     """(withdrawn, kept, history lines, problems). Unreadable lines in the first two sections are problems."""
     sections: dict[str, list] = {WITHDRAWN: [], KEPT: [], HISTORY: []}
     problems: list[str] = []
+    headings = set()
+    seen = set()
     current = None
-    for raw in text.splitlines():
+    for raw in text.split("\n"):
         heading = _HEADING.match(raw)
         if heading:
             current = heading.group(1) if heading.group(1) in sections else None
+            if current in headings:
+                problems.append(raw.strip())
+            if current:
+                headings.add(current)
             continue
         line = raw.strip()
         if current is None or not line:
@@ -109,10 +115,11 @@ def parse(text: str) -> tuple[list[Entry], list[Entry], list[str], list[str]]:
             sections[HISTORY].append(line)
             continue
         m = _LINE.match(line)
-        if m and _valid(m.group(1)):
-            sections[current].append(Entry(m.group(1), m.group(2), m.group(3)))
-        else:
+        if not m or not _valid(m[1]) or _bad_target(m[1]) or (current, m[1]) in seen:
             problems.append(line)
+            continue
+        seen.add((current, m[1]))
+        sections[current].append(Entry(*m.groups()))
     return sections[WITHDRAWN], sections[KEPT], sections[HISTORY], problems
 
 
@@ -136,14 +143,19 @@ def _span(lines: list[str], name: str) -> tuple[int, int] | None:
     return start, end
 
 
-def _drop(lines: list[str], name: str, path: str) -> None:
-    """Remove the entry lines for ``path`` from a section; every other line stays as it is."""
-    span = _span(lines, name)
-    if span:
-        for i in range(span[1] - 1, span[0], -1):
-            m = _LINE.match(lines[i].strip())
-            if m and m.group(1) == path:
-                del lines[i]
+def _drop(lines: list[str], name: str, path: str) -> bool:
+    """Remove every matching row, even in repeated sections or for a now-disallowed wide target."""
+    inside = False
+    kept = []
+    for line in lines:
+        if heading := _HEADING.match(line):
+            inside = heading[1] == name
+        if inside and (entry := _LINE.match(line.strip())) and entry[1] == path:
+            continue
+        kept.append(line)
+    removed = len(kept) != len(lines)
+    lines[:] = kept
+    return removed
 
 
 def _add(lines: list[str], name: str, line: str) -> None:
@@ -171,6 +183,14 @@ def _edited(text: str, steps) -> str:
     while lines and not lines[-1].strip():
         lines.pop()
     return "\n".join(lines) + "\n"
+
+
+class Covered(StoreError):
+    """Restoring the requested note or folder would leave it withdrawn."""
+
+    def __init__(self, path: str, parent: str):
+        self.parent = parent
+        super().__init__(f"{path} is still withdrawn by {parent}. Restore {parent} first.")
 
 
 class Unreadable(StoreError):
@@ -204,6 +224,8 @@ class Recall:
             return self.store.read(RECALL)
         except UnicodeDecodeError as exc:
             raise Unreadable(f"{RECALL} is not valid UTF-8; fix or delete it") from exc
+        except OSError as exc:
+            raise Unreadable(f"cannot read {RECALL}") from exc
 
     def entries(self) -> tuple[list[Entry], list[Entry]]:
         """(withdrawn, kept), read once; ([], []) on any error, which is logged."""
@@ -222,10 +244,10 @@ class Recall:
             return self._parsed()[0][3]
         except Unreadable as exc:
             _warn_once(str(exc))
-            return []
+            return [str(exc)]
         except Exception:
             log.exception("recall registry unreadable")
-            return []
+            return [f"cannot read {RECALL}"]
 
     @staticmethod
     def _find(withdrawn, kept, path: str) -> Entry | None:
@@ -273,20 +295,28 @@ class Recall:
         self.store.resolve(path + "x.md" if path.endswith("/") else path)  # same path rules as every note
         day = now_local().strftime("%Y-%m-%d")
         text, sha = self._raw()
-        withdrawn, kept, _, _ = parse(text)
-        if action == "restore" and not any(e.path == path for e in withdrawn):
-            raise StoreError(f"{path} is not in the withdrawn list")
-        if action == "unkeep" and not any(e.path == path for e in kept):
-            raise StoreError(f"{path} is not marked permanent")
-        section = {"retract": WITHDRAWN, "restore": WITHDRAWN, "keep": KEPT, "unkeep": KEPT}[action]
-        steps = [lambda ls: _drop(ls, section, path)]
+        section = WITHDRAWN if action in ("retract", "restore") else KEPT
+
+        def remove(lines):
+            if not _drop(lines, section, path):
+                if action == "restore":
+                    raise StoreError(f"{path} is not in the withdrawn list")
+                if action == "unkeep":
+                    raise StoreError(f"{path} is not marked permanent")
+
+        steps = [remove]
         if action in NEEDS_WHY:
             steps.append(lambda ls: _add(ls, section, Entry(path, day, why).line()))
         steps.append(lambda ls: _add(ls, HISTORY, f"- {day} · {ACTIONS[action]} `{path}`"
                                      + (f": {why}" if why else "")))
+        edited = _edited(text, steps)
+        if action == "restore":
+            withdrawn, kept, _, _ = parse(edited)
+            if blocker := self._find(withdrawn, kept, path):
+                raise Covered(path, blocker.path)
         notes = self._covered(path)  # before the write: nothing after it may fail the call
         try:
-            note = self.store.write(RECALL, _edited(text, steps), sha, f"recall {action}: {path}")
+            note = self.store.write(RECALL, edited, sha, f"recall {action}: {path}")
         except Conflict as exc:
             raise Conflict(f"{RECALL} changed while this was being saved; try again") from exc
         display = learn.display_line(f"recall_{action}", path, learn.display_lang(why or path))

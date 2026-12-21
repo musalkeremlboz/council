@@ -266,7 +266,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         out = {}
         try:
             out["updated"] = store.updated(path)
-            if (w := (find or Recall(store).withdrawn)(path)) is not None:
+            if (w := (find or Recall(store).withdrawn)(path)) is not None and not learning.is_live_lesson(path):
                 out["recalled_from"] = f"{w.day} · {w.why}"
         except Exception:  # the answer is ready: a date is not worth failing it over
             logging.getLogger("council").exception("note date left out")

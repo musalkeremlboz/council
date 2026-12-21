@@ -69,7 +69,8 @@ def test_never_withdrawable_paths_are_ignored(store):
     r = Recall(store)
     assert r.withdrawn("core.md") is None and r.withdrawn(RECALL) is None
     assert r.withdrawn("log/2026-12.md") is None
-    assert r.withdrawn("projects/a/b.md") is not None
+    assert r.withdrawn("projects/a/b.md") is None
+    assert len(r.problems()) == 1 and "projects/" in r.problems()[0]
 
 
 def test_missing_registry_withdraws_nothing(store):
@@ -222,7 +223,8 @@ def test_non_utf8_registry_is_nothing_withdrawn_and_logs_once(store, caplog, mon
     r = Recall(store)
     with caplog.at_level("DEBUG", logger="council.recall"):
         for _ in range(4):
-            assert r.entries() == ([], []) and r.problems() == [] and r.withdrawn("projects/x/a.md") is None
+            assert r.entries() == ([], []) and r.withdrawn("projects/x/a.md") is None
+            assert "UTF-8" in r.problems()[0]
     assert len(caplog.records) == 1 and caplog.records[0].exc_info is None
     with pytest.raises(StoreError, match="UTF-8"):
         r.apply("retract", "projects/x/", "bitti")
@@ -234,9 +236,40 @@ def test_hand_written_wide_line_can_be_restored_and_unkept(store):
     store.write(RECALL, "# Geri çekilenler\n\n## Geri çekilen konular\n- `projects/` · 2026-12-20 · elle\n\n"
                         "## Kalıcı\n- `skills/` · 2026-12-20 · elle\n\n## Geçmiş\n")
     r = Recall(store)
+    assert r.entries() == ([], []) and len(r.problems()) == 2
     r.apply("restore", "projects/")
     r.apply("unkeep", "skills/")
+    assert r.problems() == []
     withdrawn, kept = r.entries()
     assert withdrawn == [] and kept == []
     with pytest.raises(StoreError):
         r.apply("retract", "projects/", "yine")
+
+
+@pytest.mark.parametrize("section,action,index", [("Geri çekilen konular", "restore", 0), ("Kalıcı", "unkeep", 1)])
+def test_duplicate_sections_reported_and_all_copies_removed(store, section, action, index):
+    row = "- `projects/a/` · 2026-12-20 · ilk"
+    other = "- `projects/b/` · 2026-12-20 · başka"
+    store.write(RECALL, f"## {section}\n{row}\n## Kendi notum\n{row}\n## {section}\n{other}\n{row}\n")
+    r = Recall(store)
+    assert f"## {section}" in r.problems() and row in r.problems()
+    assert [e.path for e in r.entries()[index]] == ["projects/a/", "projects/b/"]
+    r.apply(action, "projects/a/")
+    assert [e.path for e in r.entries()[index]] == ["projects/b/"]
+    assert store.read(RECALL).text.count(row) == 1
+    assert f"## Kendi notum\n{row}" in store.read(RECALL).text
+
+
+def test_restore_blocked_by_parent_changes_nothing(store):
+    r = Recall(store)
+    child, parent = "projects/eski/not.md", "projects/eski/"
+    for path in (child, parent):
+        r.apply("retract", path, "bitti")
+    before = store.read(RECALL)
+    with pytest.raises(StoreError, match="projects/eski/"):
+        r.apply("restore", child)
+    assert store.read(RECALL).sha == before.sha
+    r.apply("restore", parent)
+    assert r.withdrawn(child).path == child
+    r.apply("restore", child)
+    assert r.withdrawn(child) is None

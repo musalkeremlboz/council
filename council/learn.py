@@ -635,14 +635,18 @@ class Learning:
         for path in paths:
             canonical = self._canonical(path) if isinstance(path, str) else None
             if canonical is not None and canonical not in out and self.is_live_skill(canonical):
-                if not shown(canonical) and not self._is_lesson(canonical):
+                if not shown(canonical) and not self.is_live_lesson(canonical):
                     continue
                 out.append(canonical)
         return out
 
-    def _is_lesson(self, path: str) -> bool:
+    def is_live_lesson(self, path: str) -> bool:
+        """An ordinary note in a skills folder must not inherit the lesson exception."""
+        if not is_skill(path):
+            return False
         try:
-            return parse_skill(self.store.read(path).text)["kind"] == "lesson"
+            fields = as_skill(path, self.store.read(path).text)
+            return bool(fields and fields["status"] in LIVE and fields["kind"] == "lesson")
         except (StoreError, OSError, ValueError):
             return False
 

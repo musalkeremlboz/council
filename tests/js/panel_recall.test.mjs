@@ -26,7 +26,7 @@ function find(n, test) {
 function load(post) {
   const T = { recall_title: "Geri çekilenler", recall_lede: "lede", recall_notes: "{n} not", recall_since: "{date} den beri",
     recall_restore: "Geri getir", recall_restore_label: "{path} geri", recall_working: "…", recall_done: "Geri getirildi: {path}",
-    recall_failed: "olmadı", recall_gone: "yok", recall_empty: "Geri çekilmiş konu yok.", recall_kept_title: "Kalıcı",
+    recall_covered: "Önce {path}", recall_failed: "olmadı", recall_gone: "yok", recall_empty: "Geri çekilmiş konu yok.", recall_kept_title: "Kalıcı",
     recall_kept_lede: "k", recall_kept_none: "Kalıcı işaretli not yok.", recall_history_title: "h",
     recall_problems_title: "p", recall_problems_lede: "pl" };
   const Panel = { sections: {}, texts: T, el: node,
@@ -76,5 +76,16 @@ test("a failed restore keeps the row and says so quietly", async () => {
   buttons(root)[1].attrs.onclick();
   await flush();
   assert.match(texts(root.children[0]).join("|"), /olmadı/);
+  assert.equal(buttons(root).length, 2);
+});
+
+test("a covering folder is named and the blocked note stays listed", async () => {
+  const { section, root } = load(async () => ({ status: 409, data: { error: "covered", parent: "projects/a/" } }));
+  const data = JSON.parse(JSON.stringify(DATA));
+  data.withdrawn[1].path = "projects/a/b.md";
+  section.render(root, data);
+  buttons(root)[1].attrs.onclick();
+  await flush();
+  assert.ok(texts(root.children[0]).includes("Önce projects/a/"));
   assert.equal(buttons(root).length, 2);
 });

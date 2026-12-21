@@ -155,3 +155,27 @@ def test_the_shell_names_the_section_and_its_script(panel_signed_in):
     assert 'href="#geri-cekilenler"' in page and "Geri çekilenler" in page
     assert 'src="/panel/static/recall.js"' in page
     assert panel_signed_in.get("/panel/static/recall.js").status_code == 200
+
+
+def test_restore_reports_blocking_parent(panel_signed_in, seeded):
+    child = "projects/eski-bahce/plan.md"
+    store = Store(seeded)
+    try:
+        Recall(store).apply("retract", child, "kapandı")
+    finally:
+        store.index.db.close()
+    response = panel_signed_in.post(URL, json={"path": child}, headers=SAME)
+    assert response.status_code == 409
+    assert response.json() == {"error": "covered", "parent": "projects/eski-bahce/"}
+    assert len(lines(seeded)[0]) == 3
+
+
+def test_restore_unreadable_registry_is_not_a_missing_row(panel_signed_in, seeded):
+    store = Store(seeded)
+    try:
+        (store.vault / recall_mod.RECALL).write_bytes(b"\xff")
+    finally:
+        store.index.db.close()
+    response = panel_signed_in.post(URL, json={"path": "projects/tek-not.md"}, headers=SAME)
+    assert response.status_code == 503 and response.json() == {"error": "unavailable"}
+    assert panel_signed_in.get("/panel/api/recall").json()["problems"]
