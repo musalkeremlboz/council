@@ -546,3 +546,9 @@ def recall(data_dir, now: dt.datetime) -> dict:
             "history": history,
             "problems": registry.problems(),
         }
+
+
+def workshop(data_dir, now):
+    from ..workshop import Workshop
+    with _memory(data_dir) as store:
+        return Workshop(store).overview()

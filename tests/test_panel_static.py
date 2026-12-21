@@ -5,7 +5,7 @@ import re
 import tomllib
 from pathlib import Path
 
-SCRIPTS = ("theme.js", "panel.js", "schema.js", "today.js", "health.js", "notes.js", "map.js", "releases.js",
+SCRIPTS = ("workshop.js", "theme.js", "panel.js", "schema.js", "today.js", "health.js", "notes.js", "map.js", "releases.js",
            "recall.js", "settings.js")
 NEVER_IN_JS = ("innerHTML", "outerHTML", "document.write", "insertAdjacentHTML", "eval(", "new Function")
 
@@ -20,13 +20,13 @@ def test_the_page_loads_nothing_from_another_host_and_never_builds_html_from_dat
                     assert word not in text, (f.name, word)
 
 
-def test_fonts_and_scripts_are_served_and_the_shell_names_the_eight_sections(panel_signed_in):
+def test_fonts_and_scripts_are_served_and_the_shell_names_the_nine_sections(panel_signed_in):
     for name in ("panel.css", *SCRIPTS, "fonts/CouncilHalka.woff2"):
         assert panel_signed_in.get(f"/panel/static/{name}").status_code == 200, name
     assert panel_signed_in.get("/panel/static/fonts/yok-boyle-bir-dosya.woff2").status_code == 404
     page = panel_signed_in.get("/panel/").text
     assert all(w in page for w in ("Şema", "Bugün", "Sağlık", "Harita", "Notlar", "Güncellemeler", "Geri çekilenler", "Ayarlar"))
-    for fragment in ("#sema", "#bugun", "#saglik", "#harita", "#notlar", "#guncellemeler", "#geri-cekilenler", "#ayarlar"):
+    for fragment in ("#atolye", "#sema", "#bugun", "#saglik", "#harita", "#notlar", "#guncellemeler", "#geri-cekilenler", "#ayarlar"):
         assert f'href="{fragment}"' in page
     for name in SCRIPTS:
         assert f'src="/panel/static/{name}"' in page

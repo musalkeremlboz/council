@@ -103,9 +103,9 @@ def test_static_files_are_open_and_the_section_api_names_its_section(panel, pane
     assert panel.get("/panel/static/yok.css").status_code == 404
     health = panel_signed_in.get("/panel/api/health").json()
     assert set(health) == {"summary", "days", "runs", "missing", "similar", "memory"}
-    assert set(health["memory"]) == {"ok", "history", "last_commit", "index", "index_lag", "backup", "last_backup"}
+    assert set(health["memory"]) == {"ok", "history", "last_commit", "index", "index_lag", "backup", "last_backup", "state_backup"}
     assert panel_signed_in.get("/panel/api/nope").status_code == 404
-    assert SECTIONS == ("schema", "today", "health", "map", "notes", "releases", "recall", "settings")
+    assert SECTIONS == ("workshop", "schema", "today", "health", "map", "notes", "releases", "recall", "settings")
 
 
 def test_no_owner_password_gives_503_with_the_sentence(tmp_path):
