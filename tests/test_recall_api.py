@@ -22,14 +22,22 @@ def tools(tmp_path, monkeypatch):
     from council.workshop import Workshop
     shop = Workshop(store)
     shop.identify("codex", session_id="editor")
+    jobs = {}
     for project in ("eski", "yeni"):
         approve_scope(shop, "editor", project)
-        shop.work("start", "editor", project, ".", "Review recall")
+        jobs[project] = shop.work("start", "editor", project, ".", "Review recall")["job"]
 
     def call(_tool, **args):
         if _tool in ("council_write", "council_edit", "council_recall", "council_skill"):
             args.setdefault("session_id", "editor")
-        return json.loads(asyncio.run(mcp.call_tool(_tool, args)).content[0].text)
+        if _tool == "council_skill":
+            args.setdefault("job", jobs[args.get("project", "eski")])
+        result = json.loads(asyncio.run(mcp.call_tool(_tool, args)).content[0].text)
+        if _tool == "council_skill" and args.get("basis") == "requested":
+            assert result["reason"] == "owner_required"
+            shop.decide(result["decision"], "approved")
+            return json.loads(asyncio.run(mcp.call_tool(_tool, args)).content[0].text)
+        return result
 
     call.store = store
     return call

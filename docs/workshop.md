@@ -1,4 +1,4 @@
-# Yaşayan Atölye · 0.5.1
+# Yaşayan Atölye · 0.5.2
 
 Kurulumdan sonra `council workshop` çalıştırın. İlk açılışta sahip parolanızı belirleyin. Terminal açıkken [Atölye](http://127.0.0.1:8766/panel/) bu bilgisayarda çalışır. Hafıza hizmetine başka bir kapı seçtiyseniz `--service-port` ile belirtin. Sunucuda mevcut parola ve panel adresi geçerlidir.
 
@@ -48,9 +48,13 @@ Dosya işlerinde `finish`, oturumun değiştirdiği dosyanın son sürümünü k
 
 - **Normal akışta** `likely` ile birlikte `useful` veya `critical` gerekir. İlk uygun ihtiyaç gözlem olarak kalır. Ayrı bir görev ve oturumda aynı yönteme yeniden ihtiyaç duyulduğunda değerlendirmeyi tekrar yapın. İkinci kullanımda da koşullar sağlanırsa bir aday oluşur.
 - **Ciddi kayıp istisnasında** `basis=costly`, en az `possible` ve `critical` gerekir. `evidence` alanında somut sonucu açıklayın. Örneğin “Doğrulanmayan tek kopya bozuksa arşivi geri getiremeyiz.” Yalnızca “risk” yazmak yeterli değildir. Bu istisna ilk ihtiyaçta aday oluşturabilir.
-- **Kullanıcı açıkça saklanmasını istediyse** `basis=requested` kullanın ve talebi `evidence` alanında belirtin. Bu durumda otomatik değerlendirme şartı aranmaz. Benzer kayıt ve gizli bilgi kontrolleri devam eder.
+- **Kullanıcı açıkça saklanmasını istediyse** `basis=requested` kullanın ve talebi `evidence` alanında belirtin. Önce uygulama ve oturum bilgisiyle `council_context` çağırın. `owner_required` yanıtı kaydın beklediğini gösterir. Atölye’de yardımcıyı, yolu, önerilen içeriği ve gerekçeyi inceleyin. Onaydan sonra yardımcı aynı öneriyi aynı oturumda 24 saat içinde bir kez tekrar gönderebilir. Ret halinde tekrar denemeyin. Proje izni, benzer kayıt ve gizli bilgi kontrolleri devam eder.
 
 Eksik veya zayıf değerlendirme `deferred` ve gerekçesiyle döner. Bu durumda yeni gözlem oluşmaz. Kayıt yaptırmak için puanları yükseltmeyin. Eski istemciler de yeni alanları vermedikçe otomatik kayıt oluşturamaz. Mevcut bir beceriyi düzeltmek için `expected_sha` kullanabilirsiniz.
+
+### Beceri incelemesi
+
+Atölye’de dersler bölümünde dört öneride açılmayan veya son kaydından bu yana en az 30 gün geçtiği halde fayda bildirimi bulunmayan tarifler listelenir. Bu liste bilgi amaçlıdır ve dosyaları değiştirmez. Eski kayıtlarda ölçüm eksik olabilir. `council_read` ile açılış, `council_skill_feedback` ile uygulama (`applied`) ve sonuç (`helped`, `not_helped`, `wrong`) ayrı izlenir. Geri bildirimde kendi `job` kimliğinizi belirtin. Aynı görevde birden fazla yardımcının aynı yöndeki bildirimi bir kez sayılır.
 
 ### Aynı görevden öğrenme
 
@@ -84,13 +88,13 @@ Use `council project create NAME` for a new local workspace or `council project 
 
 Identify each session using `council_context`. Use `council_work` to reserve an area for 15 minutes, renew, resolve conflicts and finish. Check changed notes and external files before resuming. External editors rely on cooperation. These identities share owner access.
 
-Before proposing a new skill, check existing guidance. Give `reuse` (unlikely, possible, likely), `necessity` (low, useful, critical), `next_use` (a foreseeable task and why it will recur) and `benefit` (the loss or rework avoided). Use at least three distinct descriptive words and at most 300 characters per explanation. Automatic recording normally requires likely reuse and useful or critical impact on two independent tasks. A critical cost with concrete evidence and at least possible recurrence can qualify on first use. An explicit request to save requires evidence of that request. Missing or weak assessments count as zero observations.
+Before proposing a new skill, check existing guidance. Give `reuse` (unlikely, possible, likely), `necessity` (low, useful, critical), `next_use` (a foreseeable task and why it will recur) and `benefit` (the loss or rework avoided). Use at least three distinct descriptive words and at most 300 characters per explanation. Automatic recording normally requires likely reuse and useful or critical impact on two independent tasks. A critical cost with concrete evidence and at least possible recurrence can qualify on first use. For `basis=requested`, identify with `council_context`, describe the request in `evidence` and wait for owner approval in Workshop on `owner_required`. Retry the identical proposal in the same session once within 24 hours of approval. Respect a decline. Project permissions still apply. Missing or weak assessments count as zero observations.
 
 Use an unpredictable private session ID. On `approval_required`, match the request ID and exact path in Workshop. The owner can approve for 24 hours and revoke at any time, including with `council project approve ID` or `council project revoke ID`. Retry start after approval. Reads remain shared. The active scope covers MCP project writes, including flags, recall, rules and skills. Direct filesystem access and shared credentials remain under the owner's control.
 
 Delegate a single Markdown file via `council_work` with action `assign`, your job, target_app, area and purpose. Give the returned private session ID to that worker only. For OpenBot, send the session_id, job and area with the message. The worker inherits the task automatically for up to one hour. Revoking the parent permission revokes the worker's access. Supply expected_sha when editing. File jobs must change the assigned file. The optional required text must be newly added exactly once. Check the verified path and hash, then review the actual content. Directory jobs have no file receipt.
 
-Pass your own job to council_skill. Related jobs count as one use. Concurrent jobs with the same project and purpose are grouped automatically. A repeat requires a separate verified task in another session. Unlinked observations cannot establish independent use.
+Pass your own job to council_skill and council_skill_feedback. Report applied after actual use and the outcome separately. Equal outcomes on one shared task count once. Workshop lists recipes ignored on four suggestions or lacking positive feedback after 30 days for manual review. The list never changes files. Related jobs count as one use. Concurrent jobs with the same project and purpose are grouped automatically. A repeat requires a separate verified task in another session. Unlinked observations cannot establish independent use.
 
 On contention, `start`, `resume` and `recover` wait up to 15 seconds per call by default (set `wait_seconds` from 0 to 30). Keep calling `resume` with the same job on `waiting`. A live waiter gets 45 seconds of priority to review after release. Check changes and resume with the returned revision and your assessment. Only edit when active.
 

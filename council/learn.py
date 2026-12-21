@@ -283,14 +283,26 @@ def _closest_rule(text: str, lines: list[str]) -> str | None:
 def _similar_procedure(when, steps, fields):
     """Both the trigger and the action must agree. A shared title alone is weak evidence."""
     for new, old in ((when, fields["when"]), (steps, fields["steps"])):
+        if _normalized(new) == _normalized(old):
+            continue
         a, b = _stems(new), _stems(old)
-        if len(a & b) < 3 or len(a & b) < 0.8 * len(a | b):
+        if not a or not b:
+            return False
+        # Require support from both the shorter and the longer wording.
+        common = min(sum(_stem_hit(x, b) for x in a), sum(_stem_hit(x, a) for x in b))
+        if common < 3 or common < .8 * min(len(a), len(b)) or common < .6 * max(len(a), len(b)):
             return False
     return True
 
 
+def _normalized(text):
+    # Keep order, numbers and command arguments. Ignore list labels and prose punctuation.
+    text = re.sub(r"(?m)^[ \t]*(?:[0-9]+[.)]|[-*•])[ \t]+", "", text)
+    return " ".join(fold(text).split()).rstrip(" .!?")
+
+
 def _observation_key(path, kind, when, steps):
-    parts = [path.rsplit("/", 1)[0], kind, " ".join(fold(when).split()), " ".join(steps.split())]
+    parts = [path.rsplit("/", 1)[0], kind, _normalized(when), _normalized(steps)]
     return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
 
 
@@ -315,7 +327,7 @@ def _review_value(basis, evidence, assessment, when, steps):
         if len(value) > 300 or find_secret(value):
             raise StoreError(f"provide a short {field} without secrets (300 characters maximum)")
         assessment[field] = " ".join(value.split())
-    if basis == "requested":  # The owner has made the retention decision.
+    if basis == "requested":  # The authenticated owner must still approve this exact proposal.
         return None
     if not all(assessment.values()):
         return _defer("assessment_required", "Assess reuse and necessity. Give a concrete next_use and benefit.")
@@ -452,16 +464,15 @@ class Learning:
         with self.store._locked(".skill.lock"):
             return self.write_skill(*args, **kwargs, basis=basis, evidence=evidence)
 
-    def _independent(self, token, session, learned_from, project, job, path):
+    def _independent(self, token, session, learned_from, task, path):
         """Count work once even when several agents describe it differently."""
-        from .workshop import Workshop, key
+        from .workshop import key
 
         if not session.strip():
             return False
         with self.store._locked():
             if self.store.write_guard:
                 self.store.write_guard(path)
-            task = Workshop(self.store).learning_task(session.strip(), project, job)
             source = key(" ".join(fold(learned_from).split()).strip(" .!?"))
             sid = key(session.strip())
             state = self._load()
@@ -499,15 +510,19 @@ class Learning:
                 return {"similar": target, "notice": f"Already merged. Read {target} before proposing an edit."}
             else:
                 return _defer("archived", "This procedure was archived. Check current guidance first.")
-        trigger = " ".join(fold(when).split())
-        procedure = " ".join(steps.split())
+        return self._duplicate(path, kind, when, steps, distinct)
+
+    def _duplicate(self, path, kind, when, steps, distinct, *, editing=False):
+        folder = path.rsplit("/", 1)[0]
+        trigger, procedure = _normalized(when), _normalized(steps)
         for other, (_, fields) in self.skills().items():
+            if editing and other == path:
+                continue
             if fields["status"] not in LIVE or fields["kind"] != kind:
                 continue
             if kind == "recipe" and other.rsplit("/", 1)[0] != folder:
                 continue
-            same = (trigger == " ".join(fold(fields["when"]).split())
-                    and procedure == " ".join(fields["steps"].split()))
+            same = trigger == _normalized(fields["when"]) and procedure == _normalized(fields["steps"])
             if other == path or same or (not distinct and _similar_procedure(when, steps, fields)):
                 return {"similar": other, "notice": f"Read {other} before saving. Improve it with expected_sha "
                         "if this experience adds something. No new skill was written."}
@@ -548,7 +563,7 @@ class Learning:
         if secret:
             raise StoreError(f"refused: looks like a secret ({secret})")
 
-        token = ""
+        token = approval = task = ""
         assessment = dict(reuse=reuse, necessity=necessity, next_use=next_use, benefit=benefit)
         if basis is not None and not expected_sha:
             decision = self._consider(path, kind or "recipe", when, steps, basis, evidence, kind == "lesson" and new_lesson)
@@ -556,8 +571,11 @@ class Learning:
                 return decision
             if decision := _review_value(basis, evidence, assessment, when, steps):
                 return decision
+            if session.strip() or job:
+                from .workshop import Workshop
+                task = Workshop(self.store).learning_task(session, project, job)
             token = _observation_key(path, kind or "recipe", when, steps)
-            if basis == "repeat" and not self._independent(token, session, learned_from, project, job, path):
+            if basis == "repeat" and not self._independent(token, session, learned_from, task, path):
                 return _defer("first_use", "Wait for independent reuse in another session and task. Pass your job if available.")
 
         promoting = False  # a recipe revised into a lesson is a new lesson as far as repeats go
@@ -582,6 +600,9 @@ class Learning:
             old = parse_skill(before)
             status, source, revised = old["status"] or "candidate", old["source"] or stamp, stamp
             kind = kind or old["kind"]
+            if basis is not None and (kind, when, steps) != (old["kind"], old["when"], old["steps"]):
+                if match := self._duplicate(path, kind, when, steps, kind == "lesson" and new_lesson, editing=True):
+                    return match
         elif not kind and self.store.exists(retired_path) and not self.store.exists(path):
             try:
                 kind = parse_skill(self.store.read(retired_path).text)["kind"]  # a comeback keeps its kind
@@ -589,6 +610,16 @@ class Learning:
                 pass
         kind = kind or "recipe"
         text = render_skill(title, when, steps, learned_from, pitfalls, status, source, revised, kind)
+        if basis == "requested" and not expected_sha:
+            from .workshop import Workshop
+            preview = dict(name=title, kind=kind, when=when, steps=steps, learned_from=learned_from, pitfalls=pitfalls)
+            approval, status_code = Workshop(self.store).skill_permission(session, path, preview, evidence, task)
+            if status_code != "used":
+                declined = status_code == "declined"
+                result = _defer("owner_declined" if declined else "owner_required",
+                    "The owner declined this request." if declined else
+                    "Check the Workshop decision. Only after owner approval retry the identical proposal in this session.")
+                return dict(result, decision=approval, status=status_code)
         # Comeback: move the retired note to its live path first, then write over it, so a note exists throughout.
         retired_path_used: str | None = None
         if expected_sha:
@@ -605,6 +636,8 @@ class Learning:
                       "kind": "skill_edit" if edited else "skill_new", "path": path,
                       "session": session[:SESSION_KEY], "before": before, "retired_path": retired_path_used,
                       "after": note.sha, "undone": False,
+                      **({"approval": approval} if approval else {}),
+                      **({"task": task} if task else {}),
                       **({"basis": basis, "evidence": evidence} if basis and not edited else {}),
                       **({"assessment": assessment} if token and basis != "requested" else {})}, consumed=token)
         verb = "Revised" if edited else "Learned"
@@ -819,7 +852,7 @@ class Learning:
         except (StoreError, OSError, ValueError):
             return False
 
-    def feedback(self, name: str, outcome: str, session: str = "", project: str = "") -> dict:
+    def feedback(self, name: str, outcome: str, session: str = "", project: str = "", job: str = "") -> dict:
         """Record whether a skill helped; may promote it to established or retire it.
 
         ``name`` is the skill's path as the context and the review question show it (``project`` is
@@ -833,8 +866,11 @@ class Learning:
         if live is None or live[1]["status"] not in LIVE:
             raise StoreError(f"no live skill named {name!r} at {path}")
         key = session.strip()[:SESSION_KEY]
-        signal = self._evidence_key(key)
+        from .workshop import Workshop
         with self.store._locked():
+            scope = path.split("/")[1] if path.startswith("projects/") else ""
+            task = Workshop(self.store).learning_task(session, scope, job) if session or job else ""
+            signal = "task:" + task if task else self._evidence_key(key)
             if self.store.write_guard:
                 self.store.write_guard(path)
             state = self._load()
@@ -842,11 +878,15 @@ class Learning:
             birth = next((r for r in reversed(state.get("ledger", [])) if isinstance(r, dict)
                           and r.get("kind") == "skill_new" and r.get("path") == path and not r.get("undone")), {})
             # A creator can report a result, but cannot establish usefulness in a later session.
-            own = key and key == birth.get("session") and outcome == "helped"
+            own = outcome == "helped" and ((key and key == birth.get("session"))
+                                             or (task and task == birth.get("task")))
             bucket = "creator_helped" if own else "wrong_sessions" if outcome == "wrong" else outcome
             if not isinstance(entry.get(bucket), list):
                 entry[bucket] = []
-            if signal in entry[bucket]:
+            if signal in entry[bucket] or (key and any(
+                    isinstance(event, dict) and event.get("path") == path and event.get("outcome") == outcome
+                    and event.get("session") == key and (not birth or event.get("ts", "") >= birth.get("ts", ""))
+                    for event in state.get("feedback", []))):
                 return {"path": path, "status": live[1]["status"]}
             entry[bucket].append(signal)
             if outcome == "wrong":
@@ -855,7 +895,7 @@ class Learning:
             if not isinstance(events, list):
                 events = state["feedback"] = []
             events.append({"ts": now_local().isoformat(timespec="seconds"), "path": path,
-                           "outcome": outcome, "session": key})
+                           "outcome": outcome, "session": key, **({"task": task} if task else {})})
             self._save(state)
             verdict = self._verdict(entry)
         return self._settle(path, verdict)
@@ -1028,6 +1068,39 @@ class Learning:
             asked.append(now_local().isoformat(timespec="seconds"))
             self._save(state)
 
+    def review(self, skills=None, *, include_others=False) -> list[dict]:
+        """Read-only review queue. Lack of telemetry is never grounds for removal."""
+        state = self._load()
+        by_path = state.get("skills", {})
+        rows = []
+        if not isinstance(by_path, dict):
+            return rows
+        for path, (_, fields) in (self.skills() if skills is None else skills).items():
+            if fields["status"] not in LIVE or fields["kind"] != "recipe":
+                continue
+            entry = by_path.get(path, {})
+            if not isinstance(entry, dict):
+                continue
+            opened = entry.get("opened", "")
+            applied = len(entry["applied"]) if isinstance(entry.get("applied"), list) else 0
+            helped = len(entry["helped"]) if isinstance(entry.get("helped"), list) else 0
+            ignored = self._unopened(entry)
+            day = _LEAD_DATE.match(fields["revised"] or fields["source"])
+            try:
+                age = (now_local().date() - dt.date.fromisoformat(day.group())).days if day else None
+            except ValueError:
+                age = None
+            reason = ""
+            if ignored >= MUTE_AFTER:
+                reason = "muted"
+            elif not helped and age is not None and age >= 30:
+                reason = "unconfirmed" if applied else "unused" if opened else "unopened"
+            if not reason and not include_others:
+                continue
+            rows.append(dict(path=path, reason=reason, opened=opened, applied=applied,
+                             helped=helped, ignored=ignored, age=age))
+        return sorted(rows, key=lambda r: (-r["ignored"], -(r["age"] or 0), r["path"]))
+
     def reuse(self) -> dict:
         """First 30 days of observed skills with a full window and an identifiable origin session."""
         state = self._load()
@@ -1050,7 +1123,8 @@ class Learning:
             eligible += 1
             seen = set()
             for event in events.get(row.get("path"), []):
-                if event["session"] == row["session"]:
+                if (event["session"] == row["session"]
+                        or (row.get("task") and row["task"] == event.get("task"))):
                     continue
                 try:
                     if birth <= dt.datetime.fromisoformat(event["ts"]) < birth + window:
