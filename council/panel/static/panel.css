@@ -632,6 +632,8 @@ body:has(.ws) .ust .ikincil { border: 0; padding: 0; font-size: 13px; color: var
 .ws-lead { font: 400 19px/1.45 var(--metin); margin: 18px 0 36px; max-width: 25ch; }
 .ws-small { margin: 10px 0; }
 .ws-row { border-top: 1px solid var(--kil); padding: 12px 0 20px; }
+.ws-skill { overflow-wrap: anywhere; }
+.ws-skill span { white-space: pre-wrap; }
 .ws-row strong { font: 600 21px/1.25 var(--metin); }
 .ws-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .ws-actions button { font-size: 14px; padding: 9px 16px; }

@@ -461,6 +461,34 @@ class Workshop:
             state["decisions"][uid] = dict(request, id=uid, status="pending", at=time.time())
             return dict(state["decisions"][uid])
 
+    def skill_permission(self, session, path, preview, evidence, task):
+        """One owner decision for this exact request. Never run agent code on approval."""
+        with self.change() as state:
+            agent = self._session(state, session)
+            self.check_write(path, session)
+            now = time.time()
+            owner = key(session)
+            digest = hashlib.sha256(json.dumps([path, preview, evidence, task], sort_keys=True).encode()).hexdigest()
+            for row in reversed(list(state["decisions"].values())):
+                if (row.get("kind") != "skill" or row.get("owner") != owner
+                        or row.get("digest") != digest or row.get("agent") != agent):
+                    continue
+                if row["status"] == "approved":
+                    if row.get("until", 0) <= now:
+                        row.update(status="expired")
+                        break
+                    # Consume before writing. A failed write can never leave reusable authority.
+                    row.update(status="used", used=now)
+                    row.pop("preview", None)
+                elif row["status"] not in ("pending", "later", "declined"):
+                    break
+                return row["id"], row["status"]
+            uid = uuid.uuid4().hex
+            project = path.split("/")[1] if path.startswith("projects/") else ""
+            state["decisions"][uid] = dict(id=uid, kind="skill", status="pending", at=now, agent=agent,
+                owner=owner, project=project, purpose=path, why=evidence, digest=digest, preview=preview)
+            return uid, "pending"
+
     def decide(self, uid, action):
         """Only the authenticated owner's panel has this operation."""
         with self.change() as state:
@@ -483,7 +511,9 @@ class Workshop:
                 return dict(decision)
             if not decision or action not in ("approved", "later", "declined") or decision["status"] not in ("pending", "later"):
                 raise StoreError("decision no longer available")
-            if decision.get("kind") == "access" and action == "approved":
+            if decision.get("kind") == "skill" and action == "declined":
+                decision.pop("preview", None)
+            if decision.get("kind") in ("access", "skill") and action == "approved":
                 decision["until"] = time.time() + scope.DURATION
             decision.update(status=action, decided=time.time())
             return dict(decision)
@@ -512,6 +542,8 @@ class Workshop:
                 item["notes"].append(path)
         for job in [*jobs, *state["decisions"].values()]:
             project = job["project"]
+            if not project:
+                continue
             projects.setdefault(project, {"id":project, "notes":[], "recipes":0, "closed":False})
         lessons = dict(learning.lessons())
         for pid, item in projects.items():
@@ -519,9 +551,12 @@ class Workshop:
             item["lessons"] = [p for p, fields in lessons.items() if p.startswith(prefix)
                                or re.search(r"(?<![\w/-])" + re.escape(prefix), fields["learned_from"])]
         snapshot = self.store._backup_status() or {}
+        recipes = learning.review(skills, include_others=True)
         return {"projects": list(projects.values()), "agents": agents,
                 "jobs": [{k: j[k] for k in ("agent", "project", "area", "purpose", "expires")} for j in jobs],
                 "decisions": list(state["decisions"].values()), "lessons": list(lessons),
+                "review": [r for r in recipes if r["reason"]],
+                "other_recipes": [r for r in recipes if not r["reason"]],
                 "reuse": learning.reuse(), "muted": len(learning._muted()),
                 "state_backup": state_backup_status(snapshot), "vault_backup": snapshot.get("last_ok"),
                 "journal": [{k:v for k,v in e.items() if k != "profile"} for e in state["journal"][-20:]]}

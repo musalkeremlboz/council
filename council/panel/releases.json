@@ -30,6 +30,17 @@
   ],
   "versions": [
     {
+      "version": "0.5.2",
+      "state": "released",
+      "date": "21.12.2026",
+      "summary": "Beceri kaydı için verdiğin özel onayı ve kullanılmayan tarifleri Atölye’de inceleyebilirsin.",
+      "added": [
+        "Belirli oturuma ve içeriğe bağlı tek kullanımlık kayıt onayı",
+        "Ortak görevlerde yinelenen öneri ve geri bildirimlerin ayıklanması",
+        "Atölye’de açılma, uygulama ve fayda kayıtlarına göre gerekçeli inceleme listesi"
+      ]
+    },
+    {
       "version": "0.5.1",
       "state": "released",
       "date": "21.12.2026",

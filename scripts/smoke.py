@@ -45,8 +45,8 @@ async def main(base: str, token: str) -> None:
                 print("shared task deferred:", "deferred" in peer.content[0].text)
                 res = await call("council_skill", {**skill, "learned_from": "A second independent smoke run"})
                 print("unlinked work deferred:", "deferred" in res.content[0].text)
-                res = await call("council_skill", {**skill, "basis": "requested",
-                                                   "evidence": "Explicit temporary smoke test fixture"})
+                res = await call("council_skill", {**skill, "basis": "costly", "necessity": "critical",
+                                                   "evidence": "An undetected outage would interrupt every client"})
                 print("skill saved under skills/:", '"path":"skills/' in res.content[0].text.replace(" ", ""))
                 res = await call("council_skill", {**skill, "name": "smoke secret", "steps": "token ghp_" + "a" * 36})
                 print("secret refused:", "error" in res.content[0].text)

@@ -61,3 +61,29 @@ def test_panel_grant_and_revoke(studio, panel_signed_in):
     assert panel_signed_in.post(URL, json=data, headers=SAME).json()["status"] == "revoked"
     with pytest.raises(StoreError):
         studio.check_write("projects/atlas/plan.md", "owner-check")
+
+
+def test_owner_can_review_skill_before_approving(studio, panel_signed_in):
+    from council.learn import Learning
+    studio.identify("codex", session_id="skills")
+    l = Learning(studio.store)
+    args = dict(name="Check archive", when="Copying files", steps="Read the target.",
+                learned_from="Incomplete copy", session="skills", basis="requested", evidence="Save this")
+    pending = l.propose_skill(**args)
+    data = dict(id=pending["decision"], action="approved")
+    assert panel_signed_in.post(URL, json=data).status_code == 403
+    overview = panel_signed_in.get("/panel/api/workshop").json()
+    assert overview["decisions"][0]["preview"]["steps"] == args["steps"]
+    assert all(p["id"] for p in overview["projects"])
+    assert panel_signed_in.post(URL, json=data, headers=SAME).json()["status"] == "approved"
+    assert not l.skills()
+    made = l.propose_skill(**args)
+    assert made["status"] == "candidate"
+    before_review = panel_signed_in.get("/panel/api/workshop").json()
+    assert before_review["other_recipes"][0]["path"] == made["path"] and not before_review["review"]
+    for i in range(4):
+        l.note_pointed([made["path"]], str(i))
+    before = l.state_path.read_bytes()
+    review = panel_signed_in.get("/panel/api/workshop").json()["review"]
+    assert review[0]["path"] == made["path"] and review[0]["reason"] == "muted"
+    assert l.state_path.read_bytes() == before and studio.store.exists(made["path"])

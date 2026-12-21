@@ -132,6 +132,18 @@
       const buttons=[action(access?t.ws_grant:t.ws_approve,()=>send(s,r.id,"approved"),"ws-confirm"),
         r.status==="pending"?action(t.ws_later,()=>send(s,r.id,"later"),"ikincil"):null,
         action(t.ws_reject,()=>send(s,r.id,"declined"),"ikincil")];
+      if(r.kind==="skill") {
+        const preview=r.preview, expired=r.status==="approved" && r.until*1000<=Date.now();
+        return el("article",{class:"ws-row ws-skill"},[
+          small(t.ws_skill_request+" · "+name(r.agent)),el("strong",{},r.purpose),
+          preview?[small(preview.kind==="lesson"?t.ws_lesson:t.ws_recipe),el("strong",{},preview.name),
+            ...["when","steps","pitfalls","learned_from"].filter(k=>preview[k]).map(k=>
+              el("p",{},[small(t["ws_field_"+k]),el("span",{},preview[k])]))]:null,
+          small(t.ws_evidence),el("p",{},r.why),
+          waiting?small(t.ws_once):small(t["ws_"+(expired?"expired":r.status)]),
+          waiting?el("div",{class:"ws-actions"},buttons):null,
+          r.status==="approved" && !expired?small(new Date(r.until*1000).toLocaleString()):null]);
+      }
       if(access) {
         const open=r.status==="approved" && r.until*1000>Date.now();
         const state=r.status==="approved" && !open?"expired":r.status;
@@ -166,9 +178,17 @@
       section(t.ws_records),d.journal.slice().reverse().map(x=>el("p",{},name(x.agent)+" · "+x.text))];
     if(s.page==="projects") return [head(t.ws_benches),d.projects.length?d.projects.map(x=>
       action(pretty(x.id)+(x.closed?" · "+t.ws_archive:""),nav("project",x.id))):small(t.ws_no_projects),actionLink()];
+    const recipe=r=>el("div",{class:"ws-row"},[note(s,r.path),small(r.path),
+      r.reason?small(P.fill(t["ws_reason_"+r.reason],{n:r.ignored})):null,
+      small(P.fill(t.ws_signals,{o:r.opened?new Date(r.opened).toLocaleDateString():t.ws_no_record,
+        a:r.applied,h:r.helped}))]);
     if(s.page==="lessons") return [head(t.ws_lessons),d.lessons.length?d.lessons.map(x=>note(s,x)):small(t.ws_no_lessons),
       small(P.fill(t.ws_mute,{n:d.muted})),small(d.reuse.eligible?P.fill(t.ws_stats,{n:d.reuse.eligible,a:d.reuse.applied,h:d.reuse.helped}):t.ws_early),
-      small(t.ws_backup+" · "+t["ws_"+d.state_backup])];
+      small(t.ws_backup+" · "+t["ws_"+d.state_backup]),
+      section(t.ws_review),small(t.ws_review_info),
+      (d.review||[]).map(recipe),d.review?.length?null:small(t.ws_no_review),
+      d.other_recipes?.length?el("details",{},[el("summary",{},t.ws_other_recipes),
+        d.other_recipes.map(recipe)]):null];
     const now=new Date(), hour=now.getHours(), waiting=d.decisions.filter(r=>r.status==="pending");
     const earlier=d.decisions.filter(r=>r.status==="later"), history=d.decisions.filter(r=>!["pending","later"].includes(r.status));
     return [small(now.toLocaleDateString("tr-TR",{weekday:"long",day:"numeric",month:"long",year:"numeric"})),

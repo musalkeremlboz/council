@@ -361,16 +361,16 @@ def test_the_recent_notes_are_those_of_the_newest_message(leaky):
     assert m["recent"] == ["threads.md", "rules.md"]
 
 
-def test_releases_has_six_ring_parts_nine_versions_and_six_next_items():
+def test_releases_has_six_ring_parts_distinct_versions_and_six_next_items():
     r = views.releases()
     assert [p["n"] for p in r["ring"]] == [1, 2, 3, 4, 5, 6]
     assert r["ring"][0] == {"n": 1, "name": "Hafıza", "state": "full"}
     assert r["ring"][1] == {"n": 2, "name": "Kişisel gelişim", "state": "measured"}
     assert r["ring"][2] == {"n": 3, "name": "Model kademesi", "state": "measured"}
     assert all(p["state"] == "waiting" and "name" not in p for p in r["ring"][3:])
-    assert [v["version"] for v in r["versions"]] == ["0.5.1", "0.5.0", "0.4.2", "0.4.1", "0.4.0", "0.3.0", "0.2.2", "0.2.1", "0.2.0", "0.1.0"]
-    assert len({v["version"] for v in r["versions"]}) == 10
-    assert [v["state"] for v in r["versions"]] == ["released"] * 9 + ["first"]
+    assert [v["version"] for v in r["versions"]] == ["0.5.2", "0.5.1", "0.5.0", "0.4.2", "0.4.1", "0.4.0", "0.3.0", "0.2.2", "0.2.1", "0.2.0", "0.1.0"]
+    assert len({v["version"] for v in r["versions"]}) == len(r["versions"])
+    assert [v["state"] for v in r["versions"]] == ["released"] * (len(r["versions"]) - 1) + ["first"]
     assert all(v["summary"] and v["added"] for v in r["versions"])
     assert len(r["next"]) == 6
     assert all(n["title"] and n["text"] and n["waits_for"] for n in r["next"])
