@@ -101,6 +101,38 @@ def _ordinary(store: Store):
     return lambda p: p != RECALL and p not in skills and not is_retired(p) and not history.is_history(p) and shown(p)
 
 
+def _automatic_hits(store, query, limit):
+    """Treat an explicitly named project as a scope, leaving manual search unrestricted."""
+    if not query.strip():
+        return []
+    from .index import fold
+    words = re.findall(r"[a-z0-9]+", fold(query))
+    scope = ""
+    if any(w == "project" or w.startswith("proje") for w in words):
+        phrase = " " + " ".join(words) + " "
+        projects = {p.split("/")[1] for p in store.list("projects/") if p.count("/") >= 2}
+        named = {p: " ".join(re.findall(r"[a-z0-9]+", fold(p))) for p in projects}
+        named = {p:n for p,n in named.items() if n and " " + n + " " in phrase}
+        if len(named) == 1:
+            slug, name = next(iter(named.items()))
+            if re.search(rf" (?:{re.escape(name)} (?:proje[a-z]*|project)|project {re.escape(name)}) ", phrase):
+                scope = "projects/" + slug + "/"
+    args = dict(exclude=FIXED, content_only=True, where=_ordinary(store), exclude_prefix=history.HISTORY_DIR + "/")
+    if not scope:
+        return store.index.search(query, limit=limit, **args)
+    hits = store.index.search(query, prefix=scope, limit=limit * 3, **args)
+    # Prefer exact topical words in headings when scores are close. Keep the original score for the floor.
+    topic = {w for w in words if len(w) >= 5 and not w.startswith("proje")} - set(name.split())
+    def rank(hit):
+        heading = set(re.findall(r"[a-z0-9]+", fold(hit.get("heading", ""))))
+        return hit["score"] * (1.2 if topic & heading else 1)
+    if hits and store.index.size() >= MIN_SCORE_SECTIONS:
+        hits.sort(key=lambda h: (h["score"] >= MESSAGE_MIN_SCORE, rank(h)), reverse=True)
+    else:
+        hits.sort(key=rank, reverse=True)
+    return hits[:limit]
+
+
 def _head(store: Store, hit: dict) -> str:
     """``- path › heading · date`` of a matched note; the date is the day the note last changed."""
     head = f"- {hit['path']}" + (f" › {hit['heading']}" if hit["heading"] else "")
@@ -121,8 +153,7 @@ def relevant(store: Store, query: str, budget: int = MESSAGE_BUDGET, limit: int 
     ``min_score`` leaves out sections that match more weakly; by default MESSAGE_MIN_SCORE in a large memory.
     """
     query = current_request(query)
-    hits = store.index.search(query, limit=limit, exclude=FIXED, content_only=True,
-                              where=_ordinary(store), exclude_prefix=history.HISTORY_DIR + "/") if query.strip() else []
+    hits = _automatic_hits(store, query, limit)
     if trace is not None:
         trace.update(top=hits[0]["score"] if hits else None, shown=[])
     if min_score is None:
@@ -333,8 +364,7 @@ def bootstrap(store: Store, query: str = "", budget: int = START_BUDGET, cards: 
     if store.list(history.HISTORY_DIR + "/") and history.start_section(store, app):
         reserve = min(history.START_CHARS, budget // 4)
     query = current_request(query)
-    hits = store.index.search(query, limit=START_RELEVANT_LIMIT, exclude=FIXED, content_only=True,
-                              where=_ordinary(store), exclude_prefix=history.HISTORY_DIR + "/") if query else []
+    hits = _automatic_hits(store, query, START_RELEVANT_LIMIT)
     if hits and store.index.size() >= MIN_SCORE_SECTIONS:
         hits = [h for h in hits if h["score"] >= MESSAGE_MIN_SCORE]
     # Reserve space only for actual matches, leaving a quiet start unchanged.
