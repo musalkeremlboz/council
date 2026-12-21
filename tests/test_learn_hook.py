@@ -37,6 +37,7 @@ def test_review_is_asked_after_fifteen_tool_calls_and_only_once(tmp_path, monkey
     assert run(tmp_path, monkeypatch, capsys, ["Read"] * 14) == ""
     reason = run(tmp_path, monkeypatch, capsys, ["Read"] * 15)
     assert "council_skill" in reason and "council_rule" in reason and "never" in reason
+    assert all(field in reason for field in ("reuse", "necessity", "next_use", "benefit"))
     assert "session_id=s1" in reason
     assert run(tmp_path, monkeypatch, capsys, ["Read"] * 15) == ""           # same calls: not asked again
     assert run(tmp_path, monkeypatch, capsys, ["Read"] * 29) == ""           # 14 more: not yet

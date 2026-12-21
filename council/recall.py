@@ -292,7 +292,13 @@ class Recall:
             raise StoreError(f"{action} needs a reason: say why in `why`")
         if action in NEEDS_WHY and (bad := _bad_target(path)):  # a hand-written wide line can still be undone
             raise StoreError(bad)
-        self.store.resolve(path + "x.md" if path.endswith("/") else path)  # same path rules as every note
+        rel, _ = self.store.resolve(path + "x.md" if path.endswith("/") else path)
+        target = rel.rsplit("/", 1)[0] + "/" if path.endswith("/") else rel
+
+        def validate(_rel, _text):
+            if self.store.write_guard:
+                self.store.write_guard(target)
+
         day = now_local().strftime("%Y-%m-%d")
         text, sha = self._raw()
         section = WITHDRAWN if action in ("retract", "restore") else KEPT
@@ -316,7 +322,7 @@ class Recall:
                 raise Covered(path, blocker.path)
         notes = self._covered(path)  # before the write: nothing after it may fail the call
         try:
-            note = self.store.write(RECALL, edited, sha, f"recall {action}: {path}")
+            note = self.store.write(RECALL, edited, sha, f"recall {action}: {path}", validate=validate)
         except Conflict as exc:
             raise Conflict(f"{RECALL} changed while this was being saved; try again") from exc
         display = learn.display_line(f"recall_{action}", path, learn.display_lang(why or path))

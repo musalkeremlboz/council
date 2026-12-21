@@ -213,3 +213,16 @@ def leaky_panel(leaky):
     finally:
         client.close()
         app.state.gate.close()
+
+
+def approve_scope(shop, sid, project="atlas", area="."):
+    """Act as the owner, separately from a tool caller."""
+    from council import assignments
+    from council.workshop import key
+
+    with shop.change() as state:
+        agent = shop._session(state, sid)
+        if assignments.select(state, key(sid), agent, project, area, ""):
+            return
+        request = assignments.request(state, key(sid), agent, project, area, "test")
+    return shop.decide(request["id"], "approved")["id"]

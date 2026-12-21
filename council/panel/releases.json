@@ -30,6 +30,17 @@
   ],
   "versions": [
     {
+      "version": "0.5.1",
+      "state": "released",
+      "date": "21.12.2026",
+      "summary": "Proje yazma izinlerini denetleyebilir, devredilen dosyaların teslimini doğrulayabilirsin.",
+      "added": [
+        "Atölye üzerinden süreli proje izni ve devredilen görevleri de kapsayan iptal",
+        "Ortak işlerde sıra bekleme, kesinti sonrası devam ve dosya doğrulaması",
+        "Beceri önerilerinde bağımsız görev, tekrar ihtimali ve somut fayda denetimi"
+      ]
+    },
+    {
       "version": "0.5.0",
       "state": "released",
       "date": "21.12.2026",

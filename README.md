@@ -16,9 +16,9 @@ https://raw.githubusercontent.com/musalkeremlboz/council/main/INSTALL.md
 
 **[Kurulum](#kurulum)** · [Nasıl çalışır](#nasil-calisir) · [Yol haritası](#yol-haritasi) · [Desteklenen yardımcılar](#desteklenen-yardimcilar) · [Sık sorulanlar](#sik-sorulanlar) · [English](README.en.md)
 
-macOS · Linux · Windows &nbsp;|&nbsp; Python 3.11+ &nbsp;|&nbsp; sürüm 0.5.0 &nbsp;|&nbsp; [MIT lisansı](LICENSE)
+macOS · Linux · Windows &nbsp;|&nbsp; Python 3.11+ &nbsp;|&nbsp; sürüm 0.5.1 &nbsp;|&nbsp; [MIT lisansı](LICENSE)
 
-[Yaşayan Atölye, projeler ve 0.5.0 geçişi](docs/workshop.md) · [Şifreli durum yedeği](docs/state-backup.md)
+[Yaşayan Atölye, projeler ve 0.5.1 geçişi](docs/workshop.md) · [Şifreli durum yedeği](docs/state-backup.md)
 
 <br>
 
@@ -97,7 +97,7 @@ Bu iki özellik 0.3.0 ile gelir ve ölçülmeye devam ediyor; halkada adları ya
 | Araç | Ne yapar |
 |---|---|
 | `council_rule` | Bir düzeltmeni tarihli tek satır kural olarak kaydeder |
-| `council_skill` | Yeniden gerekecek bir yöntemi iş tarifi olarak kaydeder |
+| `council_skill` | [Tekrar kullanım ve fayda değerlendirmesinden](docs/workshop.md#yeni-beceri-kaydetme-kararı) geçen yöntemi aday beceri olarak kaydeder |
 | `council_skill_feedback` | Açılan tarifin işe yarayıp yaramadığını bildirir |
 | `council_unlearn` | Kaydedilen bir kuralı ya da tarifi geri alır |
 | `council_recall` | Kapanmış bir konunun notlarını sorulmadan getirilmekten çıkarır, geri getirir ya da kalıcı yapar |
@@ -384,7 +384,7 @@ Güncelleme yalnız bu deponun yayınlanmış sürümlerinden, şifreli bağlant
 - **[deploy/](deploy)**: Linux sunucu için örnek servis ve zamanlayıcı dosyaları
 - **[brand/](brand)**: logo dosyaları ve Council Halka yazı tipi
 
-COUNCIL 0.5.0 sürümündedir ve tek kişinin günlük kullanımında gelişiyor. Fikir olarak [Avenox Beyin](https://github.com/avenoxai/avenoxbeyin)'den esinlenmiştir. Kodun 800'den fazla testi var ve kurulum her değişiklikte Linux, macOS ve Windows'ta denenir: `pip install -e ".[dev]" && pytest`. Hata bildirimi ve öneri için [bir konu aç](https://github.com/musalkeremlboz/council/issues).
+COUNCIL 0.5.1 sürümündedir ve tek kişinin günlük kullanımında gelişiyor. Fikir olarak [Avenox Beyin](https://github.com/avenoxai/avenoxbeyin)'den esinlenmiştir. Kodun 800'den fazla testi var ve kurulum her değişiklikte Linux, macOS ve Windows'ta denenir: `pip install -e ".[dev]" && pytest`. Hata bildirimi ve öneri için [bir konu aç](https://github.com/musalkeremlboz/council/issues).
 
 <p align="center">
   <picture>

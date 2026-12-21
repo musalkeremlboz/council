@@ -6,7 +6,7 @@ import pytest
 
 from council import cli
 from council.recall import Recall
-from tests.conftest import built
+from tests.conftest import approve_scope, built
 
 NOTE = "# Eski iş\n\nTurnike kartı okumazsa kayıt tarihine bakılır.\n"
 SK = dict(when="Çalışan bir servisin üstüne yeniden kurulum yapılırken",
@@ -19,7 +19,16 @@ def tools(tmp_path, monkeypatch):
     app, store, mcp = built(tmp_path / "data", monkeypatch)
     store.write("projects/eski/not.md", NOTE)
 
+    from council.workshop import Workshop
+    shop = Workshop(store)
+    shop.identify("codex", session_id="editor")
+    for project in ("eski", "yeni"):
+        approve_scope(shop, "editor", project)
+        shop.work("start", "editor", project, ".", "Review recall")
+
     def call(_tool, **args):
+        if _tool in ("council_write", "council_edit", "council_recall", "council_skill"):
+            args.setdefault("session_id", "editor")
         return json.loads(asyncio.run(mcp.call_tool(_tool, args)).content[0].text)
 
     call.store = store
@@ -45,7 +54,7 @@ def test_write_inside_withdrawn_reopens(tools):
 
 
 def test_write_outside_does_not_say_reopened(tools):
-    r = tools("council_write", path="projects/yeni.md", content="# Yeni\n\nmerhaba\n")
+    r = tools("council_write", path="projects/yeni/not.md", content="# Yeni\n\nmerhaba\n")
     assert "reopened" not in r and "sha" in r
 
 

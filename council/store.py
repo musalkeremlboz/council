@@ -91,6 +91,7 @@ class Store:
         the search index is opened read-only and not synced. The data must already exist. Its write methods
         are not guarded; whoever freezes a store does not call them."""
         self.write_guard = None
+        self.after_write = None
         self._frozen = frozen
         self._dates: dict[str, str] = {}  # note path -> local day of its last commit, as of _dates_head
         self._dates_head, self._dates_ok, self._dates_building, self._dates_retry_at = "", False, False, 0.0
@@ -135,6 +136,8 @@ class Store:
         full = (self.vault / p).resolve()
         if self.vault not in full.parents:
             raise StoreError(f"path escapes the vault: {path!r}")
+        if full != self.vault / p or any(":" in part or part.endswith((" ", ".")) for part in p.parts):
+            raise StoreError("use the original note path without aliases")
         return str(p), full
 
     # ---------- locking / git ----------
@@ -488,6 +491,8 @@ class Store:
         """Create a note, or replace it when ``expected_sha`` matches the current version."""
         rel, full = self.resolve(path)
         with self._locked():
+            if self.write_guard:
+                self.write_guard(rel)
             if full.exists():
                 current = sha_of(full.read_text(encoding="utf-8"))
                 if not expected_sha:
@@ -507,6 +512,8 @@ class Store:
         if not edits:
             raise StoreError("no edits given")
         with self._locked():
+            if self.write_guard and self.write_guard(rel) and not expected_sha:
+                raise Conflict("project edits require expected_sha from council_read")
             if not full.is_file():
                 raise StoreError(f"note not found: {rel}")
             text = full.read_text(encoding="utf-8")
@@ -597,6 +604,8 @@ class Store:
         tmp.write_text(content, encoding="utf-8")
         os.replace(tmp, full)
         self._finish(message, rel, content)
+        if self.after_write:
+            self.after_write(rel, sha_of(content))
 
     # ---------- structured writes ----------
     def upsert_session(self, session_id: str, label: str, body: str) -> Note:

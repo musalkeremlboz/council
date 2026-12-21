@@ -1,11 +1,11 @@
-# Yaşayan Atölye · 0.5.0
+# Yaşayan Atölye · 0.5.1
 
 Kurulumdan sonra `council workshop` çalıştırın. İlk açılışta sahip parolanızı belirleyin. Terminal açıkken [Atölye](http://127.0.0.1:8766/panel/) bu bilgisayarda çalışır. Hafıza hizmetine başka bir kapı seçtiyseniz `--service-port` ile belirtin. Sunucuda mevcut parola ve panel adresi geçerlidir.
 
 - Proje adını seçerek notlarına ve bu işten çıkan derslere gidin. Bir notu açtığınızda Atlas bağlantıları görünür. Hafızadan geri çekilen konuların dosyaları korunur. Geri getirmek için geri çekilenler görünümünü kullanın.
 - Yardımcıyı seçerek işlerini ve deneyimlerini görün. Aynı görevi üstlenenler varsayılan olarak ortak deneyimi okur. Ayırdığınız yardımcı bundan sonra kendi geçmişini görür. Eski ortak kayıtlar ortak kalır. OpenBot yardımcıları ve Konsey üyeleri kalıcı adlarıyla ayrı çalışır.
 - Bekleyen işte onay, erteleme veya ret seçin. Yardımcı kararı kontrol eder. Panel sizin adınıza komut çalıştırmaz.
-- İlk ihtiyaç oturum kartında kalır. İkinci bağımsız ihtiyaçta benzer bir kayıt aranır. Doğrudan talebiniz veya maliyeti yüksek bir hata için gerekçeli istisna vardır. Tarif aynı işte, ders birden fazla işte kullanılır.
+- Yardımcı yeni bir beceri önermeden önce tekrar kullanım olasılığını ve sağlayacağı faydayı değerlendirir. Tek seferlik ayrıntılar oturum kartında kalır. Tarif aynı işte, ders birden fazla işte kullanılır.
 
 ## Projeler
 
@@ -19,9 +19,60 @@ council project list
 
 ## Yardımcılar
 
-Her konuşma ayrı bir `session_id` kullanır. `council_context` çağrısına `app`, gerekirse `role` ve `member` ekleyin. Deneyimi önemli bir kararın sonucu belli olduğunda `council_experience` ile yazın. Bu kimlikler aynı sahibin yardımcılarını düzenler. Uygulamalar ortak erişim yetkisine sahiptir.
+Her konuşma için ayrı ve tahmin edilemeyen bir `session_id` kullanın. Bu kimliği ortak notlara veya günlüklere yazmayın. `council_context` çağrısına `app`, gerekirse `role` ve `member` ekleyin. Deneyimi önemli bir kararın sonucu belli olduğunda `council_experience` ile yazın. Bu kimlikler aynı sahibin yardımcılarını düzenler. Uygulamalar ortak erişim yetkisine sahiptir.
 
-İşten önce `council_work` ile `start` yapın. Proje adı, göreli dosya veya dizin ve amacı belirtin. `.` tüm projeyi kapsar. Süre 15 dakika. Devam eden iş için `renew`, biten iş için `finish` kullanın. Beklerken başka alanda çalışabilirsiniz. `resume` ile değişen notları alın, kaynak dosyalardaki farkları ayrıca inceleyin. İş hâlâ geçerliyse dönen sürümü ve değerlendirmenizi vererek devam edin. Aksi halde `cancel` yapın.
+İşten önce `council_work` ile `start` yapın. Proje adı, göreli dosya veya dizin ve amacı belirtin. `.` tüm projeyi kapsar. Yalnızca `active` durumunda düzenleme yapın. 15 dakika dolmadan `renew` ile süreyi uzatın. İsterseniz son tamamlanan adımı kısa, gizli bilgi içermeyen bir `message` ile kaydedin. Biten iş için `finish` kullanın.
+
+### Projeye yazma izni
+
+İlk `start` isteği izin yoksa `approval_required` döndürür. Atölye'de istek kodunu, uygulamayı ve tam yolu kontrol edin. İzin 24 saat geçerlidir. Sunucudaki sahip hesabı aynı işlemi `council project approve İSTEK_KİMLİĞİ` ve `council project revoke İSTEK_KİMLİĞİ` ile yapabilir. Onaydan sonra aynı oturumda yeniden `start` çağırın. Yön değişikliği için verilen onay yazma izni sağlamaz.
+
+Proje notları, kurallar, beceriler, işaretler ve geri çekme işlemlerinde etkin alan kontrol edilir. Dosya düzenlerken okuduğunuz `sha` değerini `expected_sha` olarak verin. Ortak okuma devam eder. Bu kontrol aynı sahibin MCP oturumları arasında iş paylaşımını düzenler. Sunucu dosyalarına doğrudan erişimi, harici komutları ve ortak hesap anahtarlarını birbirinden ayırmaz.
+
+İş devri için `council_work(action="assign", session_id=…, job=…, target_app=…, area="docs/plan.md", purpose=…)` kullanın. Yeni oturum kimliğini yalnızca görevi alan yardımcıya verin. OpenBot için `council_agent_send` çağrısına kendi `session_id`, `job` ve `area` alanlarınızı ekleyin. Düz mesaj izin vermez. Alt görev tek dosyayla sınırlıdır ve en fazla bir saat sürer. Ana izin kaldırılırsa bağlı izinler de kalkar.
+
+Dosya işlerinde `finish`, oturumun değiştirdiği dosyanın son sürümünü kontrol edip `verified` içinde yol ve içerik özetini verir. İsteğe bağlı `required` metni dosyaya tam bir kez eklenmelidir. İçeriğin anlamını ayrıca kontrol edin. Dizin işlerinde dosya kanıtı üretilmez. OpenBot yanıtında `unverified` görürseniz teslimi kontrol edin.
+
+### Yeni beceri kaydetme kararı
+
+Önce mevcut notları kontrol edin. Bir sonraki somut kullanım ne olacak? Bu bilgiyi ayrıca saklamak hangi hatayı, kaybı veya tekrar çalışmayı önleyecek? Mevcut talimatlar yeterliyse ya da işlemi yeniden yapmak zaten kolaysa öneriyi atlayın.
+
+| `council_skill` alanı | Nasıl değerlendirilir? |
+|---|---|
+| `reuse` | Tekrar beklenmiyorsa `unlikely`, yalnızca olasıysa `possible`, düzenli bir iş veya planlanmış ihtiyaç varsa `likely`. |
+| `necessity` | Kolayca yeniden bulunabilen ayrıntı için `low`, anlamlı emek veya hata önleyen yöntem için `useful`, ciddi kaybı önleyen yöntem için `critical`. |
+| `next_use` | Sıradaki somut işi ve neden beklendiğini yazın. Örneğin “Her ay arşivi harici diske aktarıyoruz.” |
+| `benefit` | Kaydın mevcut bilgiye ne kattığını yazın. Örneğin “Kaynağı silmeden önce eksik kopyayı fark etmemizi sağlar.” |
+
+İki açıklamanın her birinde en az üç farklı açıklayıcı kelime kullanın. Her alan en fazla 300 karakter alır. Başlıkları, tetikleyiciyi veya adımları kopyalamayın. Gizli bilgi yazmayın. Başarılı otomatik kaydın değerlendirmesi özel öğrenme günlüğünde tutulur. Öneri ertelenirse gerekçeler saklanmaz.
+
+- **Normal akışta** `likely` ile birlikte `useful` veya `critical` gerekir. İlk uygun ihtiyaç gözlem olarak kalır. Ayrı bir görev ve oturumda aynı yönteme yeniden ihtiyaç duyulduğunda değerlendirmeyi tekrar yapın. İkinci kullanımda da koşullar sağlanırsa bir aday oluşur.
+- **Ciddi kayıp istisnasında** `basis=costly`, en az `possible` ve `critical` gerekir. `evidence` alanında somut sonucu açıklayın. Örneğin “Doğrulanmayan tek kopya bozuksa arşivi geri getiremeyiz.” Yalnızca “risk” yazmak yeterli değildir. Bu istisna ilk ihtiyaçta aday oluşturabilir.
+- **Kullanıcı açıkça saklanmasını istediyse** `basis=requested` kullanın ve talebi `evidence` alanında belirtin. Bu durumda otomatik değerlendirme şartı aranmaz. Benzer kayıt ve gizli bilgi kontrolleri devam eder.
+
+Eksik veya zayıf değerlendirme `deferred` ve gerekçesiyle döner. Bu durumda yeni gözlem oluşmaz. Kayıt yaptırmak için puanları yükseltmeyin. Eski istemciler de yeni alanları vermedikçe otomatik kayıt oluşturamaz. Mevcut bir beceriyi düzeltmek için `expected_sha` kullanabilirsiniz.
+
+### Aynı görevden öğrenme
+
+Bir yardımcı arşivi taşır, diğeri dosyaları doğrularsa iki yardımcı da aynı görev üzerinde çalışır. Bu görevden çıkan aynı yöntem bir kez gözlemlenir. Yöntem başka bir oturumdaki ayrı bir görevde tekrar kullanıldığında aday beceri kaydedilir.
+
+- Devredilen oturumlar ana işe otomatik bağlanır. Görevin kimliği tek başına yazma yetkisi vermez. Son 256 kapanış arasındaki tamamlanmış işler de kaynak gösterilebilir.
+- Ana iş belirtilmezse aynı projedeki eşzamanlı işler aynı amaçla açıldığında COUNCIL bunları birlikte sayar. Farklı amaçlarla bölünmüş işleri bağlamak için `parent_job` kullanın.
+- `council_skill` çağrısında kendi `job` kimliğinizi verin. Tek görev varsa COUNCIL bağlantıyı kendisi bulur. Birden çok görev eşleşirse hangi işin kaynak olduğunu belirtmeniz gerekir. Bekleyen, iptal edilen ve süresi dolan işler bağımsız kullanım kanıtı oluşturmaz.
+- Görev bağı doğrulanamayan öneriler bağımsız tekrar sayılmaz. Ayrı bir göreve bağlı yeni kanıt gerekir.
+
+### Sıra geldiğinde
+
+1. `start`, `resume` ve `recover` çakışma olduğunda varsayılan olarak 15 saniyeye kadar bekler. `wait_seconds` 0–30 arasında ayarlanabilir. Sıfır, beklemeden durum almak içindir. Başka bir alandaki işler bu sırada devam edebilir.
+2. Kilit kalkınca bekleyen çağrı otomatik olarak incelemeye geçer. Süre önce dolarsa `waiting` yanıtındaki `job` ile yeniden `resume` çağırın. Kullanıcıdan işi yeniden vermesini istemeyin. Sadece alan meşgul diye iptal etmeyin.
+3. `review` yanıtında `changed` listesindeki notları ve projedeki harici değişiklikleri kontrol edin. Liste `null` ise fark belirlenememiştir. İlgili dosyaları yeniden okuyun. Bekleyen çağrıya inceleme için 45 saniye öncelik tanınır. Ardından başkaları da alanı alabilir.
+4. İş hâlâ gerekiyorsa aynı `job`, `review=revision` ve değerlendirmenizi anlatan `message` ile `resume` çağırın. Sürüm değişirse incelemeyi tekrarlayın. İş gereksiz hâle geldiyse `cancel` yapın.
+
+### Bağlantı kesildiğinde
+
+Aynı `session_id` ve yardımcı kimliğiyle `council_context` çağırın. `unfinished` içinden iş kimliğini alıp `council_work(action="recover", job=…, session_id=…)` çağırın. Son ilerleme kaydı `checkpoint` alanındadır. Etkin bir işin süresi yenilenir. Süresi dolan iş tekrar incelemeden geçer. Başkası çalışıyorsa aynı bekleme akışı geçerlidir.
+
+Yanıtı kaybolan yazma işlemini tekrarlamadan önce güncel notu okuyun. Sonuç kaydedildiyse o adımı atlayın. Eksikse güncel `expected_sha` ile devam edin. Son 256 kapanış için aynı oturum ve iş kimliğiyle `recover` veya aynı `finish` ya da `cancel` isteği önceki sonucu döndürür. Yeni bir oturum eski oturumun işini devralamaz. COUNCIL kapatılmış bir yardımcıyı başlatmaz ve harici komutları yeniden yürütmez.
 
 `propose` ve `agree` uzlaşıyı kaydeder. Yön değişikliği için `ask` ile sahibine sorun, yanıtını `status` ile kontrol edin. Çakışma denetimi aynı sunucudaki MCP proje notu yazmalarına uygulanır. Harici dosya düzenleyicileri ve bağımsız depolar için yardımcıların bu protokole uyması gerekir.
 
@@ -32,3 +83,15 @@ Run `council workshop` after installation. Set your owner password on first laun
 Use `council project create NAME` for a new local workspace or `council project link NAME DIRECTORY` for an existing folder. Back up source files separately and link them again after migration. The encrypted state archive covers the workshop, learning and usage history alongside a specific vault commit. Keep its key separately.
 
 Identify each session using `council_context`. Use `council_work` to reserve an area for 15 minutes, renew, resolve conflicts and finish. Check changed notes and external files before resuming. External editors rely on cooperation. These identities share owner access.
+
+Before proposing a new skill, check existing guidance. Give `reuse` (unlikely, possible, likely), `necessity` (low, useful, critical), `next_use` (a foreseeable task and why it will recur) and `benefit` (the loss or rework avoided). Use at least three distinct descriptive words and at most 300 characters per explanation. Automatic recording normally requires likely reuse and useful or critical impact on two independent tasks. A critical cost with concrete evidence and at least possible recurrence can qualify on first use. An explicit request to save requires evidence of that request. Missing or weak assessments count as zero observations.
+
+Use an unpredictable private session ID. On `approval_required`, match the request ID and exact path in Workshop. The owner can approve for 24 hours and revoke at any time, including with `council project approve ID` or `council project revoke ID`. Retry start after approval. Reads remain shared. The active scope covers MCP project writes, including flags, recall, rules and skills. Direct filesystem access and shared credentials remain under the owner's control.
+
+Delegate a single Markdown file via `council_work` with action `assign`, your job, target_app, area and purpose. Give the returned private session ID to that worker only. For OpenBot, send the session_id, job and area with the message. The worker inherits the task automatically for up to one hour. Revoking the parent permission revokes the worker's access. Supply expected_sha when editing. File jobs must change the assigned file. The optional required text must be newly added exactly once. Check the verified path and hash, then review the actual content. Directory jobs have no file receipt.
+
+Pass your own job to council_skill. Related jobs count as one use. Concurrent jobs with the same project and purpose are grouped automatically. A repeat requires a separate verified task in another session. Unlinked observations cannot establish independent use.
+
+On contention, `start`, `resume` and `recover` wait up to 15 seconds per call by default (set `wait_seconds` from 0 to 30). Keep calling `resume` with the same job on `waiting`. A live waiter gets 45 seconds of priority to review after release. Check changes and resume with the returned revision and your assessment. Only edit when active.
+
+Save progress with an optional `renew` message. Reconnect with the same identity and session ID, find your job in `unfinished` and call `recover`. Check the checkpoint and read current files before retrying a step. Expired jobs require review. For the last 256 closures, repeating the same finish or cancel returns the previous outcome. Closed clients must reconnect. COUNCIL does not launch clients or replay external actions.

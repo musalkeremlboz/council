@@ -213,7 +213,7 @@ def test_context_tool_gives_the_time_and_a_session_id_of_its_own():
     from council.server import own_stamp
 
     a, b = own_stamp(), own_stamp()
-    m = re.match(r"COUNCIL now=\d{4}-\d\d-\d\d \d\d:\d\d [+-]\d{4}\. .*yours is ([0-9a-f]{8}):", a)
+    m = re.match(r"COUNCIL now=\d{4}-\d\d-\d\d \d\d:\d\d [+-]\d{4}\. .*yours is ([0-9a-f]{32}):", a)
     assert m, a
     assert m.group(1) not in b  # each call hands out another id
 

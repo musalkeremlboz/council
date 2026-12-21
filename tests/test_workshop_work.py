@@ -3,7 +3,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from conftest import built
+from conftest import approve_scope, built
 from council.store import Store, StoreError
 from council.workshop import Workshop, APPS, PRIVATE
 
@@ -13,6 +13,8 @@ def shop(tmp_path):
     w = Workshop(Store(tmp_path))
     w.identify("codex", session_id="one")
     w.identify("claude-code", session_id="two")
+    for sid in ("one", "two"):
+        approve_scope(w, sid)
     return w
 
 
@@ -20,6 +22,7 @@ def test_personas_follow_roles_and_individuals(shop):
     profiles = [shop.identify(app) for app in APPS if app not in PRIVATE]
     assert len({x["agent"] for x in profiles}) == 7
     assert {x["profile"] for x in profiles} == {"role/assistant"}
+    shop.work("start", "one", "atlas", ".", "Observe")
     shop.experience("one", "atlas", "ölç", "kayma", "düzeldi", "geç bakıldı")
     w = Workshop(shop.store)
     assert w.identify("gemini")["experience"][0]["mistake"] == "geç bakıldı"
@@ -84,6 +87,8 @@ def test_end_to_end_mcp(tmp_path, monkeypatch):
         return text if tool == "context" else json.loads(text)
 
     assert "role/assistant" in call("context", "one", app="codex")
+    approve_scope(Workshop(store), "one")
+    job = call("work", "one", action="start", project="atlas", purpose="Check")
     call("experience", "one", project="atlas", stance="Koruduk", reason="Önemli", outcome="Bitti")
     assert "Koruduk" in call("context", "two", app="gemini")
     ask = call("work", "one", action="ask", project="atlas", purpose="Yeni yön", message="İstek")
@@ -97,4 +102,7 @@ def test_end_to_end_mcp(tmp_path, monkeypatch):
     assert "error" in call("rule", "two", project="atlas", text="X")
     assert "sha" in call("write", "one", path=path, content="X")
     call("work", "one", action="finish", job=job["job"])
+    assert "error" in call("write", "two", path="projects/atlas/other.md", content="X")
+    approve_scope(Workshop(store), "two")
+    call("work", "two", action="start", project="atlas", purpose="Check")
     assert "sha" in call("write", "two", path="projects/atlas/other.md", content="X")

@@ -104,6 +104,12 @@ class Flags:
         The same note and section flagged again replaces the earlier flag. Flags that no longer cover any
         unchanged section are dropped from the file here.
         """
+        with self.store._locked():
+            if self.store.write_guard:
+                self.store.write_guard(self.store.resolve(path)[0])
+            return self._set(path, section, kind, why, session)
+
+    def _set(self, path, section, kind, why, session):
         kind = (kind or "").strip().lower()
         if kind not in (*KINDS, "clear"):
             raise StoreError("kind must be wrong, stale or clear")
