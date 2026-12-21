@@ -220,6 +220,29 @@ _DATED = re.compile(r"^- \d{4}-\d{2}-\d{2}")
 _STEM = re.compile(r'"([^"]+)"\*')
 
 
+# A statement that something works often introduces a *different* request. Only trim
+# a completed clause when a substantial request follows it. Explicit search stays literal.
+_RESOLVED = re.compile(
+    r"\b(?:sorunsuz|cozuldu|halle(?:ttim|dildi)|duzeldi|hata yok|sorun yok|bozuk bir sey yok|"
+    r"sorun da cikmadi|duzgun.{0,40}calisiyor|works? (?:well|fine|perfectly)|"
+    r"(?:is|looks?) (?:fine|good|resolved|fixed|sorted)|no (?:issues?|problems?)|"
+    r"without (?:a miss|issues?)|(?:not|nobody\S*) [^.?!]{0,32}broken|"
+    r"in (?:good|decent) shape|not looking to|happy with)\b"
+)
+
+
+def current_request(query: str) -> str:
+    folded = fold(query)
+    start = 0
+    for match in _RESOLVED.finditer(folded):
+        boundary = re.search(r"[.;!](?=\s)|,?\s+(?:ama|ancak|but|instead|simdi)\s+", folded[match.end():])
+        if boundary:
+            after = match.end() + boundary.end()
+            if len(query[after:].split()) >= 4:
+                start = after
+    return query[start:].strip()
+
+
 def _stems(text: str) -> set[str]:
     """The content stems search would use for ``text`` (filler words dropped)."""
     return set(_STEM.findall(build_query(text, content_only=True)))
@@ -777,7 +800,7 @@ class Learning:
         rows.sort(key=lambda r: self._rank(r[1])[0], reverse=True)
         return rows
 
-    def index(self, budget: int = INDEX_BUDGET, reserve: int = 0) -> tuple[list[str], int]:
+    def index(self, budget: int = INDEX_BUDGET, reserve: int = 0, query: str | None = None) -> tuple[list[str], int]:
         """Paths of live recipes to list, in order, and how many are left out (lessons have their own section;
         recipes of a withdrawn topic are neither listed nor counted).
 
@@ -788,11 +811,18 @@ class Learning:
         from .recall import Recall  # not at the top: recall imports this module
         shown = Recall(self.store).filter()
         rows = []
+        muted = self._muted() if query is not None else set()
+        terms = set(re.findall(r"[a-z0-9]+", fold(current_request(query or ""))))
         for path, (_, f) in self.skills().items():
             if f["status"] not in LIVE or f["kind"] == "lesson" or not INDEXABLE.fullmatch(path) or not shown(path):
                 continue
+            if path in muted:
+                continue
+            project = path.split("/")[1] if path.startswith("projects/") else ""
+            if terms and project and not set(project.split("-")).issubset(terms):
+                continue
             established, day = self._rank(f)
-            rows.append((established, day, path))
+            rows.append(((bool(terms and project), established), day, path))
         rows.sort(key=lambda r: r[2])  # stable sorts, least important key first
         rows.sort(key=lambda r: r[1], reverse=True)
         rows.sort(key=lambda r: r[0], reverse=True)
@@ -817,7 +847,11 @@ class Learning:
         different words in its title or When line and a score of MIN_SCORE: the body alone, where
         any long message finds some of its words, never brings a skill up.
         """
-        words = _words(_stems(query))
+        request = current_request(query)
+        words = _words(_stems(request))
+        # Trimming background must not turn a weak overlap into a strong match.
+        # Count the original message and the remaining request equally for length.
+        length = len(words) if request == query.strip() else (len(words) + len(_words(_stems(query)))) / 2
         if not words:
             return []
         from .recall import Recall  # not at the top: recall imports this module
@@ -846,7 +880,7 @@ class Learning:
                     in_head += 1
                 elif any(_stem_hit(s, body[path]) for s in word):
                     total += rare
-            score = total / math.sqrt(len(words))
+            score = total / math.sqrt(length)
             if in_head >= MIN_HEAD_WORDS and score >= MIN_SCORE:
                 out.append({"path": path, "title": fields["title"], "status": fields["status"],
                             "kind": fields["kind"], "text": text, "score": round(score, 3)})

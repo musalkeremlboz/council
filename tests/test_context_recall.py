@@ -387,3 +387,26 @@ def test_filtered_ranking_prefers_note_to_log_and_stops_at_limit(store):
     hits = store.index.search(query, limit=1, where=visible)
     assert seen == ["projects/yeni/not.md"] and hits[0]["path"] == seen[0]
     assert store.index.search(query, where=lambda path: False) == []
+
+
+def test_first_question_has_room_when_fixed_notes_are_full(store):
+    for path in ("core.md", "rules.md", "threads.md"):
+        lines = "".join(f"### Dosya {i}\n" + "bilgi " * 44 + "\n" for i in range(40))
+        store.write(path, lines, store.read(path).sha)
+    note(store, "projects/kilit/plan.md", "# Kilit\nAmetist taşı")
+    text = bootstrap(store, "ametist taşı")
+    assert "projects/kilit/plan.md" in text and not text.rstrip().endswith("[Relevant notes]")
+    assert "[Relevant notes]" not in bootstrap(store, "kuvars kristali")
+    assert len(text) <= 9000
+
+
+def test_start_index_matches_project_and_respects_mute(store):
+    l = Learning(store)
+    x = l.write_skill("Süreyi ölç", "Çizim yapılırken", STEPS, FROM, project="atlas")["path"]
+    y = l.write_skill("Süreyi ölç", "Çizim yapılırken", STEPS, FROM, project="kuzey")["path"]
+    text = skills_start(l, query="Atlas projesini gözden geçir")
+    assert x in text and y not in text
+    for i in range(4):
+        l.note_pointed([x], session=str(i))
+    assert x not in skills_start(l, query="Atlas projesini gözden geçir")
+    assert x in store.list()

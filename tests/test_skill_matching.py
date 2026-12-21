@@ -91,7 +91,6 @@ def test_long_on_topic_messages_keep_their_skill(long_learning):
     hits = sum(any(m["title"] == c["expect"] for m in long_learning.match(c["message"])) for c in LONG["on_topic"])
     assert hits / len(LONG["on_topic"]) >= 0.65, f"{hits}/{len(LONG['on_topic'])}"
 
-@pytest.mark.xfail(reason="words tell the subject, not what is asked: measured 8/14 (2026-11-21)", strict=False)
 def test_long_messages_on_a_skills_subject_but_asking_something_else_get_no_skill(long_learning):
     shown = sum(bool(long_learning.match(m)) for m in LONG["off_topic_neighbour"])
     assert shown / len(LONG["off_topic_neighbour"]) <= 0.20, f"{shown}/{len(LONG['off_topic_neighbour'])}"
@@ -114,3 +113,10 @@ def test_words_found_only_in_the_body_do_not_bring_a_skill_up(tmp_path):
                    learned_from="Filigran çıktıda kalmıştı.")
     assert L.match("yazıcı sürücüsü filigran kenar boşluğu") == []
     assert len(L.match("aylık raporu pdf olarak dışa aktar")) == 1
+
+
+def test_past_success_is_not_the_new_request(tmp_path):
+    l = Learning(Store(tmp_path))
+    l.write_skill("Arşiv aktarım hatası", "Arşiv aktarım hatası veriyor", "Disk alanına bak", "Taşıma kesildi")
+    assert l.match("Arşiv aktarım hatası veriyor, yardım eder misin?")
+    assert not l.match("Arşiv aktarım hatası çözüldü. Şimdi bir alışveriş listesi hazırlar mısın?")
