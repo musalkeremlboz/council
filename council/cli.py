@@ -55,6 +55,8 @@ def main(argv: list[str] | None = None) -> int:
 
     project = sub.add_parser("project", help="register a working folder without copying its contents")
     actions = project.add_subparsers(dest="action", required=True)
+    for verb in ("approve", "revoke"):
+        actions.add_parser(verb).add_argument("request_id")
     actions.add_parser("list")
     actions.add_parser("create").add_argument("name")
     link = actions.add_parser("link")
@@ -287,7 +289,14 @@ def main(argv: list[str] | None = None) -> int:
         from .store import StoreError
         store = Store(data, readonly=True)
         try:
-            result = projects(store, a.action, getattr(a, "name", ""), getattr(a, "folder", None))
+            if a.action in ("approve", "revoke"):
+                from .workshop import Workshop
+                workshop = Workshop(store)
+                if workshop.load()["decisions"].get(a.request_id, {}).get("kind") != "access":
+                    raise StoreError("unknown project access request")
+                result = workshop.decide(a.request_id, "approved" if a.action == "approve" else "revoke")
+            else:
+                result = projects(store, a.action, getattr(a, "name", ""), getattr(a, "folder", None))
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
         except (OSError, ValueError, StoreError) as e:

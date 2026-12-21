@@ -135,12 +135,27 @@ def check_learning(command):
     assert not missing, f"learning tools missing: {missing}"
 
     proposal = dict(name="Blog backup", learned_from="install check",
+                     reuse="likely", necessity="useful", next_use="Weekly blog backups are scheduled.",
+                     benefit="Keeps the last working dump available after a failed migration.",
                      when="The user asks for a backup of the blog database",
                      steps="1. Dump the database to a dated file.\n2. Keep the last seven dumps.")
+    def assigned(sid, purpose):
+        mcp.tool("council_context", app="codex", session_id=sid)
+        args = dict(action="start", session_id=sid, project="blog", area="backup", purpose=purpose)
+        request = mcp.tool("council_work", **args)
+        assert request["status"] == "approval_required"
+        assert council("project", "approve", request["request"]).returncode == 0
+        return mcp.tool("council_work", **args)["job"]
+
+    original = assigned("ci-first", "First backup")
     for _ in range(2):
         first = mcp.tool("council_skill", session_id="ci-first", **proposal)
         assert first.get("deferred") and "path" not in first, "a single session created a skill"
-    skill = mcp.tool("council_skill", session_id="ci", **proposal)
+    assert mcp.tool("council_skill", session_id="ci-peer", **proposal).get("deferred")
+    mcp.tool("council_work", session_id="ci-first", action="finish", job=original)
+    second = assigned("ci", "A later backup")
+    skill = mcp.tool("council_skill", session_id="ci", **{**proposal, "learned_from": "second blog backup"})
+    mcp.tool("council_work", session_id="ci", action="finish", job=second)
     path = skill["path"]
     assert (HOME / ".council" / "vault" / path).exists(), "the skill was not written"
     line = '◉ COUNCIL · Skill learned · Blog backup · candidate · say "undo" to take it back'

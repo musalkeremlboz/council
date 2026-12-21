@@ -9,7 +9,8 @@ from council import cli, flags
 from council.context import bootstrap, relevant
 from council.flags import FLAGS_FILE, Flags
 from council.store import MIRROR_DIR, MIRRORED, StoreError
-from tests.conftest import built
+from tests.conftest import approve_scope, built
+from council.workshop import Workshop
 
 NOTE = ("# Havuz\n\nGenel bilgi.\n\n## Vardiya\n\nVardiya sabah yedide başlar.\n\n"
         "## Turnike\n\nTurnike kartı okumazsa kayıt tarihine bakılır.\n")
@@ -21,7 +22,14 @@ def tools(tmp_path, monkeypatch):
     store.write("projects/ornek/havuz.md", NOTE)
     store.write("projects/ornek/diger.md", "# Diğer\n\nVardiya listesi panoda asılı.\n")
 
+    shop = Workshop(store)
+    shop.identify("codex", session_id="reviewer")
+    approve_scope(shop, "reviewer", "ornek")
+    shop.work("start", "reviewer", "ornek", ".", "Review notes")
+
     def call(name, **args):
+        if name == "council_flag":
+            args.setdefault("session_id", "reviewer")
         return json.loads(asyncio.run(mcp.call_tool(name, args)).content[0].text)
 
     call.store = store

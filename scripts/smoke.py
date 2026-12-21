@@ -36,10 +36,17 @@ async def main(base: str, token: str) -> None:
                 print("path escape refused:", "error" in res.content[0].text)
                 call = lambda name, args: s.call_tool(name, args)
                 skill = dict(name="smoke check", when="Running the smoke script", steps="1. Run it\n2. Read the lines",
+                             reuse="likely", necessity="useful", next_use="Check every release before deployment.",
+                             benefit="Catch broken memory connections before updating clients.",
                              learned_from="Written by scripts/smoke.py", session_id="smoke-session")
                 first = await call("council_skill", {**skill, "session_id": "smoke-first"})
                 print("skill deferred on first use:", "deferred" in first.content[0].text)
-                res = await call("council_skill", skill)
+                peer = await call("council_skill", {**skill, "session_id": "smoke-peer"})
+                print("shared task deferred:", "deferred" in peer.content[0].text)
+                res = await call("council_skill", {**skill, "learned_from": "A second independent smoke run"})
+                print("unlinked work deferred:", "deferred" in res.content[0].text)
+                res = await call("council_skill", {**skill, "basis": "requested",
+                                                   "evidence": "Explicit temporary smoke test fixture"})
                 print("skill saved under skills/:", '"path":"skills/' in res.content[0].text.replace(" ", ""))
                 res = await call("council_skill", {**skill, "name": "smoke secret", "steps": "token ghp_" + "a" * 36})
                 print("secret refused:", "error" in res.content[0].text)

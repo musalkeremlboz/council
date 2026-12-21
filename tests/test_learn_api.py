@@ -249,6 +249,8 @@ def test_tool_docstrings_speak_of_opened_skills_and_naming_the_work(tmp_path, mo
     assert "a skill you opened" in doc["council_skill_feedback"] and "shown" not in doc["council_skill_feedback"]
     assert ("The name should name the work itself, most important words first (the first 60 characters become "
             "the path agents choose by)") in doc["council_skill"]
+    assert "likely reuse AND useful or critical impact" in doc["council_skill"]
+    assert all(name in doc["council_skill"] for name in ("next_use", "benefit", "necessity", "evidence"))
 
 
 def _ask(c, q, sid="s"):

@@ -289,6 +289,57 @@ def _similar_procedure(when, steps, fields):
     return True
 
 
+def _observation_key(path, kind, when, steps):
+    parts = [path.rsplit("/", 1)[0], kind, " ".join(fold(when).split()), " ".join(steps.split())]
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
+
+
+def _defer(reason, advice):
+    return {"deferred": True, "reason": reason,
+            "notice": f"No skill saved. {advice} Keep one-off details in council_session."}
+
+
+_RATING_WORDS = frozenset("likely possible useful critical important necessary very risk risky high "
+                          "olasi muhtemel gerekli faydali kritik onemli cok riskli yuksek".split())
+
+
+def _review_value(basis, evidence, assessment, when, steps):
+    """Check future utility before recording even the first observation. No guesses for old clients."""
+    reuse, need = assessment["reuse"], assessment["necessity"]
+    if reuse not in ("", "unlikely", "possible", "likely"):
+        raise StoreError("reuse must be unlikely, possible or likely")
+    if need not in ("", "low", "useful", "critical"):
+        raise StoreError("necessity must be low, useful or critical")
+    for field in ("next_use", "benefit"):
+        value = assessment[field]
+        if len(value) > 300 or find_secret(value):
+            raise StoreError(f"provide a short {field} without secrets (300 characters maximum)")
+        assessment[field] = " ".join(value.split())
+    if basis == "requested":  # The owner has made the retention decision.
+        return None
+    if not all(assessment.values()):
+        return _defer("assessment_required", "Assess reuse and necessity. Give a concrete next_use and benefit.")
+    if reuse == "unlikely" or need == "low":
+        return _defer("low_value", "Do not save unlikely or trivial work.")
+    if basis == "repeat" and reuse != "likely":
+        return _defer("uncertain_reuse", "Wait for evidence of likely future use.")
+
+    # Reject labels, repeated filler and copied fields. The agent must still judge the actual facts.
+    def words(text):
+        return set(re.findall(r"[^\W_]+", fold(text))) - _RATING_WORDS
+
+    future, benefit = words(assessment["next_use"]), words(assessment["benefit"])
+    existing = (words(when), words(steps))
+    if (min(len(future), len(benefit)) < 3 or future == benefit
+            or future in existing or benefit in existing):
+        return _defer("weak_rationale", "Explain what makes another use foreseeable and what the note would prevent.")
+    if basis == "costly":
+        cost = words(evidence)
+        if need != "critical" or len(cost) < 3 or cost in (*existing, future):
+            return _defer("insufficient_cost", "Reserve costly for critical harm. Describe the concrete loss in evidence.")
+    return None
+
+
 def _closest_lesson(text: str, lessons: list[tuple[str, dict]]) -> str | None:
     """Path of the live lesson most like ``text`` (a title and When line) when it is similar enough to be a repeat.
 
@@ -385,13 +436,15 @@ class Learning:
         if not ok:
             shutil.copyfile(self.state_path, self.state_path.with_name(f"{STATE_FILE}.bad"))
 
-    def _record(self, entry: dict) -> None:
+    def _record(self, entry: dict, *, consumed="") -> None:
         with self.store._locked():
             state = self._load()
             ledger = state.get("ledger")
             if not isinstance(ledger, list):
                 ledger = state["ledger"] = []
             ledger.append(entry)
+            if consumed and isinstance(state.get("observations"), dict):
+                state["observations"].pop(consumed, None)
             self._save(state)
 
     def propose_skill(self, *args, basis="repeat", evidence="", **kwargs):
@@ -399,14 +452,53 @@ class Learning:
         with self.store._locked(".skill.lock"):
             return self.write_skill(*args, **kwargs, basis=basis, evidence=evidence)
 
-    def _consider(self, path, kind, when, steps, session, basis, evidence, distinct):
+    def _independent(self, token, session, learned_from, project, job, path):
+        """Count work once even when several agents describe it differently."""
+        from .workshop import Workshop, key
+
+        if not session.strip():
+            return False
+        with self.store._locked():
+            if self.store.write_guard:
+                self.store.write_guard(path)
+            task = Workshop(self.store).learning_task(session.strip(), project, job)
+            source = key(" ".join(fold(learned_from).split()).strip(" .!?"))
+            sid = key(session.strip())
+            state = self._load()
+            signals = state.setdefault("observations", {})
+            first = signals.get(token)
+            if isinstance(first, dict) and first.get("session") and first.get("source"):
+                if first.get("task"):
+                    # A missing job must not let a peer bypass a known assignment.
+                    return bool(task and task != first["task"] and sid != first["session"])
+                if not task:
+                    return False
+            # Seed a verifiable origin in place of legacy session-only or untracked evidence.
+            # A deferred experience stays in the session card. Store only identifiers here.
+            signals[token] = dict(session=sid, task=task, source=source)
+            self._save(state)
+            return False
+
+    def _consider(self, path, kind, when, steps, basis, evidence, distinct):
         if basis not in ("repeat", "requested", "costly"):
             raise StoreError("basis must be repeat, requested or costly")
         if basis != "repeat" and not evidence.strip():
             raise StoreError("describe the user's request or the specific cost of another failure in evidence")
         if len(evidence) > 400 or find_secret(evidence):
             raise StoreError("provide short evidence without secrets")
+        # The archive remains byte-identical. Its routing table is private learning
+        # state, like feedback. Never promote an archived copy back over a merge.
         folder = path.rsplit("/", 1)[0]
+        routes = self._load().get("skill_redirects")
+        if isinstance(routes, dict) and path in routes and not self.store.exists(path):
+            target = routes[path]
+            if target is None and basis == "requested":
+                pass  # An explicit request can restore a standalone retirement.
+            elif (isinstance(target, str) and target.rsplit("/", 1)[0] in (folder, "skills")
+                  and self.live_among([target]) == [target]):
+                return {"similar": target, "notice": f"Already merged. Read {target} before proposing an edit."}
+            else:
+                return _defer("archived", "This procedure was archived. Check current guidance first.")
         trigger = " ".join(fold(when).split())
         procedure = " ".join(steps.split())
         for other, (_, fields) in self.skills().items():
@@ -419,27 +511,12 @@ class Learning:
             if other == path or same or (not distinct and _similar_procedure(when, steps, fields)):
                 return {"similar": other, "notice": f"Read {other} before saving. Improve it with expected_sha "
                         "if this experience adds something. No new skill was written."}
-        if basis != "repeat":
-            return None
-        # Keep only a scoped fingerprint and a session key. The experience belongs in the session card.
-        token = hashlib.sha256(json.dumps([folder, kind, trigger, procedure]).encode()).hexdigest()
-        sid = session.strip()[:SESSION_KEY]
-        if sid:
-            with self.store._locked():
-                state = self._load()
-                signals = state.setdefault("observations", {})
-                first = signals.get(token)
-                if first and first != sid:
-                    return None
-                if not first:
-                    signals[token] = sid
-                    self._save(state)
-        return {"deferred": True, "notice": "Keep this in council_session. No skill saved. Reconsider only "
-                "if another session independently needs it. Pass session_id on each occurrence."}
+        return None
 
     def write_skill(self, name: str, when: str, steps: str, learned_from: str, pitfalls: str = "",
                     project: str = "", expected_sha: str = "", session: str = "", kind: str = "",
-                    new_lesson: bool = False, *, basis: str | None = None, evidence: str = "") -> dict:
+                    new_lesson: bool = False, *, basis: str | None = None, evidence: str = "", job: str = "",
+                    reuse: str = "", necessity: str = "", next_use: str = "", benefit: str = "") -> dict:
         """Create a candidate skill, or revise one (status, source and kind stay) when ``expected_sha`` matches.
 
         ``kind`` is recipe or lesson; empty keeps the kind of the note being revised, recipe on creation.
@@ -471,11 +548,17 @@ class Learning:
         if secret:
             raise StoreError(f"refused: looks like a secret ({secret})")
 
+        token = ""
+        assessment = dict(reuse=reuse, necessity=necessity, next_use=next_use, benefit=benefit)
         if basis is not None and not expected_sha:
-            decision = self._consider(path, kind or "recipe", when, steps, session, basis, evidence,
-                                      kind == "lesson" and new_lesson)
+            decision = self._consider(path, kind or "recipe", when, steps, basis, evidence, kind == "lesson" and new_lesson)
             if decision:
                 return decision
+            if decision := _review_value(basis, evidence, assessment, when, steps):
+                return decision
+            token = _observation_key(path, kind or "recipe", when, steps)
+            if basis == "repeat" and not self._independent(token, session, learned_from, project, job, path):
+                return _defer("first_use", "Wait for independent reuse in another session and task. Pass your job if available.")
 
         promoting = False  # a recipe revised into a lesson is a new lesson as far as repeats go
         if kind == "lesson" and expected_sha and not new_lesson:
@@ -494,6 +577,8 @@ class Learning:
         status, source, revised = "candidate", stamp, ""
         if expected_sha:
             before = self.store.read(path).text  # missing note -> StoreError
+            if basis is not None and not as_skill(path, before):
+                raise StoreError("expected_sha can only revise an existing skill")
             old = parse_skill(before)
             status, source, revised = old["status"] or "candidate", old["source"] or stamp, stamp
             kind = kind or old["kind"]
@@ -520,7 +605,8 @@ class Learning:
                       "kind": "skill_edit" if edited else "skill_new", "path": path,
                       "session": session[:SESSION_KEY], "before": before, "retired_path": retired_path_used,
                       "after": note.sha, "undone": False,
-                      **({"basis": basis, "evidence": evidence} if basis and not edited else {})})
+                      **({"basis": basis, "evidence": evidence} if basis and not edited else {}),
+                      **({"assessment": assessment} if token and basis != "requested" else {})}, consumed=token)
         verb = "Revised" if edited else "Learned"
         display = display_line(f"{what}_{'edit' if edited else 'new'}" if what == "lesson"
                                else "skill_edit" if edited else "skill_new", title,
@@ -749,6 +835,8 @@ class Learning:
         key = session.strip()[:SESSION_KEY]
         signal = self._evidence_key(key)
         with self.store._locked():
+            if self.store.write_guard:
+                self.store.write_guard(path)
             state = self._load()
             entry = self._skill_state(state, path)
             birth = next((r for r in reversed(state.get("ledger", [])) if isinstance(r, dict)

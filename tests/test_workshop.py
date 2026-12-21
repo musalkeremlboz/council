@@ -46,3 +46,18 @@ def test_owner_decisions_are_idempotent_and_durable(studio, panel_signed_in):
     assert Workshop(studio.store).overview()["decisions"][0]["status"] == "approved"
     with pytest.raises(StoreError):
         studio.ask(agent, "atlas", "Değiştir", "password=Example12345678")
+
+
+def test_panel_grant_and_revoke(studio, panel_signed_in):
+    studio.identify("codex", session_id="owner-check")
+    args = ("start", "owner-check", "atlas", "plan.md", "Update plan")
+    req = studio.work(*args)
+    data = dict(id=req["request"], action="approved")
+    assert panel_signed_in.post(URL, json=data).status_code == 403
+    assert panel_signed_in.post(URL, json=data, headers=SAME).json()["status"] == "approved"
+    assert studio.work(*args)["status"] == "active"
+    studio.check_write("projects/atlas/plan.md", "owner-check")
+    data["action"] = "revoke"
+    assert panel_signed_in.post(URL, json=data, headers=SAME).json()["status"] == "revoked"
+    with pytest.raises(StoreError):
+        studio.check_write("projects/atlas/plan.md", "owner-check")

@@ -128,9 +128,20 @@
     const work=j=>el("div",{class:"ws-row"},[small(name(j.agent)+" / "+pretty(j.project)),el("p",{},j.purpose),small(j.area)]);
     const decision=r=>{
       const waiting=["pending","later"].includes(r.status);
-      const buttons=[action(t.ws_approve,()=>send(s,r.id,"approved"),"ws-confirm"),
+      const access=r.kind==="access", agent=d.agents.find(x=>x.id===r.agent);
+      const buttons=[action(access?t.ws_grant:t.ws_approve,()=>send(s,r.id,"approved"),"ws-confirm"),
         r.status==="pending"?action(t.ws_later,()=>send(s,r.id,"later"),"ikincil"):null,
         action(t.ws_reject,()=>send(s,r.id,"declined"),"ikincil")];
+      if(access) {
+        const open=r.status==="approved" && r.until*1000>Date.now();
+        const state=r.status==="approved" && !open?"expired":r.status;
+        return el("article",{class:"ws-row"},[small(t.ws_access+" · "+(agent?.app||"")+" / "+name(r.agent)),
+          el("strong",{dir:"ltr"},"projects/"+r.project+"/"+r.area),small(r.id.slice(0,8)),
+          el("p",{},r.purpose),waiting?small(t.ws_limit):small(t["ws_"+state]),
+          waiting?el("div",{class:"ws-actions"},buttons):null,
+          open?small(new Date(r.until*1000).toLocaleString()):null,
+          open?action(t.ws_revoke,()=>send(s,r.id,"revoke"),"ikincil"):null]);
+      }
       return el("article",{class:"ws-row"},[small(name(r.agent)+" / "+pretty(r.project)),el("strong",{},r.purpose),
         el("p",{},r.why), waiting ? el("div",{class:"ws-actions"},buttons):small(t["ws_"+r.status]),
         waiting?small(t.ws_request):null]);

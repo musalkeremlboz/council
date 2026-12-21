@@ -16,7 +16,7 @@ https://raw.githubusercontent.com/musalkeremlboz/council/main/INSTALL.md
 
 **[Setup](#setup)** · [How it works](#how-it-works) · [Roadmap](#roadmap) · [Supported agents](#supported-agents) · [Questions](#questions) · [Türkçe](README.md)
 
-macOS · Linux · Windows &nbsp;|&nbsp; Python 3.11+ &nbsp;|&nbsp; version 0.5.0 &nbsp;|&nbsp; [MIT license](LICENSE)
+macOS · Linux · Windows &nbsp;|&nbsp; Python 3.11+ &nbsp;|&nbsp; version 0.5.1 &nbsp;|&nbsp; [MIT license](LICENSE)
 
 [Workshop and projects](docs/workshop.md#english) · [State recovery](docs/state-backup.md)
 
@@ -97,7 +97,7 @@ Both arrive with 0.3.0 and are still being measured; their names are on the ring
 | Tool | What it does |
 |---|---|
 | `council_rule` | Saves a correction of yours as one dated rule line |
-| `council_skill` | Saves a procedure that will be needed again as a recipe |
+| `council_skill` | Saves a candidate after [assessing future use and benefit](docs/workshop.md#english) |
 | `council_skill_feedback` | Says whether an opened recipe helped |
 | `council_unlearn` | Undoes a saved rule or recipe |
 | `council_recall` | Withdraws a closed topic's notes from what is brought up unasked, restores them, or marks them permanent |
@@ -384,7 +384,7 @@ Updates are installed only from this repository's published releases, over an en
 - **[deploy/](deploy)**: example service and timer files for a Linux server
 - **[brand/](brand)**: logo files and the Council Halka typeface
 
-COUNCIL is at version 0.5.0 and grows through one person's daily use. Its idea was inspired by [Avenox Beyin](https://github.com/avenoxai/avenoxbeyin). The code has more than 800 tests, and setup is tried on Linux, macOS and Windows with every change: `pip install -e ".[dev]" && pytest`. To report a bug or suggest something, [open an issue](https://github.com/musalkeremlboz/council/issues).
+COUNCIL is at version 0.5.1 and grows through one person's daily use. Its idea was inspired by [Avenox Beyin](https://github.com/avenoxai/avenoxbeyin). The code has more than 800 tests, and setup is tried on Linux, macOS and Windows with every change: `pip install -e ".[dev]" && pytest`. To report a bug or suggest something, [open an issue](https://github.com/musalkeremlboz/council/issues).
 
 <p align="center">
   <picture>
