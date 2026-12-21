@@ -90,6 +90,7 @@ class Store:
         ``frozen`` writes nothing at all: no folder is created, no git command runs, nothing is seeded and
         the search index is opened read-only and not synced. The data must already exist. Its write methods
         are not guarded; whoever freezes a store does not call them."""
+        self.write_guard = None
         self._frozen = frozen
         self._dates: dict[str, str] = {}  # note path -> local day of its last commit, as of _dates_head
         self._dates_head, self._dates_ok, self._dates_building, self._dates_retry_at = "", False, False, 0.0
@@ -530,6 +531,8 @@ class Store:
         with self._locked():
             if not full.is_file():
                 raise StoreError(f"note not found: {rel}")
+            if self.write_guard:
+                self.write_guard(rel)
             full.unlink()
             self._finish(reason or f"remove {rel}", rel, removed=rel)
 
@@ -543,6 +546,9 @@ class Store:
             if dst_full.exists():
                 raise Conflict(f"{dst_rel} already exists; pick another destination")
             text = src_full.read_text(encoding="utf-8")
+            if self.write_guard:
+                self.write_guard(src_rel)
+                self.write_guard(dst_rel)
             dst_full.parent.mkdir(parents=True, exist_ok=True)
             os.replace(src_full, dst_full)
             self._finish(reason or f"move {src_rel} to {dst_rel}", dst_rel, text, src_rel)
@@ -557,6 +563,9 @@ class Store:
     def _write_many(self, files: dict[str, str], reason: str) -> list[str]:
         # For callers that already hold the lock, so that reading, deciding and writing are one step.
         resolved = [(*self.resolve(path), content) for path, content in files.items()]
+        if self.write_guard:
+            for rel, _, _ in resolved:
+                self.write_guard(rel)
         changed = []
         for rel, full, content in resolved:
             if full.is_file() and full.read_text(encoding="utf-8") == content:
@@ -581,6 +590,8 @@ class Store:
         return [rel for rel, _ in changed]
 
     def _save(self, rel: str, full: Path, content: str, message: str) -> None:
+        if self.write_guard:
+            self.write_guard(rel)
         full.parent.mkdir(parents=True, exist_ok=True)
         tmp = full.with_name(f".{full.name}.tmp")
         tmp.write_text(content, encoding="utf-8")

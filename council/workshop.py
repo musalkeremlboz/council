@@ -6,10 +6,11 @@ import json
 import os
 import re
 import time
+import unicodedata
 import uuid
 from contextlib import contextmanager
 
-from .learn import Learning, find_secret, is_retired, is_skill
+from .learn import LIVE, Learning, find_secret, is_retired
 from .recall import Recall
 from .store import StoreError, state_backup_status
 
@@ -23,7 +24,7 @@ LEASE = 900
 def clean(value, limit=240):
     if not isinstance(value, str) or not value.strip() or len(value) > limit or find_secret(value):
         raise StoreError("provide a short, non-empty description without secrets")
-    return " ".join(value.split())
+    return unicodedata.normalize("NFC", " ".join(value.split()))
 
 
 def key(value):
@@ -78,12 +79,144 @@ class Workshop:
     def persona(agent):
         return ("agent/" + agent["id"]) if agent["separate"] else ("role/" + agent["role"])
 
-    def identify(self, app, role="assistant", member=""):
+    def identify(self, app, role="assistant", member="", session_id=""):
         with self.change() as state:
             agent = self._agent(state, app, role, member)
+            if session_id:
+                sessions = state.setdefault("sessions", {})
+                sid = key(session_id)
+                if sid in sessions and sessions[sid] != agent["id"]:
+                    raise StoreError("use a different session id for a different agent")
+                sessions[sid] = agent["id"]
             profile = self.persona(agent)
             entries = [e for e in state["journal"] if e.get("profile") == profile]
             return {"agent": agent["id"], "profile": profile, "experience": entries[-3:]}
+
+    @staticmethod
+    def _session(state, session_id):
+        if not session_id.strip() or not (agent := state.get("sessions", {}).get(key(session_id))):
+            raise StoreError("identify with council_context(app, session_id) first")
+        return agent
+
+    def experience(self, session_id, project, stance, reason, outcome, mistake=""):
+        with self.change() as state:
+            agent = self._session(state, session_id)
+            entry = dict(agent=agent, at=time.time(), project=clean(project, 80),
+                         profile=self.persona(state["agents"][agent]), stance=clean(stance),
+                         reason=clean(reason), outcome=clean(outcome), mistake=clean(mistake) if mistake else "")
+            entry["text"] = " · ".join(v for v in (entry["project"], entry["stance"], entry["reason"],
+                                                  entry["mistake"], entry["outcome"]) if v)
+            state["journal"].append(entry)
+            return entry
+
+    @staticmethod
+    def _overlap(a, b):
+        return a == "." or b == "." or (a + "/").startswith(b + "/") or (b + "/").startswith(a + "/")
+
+    @staticmethod
+    def _area(area):
+        area = clean(area).casefold()
+        if area != "." and (any(p in ("", ".", "..") for p in area.split("/")) or "\\" in area):
+            raise StoreError("use a relative path or . for the whole project")
+        return area
+
+    def check_write(self, path, session_id):
+        # The note lock is already held. No read/check/write race with a new claim.
+        parts = unicodedata.normalize("NFC", path).casefold().split("/", 2)
+        if len(parts) != 3 or parts[0] != "projects":
+            return
+        state = self.load()
+        for j in state["jobs"].values():
+            if j["project"] != parts[1] or not self._overlap(j["area"], parts[2]):
+                continue
+            if j["expires"] > time.time():
+                if j["owner"] != key(session_id):
+                    raise StoreError("another session is working here")
+            elif j["owner"] == key(session_id):
+                raise StoreError("review the latest changes with council_work before continuing")
+
+    def work(self, action, session_id, project="", area=".", purpose="", job="", review="", message="", peer=""):
+        with self.change() as state:
+            agent = self._session(state, session_id)
+            owner = key(session_id)
+            jobs = state["jobs"]
+            now = time.time()
+            head = self.store._head()
+            if action == "status":
+                return {"jobs": [{k:v for k,v in j.items() if k != "owner"} for j in jobs.values()
+                                 if j["owner"] == owner or j["expires"] > now],
+                        "decisions": [r for r in state["decisions"].values() if r["agent"] == agent]}
+            if action == "start":
+                project = clean(project, 80).casefold()
+                if "/" in project or "\\" in project or project in (".", ".."):
+                    raise StoreError("use the project folder name")
+                area = self._area(area)
+                purpose = clean(purpose)
+                prior = next((j for j in jobs.values() if j["project"] == project and j["owner"] == owner
+                              and self._overlap(area, j["area"])), None)
+                if prior:
+                    if prior["area"] != area or prior["purpose"] != purpose:
+                        raise StoreError("finish or cancel the previous job first")
+                    job = prior["id"]
+                else:
+                    job = uuid.uuid4().hex
+                    jobs[job] = dict(id=job, agent=agent, owner=owner, project=project, area=area,
+                                     purpose=purpose, head=head, expires=0, status="new")
+            j = jobs.get(job)
+            if not j or j["owner"] != owner:
+                raise StoreError("unknown job for this session")
+
+            def record(text):
+                state["journal"].append(dict(agent=agent, project=j["project"], at=now, job=job,
+                                             text=f'{j["project"]} · {j["area"]} · {text}'))
+
+            if action in ("finish", "cancel"):
+                if action == "finish" and j["expires"] <= now:
+                    raise StoreError("review the changes first, or cancel")
+                record(("Tamamlandı · " if action == "finish" else "Bırakıldı · ") + clean(message or j["purpose"]))
+                del jobs[job]
+                return {"status": action, "job": job}
+            if action in ("propose", "agree"):
+                other = jobs.get(peer)
+                if not other or other["owner"] == owner or other["project"] != j["project"]:
+                    raise StoreError("choose a different job on this project")
+                if action == "propose":
+                    j["proposal"] = dict(peer=peer, message=clean(message))
+                    record("Öneri · " + j["proposal"]["message"])
+                else:
+                    proposal = other.get("proposal", {})
+                    if proposal.get("peer") != job or proposal["message"] != message:
+                        raise StoreError("review the current proposal first")
+                    record("Uzlaşı · " + message)
+                    other.pop("proposal")
+                return {"status": action, "job": job}
+            if action not in ("start", "resume", "renew"):
+                raise StoreError("unknown work action")
+            if j["expires"] <= now:
+                for other in jobs.values():
+                    if (other["expires"] > now and other["project"] == j["project"]
+                            and self._overlap(j["area"], other["area"])):
+                        if j["status"] != "waiting":
+                            record("Bekliyor · " + j["purpose"])
+                        j.pop("review", None)
+                        j.update(status="waiting", expires=0)
+                        return dict(status="waiting", job=job, peer=other["id"], purpose=other["purpose"],
+                                    until=other["expires"])
+                if j["status"] != "new":
+                    if action != "resume" or not review or review != head or review != j.get("review") or not message:
+                        diff = self.store._git("diff", "--name-only", "-z", j["head"], head, "--",
+                                               "projects/" + j["project"])
+                        j.update(status="review", review=head, expires=0)
+                        return dict(status="review", job=job, revision=head, purpose=j["purpose"],
+                                    changed=diff.stdout.rstrip("\0").split("\0") if diff.returncode == 0 and diff.stdout
+                                    else ([] if diff.returncode == 0 else None))
+                    record("Yeniden değerlendirildi · " + clean(message))
+                else:
+                    record("Başladı · " + j["purpose"])
+                j.update(status="active", head=head)
+                j.pop("review", None)
+            j["expires"] = now + LEASE
+            return dict(status="active", job=job, expires=j["expires"])
 
     def ask(self, agent, project, purpose, why):
         with self.change() as state:
@@ -120,28 +253,32 @@ class Workshop:
         projects = {}
         rc = Recall(self.store)
         find = rc.finder()
+        learning = Learning(self.store)
+        skills = learning.skills()
         for path in self.store.list("projects/"):
             parts = path.split("/")
             if len(parts) < 3 or is_retired(path):
                 continue
             item = projects.setdefault(parts[1], {"id": parts[1], "notes": [], "recipes": 0,
                                                 "closed": bool(find(f"projects/{parts[1]}/"))})
-            if is_skill(path):
-                item["recipes"] += 1
+            if path in skills:
+                fields = skills[path][1]
+                if fields["status"] in LIVE and fields["kind"] == "recipe" and not find(path):
+                    item["recipes"] += 1
             else:
                 item["notes"].append(path)
         for job in [*jobs, *state["decisions"].values()]:
             project = job["project"]
             projects.setdefault(project, {"id":project, "notes":[], "recipes":0, "closed":False})
-        learning = Learning(self.store)
-        lessons = [p for p, _ in learning.lessons()]
-        for path in lessons:
-            if path.startswith("projects/"):
-                projects[path.split("/")[1]]["recipes"] -= 1
+        lessons = dict(learning.lessons())
+        for pid, item in projects.items():
+            prefix = f"projects/{pid}/"
+            item["lessons"] = [p for p, fields in lessons.items() if p.startswith(prefix)
+                               or re.search(r"(?<![\w/-])" + re.escape(prefix), fields["learned_from"])]
         snapshot = self.store._backup_status() or {}
         return {"projects": list(projects.values()), "agents": agents,
                 "jobs": [{k: j[k] for k in ("agent", "project", "area", "purpose", "expires")} for j in jobs],
-                "decisions": list(state["decisions"].values()), "lessons": lessons,
+                "decisions": list(state["decisions"].values()), "lessons": list(lessons),
                 "reuse": learning.reuse(), "muted": len(learning._muted()),
                 "state_backup": state_backup_status(snapshot), "vault_backup": snapshot.get("last_ok"),
                 "journal": [{k:v for k,v in e.items() if k != "profile"} for e in state["journal"][-20:]]}

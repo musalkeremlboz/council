@@ -25,7 +25,7 @@ def test_list_send_and_reply_through_the_tools(mcp, fake):  # noqa: F811
     assert call(mcp, "council_agents") == {"agents": ["Hephaistos"]}
     fake.statuses["d1"] = ["completed"]
     out = call(mcp, "council_agent_send", agent="hephaistos", text="dene", app="Duet")
-    assert out == {"status": "done", "agent": "Hephaistos", "answer": "tamam"}
+    assert out == {"status": "done", "agent": "Hephaistos", "delivery": "d1", "answer": "tamam"}
     assert fake.bodies[0]["text"] == "[COUNCIL · Claude Duet]\ndene"
     fake.statuses["d2"] = ["running"] * 1000
     slow = call(mcp, "council_agent_send", agent="Hephaistos", text="uzun")

@@ -140,7 +140,7 @@
     if(s.page==="project"&&p) return [head(pretty(id)),p.closed?actionLink():null,
       d.jobs.filter(j=>j.project===id).map(work),d.decisions.filter(r=>r.project===id).map(decision),
       section(t.ws_notes),p.notes.length?p.notes.map(x=>note(s,x)):small(t.ws_no_notes),
-      small(t.ws_recipes+" · "+p.recipes),d.lessons.filter(x=>x.startsWith("projects/"+id+"/")).map(x=>note(s,x))];
+      small(t.ws_recipes+" · "+p.recipes),p.lessons.length?section(t.ws_linked_lessons):null,p.lessons.map(x=>note(s,x))];
     if(s.page==="agent"&&a) return [head(a.label),small(a.role),d.jobs.filter(j=>j.agent===id).map(work),
       el("p",{},a.separate?t.ws_own:t.ws_shared),["openbot","council"].includes(a.app)?null:
         action(a.separate?t.ws_share:t.ws_separate,()=>send(s,id,a.separate?"share":"separate")),

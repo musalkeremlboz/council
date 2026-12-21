@@ -281,6 +281,7 @@ PAGE = {
     "ws_hold": "Sonraya bıraktıkların",
     "ws_loading": "Not açılıyor…",
     "ws_activity": "Açık işler",
+    "ws_linked_lessons": "Bu projeden çıkan dersler",
     "ws_link": "Proje notu",
 
     "placeholder": "Bu bölüm henüz hazır değil.",
