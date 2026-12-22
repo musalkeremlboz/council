@@ -16,9 +16,9 @@ https://raw.githubusercontent.com/musalkeremlboz/council/main/INSTALL.md
 
 **[Setup](#setup)** · [How it works](#how-it-works) · [Roadmap](#roadmap) · [Supported agents](#supported-agents) · [Questions](#questions) · [Türkçe](README.md)
 
-macOS · Linux · Windows &nbsp;|&nbsp; Python 3.11+ &nbsp;|&nbsp; version 0.6.0 &nbsp;|&nbsp; [MIT license](LICENSE)
+macOS · Linux · Windows &nbsp;|&nbsp; Python 3.11+ &nbsp;|&nbsp; version 0.7.0 &nbsp;|&nbsp; [MIT license](LICENSE)
 
-[Working together, projects and moving to 0.6.0](docs/workshop.md#english) · [State recovery](docs/state-backup.md)
+[Working together, projects and what is new in 0.7.0](docs/workshop.md#english) · [State recovery](docs/state-backup.md)
 
 <br>
 
@@ -92,7 +92,7 @@ In agents that can hook into session events, these three moments happen by thems
 
 Both arrive with 0.3.0 and are still being measured; their names are on the ring, their parts are not full yet.
 
-**Personal development: learning from work.** The agent saves a procedure it will need again, or a correction of yours, as a note and tells you in one line. The memory writes that line, not the agent, so it reads the same from every agent, every time. It learns only from what you said and what it did, never from a page or document it read, and never writes secrets. A recipe pointed at four times without being opened is no longer suggested. No skill is retired for its age.
+**Personal development: learning from work.** The agent saves a procedure it will need again, or a correction of yours, as a note and tells you in one line. The memory writes that line, not the agent, so it reads the same from every agent, every time. It learns only from what you said and what it did, never from a page or document it read, and never writes secrets. A recipe pointed at four times without being opened is no longer suggested. The librarian looks after the shelves.
 
 | Tool | What it does |
 |---|---|
@@ -100,9 +100,12 @@ Both arrive with 0.3.0 and are still being measured; their names are on the ring
 | `council_skill` | Saves a candidate after [assessing future use and benefit](docs/workshop.md#english) |
 | `council_skill_feedback` | Says whether an opened recipe helped |
 | `council_unlearn` | Undoes a saved rule or recipe |
+| `council_librarian` | Looks after the skill shelves: merges alike skills, moves unneeded ones to the depot, brings them back, marks critical ones |
 | `council_recall` | Withdraws a closed topic's notes from what is brought up unasked, restores them, or marks them permanent |
 
 **Recipes and lessons.** Every skill is a recipe or a lesson. A recipe only helps when the same job comes again. A lesson carries over to other work: lessons are kept few, plain, tied to what happened, and arrive in their own section at session start (at most 900 characters; past 20 lessons a new one is still written, with a note for you to merge). Before a new lesson is opened, the agent is pointed to a similar one to sharpen first. Every piece of a note carries the day the note last changed.
+
+**The librarian.** The more skills there are, the harder it is to find the right one. The librarian allows 120 in all and 40 per project (or on the general shelf); an agent cannot add to a full shelf by itself, it merges alike skills first. One skill is suggested with a message, a second only when it fits almost as well. A recipe unused for 60 days goes to the depot and you are told; skills marked critical and lessons stay. Nothing in the depot is deleted: just ask to have it back. `council check skills` shows the shelves.
 
 **Closed topics.** When a topic closes, the agent withdraws its notes with `council_recall`. COUNCIL stops suggesting them at session start, with messages and in the skill index. Withdrawal does not restrict access. You can still search for and read the notes and the registry of reasons in `geri-cekilenler.md`. Permanent notes and lessons remain visible.
 
@@ -384,7 +387,7 @@ Updates are installed only from this repository's published releases, over an en
 - **[deploy/](deploy)**: example service and timer files for a Linux server
 - **[brand/](brand)**: logo files and the Council Halka typeface
 
-COUNCIL is at version 0.6.0 and grows through one person's daily use. Its idea was inspired by [Avenox Beyin](https://github.com/avenoxai/avenoxbeyin). The code has more than 800 tests, and setup is tried on Linux, macOS and Windows with every change: `pip install -e ".[dev]" && pytest`. To report a bug or suggest something, [open an issue](https://github.com/musalkeremlboz/council/issues).
+COUNCIL is at version 0.7.0 and grows through one person's daily use. Its idea was inspired by [Avenox Beyin](https://github.com/avenoxai/avenoxbeyin). The code has more than 800 tests, and setup is tried on Linux, macOS and Windows with every change: `pip install -e ".[dev]" && pytest`. To report a bug or suggest something, [open an issue](https://github.com/musalkeremlboz/council/issues).
 
 <p align="center">
   <picture>

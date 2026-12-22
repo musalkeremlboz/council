@@ -8,6 +8,7 @@ import re
 from . import history
 from .flags import flag_lines
 from .learn import INDEX_BUDGET, LESSON_BUDGET, POINTER_WHEN_CHARS, Learning, current_request, is_retired, more_line, more_skills, parse_skill
+from .librarian import Librarian
 from .local import update_notice
 from .similar import weekly_line
 from .store import CORE, RULES, SESSIONS, THREADS, Store, StoreError
@@ -191,7 +192,7 @@ def skills_block(learning: Learning, query: str, seen: set | None) -> tuple[str,
     heading = ("[COUNCIL · a saved skill may fit this message · open it with council_read only if it is "
                "the work being asked]")
     try:
-        found = learning.match(query) if query.strip() else []
+        found = learning.offer(query) if query.strip() else []
         if seen is not None:
             found = [m for m in found if ("skill", m["path"]) not in seen]
         shown, lines = [], []
@@ -325,6 +326,8 @@ def start_plan(store: Store, budget: int = START_BUDGET, cards: int = START_CARD
         notices.append(news)
     if announce and (alike := weekly_line(store)):
         notices.append(alike)
+    if announce and (shelves := Librarian(Learning(store)).notice()):
+        notices.append(shelves)
     used = len(HEADER) + 1 + 1  # the header line and the blank line after it
     if notices:
         used += len("[COUNCIL maintenance] " + " ".join(notices)) + 1

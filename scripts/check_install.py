@@ -131,7 +131,7 @@ def check_learning(command):
     piece of work ends with the review question, and what was learned can be undone."""
     mcp = Mcp()
     tools = {t["name"] for t in mcp.send("tools/list", {})["tools"]}
-    missing = {"council_skill", "council_rule", "council_skill_feedback", "council_unlearn"} - tools
+    missing = {"council_skill", "council_rule", "council_skill_feedback", "council_unlearn", "council_librarian"} - tools
     assert not missing, f"learning tools missing: {missing}"
 
     proposal = dict(name="Blog backup", learned_from="install check",

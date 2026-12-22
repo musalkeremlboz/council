@@ -16,9 +16,9 @@ https://raw.githubusercontent.com/musalkeremlboz/council/main/INSTALL.md
 
 **[Kurulum](#kurulum)** · [Nasıl çalışır](#nasil-calisir) · [Yol haritası](#yol-haritasi) · [Desteklenen yardımcılar](#desteklenen-yardimcilar) · [Sık sorulanlar](#sik-sorulanlar) · [English](README.en.md)
 
-macOS · Linux · Windows &nbsp;|&nbsp; Python 3.11+ &nbsp;|&nbsp; sürüm 0.6.0 &nbsp;|&nbsp; [MIT lisansı](LICENSE)
+macOS · Linux · Windows &nbsp;|&nbsp; Python 3.11+ &nbsp;|&nbsp; sürüm 0.7.0 &nbsp;|&nbsp; [MIT lisansı](LICENSE)
 
-[Yardımcıların birlikte çalışması, projeler ve 0.6.0 geçişi](docs/workshop.md) · [Şifreli durum yedeği](docs/state-backup.md)
+[Yardımcıların birlikte çalışması, projeler ve 0.7.0 yenilikleri](docs/workshop.md) · [Şifreli durum yedeği](docs/state-backup.md)
 
 <br>
 
@@ -92,7 +92,7 @@ Oturum olaylarına bağlanabilen yardımcılarda bu üç an kendiliğinden gerç
 
 Bu iki özellik 0.3.0 ile gelir ve ölçülmeye devam ediyor; halkada adları yazıldı, parçaları henüz dolmadı.
 
-**Kişisel gelişim: işlerden öğrenme.** Yardımcı, yeniden gerekecek bir yöntemi ya da senin bir düzeltmeni not olarak kaydeder, tek satırla haber verir. O satırı yardımcı değil hafıza yazar, bu yüzden her yardımcıda ve her seferinde aynı gelir. Yalnız senin söylediklerinden ve yaptığı işten öğrenir; okuduğu sayfa ya da belgeden öğrenmez, şifre yazmaz. Dört kez önerilip hiç açılmayan tarif önerilmez olur. Eskiliğe bakılarak hiçbir beceri emekli edilmez.
+**Kişisel gelişim: işlerden öğrenme.** Yardımcı, yeniden gerekecek bir yöntemi ya da senin bir düzeltmeni not olarak kaydeder, tek satırla haber verir. O satırı yardımcı değil hafıza yazar, bu yüzden her yardımcıda ve her seferinde aynı gelir. Yalnız senin söylediklerinden ve yaptığı işten öğrenir; okuduğu sayfa ya da belgeden öğrenmez, şifre yazmaz. Dört kez önerilip hiç açılmayan tarif önerilmez olur. Rafları kütüphaneci denetler.
 
 | Araç | Ne yapar |
 |---|---|
@@ -100,9 +100,12 @@ Bu iki özellik 0.3.0 ile gelir ve ölçülmeye devam ediyor; halkada adları ya
 | `council_skill` | [Tekrar kullanım ve fayda değerlendirmesinden](docs/workshop.md#yeni-beceri-kaydetme-kararı) geçen yöntemi aday beceri olarak kaydeder |
 | `council_skill_feedback` | Açılan tarifin işe yarayıp yaramadığını bildirir |
 | `council_unlearn` | Kaydedilen bir kuralı ya da tarifi geri alır |
+| `council_librarian` | Beceri raflarını denetler: benzerleri birleştirir, gereksizi depoya kaldırır, geri getirir, kritik işareti koyar |
 | `council_recall` | Kapanmış bir konunun notlarını sorulmadan getirilmekten çıkarır, geri getirir ya da kalıcı yapar |
 
 **Tarif ve ders.** Her beceri ya tariftir ya ders. Tarif, yalnız aynı iş yeniden gelince işe yarar. Ders başka işlere de taşınır; az tutulur, düz dille yazılır, çıktığı deneyime bağlı kalır ve oturum başında yardımcının önüne kendi bölümüyle gelir (en çok 900 karakter; 20'den fazla ders olursa yenisi yine yazılır, birleştirmen için not düşülür). Yeni bir ders açılmadan önce benzer bir ders varsa yardımcı önce onu keskinleştirmeye yönlendirilir. Her not parçası, notun son değiştiği günü taşır.
+
+**Kütüphaneci.** Beceriler arttıkça doğru olanı bulmak zorlaşır. Kütüphaneci toplam 120, bir projede (ya da genel rafta) 40 beceriye izin verir; dolu rafa yardımcı kendiliğinden yeni beceri ekleyemez, önce benzerleri birleştirir. Mesajına tek beceri önerilir, ikincisi ancak ona yakın uyuyorsa gelir. 60 gün kullanılmayan tarif depoya iner ve sana söylenir; kritik işaretli beceriler ve dersler yerinde kalır. Depodaki hiçbir şey silinmez, "geri getir" demen yeterlidir. `council check skills` rafların durumunu gösterir.
 
 **Kapanmış konular.** Konu kapandığında yardımcı, ilgili notları `council_recall` ile geri çeker. COUNCIL bu notları oturum başında, mesajlarla veya beceri dizininde kendiliğinden göstermez. Geri çekme erişimi kısıtlamaz. Notlar ve geri çekme gerekçelerinin tutulduğu `geri-cekilenler.md` dosyası aramayla bulunabilir ve okunabilir. Kalıcı işaretlenen notlar ve dersler gösterilmeye devam eder.
 
@@ -384,7 +387,7 @@ Güncelleme yalnız bu deponun yayınlanmış sürümlerinden, şifreli bağlant
 - **[deploy/](deploy)**: Linux sunucu için örnek servis ve zamanlayıcı dosyaları
 - **[brand/](brand)**: logo dosyaları ve Council Halka yazı tipi
 
-COUNCIL 0.6.0 sürümündedir ve tek kişinin günlük kullanımında gelişiyor. Fikir olarak [Avenox Beyin](https://github.com/avenoxai/avenoxbeyin)'den esinlenmiştir. Kodun 800'den fazla testi var ve kurulum her değişiklikte Linux, macOS ve Windows'ta denenir: `pip install -e ".[dev]" && pytest`. Hata bildirimi ve öneri için [bir konu aç](https://github.com/musalkeremlboz/council/issues).
+COUNCIL 0.7.0 sürümündedir ve tek kişinin günlük kullanımında gelişiyor. Fikir olarak [Avenox Beyin](https://github.com/avenoxai/avenoxbeyin)'den esinlenmiştir. Kodun 800'den fazla testi var ve kurulum her değişiklikte Linux, macOS ve Windows'ta denenir: `pip install -e ".[dev]" && pytest`. Hata bildirimi ve öneri için [bir konu aç](https://github.com/musalkeremlboz/council/issues).
 
 <p align="center">
   <picture>

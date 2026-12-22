@@ -114,8 +114,8 @@ def test_key_missing_stops_build(tmp_path, monkeypatch):
 def test_tool_counts():
     kaynak = (KOK / "council" / "server.py").read_text(encoding="utf-8")
     toplam = len(re.findall(r"^\s*@mcp\.tool\b", kaynak, flags=re.M))
-    assert toplam == 19
-    assert build.arac_sayilari() == (toplam - 4, 4)
+    assert toplam == 20
+    assert build.arac_sayilari() == (toplam - 5, 5)
 
 
 def test_tool_counts_need_the_learning_tools(tmp_path, monkeypatch):

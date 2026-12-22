@@ -37,7 +37,8 @@ OUTCOMES = ("helped", "not_helped", "wrong", "applied")
 HEAD_WEIGHT = 4.0  # a message word in a skill's title or When line counts this many times its rarity
 MIN_HEAD_WORDS = 2  # a skill is offered only when this many different message words are in its title or When line...
 MIN_SCORE = 6.0  # ...and its score, divided by the square root of the message's word count, reaches this
-SKILL_LIMIT = 2  # skills offered for one message
+SKILL_LIMIT = 2  # skills offered for one message...
+SECOND_SHARE = 0.85  # ...the second only when its score is at least this share of the first: one right skill beats two maybes
 POINTER_WHEN_CHARS = 200  # a pointer line carries at most this much of the skill's When
 RARITY_LIBRARY = 10  # rarity counts the library as at least this big, so scores do not depend on how many skills exist
 INDEX_BUDGET = 3000  # characters of the skill index served at session start, heading and "more" line included
@@ -128,10 +129,13 @@ def find_secret(text: str) -> str | None:
 
 
 def render_skill(title: str, when: str, steps: str, learned_from: str, pitfalls: str = "",
-                 status: str = "candidate", source: str = "", revised: str = "", kind: str = "recipe") -> str:
+                 status: str = "candidate", source: str = "", revised: str = "", kind: str = "recipe",
+                 critical: bool = False) -> str:
     lines = [f"# {title}", "", f"- **When:** {when}", f"- **Status:** {status}"]
     if kind == "lesson":  # recipes carry no line, so notes written before kinds existed stay byte-identical
         lines.append("- **Kind:** lesson")
+    if critical:
+        lines.append(CRITICAL_LINE)
     if source:
         lines.append(f"- **Source:** {source}")
     if revised:
@@ -143,20 +147,22 @@ def render_skill(title: str, when: str, steps: str, learned_from: str, pitfalls:
     return "\n".join(lines)
 
 
-_FIELD = re.compile(r"^- \*\*(When|Status|Kind|Source|Revised):\*\* ?(.*)$", re.MULTILINE)
+CRITICAL_LINE = "- **Critical:** yes"  # the librarian never moves such a skill by itself; no line when it is not
+_FIELD = re.compile(r"^- \*\*(When|Status|Kind|Critical|Source|Revised):\*\* ?(.*)$", re.MULTILINE)
 _SECTION = re.compile(r"^## (Steps|Pitfalls|Learned from)[ \t]*$", re.MULTILINE)
 
 
 def parse_skill(text: str) -> dict:
     """Read a skill note back into fields; anything missing comes back as an empty string."""
     head = re.match(r"# (.*)", text)
-    out = {"title": head.group(1).strip() if head else "", "when": "", "status": "", "kind": "", "source": "",
+    out = {"title": head.group(1).strip() if head else "", "when": "", "status": "", "kind": "", "critical": "", "source": "",
            "revised": "", "steps": "", "pitfalls": "", "learned_from": ""}
     marks = list(_SECTION.finditer(text))
     first = marks[0].start() if marks else len(text)
     for m in _FIELD.finditer(text[:first]):
         out[m.group(1).lower()] = m.group(2).strip()
     out["kind"] = "lesson" if out["kind"] == "lesson" else "recipe"
+    out["critical"] = out["critical"].lower() in ("yes", "evet")
     keys = {"Steps": "steps", "Pitfalls": "pitfalls", "Learned from": "learned_from"}
     for i, m in enumerate(marks):
         end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
@@ -180,6 +186,19 @@ def _with_status(text: str, status: str) -> str | None:
         return None
     rows[found[0]] = f"- **Status:** {status}"
     return "\n".join(rows)
+
+
+def _with_critical(text: str, on: bool) -> str | None:
+    """``text`` with the critical line of its header set or taken off; None when the header has no single Status line."""
+    rows = text.split("\n")
+    end = next((i for i, row in enumerate(rows) if row.startswith("## ")), len(rows))
+    head = [row for row in rows[:end] if not row.startswith("- **Critical:**")]
+    found = [i for i, row in enumerate(head) if _STATUS_LINE.match(row)]
+    if len(found) != 1:
+        return None
+    if on:
+        head.insert(found[0] + 1, CRITICAL_LINE)
+    return "\n".join(head + rows[end:])
 
 
 LIVE = ("candidate", "established")  # statuses a skill is offered with
@@ -414,13 +433,18 @@ DISPLAY_WORDS = {
            "candidate": "candidate", "established": "established", "retired": "retired",
            "undo": 'say "undo" to take it back', "recall_retract": "Withdrawn", "recall_restore": "Restored",
            "recall_keep": "Marked permanent", "recall_unkeep": "Permanent mark removed",
-           "lesson_new": "Lesson learned", "lesson_edit": "Lesson sharpened"},
+           "lesson_new": "Lesson learned", "lesson_edit": "Lesson sharpened",
+           "skill_retired": "Skill moved to the depot", "skill_merged": "Skills merged",
+           "skill_restored": "Skill brought back", "critical_on": "Marked critical",
+           "critical_off": "Critical mark removed"},
     "tr": {"skill_new": "Beceri öğrenildi", "skill_edit": "Beceri güncellendi", "rule": "Kural eklendi",
            "undone": "Geri alındı", "candidate": "aday", "established": "yerleşik", "retired": "emekli",
            "undo": '"geri al" yazarsanız geri alınır', "recall_retract": "Geri çekildi",
            "recall_restore": "Geri getirildi", "recall_keep": "Kalıcı yapıldı",
            "recall_unkeep": "Kalıcılık kaldırıldı", "lesson_new": "Ders öğrenildi",
-           "lesson_edit": "Ders keskinleştirildi"},
+           "lesson_edit": "Ders keskinleştirildi", "skill_retired": "Beceri depoya kaldırıldı",
+           "skill_merged": "Beceriler birleştirildi", "skill_restored": "Beceri geri getirildi",
+           "critical_on": "Kritik yapıldı", "critical_off": "Kritik işareti kaldırıldı"},
 }
 _TURKISH_ONLY = frozenset("ığşİĞŞ")  # letters Turkish has and the languages it could be taken for do not
 
@@ -442,7 +466,8 @@ def display_line(kind: str, subject: str, lang: str, status: str = "") -> str:
     parts = [MARK, words[kind], subject]
     if status in words:
         parts.append(words[status])
-    if kind != "undone" and not kind.startswith("recall_"):  # "undo" takes back a learned item, not a recall
+    # "undo" takes back what was learned or moved to the depot, not a recall or a mark
+    if kind not in ("undone", "skill_restored") and not kind.startswith(("recall_", "critical_")):
         parts.append(words["undo"])
     return " · ".join(parts)
 
@@ -535,14 +560,16 @@ class Learning:
         folder = path.rsplit("/", 1)[0]
         routes = self._load().get("skill_redirects")
         if isinstance(routes, dict) and path in routes and not self.store.exists(path):
-            target = routes[path]
+            from .librarian import Librarian
+            target = routes[path] and Librarian(self).gone(path)
             if target is None and basis == "requested":
                 pass  # An explicit request can restore a standalone retirement.
-            elif (isinstance(target, str) and target.rsplit("/", 1)[0] in (folder, "skills")
+            elif (isinstance(target, str) and (folder == "skills" or target.rsplit("/", 1)[0] in (folder, "skills"))
                   and self.live_among([target]) == [target]):
                 return {"similar": target, "notice": f"Already merged. Read {target} before proposing an edit."}
             else:
-                return _defer("archived", "This procedure was archived. Check current guidance first.")
+                return _defer("archived", "This procedure is in the depot. Check current guidance first; if it is needed "
+                              "again, bring it back with council_librarian(action=restore).")
         return self._duplicate(path, kind, when, steps, distinct)
 
     def _duplicate(self, path, kind, when, steps, distinct, *, editing=False):
@@ -611,6 +638,12 @@ class Learning:
             if basis == "repeat" and not self._independent(token, session, learned_from, task, path):
                 return _defer("first_use", "Wait for independent reuse in another session and task. Pass your job if available.")
 
+        if basis not in (None, "requested") and not expected_sha:
+            from .librarian import Librarian
+            if full := Librarian(self).full(path):
+                return _defer("shelf_full", f"{full} Make room first: council_librarian(action=report) names skills that "
+                              "repeat each other; widen one of them with expected_sha, then merge or retire the rest.")
+
         promoting = False  # a recipe revised into a lesson is a new lesson as far as repeats go
         if kind == "lesson" and expected_sha and not new_lesson:
             try:
@@ -625,13 +658,14 @@ class Learning:
                                   "new_lesson=true if this is really a different lesson."}
         stamp, retired_path = _stamp(session), skill_path(title, project, retired=True)
         before: str | None = None  # text an undo restores: the old version, or the retired note of a comeback
-        status, source, revised = "candidate", stamp, ""
+        status, source, revised, critical = "candidate", stamp, "", False
         if expected_sha:
             before = self.store.read(path).text  # missing note -> StoreError
             if basis is not None and not as_skill(path, before):
                 raise StoreError("expected_sha can only revise an existing skill")
             old = parse_skill(before)
             status, source, revised = old["status"] or "candidate", old["source"] or stamp, stamp
+            critical = old["critical"]
             kind = kind or old["kind"]
             if basis is not None and (kind, when, steps) != (old["kind"], old["when"], old["steps"]):
                 if match := self._duplicate(path, kind, when, steps, kind == "lesson" and new_lesson, editing=True):
@@ -642,7 +676,7 @@ class Learning:
             except (StoreError, OSError, ValueError):
                 pass
         kind = kind or "recipe"
-        text = render_skill(title, when, steps, learned_from, pitfalls, status, source, revised, kind)
+        text = render_skill(title, when, steps, learned_from, pitfalls, status, source, revised, kind, critical)
         # Comeback: move the retired note to its live path first, then write over it, so a note exists throughout.
         retired_path_used: str | None = None
         if expected_sha:
@@ -669,6 +703,10 @@ class Learning:
         notice = f"{verb} {what} '{title}' ({status}) and saved it as {path}; {SHOW}"
         if kind == "lesson" and len(many := self.lessons()) > LESSON_SOFT_MAX:
             notice += f" Lessons are many ({len(many)}); consider merging."
+        if basis is not None and not edited:
+            from .librarian import Librarian
+            if over := Librarian(self).full(path, room=0):
+                notice += f" {over} Offer the user to merge or retire some (council_librarian)."
         return {"path": path, "sha": note.sha, "status": status, "display": display, "notice": notice}
 
     def add_rule(self, text: str, project: str = "", session: str = "") -> dict:
@@ -720,6 +758,8 @@ class Learning:
         if entry is None:
             raise StoreError("nothing to undo" + (" in this session" if key else ""))
         path, kind = entry.get("path"), entry.get("kind")
+        if kind == "skill_retired" and isinstance(entry.get("moved"), list):
+            return self._undo_retired(entry)
         if not isinstance(path, str) or kind not in ("rule", "skill_edit", "skill_new"):
             raise StoreError("the latest ledger entry is damaged or of an unknown kind; not undoing anything")
 
@@ -756,6 +796,18 @@ class Learning:
             self._save(state)
         return {"undone": kind, "path": path, "display": display_line("undone", subject, lang),
                 "notice": f"Undone ({kind.replace('_', ' ')}) in {path}; {SHOW}"}
+
+    def _undo_retired(self, entry: dict) -> dict:
+        from .librarian import Librarian
+        there = [m["to"] for m in entry["moved"] if self.store.exists(m["to"])]
+        if not there:
+            raise StoreError("the skills moved to the depot are no longer there; not undoing it")
+        back = Librarian(self).restore(there)["restored"]
+        text = self.store.read(back[0]).text
+        return {"undone": "skill_retired", "path": back[0], "restored": back,
+                "display": display_line("undone", ", ".join(parse_skill(self.store.read(p).text)["title"] for p in back),
+                                        display_lang(text)),
+                "notice": f"Brought {len(back)} skill(s) back from the depot; {SHOW}"}
 
     # ---------- feedback, promotion and retirement ----------
 
@@ -925,6 +977,10 @@ class Learning:
                            "outcome": outcome, "session": key, **({"task": task} if task else {})})
             self._save(state)
             verdict = self._verdict(entry)
+        if verdict == "retire" and live[1]["critical"]:
+            return {"path": path, "status": live[1]["status"],
+                    "notice": "This skill is marked critical, so it stays although it was reported not to work. Correct it "
+                              "now with council_skill and expected_sha, or ask the user whether to give it up."}
         return self._settle(path, verdict)
 
     def skills(self) -> dict[str, tuple[str, dict]]:
@@ -1056,6 +1112,11 @@ class Learning:
                             "kind": fields["kind"], "text": text, "score": round(score, 3)})
         out.sort(key=lambda m: -m["score"])
         return out[:limit]
+
+    def offer(self, query: str) -> list[dict]:
+        """The skill to hand over for a message: the best match, and a second one only when it fits almost as well."""
+        found = self.match(query)
+        return [m for m in found if m["score"] >= SECOND_SHARE * found[0]["score"]]
 
     # ---------- use: pointers nobody opens, candidates nobody uses ----------
 

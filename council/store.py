@@ -93,6 +93,7 @@ class Store:
         self.write_guard = None
         self.before_write = self.after_write = None
         self._frozen = frozen
+        self.readonly = readonly or frozen
         self._dates: dict[str, str] = {}  # note path -> local day of its last commit, as of _dates_head
         self._dates_head, self._dates_ok, self._dates_building, self._dates_retry_at = "", False, False, 0.0
         self._dates_lock = threading.Lock()  # guards the four fields above; never held while git runs

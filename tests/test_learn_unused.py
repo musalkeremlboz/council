@@ -1,4 +1,4 @@
-"""A skill that keeps being pointed at and is never opened stops being offered; nothing retires for its age."""
+"""A skill that keeps being pointed at and is never opened stops being offered. What leaves the shelf for disuse is in test_librarian."""
 import json
 
 import pytest

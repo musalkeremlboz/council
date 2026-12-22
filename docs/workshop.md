@@ -1,6 +1,14 @@
-# Yardımcılar birlikte çalışırken · 0.6.0
+# Yardımcılar birlikte çalışırken · 0.7.0
 
 COUNCIL sizden onay istemez ve açmanız gereken bir ekranı yoktur. Yardımcılar notları kendileri kaydeder. Silme, yayınlama ve projenin yönünü değiştirme gibi kararları size konuştuğunuz oturumda yazıyla sorarlar, siz de orada yanıtlarsınız.
+
+## 0.7.0 ile değişenler
+
+- Becerilere bir kütüphaneci bakar. Toplam 120, bir projede ya da genel rafta 40 beceri olabilir. Dolu rafa kendiliğinden yeni beceri yazılmaz. Siz açıkça isterseniz yazılır ve rafın dolduğu söylenir.
+- Mesajınıza iki yerine tek beceri önerilir. İkincisi ancak birinciye yakın uyuyorsa gelir.
+- 60 gün açılmayan, işe yaradığı bildirilmeyen ve düzeltilmeyen tarif depoya (`skills/retired/`) iner ve size söylenir. Süre bu sürümün kurulduğu günden başlar. Kritik işaretli beceriler, dersler ve kalıcı yaptığınız konular yerinde kalır.
+- `council_librarian` aracı rafların durumunu bildirir, becerileri birleştirir, depoya kaldırır ve geri getirir. Birleştirilen becerinin eski adresi yenisini gösterir. `council check skills` aynı raporu komut satırında basar.
+- Hiçbir beceri silinmez.
 
 ## 0.6.0 ile değişenler
 
@@ -96,6 +104,8 @@ Yanıtı kaybolan yazma işlemini tekrarlamadan önce güncel notu okuyun. Sonu�
 ## English
 
 COUNCIL asks you for no approval and has no screen to open. Helpers save notes by themselves. They ask before deleting, publishing or changing a project's direction, in the conversation you are having with them.
+
+**New in 0.7.0.** A librarian looks after the skills. The library holds 120 and a shelf (one project, or the general one) 40; a new skill is not saved on a full shelf unless you ask for it directly. One skill is suggested with a message, a second only when it fits almost as well. A recipe not opened, rated or revised for 60 days, counted from the day this version is installed at the earliest, moves to the depot (`skills/retired/`) and you are told. Skills marked critical, lessons and topics you made permanent stay. `council_librarian` reports, merges, retires, restores and marks skills; `council check skills` prints the report. Nothing is deleted.
 
 **New in 0.6.0.** The monitoring panel, the Workshop screen, project permissions and the approval of new skills were removed, with the commands `council panel`, `council workshop`, `council project approve` and `revoke`, `council delegation report`, `council import-avenox` and `council watch-release`. Earlier permissions, refusals and questions are ignored, so projects you had closed to a helper are open again. A session starts with at most five skills and a count of the rest. Notes, skills, corrections, session records and backups stay as they are. If you had set up the panel on a server, see [Moving from 0.5](setup.md#moving-from-05).
 
