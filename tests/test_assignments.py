@@ -1,4 +1,4 @@
-"""Check the actual MCP boundary with an independent workshop owner."""
+"""Delegated work through the real MCP boundary, and work without any approval."""
 import asyncio
 import json
 import re
@@ -38,25 +38,14 @@ def start(call, sid="lead", project="atlas", area="docs", **args):
 
 
 def root(call):
-    grant = start(call)["request"]
-    call.shop.decide(grant, "approved")
     job = start(call)["job"]
     call("work", action="finish", job=job)
-    return grant, job
+    return job
 
 
-def test_owner_must_approve_real_access_and_active_lease(client):
+def test_work_starts_without_asking_anybody_and_stays_in_its_area(client):
     call = client
-    decision = call("work", action="ask", project="atlas", purpose="Approval", message="Plan")
-    call.shop.decide(decision["id"], "approved")
-    req = start(call)
-    assert req["status"] == "approval_required" and req["request"] == start(call)["request"]
-    assert "error" in call("work", action="approved", job=req["request"])
-    assert "error" in call("write", path=PATH, content="A")
-    call.shop.decide(req["request"], "approved")
-    assert "error" in call("write", path=PATH, content="A")
-    assert start(call, area=".")["status"] == "approval_required"
-    assert start(call, project="other")["status"] == "approval_required"
+    assert "error" in call("write", path=PATH, content="A")  # not without a job: two helpers could collide
     job = start(call)["job"]
     for sid in ("", "another"):
         assert "error" in call("write", sid, path=PATH, content="B")
@@ -65,25 +54,56 @@ def test_owner_must_approve_real_access_and_active_lease(client):
         assert "error" in call("write", path=bad, content="A")
     assert "sha" in call("write", path=PATH, content="A")
     assert "error" in call("edit", path=PATH, edits=[dict(old="A", new="B")])
+    assert start(call, project="other")["status"] == "active"
     call("work", action="finish", job=job)
     assert "error" in call("write", path=PATH, expected_sha=call.shop.store.read(PATH).sha, content="B")
 
 
-def test_metadata_and_observations_cannot_escape_scope(client):
+def test_the_same_place_waits_and_nobody_is_told_to_ask_the_user(client):
+    start(client)
+    client("context", "peer", app="gemini")
+    second = start(client, "peer")
+    assert second["status"] == "waiting" and second["next_action"] == "resume"
+    assert "tell_owner" not in second and "request" not in second
+    assert "error" in client("work", "peer", action="ask", project="atlas", purpose="New goal", message="Why")
+
+
+def test_the_helper_is_told_to_ask_in_the_conversation_and_never_for_a_job():
+    from council import hook, server
+    text = " ".join(server.INSTRUCTIONS.split())
+    assert "never ask the user to approve it" in text
+    assert "before deleting, publishing or changing a project's direction" in text
+    for said in (text, hook.review_question("s", [])):
+        assert "Workshop" not in said and "owner's approval" not in said and "owner approval" not in said
+
+
+def test_state_of_an_older_version_is_read_without_its_permissions(client):
+    call = client
+    job = start(call)["job"]
+    own = Workshop(call.shop.store).load()["jobs"][job]["owner"]
+    state = call.shop.load()
+    del state["assignments"]
+    state["open"] = False
+    state["jobs"][job]["grant"] = "g1"
+    old = dict(owner=own, agent="x", project="atlas", area=".", purpose="Plan", at=1, kind="access")
+    state["decisions"] = {
+        "g1": dict(old, id="g1", status="revoked", until=0),
+        "q1": dict(old, id="q1", status="pending"),
+        "d1": dict(old, id="d1", owner="w", area="docs/b.md", status="approved", issuer=own, until=9e9,
+                   parent_job=job, task=job, required="")}
+    call.shop.path.write_text(json.dumps(state), encoding="utf-8")
+    assert "sha" in call("write", path=PATH, content="A")  # a withdrawn permission no longer stops the work
+    after = json.loads(call.shop.path.read_text(encoding="utf-8"))
+    assert list(after["assignments"]) == ["d1"] and after["decisions"] == {} and "open" not in after
+    assert "grant" not in after["jobs"][job] and "assignment" not in after["jobs"][job]
+
+
+def test_a_skill_or_a_disguised_path_cannot_escape_scope(client):
     call = client
     store = call.shop.store
     store.write(PATH, "A")
     original = store._head()
-    assert "error" in call("flag", path=PATH, why="Old")
-    assert "error" in call("recall", action="retract", path="projects/atlas/", why="Ended")
     assert "error" in call("write", path="geri-cekilenler.md", content="new registry")
-    assert "error" in call("rule", project="atlas", text="Use red")
-    assert "error" in call("experience", project="atlas", stance="Plan", reason="Test", outcome="OK")
-    assert "error" in call("skill", project="atlas", name="Archive", when="When archiving files",
-                           steps="Check totals", learned_from="Copy failed", reuse="likely",
-                           necessity="critical", next_use="During every monthly archive",
-                           benefit="Detect lost backup files early")
-    assert not Learning(store)._load().get("observations")
     assert original == store._head()
     assert call("read", path=PATH)["text"] == "A"
     try:
@@ -98,12 +118,10 @@ def worker(call, job, area="docs/a.md", required=""):
                 purpose="Check", required=required)["session_id"]
 
 
-def test_delegation_scope_parent_and_revoke(client):
+def test_delegation_scope_parent_and_expiry(client):
     call = client
-    grant, job = root(call)
-    call("context", "peer", app="gemini")
-    assert "error" in start(call, "peer", parent_job=job)
-    for area in ("other/a.md", "docs", ".", "docs/../outside.md"):
+    job = root(call)
+    for area in ("docs", ".", "docs/../outside.md"):
         assert "error" in call("work", action="assign", target_app="gemini", area=area, job=job, purpose="Check")
     sid = worker(call, job)
     assert "error" in call("context", sid, app="chatgpt")
@@ -116,7 +134,9 @@ def test_delegation_scope_parent_and_revoke(client):
                            job=sub, purpose="Pass")
     assert "error" in call("write", sid, path=PATH.replace("a.md", "b.md"), content="B")
     assert "error" in call("write", sid, path=PATH.replace("atlas", "previous"), content="B")
-    call.shop.decide(grant, "revoke")
+    with call.shop.change() as state:
+        for row in state["assignments"].values():
+            row["until"] = 1
     assert "error" in call("write", sid, path=PATH, content="B")
     assert "error" in call("work", sid, action="recover", job=sub)
     assert "error" in start(call, sid, area="docs/a.md")
@@ -125,7 +145,7 @@ def test_delegation_scope_parent_and_revoke(client):
 
 def test_verified_requires_current_changed_note_and_new_marker(client):
     call = client
-    _, job = root(call)
+    job = root(call)
     store = call.shop.store
     sha = store.write(PATH, "A").sha
     sid = worker(call, job, required="Blue")
@@ -154,7 +174,7 @@ def test_openbot_answer_alone_is_not_a_delivery(client, fake, folder, monkeypatc
     monkeypatch.setenv(openbot_api.ENV, str(folder))
     monkeypatch.setattr(openbot_api, "POLL", 0.01)
     call = client
-    _, job = root(call)
+    job = root(call)
     fake.statuses["d1"] = ["completed"]
     args = dict(job=job, agent="Hephaistos", area="docs/a.md", required="Blue", text="Finish")
     result = call("agent_send", **args)
@@ -168,29 +188,10 @@ def test_openbot_answer_alone_is_not_a_delivery(client, fake, folder, monkeypatc
     assert reply["verified"] == dict(path=PATH, sha=sha)
 
 
-def test_expired_owner_grant_needs_approval_and_review(client):
-    call = client
-    req = start(call)["request"]
-    call.shop.decide(req, "approved")
-    job = start(call)["job"]
-    with call.shop.change() as state:
-        state["decisions"][req]["until"] = 1
-    assert "error" in call("write", path=PATH, content="Denied")
-    assert "error" in call("work", action="renew", job=job)
-    retry = start(call)
-    assert retry["status"] == "approval_required"
-    call.shop.decide(retry["request"], "approved")
-    review = start(call)
-    assert review["status"] == "review" and review["job"] == job
-    assert "error" in call("write", path=PATH, content="Denied")
-    assert call("work", action="resume", job=job, review=review["revision"], message="Checked")["status"] == "active"
-    assert "sha" in call("write", path=PATH, content="Done")
-
-
 def test_two_workers_without_parent_field_share_learning_origin(client):
     from test_selective_learning import RECIPE
     call = client
-    _, job = root(call)
+    job = root(call)
     for area, source in (("docs/a.md", "Copy files"), ("docs/b.md", "Verify storage")):
         sid = worker(call, job, area)
         sub = start(call, sid, area=area)["job"]

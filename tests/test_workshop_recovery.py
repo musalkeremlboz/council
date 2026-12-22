@@ -4,7 +4,7 @@ import json
 import time
 
 import pytest
-from conftest import approve_scope, built
+from conftest import built
 
 from council.store import Store, StoreError
 from council.workshop import Workshop
@@ -18,7 +18,6 @@ def clients(tmp_path, monkeypatch):
     shop = Workshop(store)
     for sid in ("a", "b", "c"):
         shop.identify("openbot", member=sid, session_id=sid)
-        approve_scope(shop, sid)
 
     async def call(sid, action, *, tool="work", **kwargs):
         if tool == "work":
@@ -133,7 +132,7 @@ def test_lost_write_then_finish_reply_and_reconnect(clients):
         args = dict(project="atlas", purpose="Add blue")
         await call("a", "start", **args)  # lose the reply, including the job ID
         ctx = await call("a", "", tool="context", app="openbot", member="a")
-        job = json.loads(ctx.split("[Workshop · data] ")[-1])["unfinished"][0]["job"]
+        job = json.loads(ctx.split("[COUNCIL work · data] ")[-1])["unfinished"][0]["job"]
         assert (await call("a", "start", **args))["job"] == job
         await call("a", "renew", job=job, message="Ready to add blue")
         await call("a", "", tool="write", path=NOTE, content="Blue")  # lose the reply
@@ -259,7 +258,6 @@ def test_reconnect_over_new_mcp_transport_after_restart(tmp_path, monkeypatch):
     with TestClient(app, base_url="http://127.0.0.1:8765", headers=headers) as client:
         call = connect(client)
         call("context", app="codex")
-        approve_scope(Workshop(store), "stable")
         job = call("work", action="start", project="atlas", purpose="List")["job"]
         call("work", action="renew", job=job, message="Prepared")
         call("write", path=NOTE, content="Blue")

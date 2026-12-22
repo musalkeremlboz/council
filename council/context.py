@@ -7,7 +7,7 @@ import re
 
 from . import history
 from .flags import flag_lines
-from .learn import INDEX_BUDGET, LESSON_BUDGET, POINTER_WHEN_CHARS, Learning, current_request, is_retired, more_line, parse_skill
+from .learn import INDEX_BUDGET, LESSON_BUDGET, POINTER_WHEN_CHARS, Learning, current_request, is_retired, more_line, more_skills, parse_skill
 from .local import update_notice
 from .similar import weekly_line
 from .store import CORE, RULES, SESSIONS, THREADS, Store, StoreError
@@ -219,7 +219,7 @@ def skills_index(learning: Learning, budget: int = INDEX_BUDGET, query: str | No
         paths, left = learning.index(budget, reserve=len(heading), query=query)
         if not paths:
             return ""
-        return heading + "".join(f"- {p}\n" for p in paths) + (more_line(left) if left else "")
+        return heading + "".join(f"- {p}\n" for p in paths) + (more_skills(left) if left else "")
     except Exception:  # the index must never stop the start context from being served
         logging.getLogger("council").exception("skill index left out")
         return ""

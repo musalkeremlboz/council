@@ -279,30 +279,6 @@ def test_agent_is_asked_even_when_nothing_was_found(home):
     assert "not under `imported/` yet" in store.read("threads.md").text
 
 
-def vault_folder(tmp_path):
-    v = tmp_path / "Brain"
-    (v / "01-Companion").mkdir(parents=True)
-    (v / "01-Companion/Core.md").write_text("# Core\n\nLikes tea.", encoding="utf-8")
-    return v
-
-
-def test_known_vault_maps_onto_core_only_while_memory_is_fresh(home, tmp_path):
-    v = vault_folder(tmp_path)
-    (home / ".claude.json").write_text(json.dumps({"projects": {str(v): {}, str(tmp_path / "gone"): {}}}), encoding="utf-8")
-    found = migrate.detect(home)
-    assert found == [{"kind": "vault", "path": str(v), "notes": 1}]
-
-    used = Store(home / "used")
-    used.write("projects/a/project.md", "# A")
-    said = []
-    assert migrate.run(used, found, say=said.append) == 0 and "already in use" in said[0]
-    assert "Likes tea" not in used.read("core.md").text
-
-    fresh = Store(home / "fresh")
-    assert migrate.run(fresh, found, say=lambda *_: None) == 1
-    assert "Likes tea." in fresh.read("core.md").text
-
-
 def test_named_folder_is_copied_with_its_layout(home, tmp_path):
     src = tmp_path / "My Notes"
     (src / "work" / ".hidden").mkdir(parents=True)

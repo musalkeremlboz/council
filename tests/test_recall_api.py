@@ -6,7 +6,7 @@ import pytest
 
 from council import cli
 from council.recall import Recall
-from tests.conftest import approve_scope, built
+from tests.conftest import built
 
 NOTE = "# Eski iş\n\nTurnike kartı okumazsa kayıt tarihine bakılır.\n"
 SK = dict(when="Çalışan bir servisin üstüne yeniden kurulum yapılırken",
@@ -24,7 +24,6 @@ def tools(tmp_path, monkeypatch):
     shop.identify("codex", session_id="editor")
     jobs = {}
     for project in ("eski", "yeni"):
-        approve_scope(shop, "editor", project)
         jobs[project] = shop.work("start", "editor", project, ".", "Review recall")["job"]
 
     def call(_tool, **args):
@@ -32,12 +31,7 @@ def tools(tmp_path, monkeypatch):
             args.setdefault("session_id", "editor")
         if _tool == "council_skill":
             args.setdefault("job", jobs[args.get("project", "eski")])
-        result = json.loads(asyncio.run(mcp.call_tool(_tool, args)).content[0].text)
-        if _tool == "council_skill" and args.get("basis") == "requested":
-            assert result["reason"] == "owner_required"
-            shop.decide(result["decision"], "approved")
-            return json.loads(asyncio.run(mcp.call_tool(_tool, args)).content[0].text)
-        return result
+        return json.loads(asyncio.run(mcp.call_tool(_tool, args)).content[0].text)
 
     call.store = store
     return call

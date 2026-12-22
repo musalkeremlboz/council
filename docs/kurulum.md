@@ -318,50 +318,40 @@ Zamanlayıcı 15 dakikada bir çalışır. Yedek iki gün başarısız kalırsa 
 
 Aynı yedek kendi bilgisayarındaki hafıza için de kurulabilir: uzak depoyu `~/.council/vault` içine ekle ve `council backup` komutunu çalıştır.
 
-### Paneli kur
+### Kendi sayfanı sahip şifresiyle koru
 
-Panel, hafızanın nasıl çalıştığını tarayıcıdan izlemene yarar. Şunları gösterir: hafızanın işleyişini canlı bloklar olarak, bugünün olaylarını, sağlık durumunu, notların haritasını, notların kullanımını, sürümleri ve ayarları (tema, şifre değiştirme, diğer oturumları kapatma). Not yollarını, sayıları ve saatleri gösterir; not metnini hiçbir yerde göstermez.
-
-Panel hafızayı yalnız okur. Kendi dosyası veri klasöründeki `panel.sqlite3` dosyasıdır: oturumlar, yanlış girişler, sağlık örnekleri ve denetim sonuçları (soru metni yok) orada durur. Bunun dışında yazdığı tek dosya `owner.json`'dur; o da yalnız Ayarlar bölümünde sahip şifresini değiştirdiğinde.
-
-Girmek için sahip şifresi gerekir (`council set-password`, bkz. yukarıdaki kurulum). Beş yanlış şifre girişi 15 dakika kilitler. Bu kilit giriş sayfasına ulaşabilen herkes için ortaktır: başkasının yanlış denemeleri seni de 15 dakikalığına dışarıda bırakabilir. Hafıza servisinin kendi giriş sayfasında da durum aynıdır. Biri yanlış şifre denemeyi sürdürdükçe kilit kapalı kalır; o sırada zaten girmiş oturumlar çalışmaya devam eder.
-
-Sahip şifresini panelin Ayarlar bölümünden de değiştirebilirsin: şu anki şifreyi ve en az 10, en çok 200 karakterlik yeni şifreyi iki kez girersin. Bu aynı şifre bir Claude uygulamasını hafızaya bağlarken de sorulur; hafıza servisi `owner.json` dosyasını her denetimde yeniden okuduğu için yeni şifre orada da hemen geçerli olur (servisi yeniden başlatmak gerekmez). Şifreyi değiştirmek, hafızaya zaten bağlı uygulamaların bağlantısını kesmez. Yanlış girilen şu anki şifre, yanlış bir giriş gibi kilide sayılır. Panel dosyayı yarım bırakmaz: yeni kaydı aynı klasörde geçici bir dosyaya yazar, yalnız sahibin okuyabileceği hâle getirir ve eskisinin yerine koyar.
-
-Oturumlar `panel.sqlite3` dosyasında durur. Şifreyi panelden değiştirmek, değiştirdiğin oturum dışındaki bütün panel oturumlarını kapatır; `council set-password` ile değiştirmek ya da panel servisini yeniden başlatmak açık oturumları bitirmez. Ayarlar bölümü kaç oturumun açık olduğunu ve seninkinin ne zaman biteceğini gösterir; "Diğer oturumları kapat" düğmesi seninki dışındakileri bir onaydan sonra kapatır. Bir oturum, çıkış yapınca ya da girişten 12 saat sonra biter. Kendi oturumun dahil hepsini hemen bitirmek için panel servisini durdur, `panel.sqlite3` dosyasını sil (sağlık geçmişi ve denetim sonuçları da silinir) ve servisi yeniden başlat.
-
-Elle çalıştırmak için:
+Bu bölüm isteğe bağlıdır; hafızanın çalışması için gerekmez. Aynı sunucuda yalnız senin görmen gereken başka bir sayfa varsa `council door` onun giriş kapısı olur. Sahip şifresini (`council set-password`) sorar, hafızadan hiçbir şey göstermez. Sayfayı açan vekil sunucu (gelen istekleri doğru programa ileten program, burada Caddy) her istekte kapıya giriş yapılıp yapılmadığını sorar.
 
 ```sh
-sudo COUNCIL_DATA=/var/lib/council /opt/council/.venv/bin/council panel
+sudo COUNCIL_DATA=/var/lib/council /opt/council/.venv/bin/council door --open /panel/sayfam/
 ```
 
 | Seçenek | Varsayılan | Ne yapar |
 |---|---|---|
-| `--host` | `127.0.0.1` | Panelin dinlediği adres |
-| `--port` | `8766` | Panelin portu |
-| `--base-path` | `/panel` | Panelin adresteki yolu |
-| `--service-url` | `http://127.0.0.1:8765` | Sağlık örneği için hafıza servisinin adresi |
+| `--host` | `127.0.0.1` | Kapının dinlediği adres |
+| `--port` | `8766` | Kapının portu |
+| `--base-path` | `/panel` | Kapının adresteki yolu |
+| `--open` | yok | Girişten sonra açılacak sayfanın bu sitedeki yolu |
 
-Sürekli çalışması için [`deploy/council-panel.service`](../deploy/council-panel.service) dosyasını `/etc/systemd/system/` altına kopyala:
+Sürekli çalışması için [`deploy/council-door.service`](../deploy/council-door.service) dosyasını `/etc/systemd/system/` altına kopyala, `--open` yolunu kendi sayfana göre değiştir ve başlat:
 
 ```sh
-sudo systemctl enable --now council-panel.service
+sudo systemctl enable --now council-door.service
 ```
 
-Sonra [`deploy/Caddyfile`](../deploy/Caddyfile) içindeki satırları kendi Caddy ayarına ekle: tam olarak `/panel` ve `/panel/` ile başlayan yollar panele gider (`/panelx` gitmez), geri kalan her şey hafıza servisine.
+Caddy ayarının örneği [`deploy/Caddyfile`](../deploy/Caddyfile) dosyasının sonundadır. Korunan sayfanın yolu kapının yolunun altında olmalıdır (`/panel/sayfam/`), çünkü giriş çerezi yalnız o yolda geçerlidir. Kapı giriş yapılmışsa `/panel/check` isteğine 200, yapılmamışsa 401 yanıtı verir. `Host` başlığı kapıya değişmeden ulaşmalıdır; Caddy bunu kendiliğinden yapar.
 
-```
-@panel path /panel /panel/*
-handle @panel {
-	reverse_proxy 127.0.0.1:8766
-}
-handle {
-	reverse_proxy 127.0.0.1:8765
-}
+Beş yanlış şifre girişi 15 dakika kilitler. Bu kilit giriş sayfasına ulaşabilen herkes için ortaktır; zaten açık oturumlar çalışmaya devam eder. Oturum 12 saat sonra, çıkış yapınca ya da sahip şifresi değişince biter. Oturumlar veri klasöründeki `panel.sqlite3` dosyasında durur.
+
+### 0.5'ten geçiş
+
+İzleme paneli, `council panel` ve `council workshop` komutları 0.6.0 ile kaldırıldı. Panel servisini kurduysan durdur ve dosyasını sil:
+
+```sh
+sudo systemctl disable --now council-panel.service
 ```
 
-Panelin adresi `https://alan-adin/panel/` olur. Bir vekil sunucunun arkasında `Host` başlığı panele değişmeden ulaşmalıdır (Caddy'nin `reverse_proxy` komutu bunu kendiliğinden yapar). `Host` başlığını değiştiren bir vekil girişin 403 vermesine yol açar; çünkü panel isteğin Origin başlığını Host başlığıyla karşılaştırır.
+`/panel/` yolunun altında kendi sayfanı koruyorsan panel servisinin yerine `council door` kur. Eski giriş denetimi adresi `/panel/api/settings` de çalışır; vekil sunucunun ayarını değiştirmen gerekmez. Açık oturumlar bir kez kapanır, yeniden giriş yaparsın.
 
 ## 5. Komutlar
 
@@ -382,7 +372,7 @@ Panelin adresi `https://alan-adin/panel/` olur. Bir vekil sunucunun arkasında `
 | `council reindex` | Arama indeksini notlardan yeniden kurar |
 | `council usage --days 7` | Hafızanın son günlerde neyi verdiğini özetler |
 | `council backup` | Notları `backup` adlı uzak depoya gönderir |
-| `council panel` | Salt okunur izleme panelini çalıştırır (`--host`, `--port`, `--base-path`, `--service-url`) |
+| `council door` | Kendi sayfan için sahip şifresiyle giriş kapısı çalıştırır (`--host`, `--port`, `--base-path`, `--open`) |
 | `council sessions sync` | Yeni oturumlarının kayıtlarını gönderir (`--dry-run` yalnız ne göndereceğini söyler); `list`, `show NO`, `off` ve `on` öteki parçalarıdır ([ayrıntı](#oturumlar)) |
 | `council connect codex` | Codex'i bu hafızaya bağlar (`--force`, `--replace`) ([ayrıntı](#codex)) |
 | `council duet [PROJE]` | Claude Duet kanalının yönergesine yapıştırılacak düz metni yazdırır (`--lang tr` Türkçe); hafıza klasörü istemez |

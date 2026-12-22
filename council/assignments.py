@@ -1,4 +1,5 @@
-"""Owner-approved write scopes. A job reserves a subset of a grant, never the reverse."""
+"""Delegated work: one session, one exact file, a short time. Every other session may work in any project;
+the jobs in ``workshop.py`` only keep two helpers from writing to the same place at once."""
 from __future__ import annotations
 
 import time
@@ -7,7 +8,7 @@ import uuid
 
 from .store import StoreError
 
-DURATION = 24 * 60 * 60
+ASSIGNED_FOR = 60 * 60
 
 
 def canonical(text):
@@ -18,69 +19,71 @@ def covers(area, name):
     return area == "." or area == name or (not area.endswith(".md") and name.startswith(area + "/"))
 
 
-def valid(state, grant, now):
-    if not grant or grant.get("kind") != "access" or grant["status"] != "approved" or grant["until"] <= now:
-        return False
-    if grant.get("issuer"):
-        root = state["decisions"].get(grant["issuer"])
-        return bool(root and root["status"] == "approved" and root["until"] > now)
-    return True
+def mine(state, owner):
+    """The assignments this session was made for. Any at all, even an expired one, keeps it to its own file."""
+    return [a for a in state["assignments"].values() if a["owner"] == owner]
 
 
-def scopes(state, owner):
-    return [d for d in state["decisions"].values() if d.get("kind") == "access" and d["owner"] == owner]
+def describe(row):
+    return {k: row[k] for k in ("project", "area", "task", "until", "parent_job", "required") if k in row}
 
 
-def describe(grant):
-    return {k: grant[k] for k in ("project", "area", "task", "until", "parent_job", "required") if k in grant}
+def of(state, job):
+    return state["assignments"].get(job.get("assignment"))
 
 
-def request(state, owner, agent, project, area, purpose):
-    for item in scopes(state, owner):
-        if (item["project"], item["area"], item["status"]) == (project, area, "pending"):
-            return item
-    uid = uuid.uuid4().hex
-    row = dict(kind="access", id=uid, owner=owner, agent=agent, project=project, area=area,
-               purpose=purpose, at=time.time(), why="", status="pending")
-    state["decisions"][uid] = row
-    return row
+def live(state, job, now):
+    """False only for delegated work whose time is up."""
+    return not job.get("assignment") or bool((row := of(state, job)) and row["until"] > now)
+
+
+def current(state, job, now):
+    """The assignment behind a job, or an empty one for a session that works on its own account."""
+    if not live(state, job, now):
+        raise StoreError("this assignment has expired, report it to the lead session")
+    return of(state, job) or {}
 
 
 def select(state, owner, agent, project, area, parent_job):
-    """A designated worker cannot turn a mistaken project into a new assignment."""
-    choices = scopes(state, owner)
-    delegated = [d for d in choices if d.get("issuer")]
+    """A delegated worker cannot turn a mistaken project into new work. None for every other session."""
+    rows = mine(state, owner)
     now = time.time()
-    for row in delegated or choices:
-        if row["agent"] != agent or not valid(state, row, now):
-            continue
-        if row["project"] == project and covers(row["area"], area):
-            if row.get("issuer") and parent_job and parent_job != row["parent_job"]:
+    for row in rows:
+        if row["agent"] == agent and row["until"] > now and row["project"] == project and covers(row["area"], area):
+            if parent_job and parent_job != row["parent_job"]:
                 raise StoreError("this assignment belongs to a different parent job")
             return row
-    if delegated:
+    if rows:
         raise StoreError("outside assigned project or area, or assignment expired")
     return None
 
 
-def authorize_job(state, j, now):
-    grant = state["decisions"].get(j.get("grant"))
-    if not (valid(state, grant, now) and grant["owner"] == j["owner"] and grant["agent"] == j["agent"]
-            and j["project"] == grant["project"] and covers(grant["area"], j["area"])):
-        raise StoreError("no valid assignment for this project and area")
-    return grant
-
-
 def delegate(state, parent, agent, owner, area, purpose, required):
     now = time.time()
-    root = authorize_job(state, parent, now)
-    if root.get("issuer") or not covers(root["area"], area):
-        raise StoreError("delegation requires a covering owner assignment")
+    if parent.get("assignment"):
+        raise StoreError("a delegated session cannot delegate further")
     if not area.endswith(".md") or area == ".md":
         raise StoreError("assign one exact Markdown deliverable")
     if not (parent["status"] == "finish" or (parent["status"] == "active" and parent["expires"] > now)):
         raise StoreError("use an active or completed parent job")
-    row = request(state, owner, agent, parent["project"], area, purpose)
-    row.update(issuer=root["id"], task=parent["task"], parent_job=parent["id"], required=required,
-               status="approved", until=min(root["until"], now + 3600))
+    uid = uuid.uuid4().hex
+    row = dict(id=uid, owner=owner, agent=agent, project=parent["project"], area=area, purpose=purpose, at=now,
+               task=parent.get("task", parent["id"]), parent_job=parent["id"], required=required, until=now + ASSIGNED_FOR)
+    state["assignments"][uid] = row
     return row
+
+
+def upgrade(state):
+    """State written up to 0.5 also held the owner's permissions and questions. Only delegated files are left.
+    The emptied list stays, so that going back to such a version still works."""
+    if old := state.get("decisions"):
+        state["decisions"] = {}
+    state.pop("open", None)
+    if "assignments" not in state:
+        state["assignments"] = {
+            uid: {k: v for k, v in d.items() if k not in ("kind", "issuer", "status", "why")}
+            for uid, d in (old or {}).items() if d.get("issuer") and d.get("status") == "approved"}
+        for job in [*state["jobs"].values(), *state.get("closed", {}).values()]:
+            if (grant := job.pop("grant", None)) in state["assignments"]:
+                job["assignment"] = grant
+    return state

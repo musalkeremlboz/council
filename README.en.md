@@ -16,9 +16,9 @@ https://raw.githubusercontent.com/musalkeremlboz/council/main/INSTALL.md
 
 **[Setup](#setup)** · [How it works](#how-it-works) · [Roadmap](#roadmap) · [Supported agents](#supported-agents) · [Questions](#questions) · [Türkçe](README.md)
 
-macOS · Linux · Windows &nbsp;|&nbsp; Python 3.11+ &nbsp;|&nbsp; version 0.5.3 &nbsp;|&nbsp; [MIT license](LICENSE)
+macOS · Linux · Windows &nbsp;|&nbsp; Python 3.11+ &nbsp;|&nbsp; version 0.6.0 &nbsp;|&nbsp; [MIT license](LICENSE)
 
-[Workshop and projects](docs/workshop.md#english) · [State recovery](docs/state-backup.md)
+[Working together, projects and moving to 0.6.0](docs/workshop.md#english) · [State recovery](docs/state-backup.md)
 
 <br>
 
@@ -106,7 +106,7 @@ Both arrive with 0.3.0 and are still being measured; their names are on the ring
 
 **Closed topics.** When a topic closes, the agent withdraws its notes with `council_recall`. COUNCIL stops suggesting them at session start, with messages and in the skill index. Withdrawal does not restrict access. You can still search for and read the notes and the registry of reasons in `geri-cekilenler.md`. Permanent notes and lessons remain visible.
 
-In the panel, choose “Geri getir” under “Geri çekilenler”. If both a note and its folder were withdrawn, restore the folder first, then the note. Writing to a note in the topic reopens it automatically. You can also edit the registry by hand. Entries covering an entire area such as `projects/` are ignored. Run `council check recall` to find read errors, invalid lines, repeated headings and duplicate entries.
+To reopen a topic, just tell your agent. If both a note and its folder were withdrawn, restore the folder first, then the note. Writing to a note in the topic reopens it automatically. You can also edit the registry by hand. Entries covering an entire area such as `projects/` are ignored. Run `council check recall` to find read errors, invalid lines, repeated headings and duplicate entries.
 
 **Model tiers.** In Claude Code, when the agent starts a sub-agent, it runs at most one tier below the session's model. To turn this off or make it advice only: [setup guide](docs/setup.md).
 
@@ -384,7 +384,7 @@ Updates are installed only from this repository's published releases, over an en
 - **[deploy/](deploy)**: example service and timer files for a Linux server
 - **[brand/](brand)**: logo files and the Council Halka typeface
 
-COUNCIL is at version 0.5.3 and grows through one person's daily use. Its idea was inspired by [Avenox Beyin](https://github.com/avenoxai/avenoxbeyin). The code has more than 800 tests, and setup is tried on Linux, macOS and Windows with every change: `pip install -e ".[dev]" && pytest`. To report a bug or suggest something, [open an issue](https://github.com/musalkeremlboz/council/issues).
+COUNCIL is at version 0.6.0 and grows through one person's daily use. Its idea was inspired by [Avenox Beyin](https://github.com/avenoxai/avenoxbeyin). The code has more than 800 tests, and setup is tried on Linux, macOS and Windows with every change: `pip install -e ".[dev]" && pytest`. To report a bug or suggest something, [open an issue](https://github.com/musalkeremlboz/council/issues).
 
 <p align="center">
   <picture>

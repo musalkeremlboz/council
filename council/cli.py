@@ -12,7 +12,7 @@ from pathlib import Path
 DEFAULT_DATA = os.environ.get("COUNCIL_DATA", "~/.council")
 # Commands that work on a memory that is already there: run against a folder without one (a mistyped --data),
 # they say so instead of starting an empty memory in it.
-NEEDS_MEMORY = {"context", "search", "check", "repair", "reindex", "usage", "backup", "watch-release", "watch-size", "panel", "workshop", "project"}
+NEEDS_MEMORY = {"context", "search", "check", "repair", "reindex", "usage", "backup", "watch-size", "door", "project"}
 # Commands that only read the notes: they seed nothing and commit nothing, so an edit made by hand stays
 # an uncommitted edit.
 READS_ONLY = {"context", "search", "check", "repair", "reindex", "usage"}
@@ -55,23 +55,17 @@ def main(argv: list[str] | None = None) -> int:
 
     project = sub.add_parser("project", help="register a working folder without copying its contents")
     actions = project.add_subparsers(dest="action", required=True)
-    for verb in ("approve", "revoke"):
-        actions.add_parser(verb).add_argument("request_id")
     actions.add_parser("list")
     actions.add_parser("create").add_argument("name")
     link = actions.add_parser("link")
     link.add_argument("name")
     link.add_argument("folder", type=Path)
 
-    ws = sub.add_parser("workshop", help="start the workshop on this computer, set a first password if needed")
-    ws.add_argument("--port", type=int, default=8766)
-    ws.add_argument("--service-port", type=int, default=8765)
-
-    pn = sub.add_parser("panel", help="run the password-protected web panel")
-    pn.add_argument("--host", default="127.0.0.1")
-    pn.add_argument("--port", type=int, default=8766)
-    pn.add_argument("--base-path", default="/panel")
-    pn.add_argument("--service-url", default="http://127.0.0.1:8765")
+    dr = sub.add_parser("door", help="ask for the owner password in front of a page behind your own reverse proxy")
+    dr.add_argument("--host", default="127.0.0.1")
+    dr.add_argument("--port", type=int, default=8766)
+    dr.add_argument("--base-path", default="/panel")
+    dr.add_argument("--open", default="", metavar="PATH", help="the protected page, opened after signing in")
 
     t = sub.add_parser("token", help="create (or show) the access token")
     t.add_argument("--rotate", action="store_true")
@@ -89,13 +83,6 @@ def main(argv: list[str] | None = None) -> int:
     k.add_argument("args", nargs="*")
 
     sub.add_parser("reindex", help="rebuild the search index from the notes")
-
-    i = sub.add_parser("import-avenox", help="import an Avenox Beyin V3 vault (source is not modified)")
-    i.add_argument("source")
-    i.add_argument("--dry-run", action="store_true")
-
-    w = sub.add_parser("watch-release", help="note a new GitHub release of a repo in threads.md (run daily)")
-    w.add_argument("repo", help="owner/name")
 
     z = sub.add_parser("watch-size", help="open a thread in threads.md once the vault has grown past a size (run daily)")
     z.add_argument("--notes", type=int, default=0, help="fire at this many notes")
@@ -121,13 +108,6 @@ def main(argv: list[str] | None = None) -> int:
 
     pw = sub.add_parser("set-password", help="set the owner password used to approve Claude app connections")
     pw.add_argument("--generate", action="store_true", help="generate a random password and print it once")
-
-    dl = sub.add_parser("delegation", help="what each model spent on sub-agents and whether the ceiling held (read-only)")
-    dl.add_argument("action", choices=["report"])
-    dl.add_argument("--days", type=float, default=14, help="sessions whose record changed in this many days")
-    dl.add_argument("--json", action="store_true", help="print the numbers as JSON")
-    dl.add_argument("--projects", default=None, help="folder of session records (default ~/.claude/projects)")
-    dl.add_argument("--log", default=None, help="hook decision log (default ~/.council/state/delegation.jsonl)")
 
     ob = sub.add_parser("openbot", help="put the memory's hooks into the folders of the OpenBot agents on this computer")
     ob.add_argument("action", choices=["connect", "status", "disconnect"])
@@ -165,15 +145,6 @@ def main(argv: list[str] | None = None) -> int:
         from . import hook
 
         return (hook.sessions_cli if a.cmd in ("sessions", "oturumlar") else hook.connect_cli)(a.rest)
-
-    if a.cmd == "delegation":  # read-only: it creates no data folder
-        from . import delegation
-
-        projects = Path(a.projects).expanduser() if a.projects else delegation.DEFAULT_PROJECTS
-        log = Path(a.log).expanduser() if a.log else delegation.DEFAULT_LOG
-        summary = delegation.summarise(projects, log, a.days)
-        print(json.dumps(summary, indent=2) if a.json else delegation.render(summary), end="\n" if a.json else "")
-        return 0
 
     if a.cmd == "openbot":  # works on the agents' folders and the client settings: it creates no data folder
         from . import local, openbot
@@ -257,24 +228,19 @@ def main(argv: list[str] | None = None) -> int:
         uvicorn.run(app, host=a.host, port=a.port, log_level="warning", proxy_headers=True, timeout_graceful_shutdown=3)
         return 0
 
-    if a.cmd == "workshop":
-        if not (data / "owner.json").exists():
-            result = main(["--data", str(data), "set-password"])
-            if result:
-                return result
-        print(f"COUNCIL · http://127.0.0.1:{a.port}/panel/", flush=True)
-        return main(["--data", str(data), "panel", "--port", str(a.port),
-                     "--service-url", f"http://127.0.0.1:{a.service_port}"])
-
-    if a.cmd == "panel":
+    if a.cmd == "door":
         import uvicorn
 
-        from .panel.app import build as build_panel
+        from .door import build as build_door
 
         if not (data / "owner.json").exists():
-            print("council panel: set the owner password first: council set-password", file=sys.stderr)
+            print("council door: set the owner password first: council set-password", file=sys.stderr)
             return 2
-        app = build_panel(data, base_path=a.base_path, service_url=a.service_url)
+        try:
+            app = build_door(data, base_path=a.base_path, open_path=a.open)
+        except ValueError as e:
+            print(f"council door: {e}", file=sys.stderr)
+            return 2
         try:
             uvicorn.run(app, host=a.host, port=a.port, log_level="warning", proxy_headers=True,
                         timeout_graceful_shutdown=3)
@@ -289,14 +255,7 @@ def main(argv: list[str] | None = None) -> int:
         from .store import StoreError
         store = Store(data, readonly=True)
         try:
-            if a.action in ("approve", "revoke"):
-                from .workshop import Workshop
-                workshop = Workshop(store)
-                if workshop.load()["decisions"].get(a.request_id, {}).get("kind") != "access":
-                    raise StoreError("unknown project access request")
-                result = workshop.decide(a.request_id, "approved" if a.action == "approve" else "revoke")
-            else:
-                result = projects(store, a.action, getattr(a, "name", ""), getattr(a, "folder", None))
+            result = projects(store, a.action, getattr(a, "name", ""), getattr(a, "folder", None))
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
         except (OSError, ValueError, StoreError) as e:
@@ -347,8 +306,6 @@ def main(argv: list[str] | None = None) -> int:
         store.index.db.execute("DELETE FROM files")
         store.index.db.commit()
         print(f"indexed {store.index.sync(store.vault)} notes")
-    elif a.cmd == "watch-release":
-        return watch_release(store, a.repo)
     elif a.cmd == "watch-size":
         return watch_size(store, a.notes, a.chunks, a.title, a.body)
     elif a.cmd == "backup":
@@ -400,13 +357,6 @@ def main(argv: list[str] | None = None) -> int:
             found, explicit = migrate.detect(Path.home()), False
         total = migrate.run(store, found, explicit=explicit)
         print(f"{total} notes imported" if total else "nothing new to import")
-    elif a.cmd == "import-avenox":
-        from .importer import Importer
-
-        res = Importer(a.source, store).run(dry_run=a.dry_run)
-        for old, new in res["notes"]:
-            print(f"{old}  ->  {new}")
-        print(f"log entries: {res['log_entries']}{' (dry run)' if a.dry_run else ''}")
     return 0
 
 
@@ -460,38 +410,6 @@ def run_check(store, what: str | None, args: list[str]) -> int:
     except check.CheckError as e:
         print(f"council check: {e}", file=sys.stderr)
         return 2
-
-
-def watch_release(store, repo: str) -> int:
-    """Record the first seen release as baseline; afterwards add a thread for each newer release."""
-    import urllib.request
-
-    req = urllib.request.Request(
-        f"https://api.github.com/repos/{repo}/releases/latest",
-        headers={"Accept": "application/vnd.github+json", "User-Agent": "council-watch"},
-    )
-    with urllib.request.urlopen(req, timeout=20) as r:
-        rel = json.loads(r.read().decode())
-    tag, url, published = rel["tag_name"], rel["html_url"], rel.get("published_at", "")[:10]
-    state = store.data / "watch" / (repo.replace("/", "__") + ".json")
-    state.parent.mkdir(exist_ok=True)
-    seen = json.loads(state.read_text()).get("tag") if state.exists() else None
-    if seen is None:
-        state.write_text(json.dumps({"tag": tag}))
-        print(f"baseline {repo} {tag}")
-        return 0
-    if seen == tag:
-        print(f"no change ({tag})")
-        return 0
-    store.open_thread((
-        f"### New release: {repo} {tag}\n"
-        f"- **Status:** published {published}, not reviewed. Do not install it; review what it brings and "
-        f"summarize it for the user. Installing is the user's decision.\n"
-        f"- **Source:** {url} (previous seen: {seen})\n\n"
-    ), f"new release {repo} {tag}")
-    state.write_text(json.dumps({"tag": tag}))
-    print(f"new release {repo} {tag}")
-    return 0
 
 
 def watch_size(store, notes: int, chunks: int, title: str, body: str) -> int:

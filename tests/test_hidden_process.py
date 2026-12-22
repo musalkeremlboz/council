@@ -4,7 +4,6 @@ from unittest.mock import patch
 import pytest
 
 from council import local
-from council.panel import reader
 from council.store import Store
 
 
@@ -19,15 +18,11 @@ def test_background_commands(tmp_path, monkeypatch, flag):
         run.return_value = subprocess.CompletedProcess([], 0, "backup\n", "")
         store._git("status")
         store.backup()
-        reader.history(store)
-        reader.first_change(store)
-        reader.vault_head(store)
         local.Setup(tmp_path).run(["pip", "--version"])
         calls = run.call_args_list
-        assert len(calls) >= 7
+        assert len(calls) >= 4
         assert all(call.kwargs["creationflags"] == flag for call in calls)
         assert any("push" in call.args[0] for call in calls)
-        assert any("rev-parse" in call.args[0] for call in calls)
 
 
 @pytest.mark.skipif(not hasattr(subprocess, "CREATE_NO_WINDOW"), reason="requires Windows console APIs")

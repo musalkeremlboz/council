@@ -7,7 +7,6 @@ import pytest
 from council import cli, similar
 from council.context import bootstrap
 from council.learn import Learning
-from council.panel import views
 from council.store import Store
 
 MON = dt.date(2026, 12, 14)
@@ -86,20 +85,3 @@ def test_the_start_context_carries_the_line_and_a_broken_file_never_stops_it(sto
     text = bootstrap(store)
     assert "[COUNCIL maintenance]" in text and "look alike" in text
     assert "look alike" not in bootstrap(store)
-
-
-def test_the_panel_shows_paths_and_dates_but_no_rule_text_or_words(store, monkeypatch):
-    class Sampler:
-        def runs(self, limit=None):
-            return []
-
-        def days(self, now):
-            return []
-
-    monkeypatch.setattr(views, "_now_state", lambda s, ts: {"service": "none", "backup": "none", "updates": "none"})
-    data = views.health(store.data, dt.datetime.now().astimezone(), Sampler())
-    [g] = data["similar"]
-    rule = next(m for m in g["members"] if m["kind"] == "rule")
-    assert rule == {"kind": "rule", "path": "rules.md", "date": dt.date.today().isoformat()}
-    body = json.dumps(data, ensure_ascii=False)
-    assert "kendin" not in body and "threads rules" not in body

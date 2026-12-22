@@ -124,7 +124,7 @@ def test_a_memory_without_records_answers_as_before(api):
     plain = start(c, query="vardiyaplani")
     for app in ("claude-code", "codex", "x"):
         result = start(c, app=app, query="vardiyaplani", session_id="s1-" + app)
-        memory, _, profile = result.partition("\n[Workshop · data] ")
+        memory, _, profile = result.partition("\n[COUNCIL work · data] ")
         assert memory == plain
         if app != "x":
             assert json.loads(profile)["experience"] == []

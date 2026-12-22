@@ -139,21 +139,19 @@ def check_learning(command):
                      benefit="Keeps the last working dump available after a failed migration.",
                      when="The user asks for a backup of the blog database",
                      steps="1. Dump the database to a dated file.\n2. Keep the last seven dumps.")
-    def assigned(sid, purpose):
+    def reserved(sid, purpose):
         mcp.tool("council_context", app="codex", session_id=sid)
-        args = dict(action="start", session_id=sid, project="blog", area="backup", purpose=purpose)
-        request = mcp.tool("council_work", **args)
-        assert request["status"] == "approval_required"
-        assert council("project", "approve", request["request"]).returncode == 0
-        return mcp.tool("council_work", **args)["job"]
+        job = mcp.tool("council_work", action="start", session_id=sid, project="blog", area="backup", purpose=purpose)
+        assert job["status"] == "active", "a free area was not reserved at once"
+        return job["job"]
 
-    original = assigned("ci-first", "First backup")
+    original = reserved("ci-first", "First backup")
     for _ in range(2):
         first = mcp.tool("council_skill", session_id="ci-first", **proposal)
         assert first.get("deferred") and "path" not in first, "a single session created a skill"
     assert mcp.tool("council_skill", session_id="ci-peer", **proposal).get("deferred")
     mcp.tool("council_work", session_id="ci-first", action="finish", job=original)
-    second = assigned("ci", "A later backup")
+    second = reserved("ci", "A later backup")
     skill = mcp.tool("council_skill", session_id="ci", **{**proposal, "learned_from": "second blog backup"})
     mcp.tool("council_work", session_id="ci", action="finish", job=second)
     path = skill["path"]
@@ -208,7 +206,6 @@ def verify():
     check_delegation(settings, command)
     check_learning(command)
     assert council("check").returncode == 0, "council check failed"
-    assert council("delegation", "report", "--days", "1").returncode == 0, "the delegation report failed"
 
     assert council("update").returncode in (0, 1)  # 1 only when GitHub cannot be reached from here
     for _ in range(40):  # a real update restarts the service; it answers again a moment later

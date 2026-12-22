@@ -561,14 +561,10 @@ class Store:
             self._finish(reason or f"move {src_rel} to {dst_rel}", dst_rel, text, src_rel)
         return Note(dst_rel, text, sha_of(text))
 
-    def write_many(self, files: dict[str, str], reason: str) -> list[str]:
-        """Write several notes as one change: each note whose text differs is replaced, one commit covers
-        them all. Returns the paths that changed; nothing changed writes nothing."""
-        with self._locked():
-            return self._write_many(files, reason)
-
     def _write_many(self, files: dict[str, str], reason: str) -> list[str]:
-        # For callers that already hold the lock, so that reading, deciding and writing are one step.
+        """Write several notes as one change: each note whose text differs is replaced, one commit covers
+        them all. Returns the paths that changed; nothing changed writes nothing.
+        For callers that already hold the lock, so that reading, deciding and writing are one step."""
         resolved = [(*self.resolve(path), content) for path, content in files.items()]
         if self.write_guard:
             for rel, _, _ in resolved:

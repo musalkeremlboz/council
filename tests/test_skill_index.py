@@ -3,7 +3,7 @@ import logging
 import pytest
 
 from council.context import skills_index
-from council.learn import INDEX_BUDGET, Learning, render_skill
+from council.learn import INDEX_LIMIT, Learning, more_skills, render_skill
 from council.store import Store
 
 SK = dict(when="Çalışan bir servisin üstüne yeniden kurulum yapılırken",
@@ -52,7 +52,7 @@ def test_established_come_first_then_newer_then_path_order(tmp_path):
     put(store, "skills/old-established.md", revised="2025-01-01")
     for s in "abc":
         L.feedback("old-established", "helped", session=s)
-    paths, left = L.index()
+    paths, left = L.index(limit=10)
     assert paths == ["skills/old-established.md", "skills/a-new.md", "skills/z-tie-a.md", "skills/z-tie-b.md",
                      "skills/c-source.md", "skills/b-old.md", "skills/a-undated.md", "skills/d-undated.md"]
     assert left == 0
@@ -89,20 +89,32 @@ def test_budget_is_never_exceeded_and_no_line_is_cut(tmp_path):
     paths = [x[2:] for x in lines[1:-1]]
     assert paths and all(p == f"skills/skill-number-{i:02d}.md" for i, p in enumerate(paths))
     n = int(lines[-1].split()[1])
-    assert lines[-1] == f"[… {n} more not listed]" and len(paths) + n == 30
+    assert lines[-1] == more_skills(n).strip() and len(paths) + n == 30
 
 
-def test_two_hundred_skills_fit_the_default_budget_with_established_first(tmp_path):
+def test_only_a_few_skills_are_listed_and_the_rest_are_counted_with_the_way_to_find_them(tmp_path):
     store = Store(tmp_path / "data")
     L = Learning(store)
     for i in range(200):                                  # straight to disk: 200 commits would be slow
         put(store, f"skills/skill-{i:03d}-with-a-longer-name.md", revised=f"2026-{i % 12 + 1:02d}-01",
             status="established" if i == 199 else "candidate")
     block = skills_index(L)
-    assert len(block) <= INDEX_BUDGET and block.startswith(HEADING)
-    assert block.splitlines()[1] == "- skills/skill-199-with-a-longer-name.md"
-    paths, left = L.index(reserve=len(HEADING))
-    assert len(paths) + left == 200 and left > 0 and block.splitlines()[-1] == f"[… {left} more not listed]"
+    lines = block.splitlines()
+    assert len(block) < 1000 and block.startswith(HEADING)
+    assert lines[1] == "- skills/skill-199-with-a-longer-name.md"
+    assert len(lines) == 1 + INDEX_LIMIT + 1
+    assert "195 more" in lines[-1] and "council_search" in lines[-1]
+
+
+def test_a_skill_that_fits_the_first_message_is_listed_before_better_known_ones(tmp_path):
+    store = Store(tmp_path / "data")
+    L = Learning(store)
+    for i in range(20):
+        put(store, f"skills/known-{i:02d}.md", title=f"Bilinen {i}", when="Fatura kesilirken", status="established")
+    put(store, "skills/yedek-geri-yukle.md", title="Yedeği geri yükle",
+        when="Veritabanı yedeği geri yüklenirken", revised="2020-01-01")
+    listed, _ = L.index(query="Veritabanı yedeğini geri yükle")
+    assert listed[0] == "skills/yedek-geri-yukle.md" and len(listed) == INDEX_LIMIT
 
 
 def test_no_live_skill_means_no_block(tmp_path):

@@ -3,7 +3,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from conftest import approve_scope, built
+from conftest import built
 from council.store import Store, StoreError
 from council.workshop import Workshop, APPS, PRIVATE
 
@@ -13,8 +13,6 @@ def shop(tmp_path):
     w = Workshop(Store(tmp_path))
     w.identify("codex", session_id="one")
     w.identify("claude-code", session_id="two")
-    for sid in ("one", "two"):
-        approve_scope(w, sid)
     return w
 
 
@@ -27,16 +25,11 @@ def test_personas_follow_roles_and_individuals(shop):
     w = Workshop(shop.store)
     assert w.identify("gemini")["experience"][0]["mistake"] == "geç bakıldı"
     assert not w.identify("gemini", "reviewer")["experience"]
-    uid = w.identify("gemini")["agent"]
-    w.decide(uid, "separate")
-    assert not w.identify("gemini")["experience"]
     for app in PRIVATE:
         with pytest.raises(StoreError):
             w.identify(app)
         a, b = (w.identify(app, member=x) for x in ("Ada", "Ege"))
         assert a["profile"] != b["profile"] and not a["experience"]
-        with pytest.raises(StoreError):
-            w.decide(a["agent"], "share")
     with pytest.raises(StoreError):
         w.identify("gemini", session_id="one")
 
@@ -57,7 +50,7 @@ def test_race_and_reassessment(shop):
     with pytest.raises(StoreError):
         shop.work("agree", owner, job=active, peer=waiting, message="Tek aşama")
     shop.work("agree", owner, job=active, peer=waiting, message="İki aşama")
-    assert "Uzlaşı" in shop.overview()["journal"][-1]["text"]
+    assert "Uzlaşı" in shop.load()["journal"][-1]["text"]
     shop.store.write("projects/atlas/src/a.md", "A")
     shop.work("finish", owner, job=active)
     r = shop.work("resume", other, job=waiting)
@@ -72,7 +65,7 @@ def test_expiry_requires_review(shop):
     job = shop.work("start", "one", "atlas", ".", "Tüm proje")["job"]
     with shop.change() as state:
         state["jobs"][job]["expires"] = 1
-    assert not shop.overview()["jobs"]
+    assert shop.work("status", "one")["jobs"][0]["status"] == "expired"
     assert shop.work("renew", "one", job=job)["status"] == "review"
     assert shop.work("start", "two", "atlas", "tests", "Deneme")["status"] == "active"
     assert shop.work("resume", "one", job=job)["status"] == "waiting"
@@ -87,22 +80,15 @@ def test_end_to_end_mcp(tmp_path, monkeypatch):
         return text if tool == "context" else json.loads(text)
 
     assert "role/assistant" in call("context", "one", app="codex")
-    approve_scope(Workshop(store), "one")
     job = call("work", "one", action="start", project="atlas", purpose="Check")
     call("experience", "one", project="atlas", stance="Koruduk", reason="Önemli", outcome="Bitti")
     assert "Koruduk" in call("context", "two", app="gemini")
-    ask = call("work", "one", action="ask", project="atlas", purpose="Yeni yön", message="İstek")
-    assert ask["status"] == "pending"
-    assert "error" in call("work", "one", action="approved", job=ask["id"])
-    Workshop(store).decide(ask["id"], "approved")
-    assert call("work", "one", action="status")["decisions"][0]["status"] == "approved"
     job = call("work", "one", action="start", project="atlas", purpose="Check")
     path = "projects/atlas/test.md"
     assert "error" in call("write", "two", path=path, content="X")
-    assert "error" in call("rule", "two", project="atlas", text="X")
+    assert "sha" in call("rule", "two", project="atlas", text="X")  # a correction never waits for a job
     assert "sha" in call("write", "one", path=path, content="X")
     call("work", "one", action="finish", job=job["job"])
     assert "error" in call("write", "two", path="projects/atlas/other.md", content="X")
-    approve_scope(Workshop(store), "two")
     call("work", "two", action="start", project="atlas", purpose="Check")
     assert "sha" in call("write", "two", path="projects/atlas/other.md", content="X")

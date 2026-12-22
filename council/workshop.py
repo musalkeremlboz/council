@@ -1,4 +1,7 @@
-"""Private, portable state behind the workshop. No shell commands or automatic execution on approval."""
+"""Who is working where: helpers, their jobs and what they learned about working. Private, portable state.
+
+Nothing here asks the owner for anything. A job is a short reservation, so that two helpers never write to the
+same place at once."""
 from __future__ import annotations
 
 import hashlib
@@ -12,9 +15,8 @@ from contextlib import contextmanager
 
 from . import assignments as scope
 from .index import fold
-from .learn import LIVE, Learning, find_secret, is_retired
-from .recall import Recall
-from .store import StoreError, state_backup_status
+from .learn import find_secret
+from .store import StoreError
 
 APPS = {"claude-code": "Claude Code", "claude": "Claude", "duet": "Claude Duet",
         "codex": "Codex", "chatgpt": "ChatGPT", "gemini": "Gemini", "antigravity": "Antigravity",
@@ -23,6 +25,7 @@ PRIVATE = ("openbot", "council")
 LEASE = 900
 REVIEW_TURN = 45
 RECEIPTS = 256
+MAIN = ("core.md", "rules.md", "threads.md")
 
 
 def clean(value, limit=240):
@@ -44,12 +47,12 @@ class Workshop:
         try:
             state = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
-            return {"schema": 1, "agents": {}, "jobs": {}, "decisions": {}, "journal": []}
+            return {"schema": 1, "agents": {}, "jobs": {}, "assignments": {}, "journal": []}
         except (OSError, ValueError):
             raise StoreError("workshop state unreadable") from None
         if not isinstance(state, dict) or state.get("schema") != 1:
             raise StoreError("unsupported workshop format")
-        return state
+        return scope.upgrade(state)
 
     @contextmanager
     def change(self):
@@ -103,8 +106,8 @@ class Workshop:
             info = {"agent": agent["id"], "profile": profile, "experience": entries[-3:]}
             if session_id:
                 pending = [self._summary(j) for j in state["jobs"].values() if j["owner"] == sid]
-                info["assignments"] = [scope.describe(d) for d in scope.scopes(state, sid)
-                                       if scope.valid(state, d, time.time())]
+                if held := [scope.describe(a) for a in scope.mine(state, sid) if a["until"] > time.time()]:
+                    info["assignments"] = held
                 if pending:
                     info["unfinished"] = pending
             return info
@@ -118,7 +121,7 @@ class Workshop:
     def experience(self, session_id, project, stance, reason, outcome, mistake=""):
         with self.change() as state:
             agent = self._session(state, session_id)
-            self._covering_job(state, key(session_id), self._project(project), ".")
+            self._check_learning(state, key(session_id), "", ["projects", self._project(project)])
             entry = dict(agent=agent, at=time.time(), project=clean(project, 80),
                          profile=self.persona(state["agents"][agent]), stance=clean(stance),
                          reason=clean(reason), outcome=clean(outcome), mistake=clean(mistake) if mistake else "")
@@ -190,7 +193,7 @@ class Workshop:
         for j in jobs.values():
             if j["status"] != "waiting":
                 continue
-            if not scope.valid(state, state["decisions"].get(j.get("grant")), now):
+            if not scope.live(state, j, now):
                 if j.pop("turn_until", None) is not None:
                     changed = True
                 continue
@@ -208,7 +211,8 @@ class Workshop:
                 self._save(state)
 
     def reconnect(self, session_id):
-        """Refresh the caller's own work. Recheck under lock for every job, including after a restart."""
+        """Report the caller's own work. Recheck under lock for every job, including after a restart.
+        A message or a finished turn is not work: it never extends an active lease other helpers wait for."""
         if not session_id:
             return []
         owner = key(session_id)
@@ -216,15 +220,15 @@ class Workshop:
         result = []
         for j in jobs:
             try:
-                out = self.work("recover", session_id, job=j["id"])
+                out = self.work("recover", session_id, job=j["id"], hold=False)
             except StoreError:
                 state = self.load()
                 current = state["jobs"].get(j["id"])
                 if not current or current["owner"] != owner:
                     continue
-                if scope.valid(state, state["decisions"].get(current.get("grant")), time.time()):
+                if scope.live(state, current, time.time()):
                     raise
-                out = dict(status="permission_required", next_action="request_access")
+                out = dict(status="assignment_expired", next_action="report_to_lead")
             if out.get("status") not in ("finish", "cancel"):
                 result.append({**self._summary(j), **out, "purpose": j["purpose"]})
         return result
@@ -294,15 +298,20 @@ class Workshop:
                 continue
             if j["status"] != "active" or j["expires"] <= now:
                 raise StoreError("review the latest changes with council_work before continuing")
-            scope.authorize_job(state, j, now)
+            scope.current(state, j, now)
             return j
-        raise StoreError("no active assignment covers this path, use council_work start for the assigned area")
+        raise StoreError("no active job covers this path, use council_work start for this area first")
 
-    def check_write(self, path, session_id):
-        """Called inside the store lock, including for non-note changes like flags."""
+    def check_write(self, path, session_id, learning=False):
+        """Called inside the store lock, including for non-note changes like flags.
+        ``learning`` is a correction, a flag, a skill, feedback or an experience: it needs no job."""
         rel = scope.canonical(path.replace(chr(92), "/").strip("/"))
         parts = rel.split("/", 2)
+        if learning:
+            return self._check_learning(self.load(), key(session_id), rel, parts)
         if parts[0] != "projects":
+            if scope.mine(self.load(), key(session_id)):
+                raise StoreError("a delegated session may only change its assigned file")
             return None
         if len(parts) < 2 or not parts[1] or parts[1].endswith(".md"):
             raise StoreError("use projects/<project>/<note>.md")
@@ -311,6 +320,19 @@ class Workshop:
             raise StoreError("use the canonical projects/<slug>/ path")
         area = raw[2] if len(raw) > 2 else "."
         return self._covering_job(self.load(), key(session_id), parts[1], area)
+
+    def _check_learning(self, state, owner, rel, parts):
+        delegated = scope.mine(state, owner)
+        if parts[0] != "projects":
+            if rel in MAIN and delegated:
+                raise StoreError("a delegated session cannot change the main notes, report this to the lead session")
+            return None
+        project, area = parts[1] if len(parts) > 1 else "", parts[2] if len(parts) > 2 else "."
+        if delegated:
+            return self._covering_job(state, owner, project, area)
+        now = time.time()
+        return next((j for j in state["jobs"].values() if j["owner"] == owner and j["project"] == project
+                     and j["status"] == "active" and j["expires"] > now and scope.covers(j["area"], area)), None)
 
     @staticmethod
     def _file_id(path):
@@ -375,10 +397,15 @@ class Workshop:
             if (j["owner"] == key(session_id) and j["status"] == "active"
                     and path == pending.get("path") and sha == pending.get("sha")):
                 self._delivered(j, path, sha)
+                j["expires"] = max(j["expires"], self._lease(scope.of(state, j), time.time()))
                 self._save(state)
                 return
 
-    def _verify(self, job, grant):
+    @staticmethod
+    def _lease(assignment, now):
+        return min(now + LEASE, assignment["until"]) if assignment else now + LEASE
+
+    def _verify(self, job, assignment):
         proof = job.get("written")
         if not proof:
             raise StoreError("missing delivery: write the assigned file before finish, or cancel")
@@ -386,7 +413,7 @@ class Workshop:
         if (note.sha != proof["sha"] or note.sha == job.get("initial_sha") or not note.text.strip()
                 or note.path != f"projects/{job['project']}/{job['area']}"):
             raise StoreError("delivery changed or empty, review the current note")
-        required = grant.get("required")
+        required = assignment.get("required")
         if required and (note.text.count(required) != 1 or job.get("already_present")):
             raise StoreError("delivery must add the required text exactly once")
         return dict(path=note.path, sha=note.sha)
@@ -408,8 +435,8 @@ class Workshop:
             return dict(assignment=row["id"], session_id=sid, **scope.describe(row))
 
     def delivery(self, uid):
-        row = self.load()["decisions"].get(uid)
-        if not row or not row.get("issuer"):
+        row = self.load()["assignments"].get(uid)
+        if not row:
             raise StoreError("unknown assignment")
         return row.get("verified")
 
@@ -431,7 +458,7 @@ class Workshop:
         return dict(out, assignment=uid, verified=verified)
 
     def work(self, action, session_id, project="", area=".", purpose="", job="", review="", message="", peer="",
-             *, wait_seconds=0, parent_job="", request_id="", auto_resume=True):
+             *, wait_seconds=0, parent_job="", request_id="", auto_resume=True, hold=True):
         if action == "status":
             state = self.load()
             agent = self._session(state, session_id)
@@ -441,8 +468,7 @@ class Workshop:
             return {"jobs": [dict({k: j[k] for k in visible if k in j},
                                   status=self._summary(j)["status"])
                              for j in state["jobs"].values() if j["owner"] == owner or self._until(j) > now],
-                    "decisions": [r for r in state["decisions"].values() if r["agent"] == agent
-                                  and r.get("owner", owner) == owner]}
+                    "assignments": [scope.describe(a) for a in scope.mine(state, owner)]}
         with self.change() as state:
             agent = self._session(state, session_id)
             owner = key(session_id)
@@ -466,23 +492,17 @@ class Workshop:
                         if row["status"] in ("finish", "cancel"):
                             return dict(status=row["status"], job=row["id"],
                                         **({"verified": row["verified"]} if "verified" in row else {}))
-                grant = scope.select(state, owner, agent, project, area, parent_job)
-                if not grant:
-                    if parent_job:
-                        raise StoreError("a parent job does not grant access, use a delegated session")
-                    req = scope.request(state, owner, agent, project, area, purpose)
-                    return dict(status="approval_required", request=req["id"], project=project, area=area,
-                                error="No assignment. The owner can approve this scope in Workshop. Retry start after approval.")
-                if grant.get("verified"):
-                    return dict(status="finish", job=grant["job"], verified=grant["verified"])
+                assignment = scope.select(state, owner, agent, project, area, parent_job)
+                if assignment and assignment.get("verified"):
+                    return dict(status="finish", job=assignment["job"], verified=assignment["verified"])
                 prior = next((j for j in jobs.values() if j["project"] == project and j["owner"] == owner
                               and self._overlap(area, j["area"])), None)
                 if prior:
                     if prior["area"] != area or prior["purpose"] != purpose:
                         raise StoreError("finish or cancel the previous job first")
-                    if not scope.valid(state, state["decisions"].get(prior.get("grant")), now):
-                        prior.update(grant=grant["id"], expires=0)
-                        prior.pop("waiting_sha", None)  # a new grant always requires explicit review
+                    if assignment and prior.get("assignment") != assignment["id"]:
+                        prior.update(assignment=assignment["id"], expires=0)
+                        prior.pop("waiting_sha", None)  # a new assignment always requires explicit review
                     if replay and prior.get("request_key") != replay["request_key"]:
                         raise StoreError("recover the previous job before starting another request")
                     job = prior["id"]
@@ -490,10 +510,12 @@ class Workshop:
                         raise StoreError("cannot change the parent task of a running job")
                 else:
                     job = uuid.uuid4().hex
-                    task = grant.get("task") or self._task(state, project, purpose, parent_job) or job
+                    task = (assignment or {}).get("task") or self._task(state, project, purpose, parent_job) or job
                     jobs[job] = dict(id=job, agent=agent, owner=owner, project=project, area=area,
-                                     purpose=purpose, head=head, expires=0, status="new", task=task, grant=grant["id"],
+                                     purpose=purpose, head=head, expires=0, status="new", task=task,
                                      auto_resume=auto_resume, **replay)
+                    if assignment:
+                        jobs[job]["assignment"] = assignment["id"]
             j = jobs.get(job)
             if not j or j["owner"] != owner:
                 receipt = state.get("closed", {}).get(job)
@@ -503,7 +525,7 @@ class Workshop:
                 raise StoreError("unknown job for this session")
 
             if action != "cancel":
-                grant = scope.authorize_job(state, j, now)
+                assignment = scope.current(state, j, now)
 
             def record(text):
                 state["journal"].append(dict(agent=agent, project=j["project"], at=now, job=job,
@@ -514,14 +536,14 @@ class Workshop:
                     raise StoreError("review the changes first, or cancel")
                 proof = {}
                 if action == "finish" and j["area"].endswith(".md"):
-                    proof["verified"] = self._verify(j, grant)
-                    if grant.get("issuer"):
-                        grant.update(verified=proof["verified"], job=job)
+                    proof["verified"] = self._verify(j, assignment)
+                    if assignment:
+                        assignment.update(verified=proof["verified"], job=job)
                 record(("Tamamlandı · " if action == "finish" else "Bırakıldı · ") + clean(message or j["purpose"]))
                 closed = state.setdefault("closed", {})
-                closed[job] = dict(id=job, owner=owner, agent=agent, grant=j.get("grant"), area=j["area"],
+                closed[job] = dict(id=job, owner=owner, agent=agent, area=j["area"],
                                    status=action, project=j["project"], task=j.get("task", job),
-                                   **{k: j[k] for k in ("request_key", "intent") if k in j}, **proof)
+                                   **{k: j[k] for k in ("request_key", "intent", "assignment") if k in j}, **proof)
                 while len(closed) > RECEIPTS:
                     del closed[next(iter(closed))]
                 del jobs[job]
@@ -564,6 +586,7 @@ class Workshop:
                     j.update(status="waiting", expires=0)
                     return dict(status="waiting", job=job, peer=other["id"], purpose=other["purpose"],
                                 until=self._until(other), next_action="resume")
+                hold = True  # work starts or resumes here
                 if j["status"] != "new":
                     automatic = action in ("recover", "resume", "start") and not review and self._unchanged(j, head)
                     if automatic:
@@ -582,146 +605,15 @@ class Workshop:
                     path = f"projects/{j['project']}/{j['area']}"
                     initial = self.store.read(path) if self.store.exists(path) else None
                     j["initial_sha"] = initial.sha if initial else ""
-                    j["already_present"] = bool(initial and grant.get("required") and grant["required"] in initial.text)
+                    j["already_present"] = bool(initial and assignment.get("required") and assignment["required"] in initial.text)
                 j.update(status="active", head=head)
                 j.pop("review", None)
                 j.pop("turn_until", None)
-            j["expires"] = min(now + LEASE, grant["until"])
+            if hold:
+                j["expires"] = self._lease(assignment, now)
             if recovering or automatic:
                 return dict(status="active", job=job, expires=j["expires"], purpose=j["purpose"],
                             checkpoint=j.get("checkpoint", ""), changed=self._changed(j, head),
                             revision=head, next_action="verify_before_retry", auto_resumed=automatic,
                             **self._last_write(j))
             return dict(status="active", job=job, expires=j["expires"])
-
-    def ask(self, agent, project, purpose, why):
-        with self.change() as state:
-            if agent not in state["agents"]:
-                raise StoreError("identify the agent first")
-            request = dict(agent=agent, project=clean(project, 80), purpose=clean(purpose), why=clean(why))
-            for row in state["decisions"].values():
-                if row["status"] in ("pending", "later") and all(row[k] == v for k, v in request.items()):
-                    return dict(row)
-            uid = uuid.uuid4().hex
-            state["decisions"][uid] = dict(request, id=uid, status="pending", at=time.time())
-            return dict(state["decisions"][uid])
-
-    def skill_permission(self, session, path, preview, evidence, task):
-        """One owner decision for this exact request. Never run agent code on approval."""
-        with self.change() as state:
-            agent = self._session(state, session)
-            self.check_write(path, session)
-            now = time.time()
-            owner = key(session)
-            digest = hashlib.sha256(json.dumps([path, preview, evidence, task], sort_keys=True).encode()).hexdigest()
-            for row in reversed(list(state["decisions"].values())):
-                if (row.get("kind") != "skill" or row.get("owner") != owner
-                        or row.get("digest") != digest or row.get("agent") != agent):
-                    continue
-                if row["status"] == "approved":
-                    if row.get("until", 0) <= now:
-                        row.update(status="expired")
-                        break
-                    # Consume before writing. A failed write can never leave reusable authority.
-                    row.update(status="used", used=now)
-                    row.pop("preview", None)
-                elif row["status"] not in ("pending", "later", "declined"):
-                    break
-                return row["id"], row["status"]
-            uid = uuid.uuid4().hex
-            project = path.split("/")[1] if path.startswith("projects/") else ""
-            state["decisions"][uid] = dict(id=uid, kind="skill", status="pending", at=now, agent=agent,
-                owner=owner, project=project, purpose=path, why=evidence, digest=digest, preview=preview)
-            return uid, "pending"
-
-    def decide(self, uid, action):
-        """Only the authenticated owner's panel has this operation."""
-        with self.change() as state:
-            if action in ("separate", "share"):
-                agent = state["agents"].get(uid)
-                if not agent or agent["app"] in PRIVATE:
-                    raise StoreError("cannot change that identity")
-                agent["separate"] = action == "separate"
-                return {"id": uid, "separate": agent["separate"]}
-            decision = state["decisions"].get(uid)
-            if action == "revoke" and decision and decision.get("kind") == "access":
-                decision.update(status="revoked", decided=time.time())
-                for j in state["jobs"].values():
-                    grant = state["decisions"].get(j.get("grant"), {})
-                    if uid in (grant.get("id"), grant.get("issuer")):
-                        j.update(expires=0, turn_until=0)
-                for child in state["decisions"].values():
-                    if child.get("issuer") == uid:
-                        child.update(status="revoked", decided=time.time())
-                return dict(decision)
-            if not decision or action not in ("approved", "later", "declined") or decision["status"] not in ("pending", "later"):
-                raise StoreError("decision no longer available")
-            if decision.get("kind") == "skill" and action == "declined":
-                decision.pop("preview", None)
-            if decision.get("kind") in ("access", "skill") and action == "approved":
-                decision["until"] = time.time() + scope.DURATION
-            decision.update(status=action, decided=time.time())
-            return dict(decision)
-
-    def overview(self):
-        state = self.load()
-        now = time.time()
-        agents = list(state["agents"].values())
-        jobs, recoverable = [], []
-        for j in state["jobs"].values():
-            valid = scope.valid(state, state["decisions"].get(j.get("grant")), now)
-            if valid and j["status"] == "active" and j["expires"] > now:
-                jobs.append(j)
-            else:
-                row = self._summary(j)
-                if not valid:
-                    row["status"] = "permission_required"
-                recoverable.append(dict(row, agent=j["agent"], **self._last_write(j)))
-        projects = {}
-        rc = Recall(self.store)
-        find = rc.finder()
-        learning = Learning(self.store)
-        skills = learning.skills()
-        for path in self.store.list("projects/"):
-            parts = path.split("/")
-            if len(parts) < 3 or is_retired(path):
-                continue
-            item = projects.setdefault(parts[1], {"id": parts[1], "notes": [], "recipes": 0,
-                                                "closed": bool(find(f"projects/{parts[1]}/"))})
-            if path in skills:
-                fields = skills[path][1]
-                if fields["status"] in LIVE and fields["kind"] == "recipe" and not find(path):
-                    item["recipes"] += 1
-            else:
-                item["notes"].append(path)
-        for job in [*jobs, *recoverable, *state["decisions"].values()]:
-            project = job["project"]
-            if not project:
-                continue
-            projects.setdefault(project, {"id":project, "notes":[], "recipes":0, "closed":False})
-        lessons = dict(learning.lessons())
-        for pid, item in projects.items():
-            prefix = f"projects/{pid}/"
-            item["lessons"] = [p for p, fields in lessons.items() if p.startswith(prefix)
-                               or re.search(r"(?<![\w/-])" + re.escape(prefix), fields["learned_from"])]
-        snapshot = self.store._backup_status() or {}
-        recipes = learning.review(skills, include_others=True)
-        return {"projects": list(projects.values()), "agents": agents,
-                "recoverable": recoverable,
-                "jobs": [{k: j[k] for k in ("agent", "project", "area", "purpose", "expires")} for j in jobs],
-                "decisions": list(state["decisions"].values()), "lessons": list(lessons),
-                "review": [r for r in recipes if r["reason"]],
-                "other_recipes": [r for r in recipes if not r["reason"]],
-                "reuse": learning.reuse(), "muted": len(learning._muted()),
-                "state_backup": state_backup_status(snapshot), "vault_backup": snapshot.get("last_ok"),
-                "journal": [{k:v for k,v in e.items() if k != "profile"} for e in state["journal"][-20:]]}
-
-    def detail(self, path):
-        """Only send the requested Markdown note, on an explicit owner action."""
-        note = self.store.read(path)
-        if note.path not in self.store.list() or find_secret(note.text):
-            raise StoreError("note unavailable")
-        from .check import note_links
-        links = note_links(self.store)
-        related = sorted(set(links.get(note.path, [])) | {p for p, refs in links.items() if note.path in refs})
-        return {"path": note.path, "text": note.text, "related": related}

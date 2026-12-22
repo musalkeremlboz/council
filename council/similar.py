@@ -5,7 +5,7 @@ its text: the same stems the search and the repeat check of a new rule use (``le
 alike when they share at least SIMILAR_MIN words and those are at least SIMILAR_SHARE of the shorter one's
 words. Alike items are joined into groups (a group holds every item reachable through alike pairs).
 
-The owner looks at the list once a week (the panel's Health page, ``council check similar``). At the first
+The owner looks at the list once a week (``council check similar``). At the first
 session start of a week that has a group not seen the week before, the start context carries one line about
 it. What was seen is kept in ``<data>/similar.json``, outside the vault.
 """
@@ -18,7 +18,7 @@ import os
 import re
 
 from .learn import LIVE, STEM_PREFIX_MIN, Learning, _stem_hit, _stems, _words
-from .store import RULES, Store, StoreError, now_local
+from .store import Store, StoreError, now_local
 
 SIMILAR_SHARE = 0.6
 SIMILAR_MIN = 4
@@ -137,8 +137,7 @@ def weekly_line(store: Store, today: dt.date | None = None) -> str:
         if not new:
             return ""
         return (f"{len(new)} new group(s) of skills or rules that look alike ({len(found)} in all): tell the user "
-                "once; they can look at them side by side on the panel's Health page or with "
-                "`council check similar`. Change nothing unless asked.")
+                "once and offer to compare them (`council check similar` lists them). Change nothing unless asked.")
     except Exception:
         logging.getLogger("council").exception("weekly similar line left out")
         return ""
