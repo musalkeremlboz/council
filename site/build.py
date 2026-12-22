@@ -6,7 +6,6 @@ Stdlib only. The output is reproducible (no dates, sorted walks) and committed.
 """
 import argparse
 import ast
-import base64
 import hashlib
 import html
 import importlib.util
@@ -14,7 +13,6 @@ import json
 import re
 import shutil
 import sys
-import tempfile
 import tomllib
 from pathlib import Path
 from string import Template
@@ -25,6 +23,8 @@ BRAND = KOK / "brand"
 SABLON = SITE / "sablon"
 METIN = SITE / "metin"
 VERI = SITE / "veri"
+GOLGE = SABLON / "golge"
+KARELER = VERI / "kareler"
 CIKTI = SITE / "cikti"
 SUNUCU = KOK / "council" / "server.py"
 OZELLIKLER = BRAND / "js" / "ozellikler.json"
@@ -36,18 +36,11 @@ DILLER = ("tr", "en")
 SAYFALAR = {"ana": {"tr": "", "en": "en/"}, "hafiza": {"tr": "hafiza/", "en": "en/memory/"}}
 GITHUB = "https://github.com/musalkeremlboz/council"
 OGRENME_ARACLARI = ("council_rule", "council_skill", "council_skill_feedback", "council_unlearn", "council_librarian")
+KARE_SAYISI = 8     # still frames per screen shape: night, day, morning, evening, sky, star, install, star put out
 OZET_YER = "__ozet__"   # stands for the asset hash until the assets are copied
 YARDIMCI_DURUMLARI = {"tam": "tam", "kullanımda": "kullanimda", "denenmedi": "denenmedi"}   # veri/yardimcilar.json -> data-durum, metin key
 KUR_UNIX = "curl -fsSL https://raw.githubusercontent.com/musalkeremlboz/council/main/install.sh | sh"
 KUR_WINDOWS = "irm https://raw.githubusercontent.com/musalkeremlboz/council/main/install.ps1 | iex"
-
-
-def _brand_denetle():
-    """brand/denetle.py by path."""
-    spec = importlib.util.spec_from_file_location("brand_denetle", BRAND / "denetle.py")
-    modul = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(modul)
-    return modul
 
 
 def _brand_build():
@@ -141,8 +134,8 @@ def _varliklar() -> list[tuple[str, Path]]:
         ("simge", BRAND / "simge", ["*.svg"]),
         ("js/sahne", BRAND / "js" / "sahne", ["ortak.js", "yazi-kur.js"]),   # the identity moment; the other scenes are not on the site
         ("js", BRAND / "js", ["denetim.js"]),
-        ("css", SABLON, ["site.css", "masa.css"]),   # masa.css is loaded by the home page only
-        ("js", SABLON, ["site.js", "masa.js"]),      # masa.js is imported by site.js where the canvas is
+        ("css", SABLON, ["site.css", "yorunge.css"]),   # yorunge.css is loaded by the home page only
+        ("js", SABLON, ["site.js", "yorunge*.js"]),     # yorunge.js is imported by site.js where the canvas is
     ]
     out = []
     for hedef, kaynak, desenler in secim:
@@ -151,6 +144,26 @@ def _varliklar() -> list[tuple[str, Path]]:
                 if "kasa" not in yol.name:   # Kasa is archived and stays off the site
                     out.append((f"{hedef}/{yol.name}", yol))
     return out
+
+
+def golgeler() -> str:
+    """js/golgeler.js: the shader parts of sablon/golge/*.glsl ("//@ name" starts a part) without comments, as one object."""
+    parcalar = {}
+    for ad in ("ortak", "pisir", "sahne", "ascii"):
+        kaynak = (GOLGE / f"{ad}.glsl").read_text(encoding="utf-8")
+        for parca in re.split(r"^//@ ", kaynak, flags=re.M)[1:]:
+            isim, govde = parca.split("\n", 1)
+            satirlar = (s.strip() for s in re.sub(r"//[^\n]*", "", govde).split("\n"))
+            parcalar[f"{ad[0]}.{isim.strip()}"] = "\n".join(s for s in satirlar if s)
+    return f"export const GOLGE = {json.dumps(parcalar, ensure_ascii=False, indent=0)};\n"
+
+
+def kareler(dil: str) -> str:
+    """js/kareler-<dil>.js: the still frames (veri/kareler, written by site/kare.py), loaded only where WebGL2 is missing."""
+    veri = {yon: [yol.read_text(encoding="utf-8") for yol in sorted(KARELER.glob(f"{dil}-{yon}-*.txt"))] for yon in ("yatay", "dikey")}
+    if {len(v) for v in veri.values()} != {KARE_SAYISI}:
+        raise SystemExit(f"kareler: {dil} için {KARE_SAYISI} yatay ve {KARE_SAYISI} dikey kare olmalı (python site/kare.py)")
+    return f"export const KARELER = {json.dumps(veri, ensure_ascii=False)};\n"
 
 
 def _bayt(yol: Path) -> bytes:
@@ -163,6 +176,8 @@ def varlik_kopyala(hedef: Path, glifler: str) -> str:
     """Copy the assets and the glyph subset into hedef/varlik/<ozet>/ (old varlik/* removed first); returns <ozet>."""
     dosyalar = {ad: _bayt(yol) for ad, yol in _varliklar()}
     dosyalar["glifler.json"] = glifler.encode("utf-8")
+    dosyalar["js/golgeler.js"] = golgeler().encode("utf-8")
+    dosyalar |= {f"js/kareler-{dil}.js": kareler(dil).encode("utf-8") for dil in DILLER}
     ozet = hashlib.sha256()
     for ad in sorted(dosyalar):
         ozet.update(f"{ad}\0{len(dosyalar[ad])}\0".encode("utf-8"))
@@ -235,22 +250,23 @@ def yazi_svg(ad: str) -> str:
 
 
 def ust_yap(ad: str, dil: str, m: dict, ozet: str) -> str:
-    """The header of every page: products on the left (veri/urunler.json), the wordmark linking home in the middle,
-    GitHub and the same page in the other language on the right."""
+    """The header of every page: the wordmark linking home on the left; the products (veri/urunler.json), the same page
+    in the other language and the way to the setup on the right."""
     yol = SAYFALAR[ad][dil]
     diger = next(d for d in DILLER if d != dil)
     s = m["site"]
     urunler = "".join(
         f'<a href="{_bag(yol, SAYFALAR[u["sayfa"]][dil])}"{" aria-current=\"page\"" if u["sayfa"] == ad else ""}>'
         f'{_e(m["urunler"][u["anahtar"]]["ad"])}</a>' for u in _json(VERI / "urunler.json"))
-    return (f'<header class="s-ust">\n  <div class="s-ust__ic">\n'
-            f'    <nav class="c-gezinme s-ust__sol" aria-label="{_e(s["gezinme"]["urunler"])}">{urunler}</nav>\n'
-            f'    <a class="s-logo" href="{_bag(yol, SAYFALAR["ana"][dil])}" data-yazi-kur data-denetim-logo '
+    kurulum = "kurulum" if ad == "ana" else m["hafiza"]["kurulum"]["id"]
+    dolu = "" if ad == "ana" else " s-ust--dolu"   # on the home page yorunge.js fills the bar where it is needed
+    return (f'<header class="s-ust{dolu}">\n'
+            f'  <a class="s-logo" href="{_bag(yol, SAYFALAR["ana"][dil])}" data-yazi-kur data-denetim-logo '
             f'data-glifler="{kok_varlik(yol, ozet)}glifler.json">{yazi_svg(s["ad"])}</a>\n'
-            f'    <nav class="c-gezinme s-ust__sag" aria-label="{_e(s["gezinme"]["etiket"])}">'
-            f'<a href="{GITHUB}" rel="external" lang="en">{_e(s["gezinme"]["github"])}</a>'
-            f'<a href="{_bag(yol, SAYFALAR[ad][diger])}" hreflang="{diger}" lang="{diger}">{_e(s["digerDil"])}</a></nav>\n'
-            f'  </div>\n</header>')
+            f'  <nav class="s-gez" aria-label="{_e(s["gezinme"]["etiket"])}">{urunler}'
+            f'<a href="{_bag(yol, SAYFALAR[ad][diger])}" hreflang="{diger}" lang="{diger}">{_e(s["digerDil"])}</a>'
+            f'<a class="s-kur-bag" href="#{kurulum}">{_e(s["gezinme"]["kur"])}</a></nav>\n'
+            f'</header>')
 
 
 def kok_varlik(yol: str, ozet: str) -> str:
@@ -259,8 +275,7 @@ def kok_varlik(yol: str, ozet: str) -> str:
 
 def sayfa_yaz(ad: str, dil: str, govde: str, m: dict, ozet: str, once: str = "") -> str:
     """Fill sablon/sayfa.html for page `ad` in language `dil`. m: that language's texts (metin_yukle()[dil]).
-    once: markup between the header and <main> (the home page's canvas and seat row). The home page is dark and
-    has no footer (the licence line closes its last section); the Hafıza pages follow the system theme."""
+    once: markup between the header and <main> (the home page's canvas). Every page is dark: the site is one night sky."""
     yol = SAYFALAR[ad][dil]
     diger = next(d for d in DILLER if d != dil)
     varlik = kok_varlik(yol, ozet)
@@ -268,19 +283,14 @@ def sayfa_yaz(ad: str, dil: str, govde: str, m: dict, ozet: str, once: str = "")
     alternatifler = "\n".join(
         f'<link rel="alternate" hreflang="{d}" href="{SITE_URL}/{SAYFALAR[ad][d]}">' for d in DILLER
     ) + f'\n<link rel="alternate" hreflang="x-default" href="{SITE_URL}/{SAYFALAR[ad][DILLER[0]]}">'
-    github = f'<a href="{GITHUB}">{_e(s["gezinme"]["github"])}</a>'
+    github = f'<a href="{GITHUB}" rel="external" lang="en">{_e(s["gezinme"]["github"])}</a>'
     dil_bag = f'<a href="{_bag(yol, SAYFALAR[ad][diger])}" hreflang="{diger}" lang="{diger}">{_e(s["digerDil"])}</a>'
-    ana = ad == "ana"
-    alt = "" if ana else (
-        '<footer class="s-alt">\n  <div class="s-alt__ic">\n'
-        f'    <a class="s-alt__logo" href="{_bag(yol, SAYFALAR["ana"][dil])}"><img class="ia" src="{varlik}logo/council-amblem.svg" alt="" width="24" height="24">'
-        f'<img class="ik" src="{varlik}logo/council-amblem-koyu.svg" alt="" width="24" height="24"><span>COUNCIL</span></a>\n'
-        f'    <nav class="c-gezinme" aria-label="{_e(s["altbilgi"]["etiket"])}">{github}{dil_bag}</nav>\n'
-        f'    <p class="s-alt__lisans">{_e(s["altbilgi"]["lisans"])}</p>\n  </div>\n</footer>\n')
+    alt = (f'<footer class="s-alt">\n  <div class="s-alt__ic">\n'
+           f'    <nav class="s-gez" aria-label="{_e(s["altbilgi"]["etiket"])}">{github}{dil_bag}</nav>\n'
+           f'    <p class="s-alt__lisans">{_e(s["altbilgi"]["lisans"])}</p>\n  </div>\n</footer>\n')
     sayfa = m["sayfalar"][ad]
     return Template((SABLON / "sayfa.html").read_text(encoding="utf-8")).substitute(
         lang=dil,
-        tema=' data-theme="dark"' if ana else "",
         baslik=_e(sayfa["baslik"]),
         aciklama=_e(sayfa["aciklama"]),
         kanonik=f"{SITE_URL}/{yol}",
@@ -288,11 +298,11 @@ def sayfa_yaz(ad: str, dil: str, govde: str, m: dict, ozet: str, once: str = "")
         og_gorsel=f"{SITE_URL}/paylas-{dil}.png",
         og_yerel=_e(s["ogYerel"]),
         varlik=varlik,
-        stiller=f'<link rel="stylesheet" href="{varlik}css/masa.css">\n' if ana else "",
+        stiller=f'<link rel="stylesheet" href="{varlik}css/yorunge.css">\n' if ad == "ana" else "",
         atla=_e(s["atla"]),
         ust=ust_yap(ad, dil, m, ozet),
         once=once,
-        ana_sinif="s-masa" if ana else "s-sayfa",
+        ana_sinif="s-ana" if ad == "ana" else "s-sayfa",
         govde=govde,
         alt=alt,
     )
@@ -307,26 +317,13 @@ def _doldur(metin: str, degerler: dict) -> str:
     return re.sub(r"\{(\w+)\}", koy, metin)
 
 
-def _vurgu(metin: str) -> str:
-    """Escaped heading text: *x* becomes <em>x</em>, a line break becomes <br>."""
-    return re.sub(r"\*([^*]+)\*", r"<em>\1</em>", _e(metin)).replace("\n", "<br>")
+IMLER = {"tamam": "[x]", "denemede": "[~]", "yolda": "[ ]"}   # roadmap marks, as in a plain text to-do list
 
 
-def _slogan_satirlari(slogan: str) -> str:
-    """The h1 as three block lines (spans joined by spaces, so the text reads as the slogan): up to the comma,
-    then the last word apart, then the word before it ("Tek hafıza," / "her" / "yardımcı.")."""
-    bas, virgul, son = slogan.partition(", ")
-    ilk, _, sonu = son.rpartition(" ")
-    parcalar = [bas + virgul.strip(), ilk, sonu]
-    if not virgul or not ilk:
-        raise SystemExit(f"slogan: üç satıra bölünemiyor: {slogan!r}")
-    return " ".join(f'<span{s}>{_e(p)}</span>' for s, p in zip(("", ' class="t2"', ' class="t3"'), parcalar))
-
-
-def yol_haritasi(dil: str, m: dict) -> tuple[list[str], str]:
-    """Roadmap rows and the per-feature statuses of the ring. Named features (brand/js/ozellikler.json) get a row of their
-    own, a run of unnamed ones one row ("3–6 / Four features"); statuses and names come from the feature list."""
-    y, sahne = m["ana"]["yol"], _json(SAHNE_METIN)[dil]["kurulTuru"]["durum"]
+def yol_haritasi(dil: str, m: dict) -> list[str]:
+    """Roadmap rows. Named features (brand/js/ozellikler.json) get a row of their own, a run of unnamed ones one row
+    ("Three features"); statuses and names come from the feature list."""
+    y, durumlar = m["ana"]["yol"], _json(SAHNE_METIN)[dil]["kurulTuru"]["durum"]
     oz = ozellikler(dil)
     cumleler = iter(y["cumleler"])
     satirlar, i = [], 0
@@ -335,88 +332,62 @@ def yol_haritasi(dil: str, m: dict) -> tuple[list[str], str]:
         if oz[i]["ad"] is None:
             while i + n < len(oz) and oz[i + n]["ad"] is None and oz[i + n]["durum"] == oz[i]["durum"]:
                 n += 1
-            sayi = f"{i + 1}–{i + n}" if n > 1 else f"{i + 1}/{len(oz)}"
-            ad = _doldur(y["yolda"]["baslik"], {"sayi": y["sayilar"][n]})
-            cumle = y["yolda"]["cumle"]
+            ad, cumle = _doldur(y["yolda"]["baslik"], {"sayi": y["sayilar"][n]}), y["yolda"]["cumle"]
         else:
-            sayi, ad = f"{i + 1}/{len(oz)}", oz[i]["ad"]
-            cumle = next(cumleler, oz[i]["aciklama"])
+            ad, cumle = oz[i]["ad"], next(cumleler, oz[i]["aciklama"])
         durum = oz[i]["durum"]
-        sinif = {"tamam": " rozet--tamam", "denemede": " rozet--denemede"}.get(durum, "")
-        satirlar.append(
-            f'      <li data-sira style="--sira:{3 + len(satirlar)}" data-i="{i}" data-n="{n}"><span class="n">{_e(sayi)}</span>'
-            f'<h3>{_e(ad)}<span class="rozet{sinif}">{_e(sahne[durum].capitalize())}</span></h3><p>{_e(cumle)}</p></li>')
+        satirlar.append(f'    <li data-i="{i}" data-n="{n}"><span class="im" aria-hidden="true">{IMLER[durum]}</span><h3>{_e(ad)}</h3>'
+                        f'<span class="durum" data-durum="{durum}">{_e(durumlar[durum])}</span><p>{_e(cumle)}</p></li>')
         i += n
-    return satirlar, ",".join(o["durum"] for o in oz)
+    return satirlar
 
 
-KONUSMA = (("a", "sen"), ("a", "sistem"), ("a", "yazdi"), ("a", "yardimci"),
-           ("b", "sistem"), ("b", "sen"), ("b", "sistem"), ("b", "yardimci"))   # Canlı: which box and kind each line is
+def ana_once() -> str:
+    """Home page markup before <main>: the canvas of the orbit and the still frame that replaces it without WebGL2."""
+    return ('<canvas id="uzay" data-denetim-sahne aria-hidden="true"></canvas>\n'
+            '<pre id="kare" aria-hidden="true" hidden></pre>\n')
 
 
-def ana_once(dil: str, m: dict, ozet: str) -> str:
-    """Home page markup before <main>: the particle canvas, the dot grid and the row of five seats (a tablist; the
-    section names are the seats' hidden text)."""
-    b = m["ana"]["bolumler"]
-    if len(b["adlar"]) != len(BOLUMLER):
-        raise SystemExit(f"metin: {dil} ana.bolumler.adlar {len(BOLUMLER)} ad olmalı")
-    yerler = ((48, 66), (104, 47), (160, 41), (216, 47), (272, 66))   # seats on the arc: x, y in a 320 x 104 box
-    koltuklar = "\n".join(
-        f'    <button class="koltuk" role="tab" id="r{i + 1}" aria-controls="{k}" aria-selected="{"true" if i == 0 else "false"}"'
-        f'{"" if i == 0 else " tabindex=\"-1\""} style="--x:{x}px;--y:{y}px">0{i + 1}<span class="gizli"> {_e(ad)}</span></button>'
-        for i, (k, ad, (x, y)) in enumerate(zip(BOLUMLER, b["adlar"], yerler, strict=True)))
-    return (f'<canvas id="alan" data-denetim-sahne aria-hidden="true"></canvas>\n<div class="izgara" aria-hidden="true"></div>\n\n'
-            f'<nav class="masa" aria-label="{_e(b["etiket"])}">\n'
-            f'  <svg class="masa__kenar" viewBox="0 0 320 104" aria-hidden="true"><path d="M20 84 Q160 -6 300 84"/>'
-            f'<path class="iz" d="M20 84 Q160 -6 300 84" pathLength="100"/></svg>\n'
-            f'  <div role="tablist" aria-label="{_e(b["etiket"])}" aria-orientation="horizontal">\n{koltuklar}\n  </div>\n'
-            f'  <p class="masa__ad" aria-hidden="true"><b id="masa-ad">{_e(b["adlar"][0])}</b></p>\n</nav>\n\n')
+def betik_metni(m: dict) -> str:
+    """The texts yorunge.js puts on the page (the examples, the notes, the button words) as JSON for a <script> block."""
+    a = m["ana"]
+    veri = {"ornekler": a["ornekler"], "ozel": a["ozel"], "notlar": a["notlar"], "gokyuzu": a["gokyuzu"], "sonme": a["sonme"]}
+    return json.dumps(veri, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
 
 
-BOLUMLER = ("giris", "canli", "nasil", "kurul", "yardimcilar")   # section ids, in seat order (language-neutral anchors)
+def _logolar(satir: dict, varlik: str) -> str:
+    """The logo image(s) of one assistant row (veri/logolar/<name without spaces and "CLI">.png); decorative, the name follows."""
+    out = []
+    for ad in satir["logolar"]:
+        dosya = ad.removesuffix(" CLI").replace(" ", "")
+        if not (VERI / "logolar" / f"{dosya}.png").is_file():
+            raise SystemExit(f"yardimcilar: {dosya}.png yok")
+        out.append(f'<img src="{varlik}logolar/{dosya}.png" width="24" height="24" alt="" loading="lazy">')
+    return f'<span class="s-logolar">{"".join(out)}</span>'
 
 
 def ana_govde(dil: str, m: dict, ozet: str) -> str:
-    """Home body (sablon/ana.html): the five sections of the Kurul Masası; the rows come from the feature list
-    (brand/js/ozellikler.json), the helper list (veri/yardimcilar.json) and the counts (pyproject.toml, council/server.py)."""
-    varlik = f"{_kok(SAYFALAR['ana'][dil])}varlik/{ozet}/"
-    kur, c, nasil, yol, yar = (m["ana"][k] for k in ("kurulum", "canli", "nasil", "yol", "yardimcilar"))
-    temel, ogrenme = arac_sayilari()
-    satirlar_a, satirlar_b = [], []
-    if len(c["satirlar"]) != len(KONUSMA):
-        raise SystemExit(f"metin: {dil} ana.canli.satirlar {len(KONUSMA)} satır olmalı")
-    for (kutu, tur), metin in zip(KONUSMA, c["satirlar"], strict=True):
-        ad = f' data-ad="{_e(c["yardimci"])}"' if tur == "yardimci" else ""
-        (satirlar_a if kutu == "a" else satirlar_b).append(f'<p class="satir {tur}"{ad}>{_kod(metin)}</p>')
-    adimlar = "\n".join(
-        f'      <li data-sira style="--sira:{2 + i}" data-i="{i}"><span class="n">0{i + 1}</span>'
-        f'<h3>{_e(x["baslik"])}</h3><p>{_e(x["cumle"])}</p></li>' for i, x in enumerate(nasil["adimlar"]))
-    satirlar, durumlar = yol_haritasi(dil, m)
-    rozet = m["ana"]["yardimcilar"]["durum"]
+    """Home body (sablon/ana.html): the six scenes of the orbit, then the plain part (commands, assistants, roadmap)."""
+    yol = SAYFALAR["ana"][dil]
+    varlik = kok_varlik(yol, ozet)
+    a = m["ana"]
+    duz = {f"{bolum}_{re.sub(r'([A-Z])', r'_\1', anahtar).lower()}": _e(deger)
+           for bolum in ("giris", "sabah", "aksam", "gokyuzu", "kurulum", "komut") for anahtar, deger in a[bolum].items()}
+    duz |= {f"sonme_{k}": _e(v) for k, v in a["sonme"]["acik"].items()}
+    duz |= {f"ornek_{k}": _e(v) for k, v in a["ornekler"][0].items()}
+    rozet = a["yardimcilar"]["durum"]
     yardimcilar_satirlari = "\n".join(
-        f'      <li data-sira style="--sira:{2 + i}"><span class="n">0{i + 1}</span><h3>{_e(o["ad"])}'
-        f'<span class="rozet{" rozet--tamam" if o["durum"] == "tam" else ""}" data-durum="{o["durum"]}">{_e(rozet[o["durum"]])}</span></h3>'
-        f'<p>{_e(o["destek"])}</p></li>' for i, o in enumerate(yardimcilar(dil)))
+        f'    <li>{_logolar(o, varlik)}<h3>{_e(o["ad"])}</h3>'
+        f'<span class="durum" data-durum="{o["durum"]}">{_e(rozet[o["durum"]])}</span><p>{_e(o["destek"])}</p></li>' for o in yardimcilar(dil))
     return Template((SABLON / "ana.html").read_text(encoding="utf-8")).substitute(
-        varlik=varlik,
-        etiket=_e(m["ana"]["etiket"]), surum=_e(_doldur(m["ana"]["surum"], {"surum": surum()})),
-        h1=_slogan_satirlari(m["sayfalar"]["ana"]["h1"]), tanim=_e(m["ana"]["tanim"]),
-        logo_seridi=logo_seridi(dil, varlik),
-        kur_cumlesi=_e(kur["cumle"]), kur_onu=_e(kur["onu"]), kopyala=_e(kur["kopyala"]), kopyalandi=_e(kur["kopyalandi"]),
-        secin=_e(kur["secin"]), komut=_e(kur["komut"]), unix_etiket=_e(kur["unix"]), windows_etiket=_e(kur["windows"]),
-        kur_unix=_e(KUR_UNIX), kur_windows=_e(KUR_WINDOWS), komut_kopyala=_e(kur["komutKopyala"]), komut_secin=_e(kur["komutSecin"]),
-        gerekenler=_e(kur["gerekenler"]),
-        canli_etiket=_e(c["etiket"]), canli_calisiyor=_e(c["calisiyor"]), canli_bitti=_e(c["bitti"]),
-        canli_baslik=_vurgu(c["baslik"]), telefon=_e(c["telefon"]), bilgisayar=_e(c["bilgisayar"]),
-        satirlar_a="\n".join(satirlar_a), satirlar_b="\n".join(satirlar_b),
-        canli_not=_e(c["not"]), yeniden=_e(c["yeniden"]),
-        nasil_etiket=_e(nasil["etiket"]), nasil_baslik=_vurgu(nasil["baslik"]), nasil_adimlar=adimlar,
-        yol_etiket=_e(yol["etiket"]), yol_baslik=_vurgu(yol["baslik"]), yol_onu=_e(yol["onu"]),
-        yol_durumlar=durumlar, yol_satirlari="\n".join(satirlar), yol_son_sira=3 + len(satirlar),
-        yol_bugun=_e(_doldur(yol["bugun"], {"surum": surum(), "temel": temel, "ogrenme": ogrenme})),
-        yardimcilar_etiket=_e(yar["etiket"]), yardimcilar_baslik=_vurgu(yar["baslik"]),
-        yardimcilar_satirlari=yardimcilar_satirlari, yardimcilar_son_sira=2 + len(yardimcilar(dil)),
-        lisans=_e(m["site"]["altbilgi"]["lisans"]),
+        duz,
+        h1=_e(m["sayfalar"]["ana"]["h1"]),
+        kur_unix=_e(KUR_UNIX), kur_windows=_e(KUR_WINDOWS), telefon_bag=f'{GITHUB}/blob/main/{_e(a["komut"]["telefonYol"])}',
+        yardimcilar_baslik=_e(a["yardimcilar"]["baslik"]), yardimcilar_satirlari=yardimcilar_satirlari,
+        yol_baslik=_e(a["yol"]["baslik"]), yol_onu=_e(a["yol"]["onu"]), yol_satirlari="\n".join(yol_haritasi(dil, m)),
+        surum=_e(_doldur(a["surum"], {"surum": surum()})),
+        hafiza_bag=_bag(yol, SAYFALAR["hafiza"][dil]), devam=_e(a["devam"]),
+        betik_metni=betik_metni(m),
     ).rstrip("\n")
 
 
@@ -471,35 +442,19 @@ def _yol_kutusu(kimlik: str, baslik_kimlik: str, baslik: str, notu: str, kod: st
     return (f'    <div class="s-yol"><h3 id="{baslik_kimlik}" class="yazi-govde-l">{_e(baslik)}</h3>'
             f'<p class="yazi-govde">{_kod(notu)}</p>\n'
             f'      <pre><code id="{kimlik}">{_e(kod)}</code></pre>\n'
-            f'      <button type="button" class="c-dugme c-dugme--k c-dugme--hayalet" data-kopyala="{kimlik}" '
+            f'      <button type="button" class="in" data-kopyala="{kimlik}" '
             f'data-tamam="{_e(kur["kopyalandi"])}" data-hata="{_e(kur["secin"])}" aria-describedby="{baslik_kimlik}" '
             f'aria-live="polite" hidden>{_e(kur["kopyala"])}</button></div>')
 
 
-def logo_seridi(dil: str, varlik: str) -> str:
-    labels = ("Entegrasyonlar", "Akışı duraklat") if dil == "tr" else ("Integrations", "Pause scrolling")
-    items = []
-    for row in _json(VERI / "yardimcilar.json"):
-        for name in row["logolar"]:
-            icon = name.removesuffix(" CLI").replace(" ", "")
-            if not (VERI / "logolar" / f"{icon}.png").is_file():
-                raise ValueError(icon)
-            items.append(f'<span><img src="{varlik}logolar/{icon}.png" width="32" height="32" alt="">{_e(name)}</span>')
-    group = "".join(items)
-    return (f'<div class="akis" role="group" aria-label="{labels[0]}">'
-            f'<div class="akis-pencere"><div class="akis-bant"><div>{group}</div>'
-            f'<div aria-hidden="true">{group}</div></div></div>'
-            f'<button type="button" aria-pressed="false" aria-label="{labels[1]}" hidden></button></div>')
-
-
 def yardimcilar(dil: str, yol: Path = VERI / "yardimcilar.json") -> list[dict]:
-    """The supported-assistant rows in one language as {"ad", "destek", "durum"} (veri/yardimcilar.json)."""
+    """The supported-assistant rows in one language as {"ad", "destek", "durum", "logolar"} (veri/yardimcilar.json)."""
     out = []
     for o in _json(yol):
         ad = o["ad"] if isinstance(o["ad"], str) else o["ad"][dil]
         if o["durum"] not in YARDIMCI_DURUMLARI:
             raise SystemExit(f"yardimcilar: {ad}: bilinmeyen durum {o['durum']!r}")
-        out.append({"ad": ad, "destek": o["destek"][dil], "durum": YARDIMCI_DURUMLARI[o["durum"]]})
+        out.append({"ad": ad, "destek": o["destek"][dil], "durum": YARDIMCI_DURUMLARI[o["durum"]], "logolar": o["logolar"]})
     return out
 
 
@@ -528,8 +483,8 @@ def hafiza_govde(dil: str, m: dict, ozet: str) -> str:
                       [[_e(s["olcum"]), _e(s["sonuc"])] for s in olc["satirlar"]])
     maddeler = "\n".join(f'    <li><h3 class="yazi-govde-l">{_e(a["baslik"])}</h3><p class="yazi-govde">{_e(a["cumle"])}</p></li>'
                          for a in fark["maddeler"])
-    satirlar = [[_e(o["ad"]), _e(o["destek"]),
-                 f'<span class="c-rozet{" c-rozet--basari" if o["durum"] == "tam" else ""}" data-durum="{o["durum"]}">{_e(yar["durum"][o["durum"]])}</span>']
+    satirlar = [[_logolar(o, varlik) + _e(o["ad"]), _e(o["destek"]),
+                 f'<span class="durum" data-durum="{o["durum"]}">{_e(m["ana"]["yardimcilar"]["durum"][o["durum"]])}</span>']
                 for o in yardimcilar(dil)]
     ss = "\n".join(f'    <details>\n      <summary class="yazi-govde-l">{_e(q["s"])}</summary>\n'
                    f'      <p class="yazi-govde">{_kod(q["c"])}</p>\n    </details>' for q in sss["maddeler"])
@@ -551,7 +506,6 @@ def hafiza_govde(dil: str, m: dict, ozet: str) -> str:
         olcumler_araclar=_e(_doldur(olc["araclar"], {"surum": surum(), "temel": temel, "ogrenme": ogrenme})),
         fark_id=fark["id"], fark_baslik=_e(fark["baslik"]), fark_maddeler=maddeler,
         yardimcilar_id=yar["id"], yardimcilar_baslik=_e(yar["baslik"]), yardimcilar_onu=_e(yar["onu"]),
-        logo_seridi=logo_seridi(dil, varlik),
         yardimcilar_tablo=_tablo([yar["sutunlar"]["yardimci"], yar["sutunlar"]["baglanti"], yar["sutunlar"]["durum"]],
                                  satirlar, "s-tablo--yardimci"),
         yardimcilar_son=_e(yar["son"]), yardimcilar_bildir=_e(yar["bildir"]),
@@ -562,7 +516,7 @@ def hafiza_govde(dil: str, m: dict, ozet: str) -> str:
 
 def govde_yap(ad: str, dil: str, m: dict, ozet: str) -> tuple[str, str]:
     """(markup before <main>, body): the home page (sablon/ana.html) or the Hafıza page (sablon/hafiza.html)."""
-    return (ana_once(dil, m, ozet), ana_govde(dil, m, ozet)) if ad == "ana" else ("", hafiza_govde(dil, m, ozet))
+    return (ana_once(), ana_govde(dil, m, ozet)) if ad == "ana" else ("", hafiza_govde(dil, m, ozet))
 
 
 def sitemap() -> str:
@@ -584,43 +538,17 @@ def robots() -> str:
     return f"User-agent: *\nAllow: /\nSitemap: {SITE_URL}/sitemap.xml\n"
 
 
-def _yazi_tipi_adresi() -> str:
-    """The Council Halka woff2 as a data: URL, so an SVG drawn as an image still has the face."""
-    return "data:font/woff2;base64," + base64.b64encode((BRAND / "font" / "CouncilHalka.woff2").read_bytes()).decode("ascii")
-
-
-# Tagline size per language: the line must fit between the 96 px margins (1008 px); EN is the longer line.
-SLOGAN_BOYUT = {"tr": 88, "en": 80}
-
-
-def paylas_svg(dil: str, m: dict) -> str:
-    """sablon/paylas.svg for one language: dark theme colors from brand/tokens.json, the emblem, the tagline."""
-    jetonlar = {t["name"]: t["value"]["dark"] for t in _json(BRAND / "tokens.json")["color"]["tokens"]}
-    amblem = (BRAND / "logo" / "council-amblem-koyu.svg").read_text(encoding="utf-8")
-    ic = re.search(r"<svg[^>]*>(.*)</svg>", amblem, re.S).group(1)
-    return Template((SABLON / "paylas.svg").read_text(encoding="utf-8")).substitute(
-        lang=dil, zemin=jetonlar["zemin"], murekkep=jetonlar["murekkep"], murekkep2=jetonlar["murekkep-2"],
-        yazi_tipi=_yazi_tipi_adresi(), amblem=ic, slogan=_e(m["site"]["slogan"]), slogan_boyut=SLOGAN_BOYUT[dil], ad=_e(m["site"]["ad"]))
-
-
-def paylas_gorselleri(hedef: Path, metin: dict[str, dict], yeniden: bool) -> None:
-    """paylas-<dil>.png in hedef: rendered from paylas.svg with Chrome (--gorsel), else the committed files copied."""
+def paylas_gorselleri(hedef: Path) -> None:
+    """paylas-<dil>.png in hedef: the committed share images copied (site/kare.py draws them from the live scene)."""
     for dil in DILLER:
         png = hedef / f"paylas-{dil}.png"
-        if yeniden:
-            denetle = _brand_denetle()
-            with tempfile.TemporaryDirectory() as gecici:
-                svg = Path(gecici) / f"paylas-{dil}.svg"
-                svg.write_text(paylas_svg(dil, metin[dil]), encoding="utf-8")
-                denetle.png_yap(svg, png, 1200, 630)
-        elif png != CIKTI / png.name:
+        if png != CIKTI / png.name:
             png.write_bytes((CIKTI / png.name).read_bytes())
 
 
 def _argumanlar(argv: list[str] | None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(prog="build.py", description="Build the COUNCIL promo site.")
     ap.add_argument("--cikti", type=Path, default=CIKTI, help="output folder (default: site/cikti)")
-    ap.add_argument("--gorsel", action="store_true", help="render the share images again (needs Chrome)")
     return ap.parse_args(argv)
 
 
@@ -640,7 +568,7 @@ def main(argv: list[str] | None = None) -> int:
         yol.write_bytes(icerik.replace(OZET_YER, ozet).encode("utf-8"))   # same bytes on every system
     (hedef / "sitemap.xml").write_text(sitemap(), encoding="utf-8", newline="\n")
     (hedef / "robots.txt").write_text(robots(), encoding="utf-8", newline="\n")
-    paylas_gorselleri(hedef, metin, arg.gorsel)
+    paylas_gorselleri(hedef)
     return 0
 
 

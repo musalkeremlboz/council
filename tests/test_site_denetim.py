@@ -8,7 +8,7 @@ import pytest
 
 KOK = Path(__file__).resolve().parent.parent
 SITE = KOK / "site"
-METIN_UZANTI = {".md", ".json", ".css", ".js", ".mjs", ".py", ".html", ".svg", ".txt", ".xml", ".sh"}
+METIN_UZANTI = {".md", ".json", ".css", ".js", ".mjs", ".py", ".html", ".svg", ".txt", ".xml", ".sh", ".glsl"}
 IZINLI_ARAC = SITE / "veri" / "yardimcilar.json"
 YARDIMCILAR = re.compile(r"<!-- yardimcilar:bas -->.*?<!-- yardimcilar:son -->", re.S)
 RENK = re.compile(r"(?<![&\w])#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(", re.I)
@@ -56,8 +56,8 @@ def _uretilen_metin(yol: Path) -> str:
 
 def test_scan_sees_sources_and_pages(cikti):
     adlar = {p.relative_to(SITE).as_posix() for p in _kaynaklar()}
-    assert {"build.py", "sablon/sayfa.html", "sablon/masa.css", "sablon/masa.js", "metin/tr.json", "metin/en.json",
-            "veri/urunler.json"} <= adlar
+    assert {"build.py", "sablon/sayfa.html", "sablon/yorunge.css", "sablon/yorunge.js", "metin/tr.json", "metin/en.json",
+            "veri/urunler.json", "veri/kareler/tr-yatay-0.txt"} <= adlar
     assert len(_sayfalar(cikti)) == 4
 
 
