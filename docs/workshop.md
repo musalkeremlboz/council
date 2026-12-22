@@ -1,6 +1,12 @@
-# Yardımcılar birlikte çalışırken · 0.7.0
+# Yardımcılar birlikte çalışırken · 0.7.1
 
 COUNCIL sizden onay istemez ve açmanız gereken bir ekranı yoktur. Yardımcılar notları kendileri kaydeder. Silme, yayınlama ve projenin yönünü değiştirme gibi kararları size konuştuğunuz oturumda yazıyla sorarlar, siz de orada yanıtlarsınız.
+
+## 0.7.1 ile değişenler
+
+- Mesajınızla yalnız uzaktan ilgisi olan notlar eklenmez. Hafıza büyüdükçe bir iki gündelik sözcüğün tutması bir notu getirmeye yetiyordu. Artık not ya güçlü eşleşmeli ya da mesajdaki asıl sözcüklerin çoğunu içermelidir.
+- Notlar yalnız sizin yazdığınız sözlerle aranır. OpenBot'un mesajın başına eklediği satırlar ve WhatsApp açıklamaları aramaya katılmaz. Bir alt yardımcının raporu geldiğinde not eklenmez.
+- Yardımcı isterse her notu yine `council_search` ile bulur. Notlarda hiçbir şey değişmez.
 
 ## 0.7.0 ile değişenler
 
@@ -104,6 +110,8 @@ Yanıtı kaybolan yazma işlemini tekrarlamadan önce güncel notu okuyun. Sonu�
 ## English
 
 COUNCIL asks you for no approval and has no screen to open. Helpers save notes by themselves. They ask before deleting, publishing or changing a project's direction, in the conversation you are having with them.
+
+**New in 0.7.1.** A note that touches your message only in passing is no longer added. In a grown memory, one or two everyday words were enough to bring a note along; now it must match strongly or hold most of the words that carry the message. Notes are matched to what you wrote: the lines OpenBot puts around a message and its explanations for WhatsApp chats are left out of the search, and the report of a helper brings no notes. Every note can still be found with `council_search`.
 
 **New in 0.7.0.** A librarian looks after the skills. The library holds 120 and a shelf (one project, or the general one) 40; a new skill is not saved on a full shelf unless you ask for it directly. One skill is suggested with a message, a second only when it fits almost as well. A recipe not opened, rated or revised for 60 days, counted from the day this version is installed at the earliest, moves to the depot (`skills/retired/`) and you are told. Skills marked critical, lessons and topics you made permanent stay. `council_librarian` reports, merges, retires, restores and marks skills; `council check skills` prints the report. Nothing is deleted.
 

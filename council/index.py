@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import os
 import re
 import sqlite3
@@ -159,11 +160,16 @@ def note_query(q: str, content_only: bool = False) -> str:
     Long words match on a shorter stem than ``build_query`` uses. Both choices were measured on the owner's
     saved questions and on the older 44-question set. Skills keep ``build_query``.
     """
+    return " OR ".join(f'"{s}"*' for s in _subject_stems(q, content_only))
+
+
+def _subject_stems(q: str, content_only: bool = False) -> list[str]:
+    """The stems ``note_query`` searches for, each once, in the order written."""
     words = [w for w in _WORD.findall(fold(q)) if len(w) >= 2]
     about = [w for w in words if w not in STOP and w not in FILLER]
     if not about and not content_only:
         about = words
-    return " OR ".join(dict.fromkeys(f'"{_note_stem(w)}"*' for w in about))
+    return list(dict.fromkeys(_note_stem(w) for w in about))
 
 
 def _note_stem(w: str) -> str:
@@ -451,6 +457,24 @@ class Index:
         finally:
             with self._lock:
                 cursor.close()
+
+    def coverage(self, q: str, texts: list[str]) -> list[tuple[int, float]]:
+        """For each of ``texts``: how many different subject words of ``q`` it holds, and their share (0 to 1) of
+        what all of them weigh. A word weighs more the fewer sections hold it; one that no section holds weighs most,
+        so a message about something the notes never mention is covered by none of them."""
+        stems = _subject_stems(q, content_only=True)
+        with self._lock:
+            total = self.db.execute("SELECT count(*) FROM chunks").fetchone()[0]
+            held = {s: self.db.execute("SELECT count(*) FROM chunks WHERE chunks MATCH ?",
+                                       (f'folded : ("{s}"*)',)).fetchone()[0] for s in stems}
+        weight = {s: math.log(1 + total / max(n, 1)) for s, n in held.items()}
+        whole = sum(weight.values())
+        out = []
+        for text in texts:
+            words = set(_WORD.findall(fold(text)))
+            found = [s for s in stems if any(w.startswith(s) for w in words)]
+            out.append((len(found), sum(weight[s] for s in found) / whole if whole else 0.0))
+        return out
 
     def size(self) -> int:
         """How many sections the index holds."""

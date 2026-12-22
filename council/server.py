@@ -30,6 +30,7 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 from . import __version__, apps, history, openbot_api
 from .context import (MIN_SCORE_SECTIONS, START_BUDGET, SessionSeen, bootstrap, relevant, skills_block,
                       skills_start)
+from .envelope import own_words
 from .flags import Flags, flag_lines, warning
 from .index import excerpt, find_section, outline
 from .workshop import APPS, MAIN, PRIVATE, Workshop
@@ -172,6 +173,7 @@ def quietly(what: str, call) -> None:
 def context_for_tool(store: Store, learning: Learning, usage: Usage, query: str, session: str = "",
                      app: str = "") -> str:
     """Text of council_context: the start context, the skill index and the pointers for the query."""
+    query = own_words(query)
     text = bootstrap(store, query, app=app)
     if index := skills_start(learning, query):
         text += "\n" + index
@@ -707,7 +709,7 @@ def build(data_dir: str, public_hosts: list[str] | None = None):
         return await dispatch(request, handle_context)
 
     def handle_context(body):
-        query = str(body.get("query", ""))[:2000]
+        query = own_words(str(body.get("query", "")))[:2000]
         session = str(body.get("session_id", ""))
         sid = session[:64]
         if body.get("mode") == "prompt":
