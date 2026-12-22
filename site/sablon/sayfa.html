@@ -1,10 +1,11 @@
 <!doctype html>
-<html lang="$lang"$tema>
+<html lang="$lang" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>$baslik</title>
 <meta name="description" content="$aciklama">
+<meta name="theme-color" content="black">
 <link rel="canonical" href="$kanonik">
 $alternatifler
 <meta property="og:type" content="website">
@@ -16,6 +17,8 @@ $alternatifler
 <meta property="og:locale" content="$og_yerel">
 <link rel="icon" href="${varlik}logo/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="${varlik}logo/council-ikon-180.png">
+<link rel="preload" href="${varlik}font/CouncilHalka.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="${varlik}font/DMMono-Regular.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="${varlik}glifler.json" as="fetch" crossorigin>
 <link rel="stylesheet" href="${varlik}css/tokens.css">
 <link rel="stylesheet" href="${varlik}css/council.css">

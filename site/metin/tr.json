@@ -7,8 +7,8 @@
     "digerDil": "EN",
     "gezinme": {
       "etiket": "Site",
-      "urunler": "Ürünler",
-      "github": "GitHub"
+      "github": "GitHub",
+      "kur": "Kur"
     },
     "altbilgi": {
       "etiket": "Alt bilgi",
@@ -18,8 +18,8 @@
   "sayfalar": {
     "ana": {
       "baslik": "COUNCIL · Tek hafıza, her yardımcı.",
-      "aciklama": "COUNCIL, yapay zekâ yardımcılarına kalıcı hafıza veren açık kaynak bir sistemdir. Bilgisayarında çalışır; notların düz Markdown dosyaları olarak sende kalır.",
-      "h1": "Tek hafıza, her yardımcı."
+      "aciklama": "COUNCIL, yapay zekâ yardımcılarına ortak ve kalıcı bir hafıza verir. Bir kez söylersin, bağladığın her yardımcı bilir. Ücretsiz ve açık kaynak; notların düz yazı olarak sende kalır.",
+      "h1": "Yardımcıların seni karanlıkta arıyor."
     },
     "hafiza": {
       "baslik": "Hafıza · COUNCIL",
@@ -33,75 +33,147 @@
     }
   },
   "ana": {
-    "etiket": "Açık kaynak",
-    "surum": "sürüm {surum}",
-    "tanim": "COUNCIL, yapay zekâ yardımcılarına kalıcı hafıza verir. Bilgisayarında çalışır; notların düz metin olarak sende kalır.",
+    "surum": "Bugün: sürüm {surum}",
+    "giris": {
+      "alt": "COUNCIL, yapay zekâ yardımcılarına ortak bir hafıza verir. Bir kez söylersin, bağladığın her yardımcı bilir.",
+      "etiket": "Seni anlatan cümle",
+      "yer": "Beni böyle tanı",
+      "dugme": "Gün doğsun",
+      "gun": "Bu cümle artık hafızanda. Hafızan bir yıldız, yardımcıların onun ışığında. Kaydır, cümlen kime ulaşmış görelim.",
+      "degis": "Cümleyi değiştir"
+    },
+    "sabah": {
+      "baslik": "Sabah telefondaki yardımcın seni tanıyor.",
+      "alt": "Konuşma başlarken notlarını okur. Kendini baştan anlatmazsın.",
+      "sen": "Sen",
+      "yardimci": "Telefondaki yardımcın",
+      "not": "Okuduğu not"
+    },
+    "aksam": {
+      "baslik": "Akşam bilgisayardaki de tanıyor.",
+      "alt": "Başka bir yardımcı, aynı yıldız. Sorunca ilgili notu bulur, iş bitince yazar.",
+      "sen": "Sen",
+      "yardimci": "Bilgisayardaki yardımcın",
+      "yazdi": "İş bitince hafızana yazdı",
+      "kayit": "Rapor: giriş tamam, sonuç bölümü kaldı."
+    },
+    "gokyuzu": {
+      "baslik": "Bir ay sonra çevrende bir gökyüzü var.",
+      "alt": "Ortadaki yıldız senin cümlen, çevresindeki her ışık bir not. Gerçekte hepsi sende duran düz yazı dosyaları. Dokun, oku, düzelt ya da sil.",
+      "duzelt": "Düzelt",
+      "sil": "Sil",
+      "kaydet": "Kaydet",
+      "vazgec": "Vazgeç",
+      "duzeltEtiket": "Notu düzelt",
+      "baska": "Başka bir ışığa dokun.",
+      "bos": "Hafızan boş. İlk cümlen onu yeniden doldurur."
+    },
+    "sonme": {
+      "acik": {
+        "baslik": "Bunu söndürme.",
+        "alt": "Bu yıldız senin hafızan. Sönerse yardımcıların seni unutur.",
+        "dugme": "Yıldızı söndür"
+      },
+      "sonuk": {
+        "baslik": "Kimse seni tanımıyor.",
+        "alt": "Hafıza yoksa her yardımcı, her konuşmada baştan tanışır.",
+        "dugme": "Geri yak"
+      },
+      "yine": {
+        "baslik": "Hepsi seni yine tanıyor.",
+        "alt": "Tek bir yıldız yetti. Notların yerli yerinde.",
+        "dugme": "Yıldızı söndür"
+      },
+      "yabanci": "Merhaba, tanışıyor muyuz?"
+    },
     "kurulum": {
-      "onu": "Cümleyi yapay zekâ yardımcına yapıştır. Gerisini o yapar.",
+      "baslik": "Kendi yardımcını yörüngeye getir.",
+      "onu": "Bu cümleyi bilgisayarındaki yapay zekâ yardımcına yapıştır, kurulumu o yapar. Ücretsiz ve açık kaynak.",
       "cumle": "Şu yönergeyi oku ve COUNCIL'i kur:\nhttps://raw.githubusercontent.com/musalkeremlboz/council/main/INSTALL.md",
-      "kopyala": "Kurulum cümlesini kopyala",
+      "kopyala": "Cümleyi kopyala",
       "kopyalandi": "Kopyalandı",
       "secin": "Kopyalanamadı, cümleyi seç",
-      "komut": "Komut satırından kurmak istersen",
-      "unix": "macOS · Linux",
-      "windows": "Windows · PowerShell",
-      "gerekenler": "Gerekenler: Python 3.11 ya da üstü ve git.",
-      "komutKopyala": "Kopyala",
-      "komutSecin": "Kopyalanamadı, metni seç"
+      "ornek": "Bu sayfadaki konuşmalar örnektir. Yazdığın cümle bu sayfadan çıkmaz.",
+      "daha": "Başka kurulum yolları"
     },
-    "bolumler": {
-      "etiket": "Bölümler",
-      "adlar": [
-        "Açılış",
-        "Canlı",
-        "Nasıl çalışır",
-        "Yol haritası",
-        "Yardımcılar"
-      ]
+    "ornekler": [
+      {
+        "m": "Bana kısa cevap ver",
+        "q1": "Bugün hava nasıl?",
+        "a1": "Öğlene kadar güneşli, sonra yağmur.",
+        "q2": "Raporu nerede bırakmıştık?",
+        "a2": "Giriş tamam. Sonuç kaldı.",
+        "ad": "Cevap",
+        "sel": "Merhaba. Kısa keseceğim."
+      },
+      {
+        "m": "Adım Deniz, adımla seslen",
+        "q1": "Bugün hava nasıl?",
+        "a1": "Günaydın Deniz. Öğlene kadar güneşli, sonra yağmur var. Şemsiyeni al.",
+        "q2": "Raporu nerede bırakmıştık?",
+        "a2": "Girişi bitirmiştik Deniz. Geriye sonuç bölümü kaldı.",
+        "ad": "Adım",
+        "sel": "Tekrar merhaba Deniz."
+      },
+      {
+        "m": "Kahveyi sütsüz içerim",
+        "q1": "Kahvaltıya ne hazırlayayım?",
+        "a1": "Peynirli tost, domates ve bir kahve. Kahven yine sütsüz olsun.",
+        "q2": "Raporu nerede bırakmıştık?",
+        "a2": "Giriş tamam, sonuç kaldı. Sütsüz kahveni al, oradan sürelim.",
+        "ad": "Kahve",
+        "sel": "Kahven sütsüz, biliyorum."
+      }
+    ],
+    "ozel": {
+      "q1": "Beni hatırlıyor musun?",
+      "a1": "Evet. Bana kendini anlatmıştın, notun önümde. Buna göre konuşacağım.",
+      "q2": "Bunu sana da söylemiş miydim?",
+      "a2": "Bana değil, öteki yardımcına söylemişsin. Aynı notu ben de okudum.",
+      "ad": "Cümlen",
+      "sel": "Seni hatırlıyorum."
     },
-    "canli": {
-      "etiket": "canlı",
-      "calisiyor": "Oynatılıyor · bir kural, iki cihaz",
-      "bitti": "Bitti · iki cihaz aynı kuralı biliyor",
-      "baslik": "Sabah telefonda söyle,\n*akşam bilgisayar bilsin.*",
-      "telefon": "Telefon",
-      "bilgisayar": "Bilgisayar",
-      "yardimci": "Yardımcı",
-      "not": "İki ayrı oturum, iki ayrı cihaz. Arada eşitlenecek klasör yok; ikisi de aynı hafızayı okur ve yazar.",
-      "yeniden": "Yeniden oynat",
-      "satirlar": [
-        "Raporları bundan sonra Türkçe yaz, İngilizce terim kullanma.",
-        "⋯ hafızaya yazılıyor",
-        "✓ `rules.md` +1 satır · “Raporlar Türkçe, terimler de.”",
-        "Tamam, kural olarak kaydettim. İstersen geri alırım.",
-        "◦ oturum açıldı · bağlam yüklendi (profil, kurallar, açık işler)",
-        "Haftalık satış raporunu hazırla.",
-        "↳ bağlamdaki kural: `rules.md` › “Raporlar Türkçe…”",
-        "Rapor hazır. Kuralın gereği Türkçe yazdım, terimleri de Türkçeleştirdim."
-      ]
+    "notlar": [
+      {
+        "ad": "Rapor",
+        "m": "Raporun girişi bitti, sonuç bölümü kaldı."
+      },
+      {
+        "ad": "Toplantı",
+        "m": "Toplantı notlarını tek sayfada özetle."
+      },
+      {
+        "ad": "Doğum günü",
+        "m": "Kardeşimin doğum günü 14 Mart."
+      },
+      {
+        "ad": "Seyahat",
+        "m": "Uçakta koridor tarafını severim."
+      }
+    ],
+    "komut": {
+      "baslik": "Komutla kurmak istersen",
+      "onu": "Sonuç aynıdır. Python 3.11 ya da üstü ve git gerekir.",
+      "unix": "macOS ve Linux",
+      "windows": "Windows (PowerShell)",
+      "kopyala": "Kopyala",
+      "kopyalandi": "Kopyalandı",
+      "secin": "Kopyalanamadı, metni seç",
+      "telefon": "Telefondaki yardımcının da aynı hafızayı okuması için notların internetten ulaşılan küçük bir sunucuda durması gerekir.",
+      "telefonBag": "Sunucuya kurulum",
+      "telefonYol": "docs/kurulum.md#sunucu"
     },
-    "nasil": {
-      "etiket": "nasıl çalışır",
-      "baslik": "Her oturum hafızaya *üç kez* uğrar.",
-      "adimlar": [
-        {
-          "baslik": "Başlarken okur",
-          "cumle": "Kim olduğun, düzeltmelerin, açık işlerin ve son oturumlar yardımcının önüne gelir."
-        },
-        {
-          "baslik": "Her mesajda ilgili notu alır",
-          "cumle": "Mesajın hafızada aranır; en ilgili birkaç bölüm sessizce eklenir."
-        },
-        {
-          "baslik": "Bitince yazar",
-          "cumle": "Ne yapıldı, neden, ne açık kaldı. Sonraki oturum buradan başlar."
-        }
-      ]
+    "yardimcilar": {
+      "baslik": "Hangi yardımcıyı kullanırsan aynı hafıza.",
+      "durum": {
+        "tam": "tam",
+        "kullanimda": "kullanımda",
+        "denenmedi": "denenmedi"
+      }
     },
     "yol": {
-      "etiket": "yol haritası",
-      "baslik": "Altı parça, *bir halka.*",
-      "onu": "Dış halkanın her parçası bir özelliktir. Altısı da dolduğunda sürüm 1.0.0 çıkar.",
+      "baslik": "Altı özellik tamamlanınca 1.0.0.",
+      "onu": "Bir özellik testlerini ve ölçümlerini geçince tamam sayılır.",
       "cumleler": [
         "Telefon, bilgisayar ve sunucu aynı hafızayı paylaşır.",
         "Yardımcı öğrendiğini kaydeder, tek satırla haber verir; istersen geri alınır."
@@ -117,19 +189,10 @@
       ],
       "yolda": {
         "baslik": "{sayi} özellik",
-        "cumle": "Adları henüz yazılmadı. Bir özellik testlerini ve ölçümlerini geçince eklenir."
-      },
-      "bugun": "Bugün: sürüm {surum} · {temel} temel araç + {ogrenme} kişisel gelişim aracı (denemede)"
-    },
-    "yardimcilar": {
-      "etiket": "desteklenen yardımcılar",
-      "baslik": "Hangi yardımcıyı kullanırsan *aynı hafıza.*",
-      "durum": {
-        "tam": "Tam",
-        "kullanimda": "Kullanımda",
-        "denenmedi": "Denenmedi"
+        "cumle": "Adları henüz yazılmadı."
       }
-    }
+    },
+    "devam": "Nasıl çalışır, sık sorulanlar"
   },
   "hafiza": {
     "tanim": "Hafıza tek bir yardımcıya bağlı değildir: kullandığın bütün yardımcılar aynı hafızayı okur ve yazar. Notların düz Markdown dosyaları olarak sende kalır.",
@@ -316,11 +379,6 @@
         "yardimci": "Yardımcı",
         "baglanti": "Nasıl bağlanır",
         "durum": "Durum"
-      },
-      "durum": {
-        "tam": "Tam destek",
-        "kullanimda": "Kullanılıyor",
-        "denenmedi": "Denenmedi"
       },
       "son": "Yardımcın listede yoksa ve MCP konuşuyorsa kurulum cümlesini ona da yapıştırabilirsin. Çalışmayan bir şey görürsen bildir:",
       "bildir": "GitHub'da konu aç"

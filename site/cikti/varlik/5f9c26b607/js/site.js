@@ -1,6 +1,6 @@
 // COUNCIL site: page boot. The measuring hook (?denetim=1) starts first so it sees the identity moment build the
-// wordmark; then the identity moment (once per session), the copy buttons and, on the home page, the Kurul Masası
-// (masa.js, loaded only where its canvas is). Without JS, with reduced motion or when a file does not load, the page
+// wordmark; then the identity moment (once per session), the copy buttons and, on the home page, the ASCII orbit
+// (yorunge.js, loaded only where its canvas is). Without JS, with reduced motion or when a file does not load, the page
 // stays as written. The page holds every text: a copy button carries its result labels (data-tamam, data-hata).
 import { denetimKur } from "./denetim.js";
 import { baslat as yaziKur } from "./sahne/yazi-kur.js";
@@ -36,15 +36,16 @@ function kopyaKur(doc) {
   }
 }
 
-// The home page's table (canvas, seats, sections) loads only on the home page.
-async function masa(doc) {
-  if (!doc.getElementById("alan")) return;
+// The orbit loads only on the home page, where its canvas is. If it fails, the scenes stay stacked and readable, as without JS.
+async function yorunge(doc) {
+  if (!doc.getElementById("uzay")) return;
   try {
-    (await import("./masa.js")).baslat(doc);
+    await import("./yorunge.js");
   } catch {
-    // The sections stay stacked and readable, as without JS.
-    doc.documentElement.classList.remove("masa-js");
-    for (const s of doc.querySelectorAll(".sahne")) s.hidden = false;
+    doc.documentElement.classList.remove("yorunge-js", "dogdu", "yedek");
+    for (const kimlik of ["uzay", "kare", "soyle", "gun", "oku", "sondur"]) doc.getElementById(kimlik).hidden = true;
+    for (const s of doc.querySelectorAll(".sahne")) s.removeAttribute("style");
+    doc.querySelector(".s-ust").classList.add("s-ust--dolu");
   }
 }
 
@@ -52,15 +53,5 @@ if (globalThis.document) {
   denetimKur(document);
   yaziKur(document);
   kopyaKur(document);
-  const akis = document.querySelector(".akis");
-  if (akis) {
-    document.querySelector("#giris .kur")?.before(akis);
-    const button = akis.querySelector("button");
-    button.hidden = false;
-    button.addEventListener("click", () => {
-      button.setAttribute("aria-pressed", String(akis.classList.toggle("durdu")));
-    });
-    akis.classList.add("hazir");
-  }
-  masa(document);
+  yorunge(document);
 }

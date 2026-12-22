@@ -7,8 +7,8 @@
     "digerDil": "TR",
     "gezinme": {
       "etiket": "Site",
-      "urunler": "Products",
-      "github": "GitHub"
+      "github": "GitHub",
+      "kur": "Install"
     },
     "altbilgi": {
       "etiket": "Footer",
@@ -18,8 +18,8 @@
   "sayfalar": {
     "ana": {
       "baslik": "COUNCIL · One memory, every agent.",
-      "aciklama": "COUNCIL is an open-source system that gives AI agents a lasting memory. It runs on your computer, and your notes stay with you as plain Markdown files.",
-      "h1": "One memory, every agent."
+      "aciklama": "COUNCIL gives your AI agents one shared, lasting memory. Say it once, and every agent you connect knows it. Free and open source; your notes stay with you as plain text.",
+      "h1": "Your agents are looking for you in the dark."
     },
     "hafiza": {
       "baslik": "Memory · COUNCIL",
@@ -33,75 +33,147 @@
     }
   },
   "ana": {
-    "etiket": "Open source",
-    "surum": "version {surum}",
-    "tanim": "COUNCIL gives AI agents a lasting memory. It runs on your computer, and your notes stay with you as plain text.",
+    "surum": "Today: version {surum}",
+    "giris": {
+      "alt": "COUNCIL gives your AI agents one shared memory. Say it once, and every agent you connect knows it.",
+      "etiket": "A sentence about you",
+      "yer": "Know me by this",
+      "dugme": "Sunrise",
+      "gun": "This sentence is now in your memory. Your memory is a star, and your agents live in its light. Scroll to see who your sentence has reached.",
+      "degis": "Change the sentence"
+    },
+    "sabah": {
+      "baslik": "In the morning, the agent on your phone knows you.",
+      "alt": "It reads your notes as the conversation starts. You never introduce yourself all over again.",
+      "sen": "You",
+      "yardimci": "The agent on your phone",
+      "not": "The note it read"
+    },
+    "aksam": {
+      "baslik": "In the evening, so does the one on your computer.",
+      "alt": "A different agent, the same star. When you ask, it finds the right note. When the work is done, it writes one.",
+      "sen": "You",
+      "yardimci": "The agent on your computer",
+      "yazdi": "When the work was done, it wrote to your memory",
+      "kayit": "Report: introduction done, conclusion left."
+    },
+    "gokyuzu": {
+      "baslik": "A month later, there is a sky around you.",
+      "alt": "The star in the middle is your sentence, every light around it is a note. In reality they are all plain text files that stay with you. Tap, read, edit or delete.",
+      "duzelt": "Edit",
+      "sil": "Delete",
+      "kaydet": "Save",
+      "vazgec": "Cancel",
+      "duzeltEtiket": "Edit the note",
+      "baska": "Tap another light.",
+      "bos": "Your memory is empty. Your next sentence will fill it again."
+    },
+    "sonme": {
+      "acik": {
+        "baslik": "Don't put this out.",
+        "alt": "This star is your memory. If it goes out, your agents forget you.",
+        "dugme": "Put out the star"
+      },
+      "sonuk": {
+        "baslik": "Nobody knows you.",
+        "alt": "Without a memory, every agent meets you for the first time in every conversation.",
+        "dugme": "Light it again"
+      },
+      "yine": {
+        "baslik": "They all know you again.",
+        "alt": "One star was enough. Your notes are right where you left them.",
+        "dugme": "Put out the star"
+      },
+      "yabanci": "Hello, have we met?"
+    },
     "kurulum": {
-      "onu": "Paste the sentence to your AI agent. It does the rest.",
+      "baslik": "Bring your own agent into orbit.",
+      "onu": "Paste this sentence to the AI agent on your computer and it does the setup. Free and open source.",
       "cumle": "Read these instructions and set up COUNCIL:\nhttps://raw.githubusercontent.com/musalkeremlboz/council/main/INSTALL.md",
-      "kopyala": "Copy the setup sentence",
+      "kopyala": "Copy the sentence",
       "kopyalandi": "Copied",
       "secin": "Could not copy, select the sentence",
-      "komut": "Prefer the command line?",
-      "unix": "macOS · Linux",
-      "windows": "Windows · PowerShell",
-      "gerekenler": "Needs Python 3.11 or later and git.",
-      "komutKopyala": "Copy",
-      "komutSecin": "Could not copy, select the text"
+      "ornek": "The conversations on this page are examples. What you type here never leaves it.",
+      "daha": "Other ways to install"
     },
-    "bolumler": {
-      "etiket": "Sections",
-      "adlar": [
-        "Opening",
-        "Live",
-        "How it works",
-        "Roadmap",
-        "Agents"
-      ]
+    "ornekler": [
+      {
+        "m": "Keep your answers short",
+        "q1": "What's the weather like today?",
+        "a1": "Sunny until noon, then rain.",
+        "q2": "Where did we leave the report?",
+        "a2": "Introduction done. Conclusion left.",
+        "ad": "Answers",
+        "sel": "Hello. I'll keep it short."
+      },
+      {
+        "m": "I'm Deniz, call me by my name",
+        "q1": "What's the weather like today?",
+        "a1": "Good morning, Deniz. Sunny until noon, then rain. Take your umbrella.",
+        "q2": "Where did we leave the report?",
+        "a2": "We finished the introduction, Deniz. The conclusion is left.",
+        "ad": "My name",
+        "sel": "Hello again, Deniz."
+      },
+      {
+        "m": "I take my coffee without milk",
+        "q1": "What should I make for breakfast?",
+        "a1": "Cheese on toast, tomatoes and a coffee. No milk in it, as always.",
+        "q2": "Where did we leave the report?",
+        "a2": "Introduction done, conclusion left. Get your coffee, no milk, and we'll go on from there.",
+        "ad": "Coffee",
+        "sel": "No milk in your coffee, I know."
+      }
+    ],
+    "ozel": {
+      "q1": "Do you remember me?",
+      "a1": "Yes. You told me about yourself, and the note is right here. I'll go by it.",
+      "q2": "Did I tell you this too?",
+      "a2": "Not me, you told your other agent. I read the same note.",
+      "ad": "Yours",
+      "sel": "I remember you."
     },
-    "canli": {
-      "etiket": "live",
-      "calisiyor": "Playing · one rule, two devices",
-      "bitti": "Done · both devices know the same rule",
-      "baslik": "Say it on your phone,\n*your computer knows it.*",
-      "telefon": "Phone",
-      "bilgisayar": "Computer",
-      "yardimci": "Agent",
-      "not": "Two sessions, two devices. There is no folder to sync; both read and write the same memory.",
-      "yeniden": "Play again",
-      "satirlar": [
-        "From now on, write my reports in plain English, no jargon.",
-        "⋯ writing to memory",
-        "✓ `rules.md` +1 line · “Reports in plain English, no jargon.”",
-        "Done, saved as a rule. I can undo it if you like.",
-        "◦ session opened · context loaded (profile, rules, open threads)",
-        "Prepare the weekly sales report.",
-        "↳ rule in context: `rules.md` › “Reports in plain English…”",
-        "The report is ready. Following your rule, it is in plain English with no jargon."
-      ]
+    "notlar": [
+      {
+        "ad": "Report",
+        "m": "The report's introduction is done, the conclusion is left."
+      },
+      {
+        "ad": "Meeting",
+        "m": "Sum up meeting notes on one page."
+      },
+      {
+        "ad": "Birthday",
+        "m": "My sister's birthday is March 14."
+      },
+      {
+        "ad": "Travel",
+        "m": "I like an aisle seat on planes."
+      }
+    ],
+    "komut": {
+      "baslik": "Prefer the command line?",
+      "onu": "The result is the same. It needs Python 3.11 or later and git.",
+      "unix": "macOS and Linux",
+      "windows": "Windows (PowerShell)",
+      "kopyala": "Copy",
+      "kopyalandi": "Copied",
+      "secin": "Could not copy, select the text",
+      "telefon": "For the agent on your phone to read the same memory, your notes have to live on a small server that is reachable from the internet.",
+      "telefonBag": "Install on a server",
+      "telefonYol": "docs/setup.md#server"
     },
-    "nasil": {
-      "etiket": "how it works",
-      "baslik": "Every session visits the memory *three times.*",
-      "adimlar": [
-        {
-          "baslik": "It starts by reading",
-          "cumle": "Who you are, your corrections, your open threads and your latest sessions are in front of the agent."
-        },
-        {
-          "baslik": "It gets the relevant notes with every message",
-          "cumle": "Your message is searched in the memory; the few most relevant sections are added quietly."
-        },
-        {
-          "baslik": "It ends by writing",
-          "cumle": "What was done, why, what is still open. The next session starts from there."
-        }
-      ]
+    "yardimcilar": {
+      "baslik": "Whichever agent you use, the same memory.",
+      "durum": {
+        "tam": "full",
+        "kullanimda": "in use",
+        "denenmedi": "not tried"
+      }
     },
     "yol": {
-      "etiket": "roadmap",
-      "baslik": "Six parts, *one ring.*",
-      "onu": "Each part of the outer ring is a feature. When all six are filled, version 1.0.0 is released.",
+      "baslik": "Version 1.0.0 comes when all six features are done.",
+      "onu": "A feature counts as done once it passes its tests and measurements.",
       "cumleler": [
         "Phone, computer and server share the same memory.",
         "The agent saves what it learned and tells you in one line; you can undo it."
@@ -117,19 +189,10 @@
       ],
       "yolda": {
         "baslik": "{sayi} features",
-        "cumle": "Their names are not written yet. A feature is added once it passes its tests and measurements."
-      },
-      "bugun": "Today: version {surum} · {temel} core tools + {ogrenme} personal-development tools (in trial)"
-    },
-    "yardimcilar": {
-      "etiket": "supported agents",
-      "baslik": "Whichever agent you use, *the same memory.*",
-      "durum": {
-        "tam": "Full",
-        "kullanimda": "In use",
-        "denenmedi": "Not tried"
+        "cumle": "Their names are not written yet."
       }
-    }
+    },
+    "devam": "How it works, common questions"
   },
   "hafiza": {
     "tanim": "The memory is not tied to one agent: every agent you use reads and writes the same memory. Your notes stay with you as plain Markdown files.",
@@ -316,11 +379,6 @@
         "yardimci": "Agent",
         "baglanti": "How it connects",
         "durum": "State"
-      },
-      "durum": {
-        "tam": "Full support",
-        "kullanimda": "In use",
-        "denenmedi": "Not tried"
       },
       "son": "If your agent is not listed and speaks MCP, you can paste the setup sentence to it as well. If something does not work, report it:",
       "bildir": "open an issue on GitHub"

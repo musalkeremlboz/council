@@ -1,0 +1,217 @@
+/* COUNCIL site: page shell (skip link, header, main column, footer) and the Hafıza page. The whole site is one night
+   sky in one typewriter face: every page is dark (data-theme on the root) and reads in DM Mono; headings are Council
+   Halka. Values come from tokens.css, components from council.css. The home page adds yorunge.css. */
+:root[data-theme="dark"] {
+  --uzay: black;                /* the empty sky */
+  --sicak: var(--kor-metin);    /* the star's own light: the visitor's sentence and what it touched */
+  --font-sans: var(--font-mono);
+  color-scheme: dark;
+}
+@supports (color: color-mix(in srgb, white, black)) {
+  :root[data-theme="dark"] {
+    --uzay: color-mix(in srgb, var(--zemin) 22%, black);
+    --sicak: color-mix(in srgb, var(--kor) 45%, var(--kor-metin));
+  }
+}
+html { background: var(--uzay); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { background: none; font-synthesis: none; overflow-x: clip; }
+[hidden] { display: none !important; }
+img, svg { max-inline-size: 100%; }
+
+/* Skip link: off screen until it has keyboard focus */
+.s-atla {
+  position: absolute;
+  inset-block-start: var(--ara-2);
+  inset-inline-start: var(--ara-2);
+  z-index: 3;
+  padding: var(--ara-2) var(--ara-3);
+  background: var(--zemin);
+  color: var(--murekkep);
+}
+.s-atla:not(:focus) { clip-path: inset(50%); inline-size: 1px; block-size: 1px; overflow: hidden; white-space: nowrap; padding: 0; }
+.s-atla:focus { outline: 2px solid var(--kor-metin); outline-offset: 2px; }
+
+/* Header: the wordmark on the left; the other page, the other language and the setup on the right. It stays on top; every
+   item carries a piece of sky behind it, and the whole bar fills once the plain part of the home page is under it, or when text scrolls under it because there is no orbit. */
+.s-ust {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 5;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--ara-4);
+  padding: 14px clamp(20px, 5vw, 72px);
+  font: 400 17px/44px var(--font-mono);
+  pointer-events: none;
+}
+.s-ust > * { pointer-events: auto; background: var(--uzay); }
+.s-ust--dolu, :root:not(.js) .s-ust { background: var(--uzay); border-block-end: 1px dashed var(--cizgi-guclu); pointer-events: auto; }
+.s-logo { display: flex; align-items: center; block-size: 44px; margin-inline-start: -12px; padding-inline: 12px; color: var(--murekkep); }
+.s-logo { flex: none; }
+.s-logo svg { display: block; block-size: 15px; inline-size: auto; max-inline-size: none; }
+.s-gez { display: flex; flex-wrap: wrap; column-gap: 26px; }
+.s-ust .s-gez { flex-wrap: nowrap; margin-inline-end: -12px; padding-inline: 12px; }
+.s-gez a { min-inline-size: 44px; color: var(--murekkep); text-align: center; text-decoration: none; white-space: nowrap; transition: color .15s; }
+.s-gez [aria-current="page"] { text-decoration: underline; text-underline-offset: .35em; }
+.s-kur-bag::before { content: "[ "; }
+.s-kur-bag::after { content: " ]"; }
+@media (hover: hover) {
+  .s-gez a:hover { color: var(--sicak); }
+}
+:is(.s-ust, .s-alt, .s-ana, .s-sayfa) :focus-visible { outline: 2px solid var(--murekkep); outline-offset: 4px; }
+@media (max-width: 560px) {
+  .s-ust { padding-block: 10px; font-size: 15px; gap: var(--ara-2); }
+  .s-ust .s-gez { column-gap: 12px; }
+  .s-logo svg { block-size: 13px; }
+}
+@media (max-width: 350px) {
+  .s-ust { gap: 0; padding-inline: 14px; font-size: 14px; }
+  .s-ust .s-gez { column-gap: 0; margin-inline-end: -4px; padding-inline: 4px; }
+}
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+  .s-ust { padding-block: 2px; }
+}
+
+/* Shared by all pages: the small text buttons in brackets and the status words */
+.in {
+  display: inline-block;
+  box-sizing: border-box;
+  min-block-size: 44px;
+  padding: calc((44px - 1.5em) / 2) 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  line-height: 1.5;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color .15s;
+}
+.in::before, .durum::before { content: "[ "; }
+.in::after, .durum::after { content: " ]"; }
+@media (hover: hover) {
+  .in:hover { color: var(--sicak); }
+}
+.durum { white-space: nowrap; }
+.durum:is([data-durum="tam"], [data-durum="tamam"]) { color: var(--sicak); }
+
+/* Main column */
+.s-sayfa, .s-alt__ic { box-sizing: border-box; max-inline-size: calc(1080px + 2 * clamp(20px, 5vw, 72px)); margin-inline: auto; padding-inline: clamp(20px, 5vw, 72px); }
+.s-sayfa { padding-block-start: 72px; }
+.s-sayfa h1 { overflow-wrap: anywhere; letter-spacing: normal; }
+.s-sayfa .yazi-etiket { font-size: 14px; font-weight: 400; letter-spacing: normal; }
+.s-sayfa .yazi-govde-k { font-size: 15px; line-height: 1.5; }
+
+/* Footer */
+.s-alt { margin-block-start: var(--ara-16); border-block-start: 1px dashed var(--cizgi-guclu); font: 400 16px/44px var(--font-mono); }
+.s-alt__ic { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ara-2) var(--ara-6); padding-block: var(--ara-6); }
+.s-alt a[rel~="external"]::after { content: " ↗"; }
+.s-alt__lisans { margin: 0; color: var(--murekkep-2); font-size: 15px; line-height: 1.6; }
+
+/* Sections (ruled, no boxes) */
+.s-bolum { padding-block-start: 88px; scroll-margin-block-start: 0; }
+.s-bolum > h2 { margin: 0 0 var(--ara-3); font-size: clamp(27px, 3vw, 38px); letter-spacing: normal; }
+.s-bolum__onu { margin: 0 0 var(--ara-8); max-inline-size: 52ch; color: var(--murekkep-2); }
+.s-logolar { display: inline-flex; gap: 6px; }
+.s-logolar img { inline-size: 24px; block-size: 24px; object-fit: contain; }
+
+/* Hafıza page: hero with the emblem (the identity moment draws it; the markup already holds the finished emblem) */
+.s-hf-acilis {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "amblem baslik" "amblem tanim";
+  gap: var(--ara-4) var(--ara-12);
+  align-items: center;
+  padding-block: var(--ara-16) var(--ara-8);
+}
+.s-hf-amblem { grid-area: amblem; color: var(--murekkep); }
+.s-hf-amblem svg { display: block; inline-size: 168px; block-size: 168px; }
+.s-sayfa .s-hf-acilis h1 { grid-area: baslik; margin: 0; align-self: end; }
+.s-hf-tanim { grid-area: tanim; margin: 0; max-inline-size: 52ch; color: var(--murekkep-2); align-self: start; }
+@media (max-width: 700px) {
+  .s-hf-acilis { grid-template-columns: minmax(0, 1fr); grid-template-areas: "amblem" "baslik" "tanim"; gap: var(--ara-6); padding-block-start: var(--ara-12); }
+  .s-hf-amblem svg { inline-size: 112px; block-size: 112px; }
+}
+
+/* Hafıza page: sections */
+.s-bolum__sonra { margin: var(--ara-6) 0 0; max-inline-size: 60ch; color: var(--murekkep-2); overflow-wrap: anywhere; }
+.s-bolum__sonra.yazi-kod { color: var(--murekkep); }
+.s-alt-baslik { margin: var(--ara-12) 0 var(--ara-2); font-weight: 600; }
+.s-bolum code { font-family: var(--font-mono); font-size: .9em; overflow-wrap: anywhere; }
+
+/* How it works: the drawing (three sessions, one memory) and its three steps */
+.s-akis__kap { margin: 0 0 var(--ara-8); max-inline-size: 560px; }
+.s-akis { display: block; inline-size: 100%; block-size: auto; color: var(--murekkep); overflow: visible; }
+.s-akis__yazi { fill: currentColor; stroke: none; font: 500 16px var(--font-mono); }
+.s-akis__kap figcaption { margin-block-start: var(--ara-3); color: var(--murekkep-2); }
+
+/* Ruled lists: heading / text rows without icons (steps, why different, docs) */
+.s-liste { list-style: none; margin: 0; padding: 0; border-block-start: 1px dashed var(--cizgi-guclu); counter-reset: adim; }
+.s-liste li {
+  display: grid;
+  grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+  gap: var(--ara-2) var(--ara-6);
+  align-items: baseline;
+  padding-block: var(--ara-6);
+  border-block-end: 1px dashed var(--cizgi-guclu);
+}
+.s-liste h3 { margin: 0; font-weight: 600; }
+.s-liste p { margin: 0; max-inline-size: 60ch; color: var(--murekkep-2); }
+.s-liste--sayili li { counter-increment: adim; }
+.s-liste--sayili h3::before { content: counter(adim) " / "; color: var(--murekkep-2); font-family: var(--font-mono); font-weight: 400; }
+.s-liste--adim li { grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) minmax(0, 1fr); }
+.s-liste--adim .yazi-etiket { display: block; margin-block-end: var(--ara-1); color: var(--murekkep-2); }
+.s-liste--adim .s-liste__yaz { color: var(--murekkep); }
+.s-liste--belge li { grid-template-columns: minmax(0, 14rem) minmax(0, 1fr); }
+@media (max-width: 760px) {
+  .s-liste li, .s-liste--adim li, .s-liste--belge li { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Setup: three ways, each a code block with a ghost copy button (shown only when JS wires it) */
+.s-yollar { display: grid; gap: var(--ara-8); }
+.s-yol h3 { margin: 0 0 var(--ara-1); font-weight: 600; }
+.s-yol p { margin: 0 0 var(--ara-3); max-inline-size: 60ch; color: var(--murekkep-2); }
+.s-yol pre,
+.s-agac {
+  margin: 0 0 var(--ara-3);
+  padding: var(--ara-4) 20px;
+  border: 2px dashed var(--cizgi-guclu);
+  color: var(--murekkep);
+  font: 400 15px/24px var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.s-agac { white-space: pre; overflow-x: auto; margin-block-end: var(--ara-6); }
+.s-agac:focus { outline: none; }
+.s-agac:focus-visible { outline: 2px solid var(--kor-metin); outline-offset: 2px; }
+.s-yol code, .s-agac code { font: inherit; }
+.s-yol [hidden] { display: none; }
+
+/* Tables: ruled, no boxes; on narrow screens each row stacks and every cell shows its column name */
+.s-tablo { inline-size: 100%; border-collapse: collapse; border-block-start: 1px dashed var(--cizgi-guclu); }
+.s-tablo th { text-align: start; padding: var(--ara-3) var(--ara-4) var(--ara-3) 0; color: var(--murekkep-2); font: 400 14px/1.4 var(--font-sans); border-block-end: 1px dashed var(--cizgi-guclu); }
+.s-tablo td { padding: var(--ara-4) var(--ara-4) var(--ara-4) 0; vertical-align: top; border-block-end: 1px dashed var(--cizgi-guclu); font: 400 16px/24px var(--font-sans); overflow-wrap: anywhere; }
+.s-tablo td:first-child { color: var(--murekkep); font-weight: 600; }
+.s-tablo .s-logolar { margin-inline-end: 10px; vertical-align: middle; }
+.s-tablo td code { font-weight: 400; }
+.s-tablo--yardimci td:nth-child(2) { color: var(--murekkep-2); max-inline-size: 52ch; }
+@media (max-width: 640px) {
+  .s-tablo thead { position: absolute; clip-path: inset(50%); inline-size: 1px; block-size: 1px; overflow: hidden; }
+  .s-tablo, .s-tablo tbody, .s-tablo tr, .s-tablo td { display: block; }
+  .s-tablo tr { padding-block: var(--ara-3); border-block-end: 1px dashed var(--cizgi-guclu); }
+  .s-tablo td { padding: var(--ara-1) 0; border: 0; }
+  .s-tablo td::before { content: attr(data-etiket); display: block; color: var(--murekkep-2); font: 400 14px/1.4 var(--font-sans); }
+}
+
+/* Questions: ruled <details> rows (work without JS) */
+.s-sss { border-block-start: 1px dashed var(--cizgi-guclu); }
+.s-sss details { border-block-end: 1px dashed var(--cizgi-guclu); }
+.s-sss summary { list-style: none; display: flex; align-items: center; min-block-size: 56px; padding-block: var(--ara-2); cursor: pointer; font-weight: 600; justify-content: space-between; gap: var(--ara-4); }
+.s-sss summary::after { content: "+"; flex: none; font: 400 20px/1 var(--font-mono); color: var(--murekkep-2); }
+.s-sss details[open] summary::after { content: "−"; }
+.s-sss summary::-webkit-details-marker { display: none; }
+.s-sss summary:focus { outline: none; }
+.s-sss summary:focus-visible { outline: 2px solid var(--kor-metin); outline-offset: -2px; }
+.s-sss details p { margin: 0 0 var(--ara-6); max-inline-size: 64ch; color: var(--murekkep-2); }

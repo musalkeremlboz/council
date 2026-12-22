@@ -1,0 +1,304 @@
+/* COUNCIL home page, the ASCII orbit. Without scripts the six scenes are ordinary sections, stacked and readable.
+   yorunge.js puts `yorunge-js` on the root: the scenes are then fixed to the screen and the scroll track (.yol) moves
+   between them. `dogdu`: the sentence has been said. `yedek`: still frames instead of the live scene. */
+.s-ana {
+  --ke: clamp(20px, 5vw, 72px);
+  font-size: 17px;
+  line-height: 1.55;
+}
+:where(.s-ana :is(h1, h2, h3, p)) { margin: 0; }
+.s-ana p { text-wrap: pretty; }
+.s-ana :is(h1, h2), .cumle {
+  font: 500 clamp(34px, 5.6vw, 84px)/1.06 var(--font-display);
+  letter-spacing: normal;
+  text-wrap: balance;
+}
+.s-ana h2 { font-size: clamp(31px, 4.3vw, 64px); }
+
+/* The sky and its still frame */
+#uzay, #kare { position: fixed; inset: 0; inline-size: 100vw; block-size: 100vh; block-size: 100lvh; }
+#uzay { display: block; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+#kare { margin: 0; overflow: hidden; font-family: var(--font-mono); line-height: .943; color: var(--murekkep-2); white-space: pre; }
+
+/* Buttons and fields */
+.s-ana :is(button, input) { font: inherit; color: inherit; }
+.s-ana button { min-block-size: 44px; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.s-ana button.dg {
+  min-block-size: 52px;
+  padding: 0 24px;
+  background: var(--murekkep);
+  color: var(--zemin);
+  white-space: nowrap;
+  transition: background .2s;
+}
+@media (hover: hover) {
+  .s-ana button.dg:hover { background: var(--sicak); }
+}
+.soyle input, .met input {
+  display: block;
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: 46px;
+  padding: 0;
+  border: 0;
+  border-block-end: 2px dashed var(--murekkep-2);
+  border-radius: 0;
+  background: none;
+  font-size: 20px;
+  outline: 0;
+  caret-color: var(--sicak);
+}
+:is(.soyle, .met) input:focus { border-color: var(--sicak); border-block-end-style: solid; }
+.soyle input::placeholder { color: var(--murekkep-2); opacity: 1; }
+
+/* 1 / the sentence */
+.sahne { position: relative; z-index: 2; box-sizing: border-box; padding: 76px var(--ke) 34px; }
+.sahne--giris { display: flex; flex-direction: column; align-items: center; min-block-size: 100vh; min-block-size: 100svh; padding-block-start: clamp(70px, 11.5vh, 150px); text-align: center; }
+.ikili { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; inline-size: 100%; }
+.gece, .gun { grid-area: 1 / 1; display: flex; flex-direction: column; align-items: center; min-inline-size: 0; max-inline-size: 100%; }
+.sahne--giris h1 { max-inline-size: 15em; }
+.sahne--giris .alt { margin-block-start: 18px; max-inline-size: 33em; font-size: clamp(16px, 1.35vw, 20px); }
+.soyle { display: flex; align-items: flex-end; gap: 18px; inline-size: min(560px, 100%); margin-block-start: clamp(20px, 4vh, 40px); }
+.soyle label { flex: 1; min-inline-size: 0; text-align: start; font-size: 16px; white-space: nowrap; }
+.hazir { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 26px; margin-block-start: 14px; }
+.cumle { max-inline-size: min(17em, 100%); color: var(--sicak); overflow-wrap: anywhere; }
+.cumle.uzun { font-size: clamp(24px, 3.2vw, 46px); }
+
+/* 2 and 3 / the two conversations */
+.me { margin-block-start: 14px; max-inline-size: 27em; }
+.sahne .blok { max-inline-size: 640px; }
+.kon { display: grid; gap: 14px; margin-block-start: clamp(18px, 3.6vh, 34px); line-height: 1.45; }
+.kon b { display: block; font-size: 15px; font-weight: 400; color: var(--murekkep-2); }
+.kon .yn { font-size: clamp(18px, 1.5vw, 21px); }
+.not { color: var(--sicak); overflow-wrap: anywhere; }
+
+/* 4 / the notes */
+.oku { margin-block-start: 22px; min-block-size: 128px; }
+.met { font-size: 19px; line-height: 1.35; overflow-wrap: anywhere; }
+.met.sen { color: var(--sicak); }
+.sec { display: flex; gap: 22px; margin-block-start: 6px; }
+.s-ana button.yil {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 3;
+  min-inline-size: 44px;
+  margin: -22px 0 0 -22px;
+  padding: 0 6px 0 34px;
+  font-size: 15px;
+  line-height: 44px;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  will-change: transform;
+}
+.s-ana button.yil.sol { margin-inline-start: 22px; padding: 0 34px 0 6px; }
+.yil span { padding: 1px 4px; background: var(--uzay); transition: color .2s; }
+.yil[aria-pressed="true"] span { background: var(--murekkep); color: var(--zemin); }
+@media (hover: hover) {
+  .yil:not([aria-pressed="true"]):hover span { color: var(--sicak); }
+}
+
+/* 5 / the star put out */
+.soz { min-block-size: 7.4em; transition: opacity .7s; }
+.sahne--sonme .dg { margin-block-start: 26px; }
+.sel {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 2;
+  inline-size: max-content;
+  max-inline-size: 174px;
+  padding: 3px 8px;
+  background: var(--uzay);
+  font-size: 15px;
+  line-height: 1.35;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* 6 / the setup sentence */
+.sahne--kurulum { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.son-bas, .son-alt { display: flex; flex-direction: column; align-items: center; max-inline-size: 100%; }
+.sahne--kurulum h2 { max-inline-size: 14em; }
+.sahne--kurulum .me { max-inline-size: 33em; }
+.sahne .kurul {
+  box-sizing: border-box;
+  max-inline-size: min(48em, 100%);
+  margin-block-start: 24px;
+  padding: 14px 20px;
+  border: 2px dashed var(--cizgi-guclu);
+  font-size: clamp(15px, 1.2vw, 18px);
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.sahne--kurulum .dg { min-inline-size: 220px; margin-block-start: 20px; }
+.kck { font-size: 15px; color: var(--murekkep-2); }
+.sahne--kurulum .kck { margin-block-start: 18px; }
+
+/* The scripted layout: one fixed scene at a time */
+.yorunge-js .yol { block-size: 1000vh; block-size: 1000lvh; }
+.yorunge-js .sahne { position: fixed; inset: 0; block-size: 100vh; block-size: 100svh; min-block-size: 0; display: flex; opacity: 0; pointer-events: none; }
+.yorunge-js .sahne.acik :is(button, input, a, .kurul) { pointer-events: auto; }
+.yorunge-js .sahne.acik .kurul { user-select: text; -webkit-user-select: text; }
+.yorunge-js :is(.gece, .gun) { transition: opacity .9s, visibility .9s; }
+.yorunge-js .gun { opacity: 0; visibility: hidden; }
+.yorunge-js.dogdu .gece { opacity: 0; visibility: hidden; transition-duration: .5s; }
+.yorunge-js.dogdu .gun { opacity: 1; visibility: visible; transition-delay: 1.1s; }
+.yorunge-js .sahne--sabah { align-items: center; }
+.yorunge-js .sahne--sabah .blok { inline-size: min(430px, 29vw); }
+.yorunge-js .sahne--aksam { align-items: center; justify-content: flex-end; }
+.yorunge-js .sahne--aksam .blok { inline-size: min(440px, 38vw); }
+.yorunge-js .sahne--gokyuzu { align-items: flex-end; padding-block-end: clamp(30px, 8vh, 90px); }
+.yorunge-js .sahne--gokyuzu .blok { inline-size: min(400px, 34vw); }
+.yorunge-js .sahne--sonme { align-items: flex-start; padding-block-start: clamp(84px, 17vh, 180px); }
+.yorunge-js .sahne--sonme .blok { inline-size: min(470px, 40vw); }
+.yorunge-js .sahne--kurulum { align-items: center; justify-content: flex-end; padding-block-end: clamp(20px, 5vh, 60px); }
+.yedek :is(.gece, .gun, .sahne--sabah .blok, .sahne--aksam .blok, #gokyuzu-metin, .oku, .sahne--sonme .blok, .son-bas, .son-alt) {
+  background: var(--uzay);
+  box-shadow: 0 0 0 12px var(--uzay);
+}
+.yedek .gun { align-self: start; }
+.yedek .son-bas { position: relative; z-index: 1; }
+
+/* The plain part under the sky: commands, assistants, roadmap */
+.ayrinti { position: relative; z-index: 4; padding: 96px var(--ke) 80px; background: var(--uzay); }
+.ayrinti__ic { display: grid; gap: 104px; max-inline-size: 1080px; margin-inline: auto; }
+.ayrinti section { min-inline-size: 0; scroll-margin-block-start: 88px; }
+.ayrinti h2 { max-inline-size: 20em; font-size: clamp(28px, 3.4vw, 46px); line-height: 1.12; }
+.ayrinti h3 { font: inherit; }
+.ayrinti .me { max-inline-size: 38em; color: var(--murekkep-2); }
+.ayrinti .me a { color: var(--murekkep); text-underline-offset: .2em; }
+@media (hover: hover) {
+  .ayrinti .me a:hover { color: var(--sicak); }
+}
+#komut h3 { margin-block-start: 30px; }
+.komut { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 24px; margin-block-start: 8px; padding: 10px 20px; border: 2px dashed var(--cizgi-guclu); }
+.komut pre { margin: 0; font: inherit; font-size: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.komut code { font: inherit; }
+#komut > .me:last-child { margin-block-start: 34px; }
+.satirlar { list-style: none; margin: 34px 0 0; padding: 0; }
+.satirlar li {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 16em) minmax(0, 1fr) auto;
+  gap: 4px 20px;
+  align-items: baseline;
+  padding-block: 18px;
+  border-block-start: 1px dashed var(--cizgi-guclu);
+}
+.satirlar li:last-child { border-block-end: 1px dashed var(--cizgi-guclu); }
+.satirlar p { grid-row: 1; grid-column: 3; color: var(--murekkep-2); }
+.satirlar .durum { grid-row: 1; grid-column: 4; }
+.satirlar .im { white-space: pre; }
+.satirlar .s-logolar { align-self: start; }
+#yol-haritasi .surum { margin-block-start: 28px; color: var(--murekkep); }
+.s-ana ~ .s-alt { position: relative; z-index: 4; margin-block-start: 0; background: var(--uzay); }
+
+/* Portrait screens: the text takes the full width, above or below the scene */
+@media (max-aspect-ratio: 1/1) {
+  .sahne { padding-block: 66px 24px; }
+  .sahne--giris { padding-block-start: max(70px, 10vh); }
+  .yorunge-js .sahne:is(.sahne--sabah, .sahne--aksam, .sahne--gokyuzu, .sahne--sonme) { align-items: flex-start; justify-content: flex-start; }
+  .yorunge-js .sahne.sahne--sabah { align-items: flex-end; }
+  .yorunge-js .sahne:is(.sahne--sabah, .sahne--aksam, .sahne--sonme) .blok { inline-size: min(560px, 100%); }
+  .yorunge-js .sahne--gokyuzu { padding-block-end: 24px; }
+  .yorunge-js .sahne--gokyuzu .blok { display: flex; flex-direction: column; inline-size: 100%; max-inline-size: none; block-size: 100%; }
+  .yorunge-js .oku { margin-block-start: auto; min-block-size: 136px; }
+  .yorunge-js .sahne--sonme { padding-block-start: 74px; }
+  .kon { gap: 10px; margin-block-start: 16px; }
+}
+@media (max-aspect-ratio: 1/1) and (max-height: 760px) {
+  .yorunge-js .oku { min-block-size: 104px; }
+  .s-ana .sahne h2 { font-size: 27px; }
+  .sahne .me { margin-block-start: 8px; font-size: 15px; line-height: 1.4; }
+}
+@media (max-width: 760px) {
+  .ayrinti { padding-block: 72px 56px; }
+  .ayrinti__ic { gap: 80px; }
+  .satirlar li { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 4px 12px; }
+  .satirlar p { grid-row: 2; grid-column: 2 / -1; }
+  .satirlar .durum { grid-column: 3; }
+}
+@media (max-width: 560px) {
+  .s-ana { font-size: 16px; }
+  .soyle { gap: 12px; margin-block-start: 22px; }
+  .soyle label { font-size: 15px; }
+  .hazir { flex-direction: column; gap: 0; margin-block-start: 8px; }
+  .s-ana button.dg { padding: 0 18px; }
+  .sahne--kurulum .dg { inline-size: 100%; }
+  .komut { grid-template-columns: minmax(0, 1fr); padding: 14px 16px 4px; }
+  .komut button { justify-self: start; }
+}
+/* The smallest phones */
+@media (max-aspect-ratio: 1/1) and (max-height: 600px) {
+  .soyle input { font-size: 18px; }
+  .hazir .in:nth-child(3) { display: none; }
+  .sahne .kurul { margin-block-start: 12px; padding: 8px 12px; font-size: 14px; }
+  .sahne--kurulum .dg { min-block-size: 44px; margin-block-start: 10px; }
+  .sahne--kurulum .kck { margin-block-start: 8px; font-size: 14px; }
+  .yorunge-js .sahne--kurulum { padding-block-end: 10px; }
+}
+/* A phone held sideways */
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+  .s-ana { font-size: 16px; }
+  .sahne { padding-block: 52px 12px; }
+  .sahne :is(h1, h2), .cumle { font-size: 29px; }
+  .sahne--giris { padding-block-start: 50px; }
+  .sahne--giris h1 { max-inline-size: none; }
+  .sahne--giris .alt { margin-block-start: 6px; max-inline-size: none; font-size: 16px; }
+  .soyle { margin-block-start: 8px; }
+  .soyle label { font-size: 15px; }
+  .soyle input { block-size: 38px; font-size: 18px; }
+  .s-ana button.dg { min-block-size: 44px; }
+  .hazir { margin-block-start: 4px; }
+  .sahne .me { margin-block-start: 6px; line-height: 1.35; }
+  .kon { gap: 6px; margin-block-start: 10px; line-height: 1.3; }
+  .kon .yn { font-size: 17px; }
+  .yorunge-js .sahne--sabah .blok { inline-size: 43vw; }
+  .yorunge-js .sahne--aksam .blok { inline-size: 45vw; }
+  .yorunge-js .sahne--gokyuzu { padding-block-end: 12px; }
+  .yorunge-js .sahne--gokyuzu .blok { inline-size: 38vw; }
+  .yorunge-js .oku { margin-block-start: 8px; min-block-size: 84px; }
+  .met { font-size: 17px; }
+  .yorunge-js .sahne--sonme { padding-block-start: 60px; }
+  .yorunge-js .sahne--sonme .blok { inline-size: 42vw; }
+  .sahne--sonme .dg { margin-block-start: 12px; }
+  .sahne--kurulum :is(h2, .me) { max-inline-size: none; }
+  .sahne .kurul { max-inline-size: none; margin-block-start: 8px; padding: 8px 10px; font-size: 14px; line-height: 1.35; }
+  .sahne--kurulum .dg { margin-block-start: 10px; }
+  .sahne--kurulum .kck { margin-block-start: 4px; font-size: 14px; }
+}
+@media (max-height: 340px) and (min-aspect-ratio: 1/1) {
+  .hazir .in:not(:first-child), :is(.sahne--sabah, .sahne--aksam) .me, .son-alt a.in { display: none; }
+  .s-ana .sahne h2 { font-size: 22px; }
+  .sahne .kon { gap: 4px; font-size: 15px; line-height: 1.25; }
+  .sahne .kon b { font-size: 14px; }
+  .sahne .kon .yn { font-size: 15px; }
+  .s-ana .sahne--gokyuzu .me { margin-block-start: 4px; font-size: 14px; line-height: 1.25; }
+  .yorunge-js .oku { min-block-size: 68px; margin-block-start: 4px; }
+  .sec { margin-block-start: 0; }
+}
+@media (min-width: 1700px) and (min-height: 900px) {
+  .s-ana { font-size: 21px; }
+  .kon { font-size: 22px; }
+  .kon b, .kck { font-size: 17px; }
+  .s-ana button.yil, .sel { font-size: 19px; }
+  .s-ana button.yil { padding-inline-start: 40px; }
+  .s-ana button.yil.sol { padding-inline: 6px 40px; }
+  .sel { max-inline-size: 200px; }
+  .met { font-size: 25px; }
+  .soyle { inline-size: 660px; }
+  .soyle label { font-size: 19px; }
+  .soyle input { block-size: 52px; font-size: 23px; }
+  .s-ana button.dg { min-block-size: 58px; padding: 0 32px; }
+  .yorunge-js :is(.sahne--sabah, .sahne--aksam) .blok { inline-size: 540px; }
+  .yorunge-js .sahne--gokyuzu .blok { inline-size: 500px; }
+  .ayrinti__ic { max-inline-size: 1320px; }
+  .komut pre { font-size: 19px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .s-ana, .s-ana * { transition: none !important; }
+}
