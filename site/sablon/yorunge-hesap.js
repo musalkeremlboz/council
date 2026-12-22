@@ -92,7 +92,7 @@ function duzenler(dik, yat) {
 // halkalı gezegenin eğik ekseni
 export const HE = V.n([.10, 1, -.14]);
 
-function anahtarlar(dik, yat, dog, kisa) { // s: kaydırma yeri, a: bağlı cisim, th/ph derece, d yarıçap cinsinden, y: ekrandaki yer
+function anahtarlar(dik, yat, dog, gokY) { // s: kaydırma yeri, a: bağlı cisim, th/ph derece, d yarıçap cinsinden, y: ekrandaki yer
   const u = dog;
   return [{
     s: 0,
@@ -173,7 +173,7 @@ function anahtarlar(dik, yat, dog, kisa) { // s: kaydırma yeri, a: bağlı cisi
     th: AZ0,
     ph: dik ? 34 : 24,
     d: dik ? 25 : 17.5,
-    y: dik ? [.0, kisa ? -.12 : .02] : [.24, .06],
+    y: dik ? [.0, gokY] : [.24, .06],
     fov: dik ? 46 : 36,
     yuk: [.06, 1, 0],
     poz: .90,
@@ -324,7 +324,7 @@ export function kur(s, dog, sv, gen, yuk) {
     yat = yuk < 480 && !dik;
   AZ0 = dik ? -116 : -130;
   const DZ = duzenler(dik, yat),
-    K = anahtarlar(dik, yat, dog, dik && yuk < 760);   // kisa: gökyüzü sahnesinde yazıya yer kalsın
+    K = anahtarlar(dik, yat, dog, mix(-.12, .02, kis((yuk - 760) / 190, 0, 1)));   // telefonda gökyüzü aşağı iner, yazıya yer kalır
   let i = 0;
   while (i < K.length - 2 && s > K[i + 1].s) i++;
   const A = K[i],
