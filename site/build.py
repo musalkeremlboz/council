@@ -143,7 +143,7 @@ def _varliklar() -> list[tuple[str, Path]]:
         ("css", WIDGET, ["widget.css"]),                # the widget page only
         ("js", WIDGET, ["widget.js"]),
         ("css", TUS, ["tus.css"]),                      # the button panels only
-        ("js", TUS, ["tus.js"]),
+        ("js", TUS, ["*.js"]),                          # yolculuk.js is imported by tus.js for the habits only
     ]
     out = []
     for hedef, kaynak, desenler in secim:

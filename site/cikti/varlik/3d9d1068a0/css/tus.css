@@ -68,3 +68,33 @@ body.kucuk main, body.kucuk .sira, body.kucuk .uc, body.kucuk .dort { gap: 4px; 
 body.kucuk .ek { display: none; }
 body.kucuk button.ana { min-height: 44px; font-size: 1em; }
 body.kucuk #haber { margin-top: 4px; }
+
+/* The habits (yolculuk.js): a canvas behind a row of columns, one habit each. */
+.yol { position: relative; flex: 1 1 auto; display: flex; min-height: 268px; }
+.yol canvas { position: absolute; inset: 0; pointer-events: none; }
+.ray { position: relative; flex: 1 1 auto; display: flex; gap: 10px; min-width: 0; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+.alis { --ink: hsl(var(--ton, 268) 62% 34%); --hat: hsl(var(--ton, 268) 45% 52%); flex: 1 0 186px; min-width: 0; display: flex; flex-direction: column; gap: 6px; scroll-snap-align: center; }
+@media (prefers-color-scheme: dark) { .alis { --ink: hsl(var(--ton, 268) 78% 86%); --hat: hsl(var(--ton, 268) 48% 66%); } }
+.alisad { color: var(--ink); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.08em; }
+.alan { flex: 1 1 128px; min-height: 96px; }
+button.gezegen { border: 0; padding: 0; }
+button.gezegen::before, button.gezegen::after, button.gun::before, button.gun::after { content: none; }
+button.gezegen:hover:enabled, button.gezegen:active:enabled, button.gezegen.basili { background: transparent; }
+button.gezegen:disabled:not(.basili), button.yap.tamam:disabled { opacity: 1; }
+.ozet { display: flex; align-items: center; justify-content: center; gap: 10px; }
+pre.seri { color: var(--ink); font-size: 5px; line-height: 1; }
+.gunler { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+button.gun { min-height: 26px; padding: 0; font-size: 11px; border-color: transparent; color: var(--soz); }
+button.gun.bugun { border-color: var(--hat); }
+button.gun.dolu, button.gun.dolu:hover:enabled { background: var(--hat); color: var(--ters); }
+button.gun:hover:enabled { background: transparent; border-color: var(--hat); color: var(--ink); }
+button.gun:disabled:not(.basili) { opacity: .4; }
+button.yap { min-height: 44px; border-color: var(--hat); color: var(--ink); font-size: 13px; white-space: nowrap; }
+button.yap::before, button.yap::after { color: var(--hat); }
+button.yap:hover:enabled, button.yap.basili { background: var(--hat); }
+button.yap.tamam { border-color: transparent; }
+.yeni .alan { min-height: 96px; }
+.yenikutu { display: flex; flex-direction: column; gap: 6px; }
+.gecmis { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px 14px; }
+pre.takvim { font-size: 9.5px; line-height: 1.35; color: var(--soz); overflow: hidden; }
+pre.takvim b { font-weight: 500; color: var(--hat); }
