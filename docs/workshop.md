@@ -1,6 +1,13 @@
-# Yardımcılar birlikte çalışırken · 0.7.1
+# Yardımcılar birlikte çalışırken · 0.8.0
 
 COUNCIL sizden onay istemez ve açmanız gereken bir ekranı yoktur. Yardımcılar notları kendileri kaydeder. Silme, yayınlama ve projenin yönünü değiştirme gibi kararları size konuştuğunuz oturumda yazıyla sorarlar, siz de orada yanıtlarsınız.
+
+## 0.8.0 ile değişenler
+
+- Hafızaya boş bir bağdaştırıcı rafı gelir: `bagdastirici-rafi.md`. Kapalı tuttuğunuz bağdaştırıcıları "Kapalı duranlar" başlığının altına yazarsınız ya da yardımcınıza yazdırırsınız.
+- Yazdıklarınız her oturumun başında tek satırla (en çok 400 karakter) hatırlatılır. İş birini gerektirince yardımcı açmak için size sorar. Raf boşken bu satır çıkmaz.
+- COUNCIL bağdaştırıcıları kendisi açıp kapatmaz. Uygulamasında bunun aracı olmayan yardımcı, hangisini açacağınızı söyler.
+- Raf, ana notlar gibi korunur. Öbür notlarınızda hiçbir şey değişmez.
 
 ## 0.7.1 ile değişenler
 
@@ -110,6 +117,8 @@ Yanıtı kaybolan yazma işlemini tekrarlamadan önce güncel notu okuyun. Sonu�
 ## English
 
 COUNCIL asks you for no approval and has no screen to open. Helpers save notes by themselves. They ask before deleting, publishing or changing a project's direction, in the conversation you are having with them.
+
+**New in 0.8.0.** The memory gets an empty connector shelf, `bagdastirici-rafi.md`. Under its "Kapalı duranlar" heading (the ones kept off) you write, or have your agent write, the connectors you keep off. One line of at most 400 characters recalls them at every session start, and an agent asks you before turning one on. While the shelf is empty there is no such line. COUNCIL switches no connector itself: an agent whose app has no tool for it tells you which one to turn on. The shelf is protected like the main notes, and no other note changes.
 
 **New in 0.7.1.** A note that touches your message only in passing is no longer added. In a grown memory, one or two everyday words were enough to bring a note along; now it must match strongly or hold most of the words that carry the message. Notes are matched to what you wrote: the lines OpenBot puts around a message and its explanations for WhatsApp chats are left out of the search, and the report of a helper brings no notes. Every note can still be found with `council_search`.
 
