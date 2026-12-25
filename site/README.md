@@ -24,6 +24,7 @@ python site/kare.py               # canlı sahneden durağan kareleri ve paylaş
 | `metin/tr.json`, `metin/en.json` | Bütün metinler (yalnız README.md ve README.en.md'den, kısaltılarak). İki dosyanın anahtarları birebir aynı olmalı; eksik ya da fazla anahtar derlemeyi durdurur. `{yolda}`, `{surum}`, `{temel}` gibi yer tutucular derlemede tek kaynaktan dolar. |
 | `veri/urunler.json` | Üst şeritteki ürünler (bugün yalnız Hafıza). Adları `metin` içinde `urunler.<anahtar>.ad`. |
 | `veri/yardimcilar.json` | Desteklenen yardımcı satırları (ad, destek metni, durum); hem ana sayfanın düz bölümünde hem Hafıza sayfasında. Araç adları yalnız bu dosyadan gelen bloklarda geçer. |
+| `widget/` | ASCII widget'lar (saat, gezegen, ay, yıl, geri sayım): Notion gibi başka bir sayfaya gömülür. Adres `/hafiza/widget/?w=saat` (`gezegen`, `ay`, `yil`, `geri-sayim&tarih=2030-01-31&ad=...`). Menüde ve site haritasında yok; her şey tarayıcıda hesaplanır. Renkleri Notion'un moruna uyar, bu yüzden `widget.css` kendi renklerini taşır. |
 | `cikti/` | Üretilen site. Depoya girer; yayın buradan yapılır. Elle düzenlenmez. |
 
 ## Tek kaynaktan gelenler
