@@ -110,13 +110,13 @@ function baslat(ana) {
   const al = (yeni) => { durum = yeni; alindi = Date.now(); };
   const kopuk = (kod, c) => kod === 401 || (kod === 404 && c.code === "off");
 
-  async function yenile() {
+  async function yenile(sozKalsin = false) {
     if (mesgul || !bagli) return;
     const no = ++sira;
     try {
       const [kod, c] = await iste();
       if (no !== sira) return;   // a press was made meanwhile: its answer is newer
-      if (kod === 200) { al(c.state); if (haber.classList.contains("hata")) soyle(""); }
+      if (kod === 200) { al(c.state); if (!sozKalsin && haber.classList.contains("hata")) soyle(""); }
       else { bagli = !kopuk(kod, c); soyle(c.error || "Bir şey ters gitti.", true); }
     } catch {
       if (no === sira) soyle("Sunucuya ulaşılamıyor.", true);
@@ -132,11 +132,11 @@ function baslat(ana) {
     b.classList.add("basili");
     for (const e of ana.querySelectorAll("button")) e.disabled = true;
     soyle("Yazılıyor…");
-    let oldu = false;
+    let oldu = false, yeniDurum = false;
     try {
       const [kod, c] = await iste({ action, id: no, ...args });
       delete bekleyen[imza];
-      if (c.state) al(c.state);
+      if (c.state) { al(c.state); yeniDurum = true; }
       oldu = kod === 200;
       bagli = !kopuk(kod, c);
       soyle(oldu ? c.note || "Tamam." : c.error || "Yazılamadı.", !oldu);
@@ -147,7 +147,7 @@ function baslat(ana) {
     }
     mesgul = false;
     ciz();
-    if (oldu && durum === null) yenile();
+    if (bagli && (durum === null || !(oldu || yeniDurum))) yenile(true);   // a press was turned down: it may have been changed elsewhere
     return oldu;
   }
 
