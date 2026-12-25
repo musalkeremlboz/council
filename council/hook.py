@@ -651,8 +651,7 @@ def delegation_mode() -> str:
 
 
 INHERITING = frozenset({"", "general-purpose", "claude", "Plan", "Explore"})  # run on the session's model
-WORKER_NOTE = ("COUNCIL memory is readable with council_search and council_read. Do not write to it; "
-               "the session that started you records the work.")
+WORKER_NOTE = "Do not write to the COUNCIL memory; the session that started you records the work."
 
 
 def front_matter(lines: list[str]) -> list[str]:
