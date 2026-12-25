@@ -202,3 +202,35 @@ def test_the_small_moons_do_not_touch_the_day_numbers(ac, en):
       }).map((b) => b.textContent); })()""")
     assert t.js("document.querySelectorAll('.ayizgara button').length") == 31
     assert degen == []
+
+
+HAREKET = [{"name": f"Hareket {i}", "sets": 3, "reps": "8–12", "muscle": "Sırt", "note": "", "kilos": [20, 22.5]} for i in range(6)]
+HAFTA = {"today": g(0), "weekday": 2, "undo": False, "week": [
+    {"day": i, "name": ["Kuvvet A / B", "Yürüyüş"][i % 2] if i < 6 else "", "program": "", "minutes": 30 if i % 2 else None, "done": i == 0,
+     "note": "Düz bantta" if i % 2 else "", "part": "" if i % 2 or i == 6 else "Kuvvet A", "moves": [] if i % 2 or i == 6 else HAREKET} for i in range(7)]}
+
+
+@chrome
+@pytest.mark.parametrize("en", [310, 480, 700])
+def test_a_button_opens_the_training_of_the_day(ac, en):
+    t = ac("antrenman", None, en=en, sahte=f"""globalThis.yazilan = []; globalThis.fetch = async (u, o) => {{ if (o?.method === "POST") yazilan.push(o.body);
+      return new Response(JSON.stringify({{ state: {json.dumps(HAFTA)} }}), {{ status: 200 }}); }}""")
+    dugmesi = "[...document.querySelectorAll('.antren > .dizi button')][0]"
+    gunu = "[...document.querySelectorAll('.hafta button')]"
+    t.bekle(f"{dugmesi}?.textContent === 'Antrenmanı gör' && {gunu}[0].getAttribute('aria-label') === 'Pazartesi: Kuvvet A, yapıldı'")
+    assert t.js("document.querySelector('.antrdetay').offsetHeight") == 0
+    t.js(f"{dugmesi}.click()")
+    assert t.js("document.querySelector('.antrbas').innerText.split('\\n').filter(Boolean)") == ["Kuvvet A", "bugün"]
+    assert t.js("[...document.querySelectorAll('.hareket')].map((h) => h.children[0].textContent + ' ' + h.children[1].textContent)") == [f"Hareket {i} 3 × 8–12" for i in range(6)]
+    assert t.js("document.querySelector('.hareket').textContent").endswith("20 / 22,5 kg")
+    # the list stays inside its place, above the days, and beside the picture if there is one
+    assert t.js("""(() => { const l = document.querySelector('.antrdetay').getBoundingClientRect(), h = document.querySelector('.hafta').getBoundingClientRect(), c = document.querySelector('.sahne canvas'), k = c.getBoundingClientRect();
+      return l.height > 90 && l.bottom <= h.top && (!c.offsetHeight || k.right <= l.left) && document.documentElement.scrollWidth <= innerWidth; })()""")
+    t.js(f"{gunu}[5].click()")   # with the day open a day is looked at, not ticked: also one that has not come
+    assert t.js("document.querySelector('.antrdetay').innerText.split('\\n').filter(Boolean)") == ["Yürüyüş", "Cumartesi · 30 dk", "Düz bantta"]
+    t.js(f"{gunu}[1].click()")
+    assert t.js("yazilan.length") == 0
+    t.js(f"{dugmesi}.click()")
+    assert t.js("document.querySelector('.antrdetay').offsetHeight") == 0
+    assert t.js(f"{gunu}.map((b) => b.disabled)") == [True, False, False, True, True, True, True]
+    assert hatasiz(t) == []

@@ -1,26 +1,54 @@
 // Training: a knight in the yard that does the day's work: lifts, walks uphill, or sits and breathes. "Bugün yaptım" is the
-// last big one.
+// last big one. "Antrenmanı gör" opens the day beside the knight: every exercise with its sets, and the week's days turn pages.
 import { GUNLER, TAU, dokular, dugme, el, kapat, karma, sinirla, yakla, yumusak } from "./sahne-kit.js";
 import { PAL, alev, bulutSeridi, gokyuzu, isikli, piksel, sayac, sicaklik, tugla, ustu } from "./piksel.js";
 
 
 const tur = (g) => (/dinlen|rest/i.test(`${g.name} ${g.program}`) || !g.name ? "dinlen" : /yürü|koş|walk|run|bisiklet/i.test(`${g.name} ${g.program}`) ? "yuru" : "kaldir");
+/** What the day is called: of two programs that take turns, the one whose turn it is. */
+const isim = (g) => (g.part && g.part !== g.program ? g.part : g.name);
+const kilo = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 });
+const olcu = (m) => (m.sets && m.reps ? `${m.sets} × ${m.reps}` : m.reps || (m.sets ? `${m.sets} set` : ""));
 const kol = (ax, ay, bx, by, l1, l2, yon) => {   // where the joint between two bones lies
   const dx = bx - ax, dy = by - ay, u = sinirla(Math.hypot(dx, dy), 0.01, (l1 + l2) * 0.999), a = Math.acos(sinirla((l1 * l1 + u * u - l2 * l2) / (2 * l1 * u), -1, 1)), e = Math.atan2(dy, dx) + a * yon;
   return [ax + Math.cos(e) * l1, ay + Math.sin(e) * l1];
 };
 
 export function sahne({ bas }) {
-  const kok = el("div", "sahne"), ad = el("div", "ink iri tek"), alt = el("div", "soz tek kucukyazi"), yazi = el("div", "", ad, alt), yap = dugme("", "Bugün yaptım"), geri = dugme("cip", "geri al"), kose = el("div", "kose", geri), sayi = sayac();
+  const kok = el("div", "sahne antren"), ad = el("div", "ink iri tek"), alt = el("div", "soz tek kucukyazi"), yazi = el("div", "", ad, alt), yap = dugme("", "Bugün yaptım"), geri = dugme("cip", "geri al"), kose = el("div", "kose", geri), sayi = sayac();
+  const gor = dugme("", "Antrenmanı gör"), dbas = el("div", "ink iri tek"), dalt = el("div", "soz kucukyazi"), liste = el("div", "hareketler"), detay = el("div", "antrdetay", el("div", "antrbas", dbas, dalt), liste);
   kok.style.setProperty("--ton", 8);
   yazi.style.textAlign = "center";
-  let d = null, faz = 0, hiz = 1, guc = 0, gosterilen = 0;
-  const gunler = GUNLER.map((g, i) => { const b = dugme("", g[0]); b.addEventListener("click", () => { if (i <= d.weekday && !d.week[i].done && d.week[i].name) isaretle(b, d.weekday - i); }); b.addEventListener("pointerenter", () => goster(i)); b.addEventListener("pointerleave", () => goster(d.weekday)); return b; });
+  let d = null, faz = 0, hiz = 1, guc = 0, gosterilen = 0, acik = false;
+  const gunler = GUNLER.map((g, i) => { const b = dugme("", g[0]); b.addEventListener("click", () => { if (acik) goster(i); else if (i <= d.weekday && !d.week[i].done && d.week[i].name) isaretle(b, d.weekday - i); }); b.addEventListener("pointerenter", () => { if (!acik) goster(i); }); b.addEventListener("pointerleave", () => { if (!acik) goster(d.weekday); }); return b; });
   yap.addEventListener("click", () => isaretle(yap, 0));
   geri.addEventListener("click", () => k.vur(() => bas(geri, "undo")));
-  kok.append(sayi.kutu, kose, yazi, el("div", "hafta", ...gunler), yap);
-  function goster(i) { if (!d) return; gosterilen = i; const g = d.week[i]; ad.textContent = g.name || "Boş gün"; alt.textContent = [i === d.weekday ? "bugün" : GUNLER[i], g.minutes ? `${g.minutes} dk` : "", g.done ? "yapıldı" : ""].filter(Boolean).join(" · "); k.calis(); }
-  const isaretle = (b, ago) => k.vur(() => bas(b, "done", ago ? { ago } : {}), { bekle: 620, oldu: () => { guc = 1; const z = zemin(); k.dalga(k.W / 2, z, { guc: 1.1, basik: 0.2 }); k.patlat(k.W / 2, z - 4, { kac: 80, guc: 0.7, r: PAL.tahta, yukari: 90, ag: 230 }); k.sars(9); } });
+  gor.addEventListener("click", () => ac(!acik));
+  detay.hidden = true;
+  const devam = () => liste.classList.toggle("devam", liste.scrollHeight - liste.clientHeight - liste.scrollTop > 4);   // more below the edge
+  liste.addEventListener("scroll", devam);
+  kok.append(sayi.kutu, kose, detay, yazi, el("div", "hafta", ...gunler), el("div", "dizi", gor, yap));
+  function goster(i) {
+    if (!d) return;
+    gosterilen = i;
+    const g = d.week[i], ne = [i === d.weekday ? "bugün" : GUNLER[i], g.minutes ? `${g.minutes} dk` : "", g.done ? "yapıldı" : ""].filter(Boolean).join(" · ");
+    ad.textContent = dbas.textContent = isim(g) || "Boş gün"; alt.textContent = dalt.textContent = ne;
+    liste.replaceChildren(...(g.note ? [el("div", "antrnot", g.note)] : []), ...(g.moves ?? []).map((m) => el("div", "hareket",
+      el("span", "tek", m.name), el("b", "", olcu(m)),
+      el("div", "soz", m.muscle ? el("span", "kas", m.muscle) : null, m.kilos.length ? el("span", "", `${m.kilos.map((x) => kilo.format(x)).join(" / ")} kg`) : null, m.note ? el("span", "", m.note) : null))));
+    liste.scrollTop = 0; devam();
+    gunler.forEach((b, j) => b.classList.toggle("bakilan", acik && j === i));
+    k.calis();
+  }
+  /** Which days can be pressed: with the day open all of them turn the page, else the past ones that are not done. */
+  const gunleriAyarla = () => d.week.forEach((g, i) => { kapat(gunler[i], !acik && (i > d.weekday || g.done || !g.name)); gunler[i].style.opacity = !acik && i > d.weekday ? 0.55 : 1; });
+  function ac(yeni) {
+    if (!d || acik === yeni) return;
+    acik = yeni; detay.hidden = !acik; yazi.hidden = acik; kok.classList.toggle("acik", acik);
+    gor.textContent = acik ? "Kapat" : "Antrenmanı gör"; gor.setAttribute("aria-expanded", String(acik));
+    gunleriAyarla(); goster(d.weekday); k.yenile();
+  }
+  const isaretle = (b, ago) => k.vur(() => bas(b, "done", ago ? { ago } : {}), { bekle: 620, oldu: () => { ac(false); guc = 1; const z = zemin(); k.dalga(k.W / 2, z, { guc: 1.1, basik: 0.2 }); k.patlat(k.W / 2, z - 4, { kac: 80, guc: 0.7, r: PAL.tahta, yukari: 90, ag: 230 }); k.sars(9); } });
   const zemin = () => Math.round(k.H * 0.86);
 
   /** The figure as bones [x0, y0, x1, y1, radius, ink] in heights of a person, feet at 0, up is positive. */
@@ -53,7 +81,7 @@ export function sahne({ bas }) {
     return K;
   }
   const k = piksel(kok, {
-    yer: ustu(kok, yazi), fps: 15,
+    yer: () => { const y = ustu(kok, acik ? kok.querySelector(".hafta") : yazi)(); return acik ? { ...y, en: Math.min(220, kok.clientWidth * 0.36) } : y; }, fps: 15,
     hareketli: () => guc > 0.05,
     dur() { faz = 0.6; },
     adim(dt) {
@@ -93,11 +121,12 @@ export function sahne({ bas }) {
   const ver = k.durum((yeni) => {
     d = yeni;
     geri.hidden = kose.hidden = !d.undo;
-    d.week.forEach((g, i) => { const b = gunler[i]; b.classList.toggle("dolu", g.done); b.classList.toggle("bugun", i === d.weekday); b.setAttribute("aria-label", `${GUNLER[i]}: ${g.name || "boş"}${g.done ? ", yapıldı" : ""}`); kapat(b, i > d.weekday || g.done || !g.name); b.style.opacity = i > d.weekday ? 0.55 : 1; });
+    d.week.forEach((g, i) => { const b = gunler[i]; b.classList.toggle("dolu", g.done); b.classList.toggle("bugun", i === d.weekday); b.setAttribute("aria-label", `${GUNLER[i]}: ${isim(g) || "boş"}${g.done ? ", yapıldı" : ""}`); });
+    gunleriAyarla();
     const b = d.week[d.weekday];
     yap.textContent = b.done ? "Tamam" : "Bugün yaptım";
     kapat(yap, b.done || !b.name);
-    goster(d.weekday);
+    goster(acik ? gosterilen : d.weekday);
   });
   return { kok, ver };
 }

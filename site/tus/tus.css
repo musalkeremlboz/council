@@ -173,6 +173,20 @@ canvas.piksel { position: absolute; image-rendering: pixelated; pointer-events: 
 .sahne .hafta button { min-height: 25px; margin: 0; padding: 0; font-size: 17px; background: transparent; box-shadow: none; color: var(--soz); }
 .sahne .hafta button.bugun { box-shadow: inset 0 0 0 2px var(--hat); color: var(--ink); }
 .sahne .hafta button.dolu, .sahne .hafta button.dolu:hover:enabled { background: var(--hat); color: var(--ters); opacity: 1; }
+.sahne .hafta button.bakilan { box-shadow: inset 0 0 0 2px var(--ink); color: var(--ink); } .sahne .hafta button.dolu.bakilan { color: var(--ters); }
+/* The day of training, open beside the knight; without him where the panel is narrow. */
+.antren.acik > .kose, .antren.acik > .psayi { display: none; }
+.antrdetay { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; margin-left: calc(min(220px, 36%) + 14px); padding-top: 2px; }
+.antrbas { display: flex; align-items: baseline; gap: 12px; } .antrbas .iri { flex: 1 1 0; min-width: 0; } .antrbas .soz { flex: none; }
+.antrdetay .soz { text-align: left; }
+.hareketler { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--hat) transparent; padding: 6px 4px 0 0; display: flex; flex-direction: column; gap: 5px; }
+.hareketler.devam { mask-image: linear-gradient(#000 calc(100% - 26px), transparent); }
+.antrnot { color: var(--soz); font-size: 18px; line-height: 1.1; }
+.hareket { flex: none; color: var(--ink); display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; font-size: 19px; line-height: 1.05; border-left: 2px solid var(--hat); padding-left: 8px; }
+.hareket b { font-weight: 400; white-space: nowrap; }
+.hareket .soz { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 16px; }
+@media (max-height: 340px) { .hareket .kas { display: none; } }
+@media (max-width: 459px) { .antren.acik > canvas { display: none; } .antrdetay { margin-left: 0; } }
 .hafizali .liste { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 1px 16px; }
 @media (min-width: 520px) { .hafizali .ekran { flex-basis: 46%; } }
 .hafizali .liste { grid-auto-rows: max-content; }
