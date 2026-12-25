@@ -183,3 +183,22 @@ def test_scenes_keep_the_panel_pages_promises():
             assert yasak not in js, (yol.name, yasak)
     adlar = set(re.findall(r"(\w+): \"\w+\"", (TUS / "tus.js").read_text(encoding="utf-8").split("const TURLER")[0]))
     assert adlar - {"aliskanlik"} == {p.stem.removeprefix("sahne-") for p in TUS.glob("sahne-*.js")} - {"kit"} == set(DOLU) == set(BOS)
+
+
+@chrome
+@pytest.mark.parametrize("en", [342, 420, 577, 700, 880])
+def test_the_small_moons_do_not_touch_the_day_numbers(ac, en):
+    t = ac("takvim", BOS["takvim"], en=en)
+    t.bekle(f"[...document.querySelectorAll('.sahne canvas')].length > 1 && {BOYALI} > 1500", 5)
+    time.sleep(0.6)   # the small moons are drawn twice a second
+    degen = t.js("""(() => {
+      const tuval = [...document.querySelectorAll(".sahne canvas")].map((c) => [c, c.getBoundingClientRect(), c.getContext("2d").getImageData(0, 0, c.width, c.height).data]);
+      return [...document.querySelectorAll(".ayizgara button")].filter((b) => {
+        const s = document.createRange(); s.selectNodeContents(b); const y = s.getBoundingClientRect();
+        return tuval.some(([c, r, d]) => { const o = c.width / r.width;
+          for (let py = Math.ceil((y.top - r.top) * o); py < (y.bottom - r.top) * o; py++) for (let px = Math.floor((y.left - r.left - 1) * o); px < (y.right - r.left) * o; px++)
+            if (px >= 0 && py >= 0 && px < c.width && py < c.height && d[(py * c.width + px) * 4 + 3]) return true;
+          return false; });
+      }).map((b) => b.textContent); })()""")
+    assert t.js("document.querySelectorAll('.ayizgara button').length") == 31
+    assert degen == []

@@ -50,9 +50,10 @@ export function sahne() {
     yer: () => ({ x: izgara.offsetLeft + sag.offsetLeft, y: izgara.offsetTop + sag.offsetTop, en: izgara.offsetWidth, boy: izgara.offsetHeight }), fps: 2, kenar: 0,
     ciz(p) {
       if (!d) return;
-      const o = izgara.getBoundingClientRect();
+      const o = izgara.getBoundingClientRect(), sayi = document.createRange();
+      const yer = Math.min(...gunler.map((g) => { sayi.selectNodeContents(g.b); return sayi.getBoundingClientRect().x - g.b.getBoundingClientRect().x; })) / PX;   // free room left of the widest number
       for (const g of gunler) {
-        const q = g.b.getBoundingClientRect(), x = Math.round((q.x - o.x) / PX), y = Math.round((q.y - o.y) / PX), w = q.width / PX, h = q.height / PX, r = Math.min(h * 0.36, w * 0.24, 6.5, Math.max(2.5, (w - 12) / 2)), secili = g.g === sec;
+        const q = g.b.getBoundingClientRect(), x = Math.round((q.x - o.x) / PX), y = Math.round((q.y - o.y) / PX), w = q.width / PX, h = q.height / PX, r = Math.max(2.5, Math.min(h * 0.36, w * 0.24, 6.5, (yer - 4) / 2)), secili = g.g === sec;
         ayCiz(p, x + r + 2, y + h / 2, r, g.e, k.acik() ? GUNDUZ : PAL.ay, secili ? 1 : g.g < d.today ? 0.45 : 0.86, false);
         g.tur.forEach((t, i) => p.kare(x + w - 4 - i * 4, y + h - 4, 3, 3, rampa(TUR[t]?.[1] ?? 268, 80), 0.68));
       }
