@@ -30,6 +30,11 @@ def test_the_key_is_never_shown_stored_or_put_in_an_address():
     assert re.findall(r"\$\{k\}", js) == ["${k}"] and "Authorization: `Panel ${k}`" in js
 
 
+def test_a_frame_opened_without_the_key_takes_it_when_it_comes():
+    js = (KOK / "site" / "tus" / "tus.js").read_text(encoding="utf-8")
+    assert js.index('addEventListener("hashchange"') < js.index("if (!ad || !k) return;")
+
+
 def test_panel_follows_the_embedding_pages_theme():
     css = (KOK / "site" / "tus" / "tus.css").read_text(encoding="utf-8")
     assert "color-scheme: light dark" in css and "prefers-color-scheme: dark" in css

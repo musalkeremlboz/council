@@ -237,11 +237,11 @@ function baslat(ana) {
   }
 
   ciz();
+  addEventListener("hashchange", () => location.reload());   // Notion may add the key to a frame that is already open
   if (!ad || !k) return;
   yenile();
   document.fonts.ready.then(ciz);
   addEventListener("resize", ciz);
-  addEventListener("hashchange", () => location.reload());
   document.addEventListener("visibilitychange", () => { if (!document.hidden) yenile(); });
   setInterval(() => { if (!document.hidden) yenile(); }, 60000);
   setInterval(() => {   // only the running clock moves between two answers
