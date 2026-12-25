@@ -67,7 +67,7 @@ export function sahne({ bas, soyle }) {
         for (const [a, b, c] of [[-1, -1, "┌"], [1, -1, "┐"], [-1, 1, "└"], [1, 1, "┘"]]) k.koy(c, kx + a * u, ky + b * u * 0.8, k.renk(28, boyutTam, 90));
         k.cizgi(mx, my, kx, ky, k.renk(28, 0.3 * boyutTam, 60), "·");
       }
-      if (!d.tasks.length) { k.sil(mx - 32, my - 8, 64, 14); k.satir("TEMİZ", mx, my, k.renk(YESIL, 1), true); }
+      if (!d.tasks.length) { k.sil(mx - 32, my - 9, 64, 16); k.yaz("TEMİZ", mx, my, 14, k.renk(YESIL, 1), "center"); }
       else k.rakam(d.tasks.length, bosluk.offsetLeft + 3, bosluk.offsetTop + 3, k.renk(YESIL, 0.95, 50));
     },
   });

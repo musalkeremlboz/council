@@ -56,7 +56,7 @@ export function sahne({ bas }) {
       if (!d) return;
       const S = k.saat, alan = yazi.offsetTop - 2;
       for (let i = 0; i < 9; i++) { const y = alan * (0.66 + 0.36 * Math.pow(i / 8, 1.7)); for (let x = (i % 2) * 6; x < k.en; x += 12 + i * 3) k.koy("·", x, y, k.renk(262, 0.12 + i * 0.03, 20)); }
-      if (!d.pays.length) return k.satir("hepsi ödendi", k.en / 2, alan * 0.45, k.renk(150, 1), true);
+      if (!d.pays.length) return k.yaz("hepsi ödendi", k.en / 2, alan * 0.45, 13, k.renk(150, 1), "center");
       for (let i = Math.min(d.pays.length - 1, sec + 4); i >= Math.max(0, sec - 1); i--) {
         const p = d.pays[i], n = i - sec + kay, m = yer(n), r = m.r * agir(p) * (i === sec ? ara(0.55, 1, dogus) * (k.sarj ? 1 - 0.18 * yumusak(k.sarj.t / 0.6) : 1) : 1);
         if (n < -0.98) continue;

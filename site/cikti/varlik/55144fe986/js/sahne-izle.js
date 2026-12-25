@@ -20,7 +20,6 @@ export function sahne({ bas }) {
     ciz() {
       if (!d) return;
       const s = dizi(), Y = yazi.offsetTop - 6, S = k.saat, px = 44, py = Y * 0.62, x0 = k.en * 0.42, x1 = k.en - 8, y0 = 8, y1 = Y * 0.82, titre = s ? 0.86 + 0.14 * karma(Math.floor(S * 18), 3) : 0.12;
-      if (!s) k.satir("İzliyorum durumunda bir şey yok", k.en / 2, 14, k.renk(200, 0.7), true);
       for (let i = Math.floor(px / k.hw) + 5; i * k.hw < x0; i++) {   // the beam and the dust in it
         const u = (i * k.hw - px) / (x0 - px), a = ara(py - 14, y0, u), b = ara(py - 10, y1, u);
         for (let j = Math.floor(a / k.hh); j * k.hh < b; j++) { const n = karma(i + Math.floor(S * 5), j, Math.floor(S * 3)); if (n > 0.74) k.nokta(i, j, n > 0.97 ? "*" : n > 0.9 ? "·" : ".", k.renk(200, (0.24 + n * 0.3) * titre, 35)); }
@@ -51,9 +50,9 @@ export function sahne({ bas }) {
     if (!dizi()) sec = d.shows[0]?.id || "";
     const s = dizi();
     geri.hidden = !d.undo;
-    ad.textContent = s?.name || "";
+    ad.textContent = s?.name || "İzlediğin bir şey yok";
     alt.textContent = s ? [s.kind, s.left ? `${s.left} bölüm kaldı` : "", s.minutes ? `${s.minutes} dk` : ""].filter(Boolean).join(" · ") : "";
-    yazi.hidden = !s; ileri.textContent = s && !etiket(s) ? "İzledim" : "+1 bölüm"; kapat(ileri, !s);
+    ileri.hidden = !s; ileri.textContent = s && !etiket(s) ? "İzledim" : "+1 bölüm"; kapat(ileri, !s);
     secim.hidden = d.shows.length < 2;
     secim.replaceChildren(...d.shows.slice(0, 4).map((x) => { const b = dugme("cip tek", x.name); b.dataset.delik = 1; b.classList.toggle("secili", x.id === sec); b.setAttribute("aria-pressed", String(x.id === sec)); b.addEventListener("click", () => { sec = x.id; serit = 0.3; ver(d); }); return b; }));
   });

@@ -42,8 +42,7 @@ export function sahne({ bas, soyle }) {
     },
     ciz() {
       if (!d) return;
-      const x = kitap();
-      if (!x) return k.satir("Okuyorum durumunda kitap yok", k.en / 2, k.boy * 0.4, k.renk(34, 0.7), true);
+      const x = kitap() || { name: "", page: 0, pages: 0, bos: true };   // no book: its pages are blank
       const { x: mx, y: my, s } = merkez(), T = tohum(x.name) | 0, DZ = 0.64;
       const P = (u, y, z) => [mx + u * s + z * s * -0.1, my + z * s * 0.5 - y * s * 0.86];
       const adimU = k.hw / s * 0.8, adimV = k.hh / (s * 0.5) * 0.8, sol = 0.02 + 0.13 * pay, sag = 0.02 + 0.13 * (1 - pay);
@@ -63,10 +62,11 @@ export function sahne({ bas, soyle }) {
       function satirlar(yer, yon, no, isik) {   // a page: paper, its border, and lines of words
         for (let u = 0.02; u <= 1; u += adimU) for (let v = -DZ; v <= DZ; v += adimV) {
           const [X, Y] = yer(u, v), n = Math.floor((v + DZ) / (2 * DZ) * 15), ic = u > 0.13 && u < 0.88 && n > 0 && n < 14, kenar = u > 0.97 || Math.abs(v) > DZ * 0.97, golge = 1 - 0.45 * Math.exp(-u * 9);
-          const kelime = ic && n % 2 === 1 && karma(Math.floor(u * 26), n, no) > 0.2 && !(n === 13 && u > 0.55);
+          const kelime = !x.bos && ic && n % 2 === 1 && karma(Math.floor(u * 26), n, no) > 0.2 && !(n === 13 && u > 0.55);
           k.koy(kelime ? "≈~=-"[Math.floor(karma(Math.floor(u * 26), n, no + 5) * 4)] : kenar ? ":" : ".", X, Y, k.renk(kelime ? 30 : 40, (kelime ? 0.86 : kenar ? 0.5 : 0.2) * golge * isik, kelime ? 25 : 30));
         }
       }
+      if (x.bos) return;
       k.rakam(Math.round(sayi), 5, 5, k.renk(38, 1, 60), { bos: true });
       k.yaz(x.pages ? `/ ${x.pages} sayfa · %${Math.round(x.page / x.pages * 100)}` : "sayfa sayısı yazılı değil", 6, 5 + 6.5 * k.hh, 11, k.renk(38, 0.8, 25));
     },
@@ -77,7 +77,7 @@ export function sahne({ bas, soyle }) {
     if (!kitap()) sec = d.books[0]?.id || "";
     const x = kitap();
     if (ilk && x) { sayi = x.page; pay = x.pages ? x.page / x.pages : 0; }
-    ad.textContent = x?.name || ""; ad.hidden = !x;
+    ad.textContent = x?.name || "Okuduğun kitap yok";
     secim.hidden = d.books.length < 2;
     secim.replaceChildren(...d.books.map((b) => { const t = dugme("cip tek", b.name); t.dataset.delik = 1; t.classList.toggle("secili", b.id === sec); t.setAttribute("aria-pressed", String(b.id === sec)); t.addEventListener("click", () => { sec = b.id; yaprak.length = 0; ver(d); }); return t; }));
     for (const b of [...artilar, sayfa, yaz]) b.hidden = !x?.pages;

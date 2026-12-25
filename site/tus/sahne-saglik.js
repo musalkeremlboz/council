@@ -62,7 +62,7 @@ export function sahne({ bas, soyle }) {
   const ver = k.durum((yeni) => {
     d = yeni;
     geri.hidden = !d.undo;
-    alt.textContent = d.others.map((o) => `${o.name} ${String(o.value).replace(".", ",")}${o.unit ? ` ${o.unit}` : ""}`).join(" · ") || "Ölçtüğünü yaz, çizgisi burada uzar.";
+    alt.textContent = d.others.map((o) => `${o.name} ${String(o.value).replace(".", ",")}${o.unit ? ` ${o.unit}` : ""}`).join(" · ") || "";
   });
   return { kok, ver };
 }

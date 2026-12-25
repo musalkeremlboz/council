@@ -29,7 +29,7 @@ export function sahne() {
     ciz() {
       if (!d) return;
       const p = d.plans[sec], alan = yazi.offsetTop - 4;
-      if (!p) return k.satir("plan notu yok", k.en / 2, k.boy / 2, k.renk(24, 0.7), true);
+      if (!p) return k.yaz("plan notu yok", k.en / 2, k.boy / 2, 13, k.renk(24, 0.8), "center");
       const h = TON[sec % TON.length], uf = alan * 0.46, H = Math.floor(alan / k.hh), F = k.en * 0.62, kx = rota(yol + 1.2) * 0.75 + (k.imlec.var ? (k.imlec.x / k.en - 0.5) * 1.6 : 0), ky = 1.45 + Math.sin(k.saat * 0.4) * 0.08, OLCEK = alan * 0.62;
       const gx = k.en * 0.7, gy = uf * 0.42, gr = Math.min(24, alan * 0.14);
       for (let y = -gr; y <= gr; y += k.hh) for (let x = -gr; x <= gr; x += k.hw) if (x * x + y * y < gr * gr && !(Math.floor(y / k.hh) % 2 && y > 0)) k.koy("#", gx + x, gy + y, k.renk(h, 0.95 - (y / gr + 1) * 0.16, 80));

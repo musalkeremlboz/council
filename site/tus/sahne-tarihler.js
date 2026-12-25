@@ -59,7 +59,7 @@ export function sahne() {
       });
       const t = d.dates[sec];
       if (t) { const w = k.rakam(titrek ? Math.floor(Math.random() * 10 ** String(Math.abs(t.days)).length) : Math.round(sayi), 5, 5, k.renk(186, 1, 60), { bos: true }); k.yaz(t.days < 0 ? "gün geçti" : "gün", 5 + (w + 1.5) * k.hw, 5 + 4.6 * k.hh, 12, k.renk(186, 0.85, 35)); }
-      else k.satir("yaklaşan tarih yok", k.en / 2, k.boy / 2, k.renk(186, 0.7), true);
+      else k.yaz("yaklaşan tarih yok", k.en / 2, k.boy / 2, 13, k.renk(186, 0.85), "center");
     },
   });
   const ver = k.durum((yeni) => {

@@ -44,7 +44,7 @@ export function sahne({ bas }) {
         k.resim(g.sekil, g.x + tit, g.y - k.hh * 1.5, (c, i) => k.renk(c === "o" ? 48 : g.h, c === "=" ? 0.55 : 0.75 + i * 0.03, 70));
         for (let i = 1; i < uz; i++) k.koy("=", g.x - i * k.hw, g.y, k.renk(g.h, 1 - i / uz));
       }
-      if (!d.tasks.length) k.satir("yolda iş yok", k.en / 2, k.boy / 2, k.renk(214, 0.7), true);
+      if (!d.tasks.length) k.yaz("yolda iş yok", k.en / 2, k.boy / 2, 13, k.renk(214, 0.85), "center");
     },
   });
   const ver = k.durum((yeni) => {
