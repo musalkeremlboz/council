@@ -104,9 +104,10 @@ pre.bekle { animation: bekle 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { pre.bekle { animation: none; } }
 
 /* The drawn panels (sahne-*.js): one canvas over the whole panel, words and buttons on top of it. */
-.sahne { --ton: 268; --ink: hsl(var(--ton) 62% 30%); --hat: hsl(var(--ton) 45% 50%); --zemin: #fff;
+.sahne, .eserli { --ton: 268; --ink: hsl(var(--ton) 62% 30%); --hat: hsl(var(--ton) 45% 50%); --zemin: #fff; }
+.sahne {
   position: relative; flex: 1 1 auto; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; min-height: 264px; font-size: 13px; }
-@media (prefers-color-scheme: dark) { .sahne { --ink: hsl(var(--ton) 78% 87%); --hat: hsl(var(--ton) 48% 64%); --zemin: #191919; } }
+@media (prefers-color-scheme: dark) { .sahne, .eserli { --ink: hsl(var(--ton) 78% 87%); --hat: hsl(var(--ton) 48% 64%); --zemin: #191919; } }
 .sahne > canvas { position: absolute; inset: 0; pointer-events: none; }
 .sahne > :not(canvas) { position: relative; }
 .sahne button { border-color: var(--hat); color: var(--ink); min-height: 38px; white-space: nowrap; }
@@ -128,7 +129,14 @@ pre.bekle { animation: bekle 1.6s ease-in-out infinite; }
 .ink { color: var(--ink); } .iri { font-size: 1.12em; } .kucukyazi { font-size: 11.5px; }
 .tek { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dizi.sar { flex-wrap: wrap; } .dizi.sar > * { flex: 1 1 28%; }
-.sahne [hidden] { display: none !important; }
+.sahne [hidden], .eserli [hidden] { display: none !important; }
+/* A panel about one work: its name over the picture, or in the middle of it that there is none. */
+.eserli { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 264px; text-align: center; }
+.eserli .sahne { min-height: 0; }
+.eserad { font-size: 21px; line-height: 1.25; padding: 0 4px 4px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.eserli > .soz { padding-bottom: 4px; }
+.eserbos { flex: 1 1 0; display: flex; align-items: center; justify-content: center; font-size: 19px; line-height: 1.3; }
+@media (max-width: 379px) { .eserad { font-size: 18px; } .eserbos { font-size: 17px; } }
 .bekle { flex-direction: row; align-items: stretch; gap: 14px; }
 .ekran { flex: 0 1 31%; min-width: 130px; }
 .yanliste { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; max-height: 280px; }

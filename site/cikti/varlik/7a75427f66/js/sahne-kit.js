@@ -73,6 +73,17 @@ export function kutu(ipucu, tur = "text") {
   return i;
 }
 
+/** A panel about one work: its name large over the picture; and when there is none, that in the middle of the picture. */
+export function eserli(kok, ton, ...ust) {
+  const ad = el("div", "eserad ink"), orta = el("div", "ink"), bos = el("div", "eserbos", orta), dis = el("div", "eserli", ad, ...ust, kok);
+  for (const e of [dis, kok]) e.style.setProperty("--ton", ton);
+  orta.dataset.delik = 8;
+  kok.append(bos);
+  return { dis, yaz(isim, yoksa) { ad.textContent = isim; ad.hidden = !isim; orta.textContent = yoksa; bos.hidden = Boolean(isim); } };
+}
+/** Where the picture ends: at the first of the rows under it that is shown. */
+export const zemin = (kok, ...sira) => (sira.find((e) => e.offsetHeight)?.offsetTop ?? kok.clientHeight);
+
 // ---------------------------------------------------------------- the canvas
 
 const satirlar = new Map();

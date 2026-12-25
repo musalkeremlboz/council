@@ -1,16 +1,15 @@
 // Playing: a fire in the ruins. It smoulders while nobody plays, burns high while the clock runs, and every half hour written
 // down is a log thrown on it.
-import { RAMPA, dugme, el, karma, kutu, sinirla, tuval, yakla } from "./sahne-kit.js";
+import { RAMPA, dugme, el, eserli, karma, kutu, sinirla, tuval, yakla, zemin } from "./sahne-kit.js";
 
 const iki = (x) => String(x).padStart(2, "0");
 
 export function sahne({ bas, soyle }) {
-  const kok = el("div", "sahne"), ad = el("div", "ink iri tek"), secim = el("div", "dizi"), ana = dugme("", "Başla"), dk = kutu("kaç dakika", "numeric"), geri = dugme("cip", "geri al"), kose = el("div", "kose", geri);
-  kok.style.setProperty("--ton", 24);
-  ad.style.textAlign = "center"; ad.dataset.delik = 0;
+  const kok = el("div", "sahne"), eser = eserli(kok, 24), secim = el("div", "dizi"), ana = dugme("", "Başla"), dk = kutu("kaç dakika", "numeric"), geri = dugme("cip", "geri al"), kose = el("div", "kose", geri);
   const ekler = [[30, "+30 dk"], [60, "+1 sa"], [120, "+2 sa"]].map(([n, y]) => { const b = dugme("cip", y); b.addEventListener("click", () => oyunla((g) => k.vur(() => bas(b, "add", { game: g, minutes: n }), { h: 28, bekle: 300, oldu: () => at(n / 60 + 1) }))); return b; });
   for (const b of [ana, dk, geri, ...ekler]) b.dataset.delik = 1;
-  kok.append(kose, ad, secim, el("div", "dizi", dk, ana), el("div", "dizi", ...ekler));
+  const sira = [secim, el("div", "dizi", dk, ana), el("div", "dizi", ...ekler)];
+  kok.append(kose, ...sira);
   let d = null, sec = "", ates = 0.4, alindi = 0, isi = new Float32Array(0), kor = 0, odun = [];
   const oyunla = (is) => (sec ? is(sec) : soyle("Önce oyunu seç.", true));
   const at = (n) => { kor = 1; for (let i = 0; i < n; i++) odun.push({ x: k.en / 2 + (Math.random() - 0.5) * 120, y: -20 - i * 34, vy: 0, t: 0 }); };
@@ -24,7 +23,7 @@ export function sahne({ bas, soyle }) {
   const parla = (n) => { kor = 1.3; k.sars(9); k.patlat(k.en / 2, taban() - 14, { kac: n, guc: 0.8, h: 30, harf: "*+.°'", yukari: 260, ag: 60 }); k.dalga(k.en / 2, taban(), { h: 30, guc: 1.4, basik: 0.2 }); };
   const saniye = () => (d?.running ? d.running.seconds + (performance.now() - alindi) / 1000 : 0);
   const unutuldu = () => d.running && (d.unutuldu || saniye() > 43200);
-  const taban = () => ([ad, secim].find((e) => !e.hidden) || ana.parentNode).offsetTop - 12;
+  const taban = () => zemin(kok, ...sira) - 12;
 
   const k = tuval(kok, {
     hucre: 7, fps: 24,
@@ -72,8 +71,7 @@ export function sahne({ bas, soyle }) {
     d = yeni; alindi = performance.now();
     if (!d.games.some((g) => g.id === sec)) sec = d.games.length === 1 ? d.games[0].id : "";
     geri.hidden = kose.hidden = !d.undo;
-    ad.textContent = d.running ? d.running.name : d.games.length === 1 ? d.games[0].name : d.games.length ? "" : "Oynuyorum durumunda oyun yok";
-    ad.hidden = !ad.textContent;
+    eser.yaz(d.running?.name || d.games.find((g) => g.id === sec)?.name || (d.games.length ? "Oyununu seç" : ""), "Oynadığın oyun yok");
     secim.hidden = d.games.length < 2 || Boolean(d.running);
     secim.replaceChildren(...d.games.map((g) => { const b = dugme("cip tek", g.name); b.dataset.delik = 1; b.classList.toggle("secili", g.id === sec); b.setAttribute("aria-pressed", String(g.id === sec)); b.addEventListener("click", () => { sec = g.id; ver(d); }); return b; }));
     ana.textContent = d.running ? "Bitir" : "Başla";
@@ -81,5 +79,5 @@ export function sahne({ bas, soyle }) {
     dk.hidden = !unutuldu();
     for (const b of ekler) b.hidden = !d.games.length;
   });
-  return { kok, ver };
+  return { kok: eser.dis, ver };
 }

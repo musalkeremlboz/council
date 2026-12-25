@@ -1,14 +1,13 @@
 // Reading: the book itself, open where it was left. Pages read lie on the left, the rest on the right; writing a new page number
 // leafs there.
-import { dugme, el, kapat, karma, kutu, tohum, tuval, yakla, yumusak } from "./sahne-kit.js";
+import { dugme, el, eserli, kapat, karma, kutu, tohum, tuval, yakla, yumusak, zemin } from "./sahne-kit.js";
 
 export function sahne({ bas, soyle }) {
-  const kok = el("div", "sahne"), ad = el("div", "ink iri tek"), secim = el("div", "dizi"), sayfa = kutu("kaldığın sayfa", "numeric"), yaz = dugme("dar", "kaydet");
-  kok.style.setProperty("--ton", 34);
-  ad.style.textAlign = "center"; ad.dataset.delik = 0;
+  const kok = el("div", "sahne"), eser = eserli(kok, 34), secim = el("div", "dizi"), sayfa = kutu("kaldığın sayfa", "numeric"), yaz = dugme("dar", "kaydet");
   const artilar = [5, 10, 25].map((n) => { const b = dugme("cip", `+${n}`, `${n} sayfa daha`); b.addEventListener("click", () => git(Math.min(kitap().pages, kitap().page + n), b)); return b; });
   for (const b of [sayfa, yaz, ...artilar]) b.dataset.delik = 1;
-  kok.append(ad, secim, el("div", "dizi", ...artilar), el("div", "dizi", sayfa, yaz));
+  const sira = [secim, el("div", "dizi", ...artilar), el("div", "dizi", sayfa, yaz)];
+  kok.append(...sira);
   let d = null, sec = "", sayi = 0, pay = 0;
   const yaprak = [];   // leaves in the air: { t, yon, gec }
   const kitap = () => d?.books.find((b) => b.id === sec);
@@ -25,7 +24,11 @@ export function sahne({ bas, soyle }) {
   const elle = () => (/^\s*\d{1,5}\s*$/.test(sayfa.value) ? git(Number(sayfa.value), yaz).then((o) => { if (o) sayfa.value = ""; }) : soyle("Kutuya sayfa numarasını yaz.", true));
   yaz.addEventListener("click", elle);
   sayfa.addEventListener("keydown", (e) => { if (e.key === "Enter") elle(); });
-  const merkez = () => { const Y = ad.offsetTop; return { x: k.en / 2 + 8, y: Y * 0.66, s: Math.min(k.en * 0.36, Y * 0.92) }; };
+  const merkez = () => {
+    const Y = zemin(kok, ...sira);
+    if (!kitap()) { const s = Math.min(k.en * 0.42, Y * 0.98); return { x: k.en / 2 + 4, y: Y / 2 + s * 0.055, s }; }
+    return { x: k.en / 2 + 8, y: Y * 0.66, s: Math.min(k.en * 0.36, Y * 0.92) };
+  };
 
   const k = tuval(kok, {
     hucre: 6.4, fps: 22,
@@ -77,11 +80,11 @@ export function sahne({ bas, soyle }) {
     if (!kitap()) sec = d.books[0]?.id || "";
     const x = kitap();
     if (ilk && x) { sayi = x.page; pay = x.pages ? x.page / x.pages : 0; }
-    ad.textContent = x?.name || "Okuduğun kitap yok";
+    eser.yaz(x?.name || "", "Okuduğun kitap yok");
     secim.hidden = d.books.length < 2;
     secim.replaceChildren(...d.books.map((b) => { const t = dugme("cip tek", b.name); t.dataset.delik = 1; t.classList.toggle("secili", b.id === sec); t.setAttribute("aria-pressed", String(b.id === sec)); t.addEventListener("click", () => { sec = b.id; yaprak.length = 0; ver(d); }); return t; }));
     for (const b of [...artilar, sayfa, yaz]) b.hidden = !x?.pages;
     if (x) for (const b of artilar) kapat(b, x.page >= x.pages);
   });
-  return { kok, ver };
+  return { kok: eser.dis, ver };
 }

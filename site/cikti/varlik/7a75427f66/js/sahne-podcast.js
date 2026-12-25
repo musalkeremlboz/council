@@ -1,18 +1,17 @@
 // Listening: a record on the table. The arm stands where the episode was left; the sleeves beside it are what comes next.
-import { RAMPA, TAU, ara, dugme, el, kapat, sinirla, tuval, yakla } from "./sahne-kit.js";
+import { RAMPA, TAU, ara, dugme, el, eserli, kapat, sinirla, tuval, yakla, zemin } from "./sahne-kit.js";
 
 export function sahne({ bas }) {
-  const kok = el("div", "sahne"), ad = el("div", "ink iri tek"), alt = el("div", "soz tek kucukyazi"), yazi = el("div", "", ad, alt), sira = el("div", "dizi"), ileri = dugme("", "+10 dk"), bitti = dugme("", "Dinledim"), geri = dugme("cip", "geri al"), kose = el("div", "kose", geri);
-  kok.style.setProperty("--ton", 288);
-  yazi.style.textAlign = "center"; yazi.dataset.delik = 0;
+  const kok = el("div", "sahne"), alt = el("div", "soz tek kucukyazi"), eser = eserli(kok, 288, alt), sira = el("div", "dizi"), ileri = dugme("", "+10 dk"), bitti = dugme("", "Dinledim"), geri = dugme("cip", "geri al"), kose = el("div", "kose", geri);
   for (const b of [ileri, bitti, geri]) b.dataset.delik = 1;
-  kok.append(kose, yazi, sira, el("div", "dizi", ileri, bitti));
+  const tuslar = el("div", "dizi", ileri, bitti);
+  kok.append(kose, sira, tuslar);
   let d = null, don = 0, hiz = 0, kol = 1.1, kalk = 0;
   const simdi = () => d?.now[0];
   ileri.addEventListener("click", () => { const s = simdi(), by = s.minutes ? Math.min(10, s.minutes - s.minute) : 10; if (by > 0) k.vur(() => bas(ileri, "forward", { episode: s.id, by }), { h: 288, bekle: 240, oldu: () => { hiz = 14; k.dalga(yer().x, yer().y, { h: 288, guc: 0.8 }); } }); });
   bitti.addEventListener("click", () => { const s = simdi(); k.vur(() => bas(bitti, "heard", { episode: s.id }), { h: 288, bekle: 500, oldu: () => { const m = yer(); k.patlat(m.x, m.y, { kac: 90, guc: 0.95, h: 288, harf: "♪~*+@°", r: 30 }); k.dalga(m.x, m.y, { h: 320, guc: 1.3 }); k.sars(8); } }); });
   geri.addEventListener("click", () => k.vur(() => bas(geri, "undo"), { h: 288 }));
-  const yer = () => { const Y = yazi.offsetTop; return { x: k.en * 0.42, y: Y * 0.53, r: Math.min(k.en * 0.29, Y * 0.86) }; };
+  const yer = () => { const Y = zemin(kok, sira, tuslar); return !simdi() ? { x: k.en / 2, y: Y / 2, r: Math.min(k.en * 0.37, Y * 0.86) } : { x: k.en * 0.42, y: Y * 0.53, r: Math.min(k.en * 0.29, Y * 0.86) }; };
   const k = tuval(kok, {
     hucre: 6.8, fps: 26,
     hareketli: () => hiz > 4,
@@ -45,11 +44,12 @@ export function sahne({ bas }) {
     d = yeni;
     const s = simdi();
     geri.hidden = kose.hidden = !d.undo;
-    ad.textContent = s?.name || "Kulaklıkta bir şey yok";
-    alt.textContent = s ? (s.minutes ? `${Math.max(0, s.minutes - s.minute)} dk kaldı` : "") : d.queue.length ? "Sıradakine dokun, başlasın." : "";
+    eser.yaz(s?.name || "", "Kulaklıkta bir şey yok");
+    alt.textContent = s ? (s.minutes ? `${Math.max(0, s.minutes - s.minute)} dk kaldı` : "") : "";
+    alt.hidden = !alt.textContent; tuslar.hidden = !s;
     kapat(ileri, !s || (s.minutes && s.minute >= s.minutes)); kapat(bitti, !s);
     sira.hidden = !d.queue.length;
     sira.replaceChildren(...d.queue.slice(0, 2).map((x) => { const b = dugme("cip tek", `› ${x.name}`, `${x.name}, başla`); b.title = x.name; b.dataset.delik = 1; b.addEventListener("click", () => k.vur(() => bas(b, "start", { episode: x.id }), { h: 288, oldu: () => { hiz = 16; } })); return b; }));
   });
-  return { kok, ver };
+  return { kok: eser.dis, ver };
 }

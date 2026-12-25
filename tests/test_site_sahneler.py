@@ -117,6 +117,36 @@ def test_a_press_waits_for_the_answer_and_a_refusal_is_told(ac):
     assert hatasiz(t) == []
 
 
+ESERLER = {"oyun": ("Fener Yolu", "Oynadığın oyun yok"), "izle": ("Kuzey Feneri", "İzlediğin bir şey yok"),
+           "kitap": ("Cam Bahçe", "Okuduğun kitap yok"), "podcast": ("Eski Saatler", "Kulaklıkta bir şey yok")}
+
+
+@chrome
+@pytest.mark.parametrize("w", ESERLER)
+def test_a_work_is_named_above_its_picture(ac, w):
+    """The name stands over the picture, larger than every other word."""
+    durum = {**DOLU[w], "games": DOLU["oyun"]["games"][:1]} if w == "oyun" else DOLU[w]
+    t = ac(w, durum)
+    ad = t.js("""(() => { const a = document.querySelector('.eserad'), c = document.querySelector('.sahne canvas').getBoundingClientRect(), r = a.getBoundingClientRect();
+      return { yazi: a.textContent, ustte: r.height > 0 && r.bottom <= c.top + 1, boy: parseFloat(getComputedStyle(a).fontSize), bos: document.querySelector('.eserbos').offsetHeight,
+        oteki: Math.max(...[...document.querySelectorAll('.sahne button, .sahne input, .soz')].map((e) => parseFloat(getComputedStyle(e).fontSize))) }; })()""")
+    assert ad["yazi"] == ESERLER[w][0] and ad["ustte"] and ad["bos"] == 0
+    assert ad["boy"] >= 1.4 * ad["oteki"]
+
+
+@chrome
+@pytest.mark.parametrize("w", ESERLER)
+@pytest.mark.parametrize("en", (342, 760))
+def test_that_there_is_no_work_stands_in_the_middle(ac, w, en):
+    t = ac(w, BOS[w], en=en)
+    b = t.js("""(() => { const r = document.querySelector('.eserbos > *').getBoundingClientRect(), k = document.querySelector('.sahne').getBoundingClientRect();
+      return { yazi: document.querySelector('.eserbos').textContent, x: (r.left + r.right - k.left - k.right) / 2, y: (r.top + r.bottom - k.top - k.bottom) / 2, k: k.height,
+        boy: parseFloat(getComputedStyle(document.querySelector('.eserbos')).fontSize), ad: document.querySelector('.eserad').offsetHeight, tus: [...document.querySelectorAll('.sahne button, .sahne input')].filter((e) => e.offsetHeight).length }; })()""")
+    assert b["yazi"] == ESERLER[w][1] and b["boy"] >= 17 and b["ad"] == 0
+    assert abs(b["x"]) < 2 and abs(b["y"]) < b["k"] * 0.08
+    assert b["tus"] == 0
+
+
 def test_scenes_keep_the_panel_pages_promises():
     for yol in TUS.glob("*.js"):
         js = yol.read_text(encoding="utf-8")
