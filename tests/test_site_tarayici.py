@@ -259,3 +259,31 @@ def test_page_stays_readable_when_the_orbit_does_not_load(cikti, tarayici, tmp_p
         assert tarayici.js("document.querySelector('.s-ust').classList.contains('s-ust--dolu')")   # text now scrolls under the bar
         assert tarayici.js("document.querySelector('[data-kopyala=kur-cumlesi]').checkVisibility()")   # site.js itself still works
     tarayici.hatalar.clear()
+
+
+# ---------------------------------------------------------------- the habits panel (site/tus/yolculuk.js)
+
+@chrome
+@pytest.mark.parametrize("gun", (0, 9), ids=("before the first day", "nine days"))
+def test_habit_planets_are_drawn(tarayici, adres, gun):
+    """Something stands in every habit's place, also when nothing has moved yet."""
+    durum = {"today": "2026-01-09", "weekday": 4, "goal": 60, "full": False, "habits": [
+        {"id": "a1b2", "name": "Deneme", "done": False, "total": gun, "streak": gun, "best": gun, "week": [False] * 7, "days": []}]}
+    sahte = f"globalThis.fetch = async () => new Response(JSON.stringify({{ state: {json.dumps(durum)} }}), {{ status: 200 }})"
+    no = tarayici.komut("Page.addScriptToEvaluateOnNewDocument", source=sahte)["identifier"]
+    try:
+        tarayici.hatalar.clear()
+        tarayici.olcu(900, 320)
+        tarayici.ac(f"{adres}hafiza/tus/?w=aliskanlik&deneme={gun}#k=deneme")
+        tarayici.bekle("!!document.querySelector('.yol canvas')?.width")
+        time.sleep(.6)
+        boyali = tarayici.js("""(() => {
+          const c = document.querySelector(".yol canvas"), d = c.getContext("2d").getImageData(0, 0, c.width / 2, c.height).data;
+          let n = 0;
+          for (let i = 3; i < d.length; i += 4) if (d[i]) n++;
+          return n;
+        })()""")
+        assert boyali > 100
+        assert [h for h in tarayici.hatalar if not h.endswith("/favicon.ico")] == []   # Chrome asks for one by itself
+    finally:
+        tarayici.komut("Page.removeScriptToEvaluateOnNewDocument", identifier=no)

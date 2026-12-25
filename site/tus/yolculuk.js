@@ -479,7 +479,7 @@ export function sahne({ bas, soyle }) {
   function kare(t) {
     istek = 0;
     if (!kok.isConnected || document.hidden || !gorunur) { son = 0; return; }
-    const gecen = son ? (t - son) / 1000 : 0.016;
+    const gecen = son ? (t - son) / 1000 : 0.04;   // the first picture is always drawn, also when nothing moves
     if (durgun.matches) { for (const g of gezegenler.values()) { g.toplam = g.hedef = g.son.total; g.seri = g.son.streak; g.tamam = g.son.done; g.olay = g.tas = null; } ciz(); return; }
     if (gecen >= (hareketli() ? 0.012 : 0.04)) { son = t; ilerlet(Math.min(0.05, gecen)); ciz(); }   // at rest 25 pictures a second are enough
     istek = requestAnimationFrame(kare);
