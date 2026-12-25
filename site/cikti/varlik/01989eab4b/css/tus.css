@@ -23,11 +23,12 @@ main { display: flex; flex-direction: column; gap: 8px; }
 .dort { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 519px) { .dort { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 button, input { font: inherit; min-height: 44px; border: 1px solid var(--cizgi); border-radius: 6px; background: transparent; color: var(--guclu); }
-.uc button, .kutu button { white-space: nowrap; }
+.uc button, .kutu button, .sira.ek button { white-space: nowrap; }
 @media (max-width: 379px) { body { font-size: 12px; } }
 button { cursor: pointer; padding: 6px 4px; -webkit-tap-highlight-color: transparent; }
 button::before { content: "[ "; color: var(--cizgi); }
 button::after { content: " ]"; color: var(--cizgi); }
+@media (max-width: 299px) { button::before, button::after { content: none; } }   /* the words need the room */
 button:hover:enabled, button:active:enabled, button.basili, button.secili { background: var(--cizgi); color: var(--ters); }
 button:hover:enabled::before, button:hover:enabled::after, button.basili::before, button.basili::after,
 button.secili::before, button.secili::after { color: inherit; }
