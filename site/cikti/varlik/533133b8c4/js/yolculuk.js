@@ -2,14 +2,10 @@
 // Every ticked day builds the habit's planet: dust, rock, seas and land, clouds, lights, whole at `goal` days.
 // Days in a row are stones on its orbit, seven to a ring; a full week closes the ring. A missed day scatters the rings,
 // the planet keeps what it has. Nothing here knows the date: it all comes from the server's answer.
-const TAU = Math.PI * 2;
-const RAMPA = " .:-=+*#%@";
-const TONLAR = [268, 200, 150, 28, 330, 48, 178, 2, 236, 95, 300, 16];   // one colour per habit, in the note's order
-const GUNLER = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
-const RAKAM = { 0: "75557", 1: "26227", 2: "71747", 3: "71717", 4: "55711", 5: "74717", 6: "74757", 7: "71222", 8: "75757", 9: "75717" };
+import { GUNLER, RAMPA, TAU, bloklar, dokular, dugme, el, karma, sinirla, tohum, yumusak } from "./sahne-kit.js";
 
-const sinirla = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
-const yumusak = (x) => { x = sinirla(x); return x * x * (3 - 2 * x); };
+export { bloklar };
+const TONLAR = [268, 200, 150, 28, 330, 48, 178, 2, 236, 95, 300, 16];   // one colour per habit, in the note's order
 
 /** How far a planet has come: its radius as a share of a whole one, and how much sea, cloud and light it has. */
 export function buyume(toplam, hedef = 60) {
@@ -21,11 +17,6 @@ export function buyume(toplam, hedef = 60) {
 /** A streak as rings: whole weeks, and the stones on the ring that is being filled. */
 export const halkalar = (seri) => ({ dolu: Math.floor(seri / 7), tas: seri % 7 });
 
-/** A number in blocks, five lines high. */
-export function bloklar(n) {
-  return [0, 1, 2, 3, 4].map((r) => [...String(n)].map((c) => [4, 2, 1].map((b) => (RAKAM[c][r] & b ? "##" : "  ")).join("")).join(" ")).join("\n");
-}
-
 /** The weeks up to today, oldest first: each a Monday-first list of true, false or null (still to come). */
 export function haftalar(bugun, gunler, kac = 26) {
   const [y, a, g] = bugun.split("-").map(Number), son = Date.UTC(y, a - 1, g), var_ = new Set(gunler);
@@ -36,43 +27,7 @@ export function haftalar(bugun, gunler, kac = 26) {
   }));
 }
 
-// ---------------------------------------------------------------- noise on a sphere
-
-function karma(x, y, z) {
-  let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 1274126177);
-  n = Math.imul(n ^ (n >>> 13), 1103515245);
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
-}
-
-function gurultu(x, y, z) {
-  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), u = yumusak(x - i), v = yumusak(y - j), w = yumusak(z - k);
-  const ara = (a, b, t) => a + (b - a) * t;
-  const kat = (c) => ara(ara(karma(i, j, c), karma(i + 1, j, c), u), ara(karma(i, j + 1, c), karma(i + 1, j + 1, c), u), v);
-  return ara(kat(k), kat(k + 1), w);
-}
-
-const dokular = (x, y, z) => gurultu(x, y, z) * 0.56 + gurultu(x * 2.1 + 7, y * 2.1, z * 2.1) * 0.29 + gurultu(x * 4.3, y * 4.3 + 3, z * 4.3) * 0.15;
-
-function tohum(yazi) {
-  let n = 7;
-  for (const c of yazi) n = (Math.imul(n, 31) + c.codePointAt(0)) | 0;
-  return (n >>> 0) % 9973 / 13;
-}
-
 // ---------------------------------------------------------------- the scene
-
-const el = (etiket, sinif, ...ic) => {
-  const e = document.createElement(etiket);
-  if (sinif) e.className = sinif;
-  e.append(...ic.filter((x) => x !== null && x !== undefined));
-  return e;
-};
-const dugme = (sinif, yazi, ad) => {
-  const b = el("button", sinif, yazi);
-  b.type = "button";
-  if (ad) b.setAttribute("aria-label", ad);
-  return b;
-};
 
 export function sahne({ bas, soyle }) {
   const kok = el("div", "yol"), tuval = el("canvas"), ray = el("div", "ray");

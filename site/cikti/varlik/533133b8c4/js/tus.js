@@ -1,10 +1,20 @@
-// Button panels for a Notion page (an embed): ?w=su | uyku | oyun | kitap | aliskanlik, &boy=kucuk for the compact form.
+// Button panels for a Notion page (an embed): ?w= one of PANELLER. Each has a scene of its own (SAHNELER), drawn behind its
+// buttons; &gorunum=tus shows su, uyku, oyun and kitap as plain buttons, &boy=kucuk those in a compact form.
 // The panel key comes from the part of the address after "#", goes out in one request header and is never shown.
 // Every number, date and time on screen comes from the server's answer.
-const PANELLER = { su: "water", uyku: "sleep", oyun: "game", kitap: "book", aliskanlik: "habit" };
+const PANELLER = { su: "water", uyku: "sleep", oyun: "game", kitap: "book", aliskanlik: "habit", bekleyen: "wait", suren: "doing",
+  tarihler: "dates", takvim: "month", kisiler: "people", butce: "budget", odeme: "pay", market: "market", antrenman: "train",
+  planlar: "plans", saglik: "health", hafiza: "memory", izle: "watch", podcast: "podcast" };
 const TURLER = { water: "Su", tea: "Çay", coffee: "Kahve" };
 
 export const panelAdi = (arama) => PANELLER[new URLSearchParams(arama).get("w")] || null;
+
+/** The file that draws a panel, or null when it is shown as plain buttons. */
+export function sahneDosyasi(arama) {
+  const a = new URLSearchParams(arama), w = a.get("w");
+  if (!panelAdi(arama) || ["su", "uyku", "oyun", "kitap"].includes(w) && (a.get("gorunum") === "tus" || a.get("boy") === "kucuk")) return null;
+  return w === "aliskanlik" ? "./yolculuk.js" : `./sahne-${w}.js`;
+}
 
 export function anahtar(diyez) {
   const m = /^#k=([A-Za-z0-9_-]{1,100})$/.exec(diyez || "");
@@ -54,8 +64,9 @@ const yeniNo = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => 
 function baslat(ana) {
   const haber = document.getElementById("haber"), ad = panelAdi(location.search), k = anahtar(location.hash);
   const taslak = {}, bekleyen = {};   // what is typed; request ids of presses whose answer never came
-  let yol = null, sahne = null;   // the habits' own drawing (yolculuk.js), brought in only for them
-  let durum = null, alindi = 0, mesgul = false, bagli = true, secilen = "", tur = "water", sira = 0;
+  const dosya = sahneDosyasi(location.search);
+  let yol = null, sahne = null;   // the panel's own drawing, brought in only for it
+  let durum = null, gec = false, alindi = 0, mesgul = false, bagli = true, secilen = "", tur = "water", sira = 0;
   document.body.classList.toggle("kucuk", new URLSearchParams(location.search).get("boy") === "kucuk");
 
   const el = (etiket, sinif, ...ic) => {
@@ -132,7 +143,7 @@ function baslat(ana) {
     const imza = JSON.stringify([action, args]), no = bekleyen[imza] || yeniNo();
     b.classList.add("basili");
     for (const e of ana.querySelectorAll("button")) e.disabled = true;
-    if (ad !== "habit") soyle("Yazılıyor…");   // there the planet shows it
+    if (!dosya) soyle("Yazılıyor…");   // in a scene the press itself shows it
     let oldu = false, yeniDurum = false;
     try {
       const [kod, c] = await iste({ action, id: no, ...args });
@@ -148,6 +159,7 @@ function baslat(ana) {
     }
     mesgul = false;
     ciz();
+    if (sahne) for (const e of ana.querySelectorAll("button")) { e.disabled = e.dataset.kapali === "1"; e.classList.remove("basili"); }
     if (bagli && (durum === null || !(oldu || yeniDurum))) yenile(true);   // a press was turned down: it may have been changed elsewhere
     return oldu;
   }
@@ -225,21 +237,21 @@ function baslat(ana) {
     },
   };
 
-  CIZ.habit = () => {
+  function sahneCiz() {
     if (!yol) return [el("pre", "", "[ .. ]")];
-    if (new URLSearchParams(location.search).get("gorunum") === "gecmis") return [yol.gecmis(durum)];
+    if (yol.gecmis && new URLSearchParams(location.search).get("gorunum") === "gecmis") return [yol.gecmis(durum)];
     sahne ||= yol.sahne({ bas, soyle });
     sahne.ver(durum);
     return [sahne.kok];
-  };
+  }
 
   function ciz() {
     const odak = document.activeElement?.dataset?.k;
     let parca;
-    if (!ad) parca = [el("div", "soz", "Panel seçilmedi: ?w=su, uyku, oyun, kitap ya da aliskanlik")];
+    if (!ad) parca = [el("div", "soz", `Panel seçilmedi: ?w=${Object.keys(PANELLER).join(", ")}`)];
     else if (!k || !bagli) parca = [el("pre", "", "[ -- ]"), el("div", "baslik", "bağlı değil"), el("div", "soz", "Sunucuda: council notion panels on")];
-    else if (!durum) parca = [el("pre", "", "[ .. ]"), el("div", "soz", "Bekleniyor"), tus("yenile", () => yenile())];
-    else parca = CIZ[ad]();
+    else if (!durum) parca = [el("pre", "bekle", "[ .. ]"), ...(gec ? [el("div", "soz", "Bekleniyor"), tus("yenile", () => yenile())] : [])];
+    else parca = dosya ? sahneCiz() : CIZ[ad]();
     parca = parca.filter(Boolean);
     if (parca.length !== ana.childNodes.length || parca.some((p, i) => p !== ana.childNodes[i])) ana.replaceChildren(...parca);
     if (mesgul) for (const e of ana.querySelectorAll("button")) e.disabled = true;
@@ -249,8 +261,9 @@ function baslat(ana) {
   ciz();
   addEventListener("hashchange", () => location.reload());   // Notion may add the key to a frame that is already open
   if (!ad || !k) return;
-  if (ad === "habit") import("./yolculuk.js").then((m) => { yol = m; if (durum) ciz(); });
+  if (dosya) import(dosya).then((m) => { yol = m; if (durum) ciz(); }).catch(() => soyle("Çizim yüklenemedi. Sayfayı yenile.", true));
   yenile();
+  setTimeout(() => { gec = true; if (!durum) ciz(); }, 5000);
   document.fonts.ready.then(ciz);
   addEventListener("resize", ciz);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) yenile(); });

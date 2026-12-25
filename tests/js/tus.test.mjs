@@ -59,3 +59,39 @@ test("the past is laid out in weeks from Monday, up to the server's day", () => 
   assert.deepEqual(w[1], [true, false, true, null, null, null, null]);
   assert.deepEqual(w[0], [false, false, false, false, false, false, true]);
 });
+
+import { panelAdi as ad_, sahneDosyasi } from "../../site/tus/tus.js";
+import { ara, gunAy, gunYazi, kisalt, sinirla, yakla } from "../../site/tus/sahne-kit.js";
+import { evre, evreAdi } from "../../site/tus/sahne-takvim.js";
+
+test("every panel has a scene of its own; four can still be plain buttons", () => {
+  assert.equal(sahneDosyasi("?w=su"), "./sahne-su.js");
+  assert.equal(sahneDosyasi("?w=su&gorunum=tus"), null);
+  assert.equal(sahneDosyasi("?w=uyku&boy=kucuk"), null);
+  assert.equal(sahneDosyasi("?w=odeme&gorunum=tus"), "./sahne-odeme.js");
+  assert.equal(sahneDosyasi("?w=aliskanlik&gorunum=gecmis"), "./yolculuk.js");
+  assert.equal(sahneDosyasi("?w=../x"), null);
+  assert.equal(ad_("?w=butce"), "budget");
+});
+
+test("words for days and long names", () => {
+  assert.deepEqual([0, 1, 12, -3].map(gunYazi), ["bugün", "yarın", "12 gün", "3 gün geçti"]);
+  assert.equal(gunAy("2026-03-09"), "9 Mart");
+  assert.equal(kisalt("uzun bir ad", 7), "uzun b…");
+  assert.equal(kisalt("kısa", 7), "kısa");
+});
+
+test("a value nears its goal by the same share however the time is cut", () => {
+  const bir = yakla(0, 10, 3, 0.1), iki = yakla(yakla(0, 10, 3, 0.05), 10, 3, 0.05);
+  assert.ok(Math.abs(bir - iki) < 1e-9 && bir > 0 && bir < 10);
+  assert.equal(ara(2, 4, 0.5), 3);
+  assert.equal(sinirla(7, 0, 5), 5);
+});
+
+test("the calendar's moons stand as the real ones did", () => {
+  // full moons of 3 March 2026 and 31 May 2026, new moons of 18 January 2026 and 12 August 2026 (UTC days)
+  for (const g of [[2026, 2, 3], [2026, 4, 31]]) assert.ok(Math.abs(evre(Date.UTC(...g)) - 0.5) < 0.04, String(g));
+  for (const g of [[2026, 0, 18], [2026, 7, 12]]) { const e = evre(Date.UTC(...g)); assert.ok(Math.min(e, 1 - e) < 0.04, String(g)); }
+  assert.equal(evreAdi(0.5), "dolunay");
+  assert.equal(evreAdi(0.99), "yeni ay");
+});

@@ -1,0 +1,124 @@
+"""The drawn panels (site/tus/sahne-*.js) in a real browser: each draws something, full or empty, wide or narrow, moving or
+still, without an error and without spilling out of its frame. Every value here is made up."""
+import datetime as dt
+import json
+import re
+import time
+from pathlib import Path
+
+import pytest
+
+from test_site_tarayici import adres, chrome, cikti, tarayici  # noqa: F401  (fixtures)
+
+KOK = Path(__file__).resolve().parent.parent
+TUS = KOK / "site" / "tus"
+BUGUN = dt.date(2026, 3, 11)
+
+
+def g(n: int) -> str:
+    return (BUGUN + dt.timedelta(n)).isoformat()
+
+
+def isler(*adlar):
+    return [{"id": f"t{i}", "name": a, "next": "Rengine karar ver", "area": "Ev", "days": None} for i, a in enumerate(adlar)]
+
+
+KALITE, ETKEN = ["Harika", "İyi", "Orta", "Kötü"], ["Kahve", "Ekran", "Yürüyüş"]
+DOLU = {
+    "su": {"total": 900, "goal": 2400, "drinks": [], "kinds": ["water", "tea", "coffee"], "undo": True, "week": [{"date": g(i - 6), "ml": 300 * i} for i in range(7)]},
+    "uyku": {"night": g(0), "bed": "23:40", "bed_ago": 600, "wake": "07:10", "wake_ago": 150, "minutes": 450, "quality": "Kötü", "factors": ["Kahve"], "options": {"quality": KALITE, "factors": ETKEN}, "next": None,
+             "week": [{"date": g(i - 6), "minutes": 400 + 20 * i, "quality": "İyi"} for i in range(7)]},
+    "oyun": {"games": [{"id": "a", "name": "Fener Yolu"}, {"id": "b", "name": "Kâğıt Liman"}], "running": None, "today": 1.25, "undo": True},
+    "kitap": {"books": [{"id": "b", "name": "Cam Bahçe", "page": 84, "pages": 312}]},
+    "bekleyen": {"tasks": isler("Rafı as", "Kütüphaneye uğra", "Tatil gününü seç"), "undo": True},
+    "suren": {"tasks": isler("Balkon bahçesi", "Fotoğraf arşivi"), "undo": False},
+    "tarihler": {"today": g(0), "dates": [{"id": "d1", "name": "Konser", "date": g(9), "days": 9, "area": "Müzik", "note": ""}, {"id": "d2", "name": "Bakım", "date": g(-2), "days": -2, "area": "Ev", "note": ""}]},
+    "takvim": {"today": g(0), "events": [{"date": g(0), "name": "Pazar alışverişi", "kind": "task"}, {"date": g(4), "name": "Ada", "kind": "birthday"}]},
+    "kisiler": {"today": g(0), "people": [{"id": "p1", "name": "Ada", "date": g(0), "days": 0, "age": 30, "group": "Arkadaş"}, {"id": "p2", "name": "Bora", "date": g(40), "days": 40, "age": None, "group": ""}]},
+    "butce": {"first": g(-10), "last": g(20), "day": 11, "days": 31, "limit": 9000, "spent": 3000, "left": 6000, "income": 0, "expense": 3000, "today": 0, "rows": [{"name": "Hobi", "limit": 500, "spent": 700, "left": -200}], "categories": ["Hobi", "Market"], "undo": True},
+    "odeme": {"today": g(0), "pays": [{"id": "y1", "name": "İnternet", "amount": 300, "date": g(0), "days": 0, "to": ""}, {"id": "y2", "name": "Kurs", "amount": 1200, "date": g(12), "days": 12, "to": ""}], "due": 1500, "undo": True},
+    "market": {"items": [{"id": "m1", "name": "ekmek", "count": 1}, {"id": "m2", "name": "süt", "count": 2}], "basket": [{"id": "m3", "name": "elma"}], "undo": True},
+    "antrenman": {"today": g(0), "weekday": 2, "week": [{"day": i, "name": "Kuvvet" if i % 2 else "Yürüyüş", "program": "", "minutes": 30, "done": i == 0} for i in range(7)], "undo": False},
+    "planlar": {"plans": [{"id": "l1", "name": "Balkon bahçesi", "area": "Ev", "stops": ["Ölçü", "Toprak", "Ekim"], "size": 300}]},
+    "saglik": {"today": g(0), "weight": [{"date": g(-9), "value": 70.2}, {"date": g(-1), "value": 70.4}], "others": [{"name": "Nabız", "value": 61, "unit": "", "date": g(0)}], "undo": True},
+    "hafiza": {"total": 42, "skills": 3, "rules": 5, "projects": [{"name": "bahce", "count": 20}, {"name": "gezi", "count": 12}], "notes": [{"name": "Toprak karışımı", "project": "bahce", "kind": "note", "date": g(0)}, {"name": "Çanta", "project": "gezi", "kind": "note", "date": g(-1)}]},
+    "izle": {"shows": [{"id": "w", "name": "Kuzey Feneri", "kind": "Dizi", "season": 1, "episode": 4, "counts": [8, 8], "minutes": 48, "left": 12}], "undo": False},
+    "podcast": {"now": [{"id": "c", "name": "Eski Saatler", "minute": 12, "minutes": 40}], "queue": [{"id": "q", "name": "Arıların Dili", "minutes": 20}], "undo": True},
+}
+BOS = {
+    "su": {"total": 0, "goal": None, "drinks": [], "kinds": ["water"], "undo": False, "week": []},
+    "uyku": {"night": g(0), "bed": None, "bed_ago": None, "wake": None, "wake_ago": None, "minutes": None, "quality": None, "factors": [], "options": {"quality": KALITE, "factors": ETKEN}, "next": "bed", "week": [{"date": g(i - 6), "minutes": None, "quality": None} for i in range(7)]},
+    "oyun": {"games": [], "running": None, "today": 0, "undo": False}, "kitap": {"books": []},
+    "bekleyen": {"tasks": [], "undo": False}, "suren": {"tasks": [], "undo": False}, "tarihler": {"today": g(0), "dates": []},
+    "takvim": {"today": g(0), "events": []}, "kisiler": {"today": g(0), "people": []},
+    "butce": {"first": g(0), "last": g(30), "day": 1, "days": 31, "limit": 0, "spent": 0, "left": 0, "income": 0, "expense": 0, "today": 0, "rows": [], "categories": [], "undo": False},
+    "odeme": {"today": g(0), "pays": [], "due": 0, "undo": False}, "market": {"items": [], "basket": [], "undo": False},
+    "antrenman": {"today": g(0), "weekday": 2, "week": [{"day": i, "name": "", "program": "", "minutes": None, "done": False} for i in range(7)], "undo": False},
+    "planlar": {"plans": []}, "saglik": {"today": g(0), "weight": [], "others": [], "undo": False},
+    "hafiza": {"total": 0, "skills": 0, "rules": 0, "projects": [], "notes": []}, "izle": {"shows": [], "undo": False}, "podcast": {"now": [], "queue": [], "undo": False},
+}
+BOYALI = """(() => { const c = document.querySelector(".sahne canvas"); if (!c || !c.width) return -1;
+  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; })()"""
+
+
+@pytest.fixture
+def ac(tarayici, adres):  # noqa: F811
+    """Opens a panel whose server always answers with the given state; `sahte` can say more about its answers."""
+    betikler = []
+
+    def _ac(w, durum, en=420, azalt=False, sahte=None):
+        betik = sahte or f"globalThis.fetch = async () => new Response(JSON.stringify({{ state: {json.dumps(durum)} }}), {{ status: 200 }})"
+        betikler.append(tarayici.komut("Page.addScriptToEvaluateOnNewDocument", source=betik)["identifier"])
+        tarayici.hatalar.clear()
+        tarayici.olcu(en, 320, azalt=azalt)
+        tarayici.ac(f"{adres}hafiza/tus/?w={w}&n={time.monotonic()}#k=deneme")
+        tarayici.bekle("!!document.querySelector('.sahne canvas')?.width")
+        return tarayici
+    yield _ac
+    for no in betikler:
+        tarayici.komut("Page.removeScriptToEvaluateOnNewDocument", identifier=no)
+
+
+def hatasiz(t):
+    return [h for h in t.hatalar if not h.endswith("/favicon.ico")]   # Chrome asks for one by itself
+
+
+@chrome
+@pytest.mark.parametrize("w", DOLU)
+@pytest.mark.parametrize("hal", ("full", "empty", "still"))
+def test_every_scene_draws_inside_its_frame(ac, w, hal):
+    genis = {"bekleyen": 880, "takvim": 880, "hafiza": 1080}.get(w, 310)
+    t = ac(w, (BOS if hal == "empty" else DOLU)[w], en=342 if hal == "still" else genis, azalt=hal == "still")
+    t.bekle(f"{BOYALI} > 60", 5)
+    assert t.js("document.documentElement.scrollWidth - innerWidth") <= 0
+    assert t.js("document.documentElement.scrollHeight - innerHeight") <= (0 if hal != "still" else 40)   # a phone's frame may scroll a little
+    assert hatasiz(t) == []
+
+
+@chrome
+def test_a_press_waits_for_the_answer_and_a_refusal_is_told(ac):
+    """The block breaks only when the payment was written; when it was not, it is still there and the reason is shown."""
+    durum = json.dumps(DOLU["odeme"])
+    t = ac("odeme", None, sahte=f"""let once = true; globalThis.fetch = async (u, o) => o?.method !== "POST"
+      ? new Response(JSON.stringify({{ state: {durum} }}), {{ status: 200 }})
+      : once ? (once = false, new Response(JSON.stringify({{ error: "Yazılamadı, tekrar dene.", state: {durum} }}), {{ status: 502 }}))
+      : (() => {{ const d = {durum}; d.pays.shift(); return new Response(JSON.stringify({{ state: d, note: "Tamam." }}), {{ status: 200 }}); }})()""")
+    bas = "[...document.querySelectorAll('.sahne button')].find((b) => b.textContent === 'Ödendi')"
+    t.bekle(f"!!{bas}")
+    t.js(f"{bas}.click()")
+    t.bekle("document.getElementById('haber').textContent.includes('tekrar dene')", 5)
+    time.sleep(1)   # a press keeps its weight for a moment; the next one counts after it
+    assert t.js("document.querySelector('.sahne .iri').textContent") == "İnternet"
+    assert t.js(f"{bas}.disabled") is False
+    t.js(f"{bas}.click()")
+    t.bekle("document.querySelector('.sahne .iri').textContent === 'Kurs'", 5)
+    assert hatasiz(t) == []
+
+
+def test_scenes_keep_the_panel_pages_promises():
+    for yol in TUS.glob("*.js"):
+        js = yol.read_text(encoding="utf-8")
+        for yasak in ("innerHTML", "console.", "localStorage", "sessionStorage", "document.cookie", "https://", "eval("):
+            assert yasak not in js, (yol.name, yasak)
+    adlar = set(re.findall(r"(\w+): \"\w+\"", (TUS / "tus.js").read_text(encoding="utf-8").split("const TURLER")[0]))
+    assert adlar - {"aliskanlik"} == {p.stem.removeprefix("sahne-") for p in TUS.glob("sahne-*.js")} - {"kit"} == set(DOLU) == set(BOS)
