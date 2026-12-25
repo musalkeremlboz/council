@@ -34,4 +34,6 @@ test("moon, year bar and planet", () => {
   const satirlar = gezegen(3, 60, 12).split("\n");
   assert.equal(satirlar.length, 12);
   assert.ok(satirlar.every((s) => s.length === 60));
+  const koyuluk = (acik) => (gezegen(3, 60, 12, acik).split("\n")[3].match(/[#%@]/g) || []).length;
+  assert.ok(koyuluk(false) > koyuluk(true));   // the lit side is dense on a dark page, sparse on a light one
 });

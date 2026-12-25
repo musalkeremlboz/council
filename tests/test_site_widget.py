@@ -24,6 +24,12 @@ def test_widget_page_is_built_and_kept_out_of_the_way(tmp_path):
     assert "widget" not in (tmp_path / "index.html").read_text(encoding="utf-8")
 
 
+def test_widget_follows_the_embedding_pages_theme():
+    css = (KOK / "site" / "widget" / "widget.css").read_text(encoding="utf-8")
+    assert "color-scheme: light dark" in css and "prefers-color-scheme: dark" in css
+    assert re.findall(r"background:\s*([^;}]+)", css) == ["transparent"]
+
+
 @pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
 def test_widget_js():
     r = subprocess.run(["node", "--test", str(KOK / "tests/js/widget.test.mjs")], capture_output=True, text=True, encoding="utf-8")

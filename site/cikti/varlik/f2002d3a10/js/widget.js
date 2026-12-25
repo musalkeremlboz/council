@@ -49,8 +49,8 @@ export function ay(simdi) {
   return { cizim: satirlar.join("\n"), ad: EVRELER[Math.round(p * 8) % 8] };
 }
 
-/** A ringed planet among stars, filling en x boy characters. */
-export function gezegen(t, en, boy) {
+/** A ringed planet among stars, filling en x boy characters. On a light page ink is shade, so the lit side is the sparse one. */
+export function gezegen(t, en, boy, acik = false) {
   const S = " .:-=+*#%@", egim = -0.32, r0 = Math.max(3, Math.min(boy / 2.65, en / 11)), satirlar = [];
   for (let j = 0; j < boy; j++) {
     let satir = "";
@@ -63,7 +63,7 @@ export function gezegen(t, en, boy) {
       if (r > 1.25 && r < 2.45) c = " ";
       if (d < 1) {
         const z = Math.sqrt(1 - d), boylam = Math.atan2(x, z) + t * 0.05, isik = Math.max(0, x * -0.55 + y * -0.5 + z * 0.67);
-        c = S[Math.max(1, Math.min(9, Math.round((isik * 0.85 + 0.1 + Math.sin(boylam * 3 + Math.sin(y * 5) * 1.2) * 0.16) * 9)))];
+        c = S[Math.max(1, Math.min(9, Math.round(((acik ? 1 - isik : isik) * 0.85 + 0.1 + Math.sin(boylam * 3 + Math.sin(y * 5) * 1.2) * 0.16) * 9)))];
       }
       const halka = (r > 1.4 && r < 1.8) || (r > 1.95 && r < 2.3);
       if (halka && (d >= 1 || v > 0)) c = r < 1.8 ? (Math.sin(Math.atan2(v, u) * 7 - t * 0.09) > 0 ? "=" : "+") : "-";
@@ -92,6 +92,7 @@ export function parcalar(w, simdi, secim = {}) {
 
 function baslat(kutu) {
   const secim = Object.fromEntries(new URLSearchParams(location.search)), durgun = matchMedia("(prefers-reduced-motion: reduce)");
+  const koyu = matchMedia("(prefers-color-scheme: dark)");
   const w = ["saat", "gezegen", "ay", "yil", "geri-sayim"].includes(secim.w) ? secim.w : "saat";
   let t = 0, onceki = "";
   kutu.dataset.ad = w;
@@ -110,7 +111,7 @@ function baslat(kutu) {
   function ciz() {
     if (w === "gezegen") {
       kutu.ariaLabel = "Yıldızların arasında dönen halkalı gezegen";
-      return yaz([["pre", gezegen(t, Math.ceil(innerWidth / 7.8), Math.ceil(innerHeight / 13.65))]]);
+      return yaz([["pre", gezegen(t, Math.ceil(innerWidth / 7.8), Math.ceil(innerHeight / 13.65), !koyu.matches)]]);
     }
     const liste = parcalar(w, new Date(), secim);
     yaz(liste);
@@ -121,9 +122,10 @@ function baslat(kutu) {
     if (w === "gezegen") return;
     kutu.style.fontSize = "10px";
     const ic = [...kutu.children], en = Math.max(...ic.map((e) => e.scrollWidth)), boy = ic.reduce((a, e) => a + e.offsetHeight, 8 * (ic.length - 1));
-    kutu.style.fontSize = `${Math.max(6, Math.min(22, 10 * Math.min((innerWidth - 24) / en, (innerHeight - 24) / boy)))}px`;
+    kutu.style.fontSize = `${Math.max(6, Math.min(22, 10 * Math.min((innerWidth - 12) / en, (innerHeight - 12) / boy)))}px`;
   }
   addEventListener("resize", sigdir);
+  koyu.addEventListener("change", sigdir);
   document.fonts.ready.then(sigdir);
   sigdir();
   setInterval(() => { if (!document.hidden && !(w === "gezegen" && durgun.matches)) { t++; ciz(); } }, w === "gezegen" ? 160 : 1000);
