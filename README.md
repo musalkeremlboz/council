@@ -111,6 +111,8 @@ Bu iki özellik 0.3.0 ile gelir ve ölçülmeye devam ediyor; halkada adları ya
 
 Konuyu yeniden açmak için yardımcına söylemen yeterlidir. Hem not hem de üst klasörü geri çekildiyse önce klasörü, ardından notu geri getir. Konunun bir notuna yeniden yazıldığında konu kendiliğinden açılır. Listeyi elle düzenleyebilirsin. `projects/` gibi bütün bir alanı kapsayan satırlar yok sayılır. `council check recall` okuma sorunlarını, geçersiz satırları ve tekrarlanan başlık veya kayıtları bildirir.
 
+**Bağdaştırıcı rafı.** Bağdaştırıcı, yardımcını dış bir hizmete bağlar; açık duran her biri araç listesini her oturumun başına ekler. `bagdastirici-rafi.md` notuna kapalı tuttuklarını ve ne işe yaradıklarını yazarsın (ya da yardımcına yazdırırsın). Oturum başında tek satırla hatırlatılır; iş birini gerektirince yardımcın açmak için sana sorar, bitince kapatır. COUNCIL kendisi bir şey açıp kapatmaz: uygulamasında bunun aracı olmayan yardımcı, hangisini açacağını sana söyler. Not boş gelir ve boşken hiçbir şey değişmez.
+
 **Model kademesi.** Claude Code'da yardımcı bir alt yardımcı başlattığında, alt yardımcı oturumun modelinin en çok bir kademe altında çalışır. Kapatmak ya da yalnız öneriye çevirmek için: [kurulum rehberi](docs/kurulum.md).
 
 </details>
@@ -304,6 +306,7 @@ vault/
 ├── rules.md           düzeltmelerin, her biri tarihli tek satır
 ├── threads.md         açık konular: şu anki durum ve sıradaki adım
 ├── sessions.md        son oturum kartları
+├── bagdastirici-rafi.md  kapalı tuttuğun bağdaştırıcılar
 ├── sessions/          eski kartların aylık arşivi
 ├── skills/            iş tarifleri: yardımcının kaydettiği yöntemler (denemede)
 ├── projects/<ad>/     proje notları ve projeye özel kurallar
@@ -312,7 +315,7 @@ vault/
 └── log/               hangi iş yapıldı, hangi notlar değişti
 ```
 
-İlk dört dosya her oturumun başında yüklenir; iş tariflerinin yalnız listesi gelir. Geri kalanı yalnız konuyla ilgili olduğunda gelir. Hepsi düz metindir: herhangi bir düzenleyiciyle açıp okuyabilir, elle düzeltebilirsin.
+İlk dört dosya her oturumun başında yüklenir; iş tariflerinin yalnız listesi, raftan yalnız kapalı duranların adı gelir. Geri kalanı yalnız konuyla ilgili olduğunda gelir. Hepsi düz metindir: herhangi bir düzenleyiciyle açıp okuyabilir, elle düzeltebilirsin.
 
 <br>
 

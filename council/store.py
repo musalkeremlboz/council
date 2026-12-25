@@ -23,6 +23,7 @@ from pathlib import Path, PurePosixPath
 
 from ._process import run_hidden
 from .index import Index, note_files
+from .shelf import EMPTY as EMPTY_SHELF, SHELF
 
 try:
     import fcntl
@@ -56,6 +57,7 @@ SEED = {
     "Project-specific rules live in `projects/<name>/rules.md`.\n",
     THREADS: "# Threads\n\n## Active\n\n## Closed\n",
     SESSIONS: "# Sessions\n\nNewest card first. Each agent session owns exactly one card.\n",
+    SHELF: EMPTY_SHELF,
 }
 
 

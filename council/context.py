@@ -10,6 +10,7 @@ from .flags import flag_lines
 from .learn import INDEX_BUDGET, LESSON_BUDGET, POINTER_WHEN_CHARS, Learning, current_request, is_retired, more_line, more_skills, parse_skill
 from .librarian import Librarian
 from .local import update_notice
+from .shelf import SHELF, start_line
 from .similar import weekly_line
 from .store import CORE, RULES, SESSIONS, THREADS, Store, StoreError
 
@@ -123,7 +124,7 @@ def _automatic_hits(store, query, limit):
             slug, name = next(iter(named.items()))
             if re.search(rf" (?:{re.escape(name)} (?:proje[a-z]*|project)|project {re.escape(name)}) ", phrase):
                 scope = "projects/" + slug + "/"
-    args = dict(exclude=FIXED, content_only=True, where=_ordinary(store), exclude_prefix=history.HISTORY_DIR + "/")
+    args = dict(exclude=FIXED | {SHELF}, content_only=True, where=_ordinary(store), exclude_prefix=history.HISTORY_DIR + "/")
     if not scope:
         return store.index.search(query, limit=limit, **args)
     hits = store.index.search(query, prefix=scope, limit=limit * 3, **args)
@@ -301,7 +302,7 @@ def _section_block(title: str, path: str, units: list[str], sep: str, shown: int
 
 
 def start_plan(store: Store, budget: int = START_BUDGET, cards: int = START_CARDS, announce: bool = True, query: str = "") -> dict:
-    """What the session-start context holds, as data: maintenance notices and the four fixed sections.
+    """What the session-start context holds, as data: maintenance notices, the connector shelf line and the four fixed sections.
 
     ``used`` is the character count after the header and notices, before the first section. Each section
     lists its ``units`` (lines, threads or cards) and how many leading ones fit (``shown``). With
@@ -346,6 +347,9 @@ def start_plan(store: Store, budget: int = START_BUDGET, cards: int = START_CARD
     used = len(HEADER) + 1 + 1  # the header line and the blank line after it
     if notices:
         used += len("[COUNCIL maintenance] " + " ".join(notices)) + 1
+    shelf = start_line(store)
+    if shelf:
+        used += len(shelf) + 1
     start, sections = used, []
     for i, (title, path, units, sep) in enumerate(fixed):
         # Under pressure leave space for a whole recent card, without ever editing source notes.
@@ -366,7 +370,7 @@ def start_plan(store: Store, budget: int = START_BUDGET, cards: int = START_CARD
         sections.append({"title": title, "path": path, "sep": sep, "units": units, "shown": shown})
         if units:
             used += len(_section_block(title, path, units, sep, shown))
-    return {"notices": notices, "used": start, "sections": sections}
+    return {"notices": notices, "shelf": shelf, "used": start, "sections": sections}
 
 
 def bootstrap(store: Store, query: str = "", budget: int = START_BUDGET, cards: int = START_CARDS, app: str = "") -> str:
@@ -387,7 +391,7 @@ def bootstrap(store: Store, query: str = "", budget: int = START_BUDGET, cards: 
     needed = sum(min(START_RELEVANT_CLIP, len(h["text"])) + len(h["path"]) + len(h["heading"]) + 72 for h in hits)
     query_room = min(2000, budget // 4, max(MIN_ROOM + 32, needed)) if hits else 0
     plan = start_plan(store, budget - reserve - query_room, cards, announce=True, query=query if hits else "")
-    parts = [HEADER, ""]
+    parts = [HEADER, *([plan["shelf"]] if plan["shelf"] else []), ""]
     if plan["notices"]:
         parts[1:1] = ["[COUNCIL maintenance] " + " ".join(plan["notices"])]
     used = plan["used"]

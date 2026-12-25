@@ -424,7 +424,7 @@ def test_size_watch_opens_one_thread_when_the_vault_reaches_the_threshold(tmp_pa
     from council.cli import main
 
     data = tmp_path / "data"
-    store = Store(data)  # 4 seed notes
+    store = Store(data)  # 5 seed notes
     args = ["--data", str(data), "watch-size", "--notes", "6", "--chunks", "100000",
             "--title", "Anlamsal aramayı yeniden test et", "--body", "Ölçüt: projects/council/benchmark.md"]
     main(args)
@@ -435,5 +435,5 @@ def test_size_watch_opens_one_thread_when_the_vault_reaches_the_threshold(tmp_pa
     main(args)
     threads = Store(data).read("threads.md").text
     assert threads.count("### Anlamsal aramayı yeniden test et") == 1
-    assert "Ölçüt: projects/council/benchmark.md" in threads and "7 notes" in threads
+    assert "Ölçüt: projects/council/benchmark.md" in threads and "8 notes" in threads
     assert threads.index("## Active") < threads.index("### Anlamsal") < threads.index("## Closed")

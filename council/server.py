@@ -69,7 +69,8 @@ When the work asked for is the work one names, open it with council_read and fol
 report with council_skill_feedback (name = its path) whether it helped. Pass your session id to every learning tool and council_recall,
 and as `session_id` to council_search and council_read when you have one.
 A note you find wrong or out of date: fix it when you know the truth; when you cannot, mark it with
-council_flag so the next agent is warned. A part marked ⚠ was flagged: check it before relying on it."""
+council_flag so the next agent is warned. A part marked ⚠ was flagged: check it before relying on it.
+Connectors kept off: bagdastirici-rafi.md."""
 
 # council_search says so when its best section scores below this: on the 84 test questions (2026-12-05) that
 # was 18 of the 28 searches that missed the answer and 6 of the 56 that had it. Scores grow with the memory,

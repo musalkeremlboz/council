@@ -99,3 +99,12 @@ def test_a_main_note_cannot_lose_most_of_its_lines_at_once(client):
     assert "error" in client("edit", path="core.md", edits=[dict(old="\n".join(lines), new="- new")], expected_sha=full)
     assert client.store.read("core.md").sha == full
     assert "sha" in client("write", path="core.md", content="\n".join(lines[:15] + ["- new"]), expected_sha=full)
+
+
+def test_the_connector_shelf_is_a_main_note(client):
+    from council.shelf import SHELF
+    edit = [{"old": "Sık kullanılanlar", "new": "En sık kullanılanlar"}]
+    assert "main note" in client("edit", path=SHELF, edits=edit)["error"]
+    sha = client.store.read(SHELF).sha
+    assert "delegated" in client("edit", lead_and_worker(client), path=SHELF, edits=edit, expected_sha=sha)["error"]
+    assert "error" not in client("edit", path=SHELF, edits=edit, expected_sha=sha)

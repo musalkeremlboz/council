@@ -16,6 +16,7 @@ from contextlib import contextmanager
 from . import assignments as scope
 from .index import fold
 from .learn import find_secret
+from .shelf import SHELF
 from .store import StoreError
 
 APPS = {"claude-code": "Claude Code", "claude": "Claude", "duet": "Claude Duet",
@@ -25,7 +26,7 @@ PRIVATE = ("openbot", "council")
 LEASE = 900
 REVIEW_TURN = 45
 RECEIPTS = 256
-MAIN = ("core.md", "rules.md", "threads.md")
+MAIN = ("core.md", "rules.md", "threads.md", SHELF)
 
 
 def clean(value, limit=240):

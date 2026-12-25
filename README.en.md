@@ -111,6 +111,8 @@ Both arrive with 0.3.0 and are still being measured; their names are on the ring
 
 To reopen a topic, just tell your agent. If both a note and its folder were withdrawn, restore the folder first, then the note. Writing to a note in the topic reopens it automatically. You can also edit the registry by hand. Entries covering an entire area such as `projects/` are ignored. Run `council check recall` to find read errors, invalid lines, repeated headings and duplicate entries.
 
+**The connector shelf.** A connector links your agent to an outside service, and each one left on adds its tool list to the start of every session. In the note `bagdastirici-rafi.md` you write (or have your agent write) which ones you keep off and what they are for. One line at session start recalls them; when the work needs one, your agent asks you before turning it on and turns it off afterwards. COUNCIL itself switches nothing: an agent whose app has no tool for it tells you which one to turn on. The note arrives empty, and while it is empty nothing changes.
+
 **Model tiers.** In Claude Code, when the agent starts a sub-agent, it runs at most one tier below the session's model. To turn this off or make it advice only: [setup guide](docs/setup.md).
 
 </details>
@@ -304,6 +306,7 @@ vault/
 ├── rules.md           your corrections, one dated line each
 ├── threads.md         open threads: where each stands and the next step
 ├── sessions.md        the latest session cards
+├── bagdastirici-rafi.md  the connectors you keep off
 ├── sessions/          monthly archive of older cards
 ├── skills/            skills: methods the agent saved (in trial)
 ├── projects/<name>/   project notes and project-specific rules
@@ -312,7 +315,7 @@ vault/
 └── log/               what was done and which notes changed
 ```
 
-The first four files load at the start of every session; of the skills, only the list. The rest arrives only when it is relevant. All of it is plain text: you can open it in any editor, read it and fix it by hand.
+The first four files load at the start of every session; of the skills, only the list; of the shelf, only the names of what is off. The rest arrives only when it is relevant. All of it is plain text: you can open it in any editor, read it and fix it by hand.
 
 <br>
 

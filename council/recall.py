@@ -16,13 +16,14 @@ from dataclasses import dataclass
 from typing import Callable
 
 from . import learn
+from .shelf import SHELF
 from .store import Conflict, Store, StoreError, now_local
 
 log = logging.getLogger("council.recall")
 
 RECALL = "geri-cekilenler.md"
 # Registry entries cannot target the fixed notes, the registry itself or the logs.
-NEVER = frozenset({"core.md", "rules.md", "threads.md", "sessions.md", RECALL})
+NEVER = frozenset({"core.md", "rules.md", "threads.md", "sessions.md", SHELF, RECALL})
 NEVER_PREFIX = ("log/",)
 
 WITHDRAWN, KEPT, HISTORY = "Geri çekilen konular", "Kalıcı", "Geçmiş"
