@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ay, cubuk, gezegen, kalanGun, parcalar, rakamlar } from "../../site/widget/widget.js";
+import { ay, cubuk, gezegen, kalanGun, parcalar, rakamlar, satir } from "../../site/widget/widget.js";
 
 const an = new Date(2026, 11, 25, 11, 38, 12);
 
@@ -36,4 +36,17 @@ test("moon, year bar and planet", () => {
   assert.ok(satirlar.every((s) => s.length === 60));
   const koyuluk = (acik) => (gezegen(3, 60, 12, acik).split("\n")[3].match(/[#%@]/g) || []).length;
   assert.ok(koyuluk(false) > koyuluk(true));   // the lit side is dense on a dark page, sparse on a light one
+});
+
+test("phone summary: everything in one box, lines of equal length", () => {
+  const son = (secim) => parcalar("telefon", an, secim).at(-1)[1].split("\n");
+  const [final, yilSatiri] = son({ tarih: "2027-01-16", ad: "Güz finalleri" });
+  assert.match(final, /^Güz finalleri \.+ 22 gün$/);
+  assert.match(yilSatiri, /^Yılın geçen kısmı \.+ %98$/);
+  assert.ok([final, yilSatiri].every((s) => s.length === 30));
+  assert.equal(satir("x".repeat(99), "22 gün").length, 30);
+  assert.equal(son({}).length, 1);                       // no date, no countdown line
+  assert.equal(son({ tarih: "2026-12-24" }).length, 1);  // past
+  assert.match(son({ tarih: "2026-12-25" })[0], /bugün$/);
+  assert.match(parcalar("telefon", an)[2][1], /25 Aralık.* · /);
 });

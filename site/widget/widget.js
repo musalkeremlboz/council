@@ -1,4 +1,4 @@
-// ASCII widgets for a Notion page (an embed). ?w=saat | gezegen | ay | yil | geri-sayim&tarih=YYYY-AA-GG&ad=...
+// ASCII widgets for a Notion page (an embed). ?w=saat | gezegen | ay | yil | geri-sayim&tarih=YYYY-AA-GG&ad=... | telefon&tarih=...&ad=...
 // Everything is worked out in the visitor's browser: nothing is sent, nothing is stored.
 const GUN = 86400000;
 const iki = (x) => String(x).padStart(2, "0");
@@ -76,6 +76,12 @@ export function gezegen(t, en, boy, acik = false) {
 
 const buyuk = (yazi) => ["pre", yazi, "buyuk"], cizgi = (yazi) => ["pre", yazi], soz = (yazi) => ["p", yazi];
 
+/** "Name ....... value", always n characters. */
+export function satir(ad, deger, n = 30) {
+  const a = [...ad].slice(0, n - deger.length - 5).join("");
+  return `${a} ${".".repeat(n - [...a].length - deger.length - 2)} ${deger}`;
+}
+
 /** The parts of a widget at a moment: [tag, text, class]. */
 export function parcalar(w, simdi, secim = {}) {
   if (w === "ay") { const a = ay(simdi); return [buyuk(a.cizim), soz(a.ad)]; }
@@ -85,15 +91,20 @@ export function parcalar(w, simdi, secim = {}) {
     if (n === null) return [soz("Tarih yok: &tarih=2030-01-31")];
     return [soz(ad), n > 0 ? buyuk(rakamlar(iki(n))) : null, soz(n > 0 ? "gün kaldı" : n === 0 ? "Bugün" : "Geçti")].filter((p) => p && p[1]);
   }
-  return [buyuk(rakamlar(`${iki(simdi.getHours())}:${iki(simdi.getMinutes())}`)),
+  const saat = [buyuk(rakamlar(`${iki(simdi.getHours())}:${iki(simdi.getMinutes())}`)),
     cizgi(`${cubuk(simdi.getSeconds() / 59, 14)} ${iki(simdi.getSeconds())}`),
     soz(simdi.toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long" }))];
+  if (w !== "telefon") return saat;
+  const n = kalanGun(simdi, secim.tarih), satirlar = [satir("Yılın geçen kısmı", `%${Math.floor(yil(simdi) * 100)}`)];
+  if (n !== null && n >= 0) satirlar.unshift(satir(secim.ad || "Kalan", n ? `${n} gün` : "bugün"));
+  saat[2][1] += ` · ${ay(simdi).ad}`;
+  return [...saat, ["pre", satirlar.join("\n"), "satirlar"]];   // clock, date, moon, countdown and year in one box
 }
 
 function baslat(kutu) {
   const secim = Object.fromEntries(new URLSearchParams(location.search)), durgun = matchMedia("(prefers-reduced-motion: reduce)");
   const koyu = matchMedia("(prefers-color-scheme: dark)");
-  const w = ["saat", "gezegen", "ay", "yil", "geri-sayim"].includes(secim.w) ? secim.w : "saat";
+  const w = ["saat", "gezegen", "ay", "yil", "geri-sayim", "telefon"].includes(secim.w) ? secim.w : "saat";
   let t = 0, onceki = "";
   kutu.dataset.ad = w;
 
@@ -115,7 +126,7 @@ function baslat(kutu) {
     }
     const liste = parcalar(w, new Date(), secim);
     yaz(liste);
-    kutu.ariaLabel = liste.filter(([etiket]) => etiket === "p").map((p) => p[1]).join(" ") + (w === "geri-sayim" ? `: ${kalanGun(new Date(), secim.tarih)}` : "");
+    kutu.ariaLabel = liste.filter(([etiket, , sinif]) => etiket === "p" || sinif === "satirlar").map((p) => p[1]).join(" ") + (w === "geri-sayim" ? `: ${kalanGun(new Date(), secim.tarih)}` : "");
   }
   function sigdir() {   // the text grows and shrinks with the box Notion gives it
     ciz();

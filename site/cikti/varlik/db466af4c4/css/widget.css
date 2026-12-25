@@ -14,4 +14,5 @@ main { box-sizing: border-box; height: 100%; padding: 4px; display: flex; flex-d
 main[data-ad="gezegen"] { padding: 0; mask: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent) intersect, linear-gradient(transparent, #000 14%, #000 86%, transparent); }
 pre { margin: 0; flex: none; font: inherit; line-height: 1.05; white-space: pre; }
 pre.buyuk { color: var(--guclu); }
+pre.satirlar { color: var(--soz); line-height: 1.4; }
 p { margin: 0; color: var(--soz); text-align: center; }
