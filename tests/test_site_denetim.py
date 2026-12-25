@@ -58,7 +58,7 @@ def test_scan_sees_sources_and_pages(cikti):
     adlar = {p.relative_to(SITE).as_posix() for p in _kaynaklar()}
     assert {"build.py", "sablon/sayfa.html", "sablon/yorunge.css", "sablon/yorunge.js", "metin/tr.json", "metin/en.json",
             "veri/urunler.json", "veri/kareler/tr-yatay-0.txt"} <= adlar
-    assert len(_sayfalar(cikti)) == 5   # four pages and the widget page
+    assert len(_sayfalar(cikti)) == 6   # four pages, the widget page and the panel page
 
 
 def test_no_tool_names_outside_assistants_block(cikti):

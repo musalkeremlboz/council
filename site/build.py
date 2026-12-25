@@ -26,6 +26,8 @@ VERI = SITE / "veri"
 GOLGE = SABLON / "golge"
 WIDGET = SITE / "widget"
 WIDGET_YOL = "hafiza/widget/"   # under a path the web server already hands to the site
+TUS = SITE / "tus"
+TUS_YOL = "hafiza/tus/"         # the button panels; they talk to /api/panel/ on the same origin
 KARELER = VERI / "kareler"
 CIKTI = SITE / "cikti"
 SUNUCU = KOK / "council" / "server.py"
@@ -140,6 +142,8 @@ def _varliklar() -> list[tuple[str, Path]]:
         ("js", SABLON, ["site.js", "yorunge*.js"]),     # yorunge.js is imported by site.js where the canvas is
         ("css", WIDGET, ["widget.css"]),                # the widget page only
         ("js", WIDGET, ["widget.js"]),
+        ("css", TUS, ["tus.css"]),                      # the button panels only
+        ("js", TUS, ["tus.js"]),
     ]
     out = []
     for hedef, kaynak, desenler in secim:
@@ -573,6 +577,9 @@ def main(argv: list[str] | None = None) -> int:
     widget = hedef / WIDGET_YOL / "index.html"   # one page, ?w=<name>: ASCII widgets to embed elsewhere; not in the menu or sitemap
     widget.parent.mkdir(parents=True, exist_ok=True)
     widget.write_bytes(_bayt(WIDGET / "index.html").replace(OZET_YER.encode(), ozet.encode()))
+    tus = hedef / TUS_YOL / "index.html"         # embedded in the owner's own page; not in the menu or sitemap either
+    tus.parent.mkdir(parents=True, exist_ok=True)
+    tus.write_bytes(_bayt(TUS / "index.html").replace(OZET_YER.encode(), ozet.encode()))
     (hedef / "sitemap.xml").write_text(sitemap(), encoding="utf-8", newline="\n")
     (hedef / "robots.txt").write_text(robots(), encoding="utf-8", newline="\n")
     paylas_gorselleri(hedef)
