@@ -1,54 +1,60 @@
-// Watching: a projector in a dark room. The screen says where the series was left; the next episode comes with its leader.
-// With nothing to watch only the screen is there, dark.
-import { TAU, ara, dugme, el, eserli, kapat, karma, tuval, yakla, zemin } from "./sahne-kit.js";
+// Watching: an old theatre turned picture house. The screen says where the series was left; the next episode comes with its
+// leader. With nothing to watch the curtain is shut.
+import { TAU, ara, dugme, el, eserli, gurultu, kapat, karma, yakla, yumusak } from "./sahne-kit.js";
+import { PAL, alev, bay, piksel, ustu } from "./piksel.js";
 
 export function sahne({ bas }) {
-  const kok = el("div", "sahne"), alt = el("div", "soz tek kucukyazi"), eser = eserli(kok, 200, alt), secim = el("div", "dizi"), ileri = dugme("", "+1 bölüm"), geri = dugme("cip dar", "geri al");
-  for (const b of [ileri, geri]) b.dataset.delik = 1;
+  const kok = el("div", "sahne"), alt = el("div", "soz tek"), eser = eserli(kok, 354, alt), secim = el("div", "dizi"), ileri = dugme("", "+1 bölüm"), geri = dugme("cip dar", "geri al");
   const sira = [secim, el("div", "dizi", ileri, geri)];
   kok.append(...sira);
-  let d = null, sec = "", makara = 0, hiz = 1, serit = 0, yaz_ = "";
+  let d = null, sec = "", serit = 0, yaz_ = "", acik = 0;
   const dizi = () => d?.shows.find((s) => s.id === sec);
   const etiket = (s) => (!s ? "" : s.counts.length || !/film/i.test(s.kind) ? `S${s.season || 1} B${s.episode || 0}` : "");
-  ileri.addEventListener("click", () => { const s = dizi(); k.vur(() => bas(ileri, "next", { show: s.id }), { h: 200, bekle: 350, oldu: () => { serit = 1.05; k.sars(5); } }); });
-  geri.addEventListener("click", () => k.vur(() => bas(geri, "undo"), { h: 200, oldu: () => { serit = 0.5; } }));
-  const k = tuval(kok, {
-    hucre: 6.8, fps: 24,
-    hareketli: () => serit > 0,
-    adim(dt) { serit = Math.max(0, serit - dt); hiz = yakla(hiz, serit || k.sarj ? 9 : d?.shows.length ? 1 : 0, 4, dt); makara += dt * hiz; },
-    dur() { serit = 0; },
-    ciz() {
+  ileri.addEventListener("click", () => { const s = dizi(); k.vur(() => bas(ileri, "next", { show: s.id }), { bekle: 350, oldu: () => { serit = 1.05; k.sars(4); } }); });
+  geri.addEventListener("click", () => k.vur(() => bas(geri, "undo"), { oldu: () => { serit = 0.5; } }));
+  const GRI = PAL.duman, KOLTUK = PAL.kan;
+  const k = piksel(kok, {
+    yer: ustu(kok, ...sira), fps: 14,
+    hareketli: () => serit > 0 || Math.abs(acik - (d?.shows.length ? 1 : 0)) > 0.02,
+    adim(dt) { serit = Math.max(0, serit - dt); acik = yakla(acik, d?.shows.length ? 1 : 0, 2.2, dt); },
+    dur() { serit = 0; acik = d?.shows.length ? 1 : 0; },
+    ciz(p, t) {
       if (!d) return;
-      const s = dizi(), Y = zemin(kok, ...sira) - 6, S = k.saat, px = 44, py = Y * 0.62, kat = (n, b) => Math.round(n / b) * b,
-        x0 = kat(s ? k.en * 0.42 : Math.max(8, (k.en - Y * 2.1) / 2), k.hw), x1 = kat(s ? k.en - 8 : k.en - x0, k.hw), y0 = k.hh, y1 = kat(s ? Y * 0.82 : Y - 6, k.hh), titre = s ? 0.86 + 0.14 * karma(Math.floor(S * 18), 3) : 0.12;
-      if (s) for (let i = Math.floor(px / k.hw) + 5; i * k.hw < x0; i++) {   // the beam and the dust in it
-        const u = (i * k.hw - px) / (x0 - px), a = ara(py - 14, y0, u), b = ara(py - 10, y1, u);
-        for (let j = Math.floor(a / k.hh); j * k.hh < b; j++) { const n = karma(i + Math.floor(S * 5), j, Math.floor(S * 3)); if (n > 0.74) k.nokta(i, j, n > 0.97 ? "*" : n > 0.9 ? "·" : ".", k.renk(200, (0.24 + n * 0.3) * titre, 35)); }
+      const { W, H } = k, s = dizi(), cx = W >> 1, kol = H * 0.22, ph = Math.round(H * 0.6), pw = Math.round(Math.min(W * 0.62, ph * 2)), x0 = cx - (pw >> 1), y0 = Math.round(H * 0.13), y1 = y0 + ph, yer = Math.min(H - 8, y1 + 7), titre = s ? 0.88 + 0.12 * karma(Math.floor(t * 9), 3) : 0.1, sayan = serit > 0.3 ? Math.ceil((serit - 0.3) / 0.25) : 0;
+      k.arka(`salon ${s ? 1 : 0}`, (r) => {
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          const u = Math.hypot((x - cx) / (pw * 0.8), (y - (y0 + ph / 2)) / (ph * 0.95)), isik = s ? Math.exp(-Math.max(0, u - 0.6) * 2.2) : 0.2, sut = ((x - cx + W * 4) % 34);
+          if (y >= yer) { r.t(x, y, PAL.tahta, 0.12 + 0.34 * isik + (y === yer ? 0.3 : 0) + (x % 9 === 0 ? -0.08 : 0)); continue; }
+          r.t(x, y, PAL.tas, (0.18 + (sut < 7 ? 0.22 * Math.sin((sut + 0.5) / 7 * Math.PI) : 0.06 * gurultu(x * 0.2, y * 0.2))) * (0.45 + 0.75 * isik) + (y < 5 ? 0.16 : 0));
+        }
+        for (let x = 0; x < W; x++) for (let y = 0; y < 13; y++) { const e = 9 + 3.4 * Math.abs(Math.sin((x - cx) * 0.105)); if (y < e) r.t(x, y, KOLTUK, 0.36 + 0.24 * Math.sin((x - cx) * 0.42) - y * 0.016); else if (y < e + 1.6) r.t(x, y, PAL.altin, 0.72); }   // the valance
+        for (let y = y0 - 3; y < y1 + 3; y++) for (let x = x0 - 3; x < x0 + pw + 3; x++) r.t(x, y, PAL.altin, (y < y0 || x < x0 ? 0.62 : 0.36) + (karma(x >> 2, y >> 2) - 0.5) * 0.14);
+      });
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x0 + pw; x++) {   // the screen
+        const ux = (x - cx) / pw, uy = (y - y0) / ph - 0.5, par = (1 - (ux * ux + uy * uy) * 1.5) * titre, n = karma(x, y, Math.floor(t * 12));
+        if (sayan) { const u = Math.hypot(x - cx, y - (y0 + ph / 2)), a = (Math.atan2(y - y0 - ph / 2, x - cx) + TAU * 1.25) % TAU / TAU, q = 1 - ((serit - 0.3) / 0.25 % 1), hk = Math.abs(u - ph * 0.4) < 1 || Math.abs(u - ph * 0.34) < 0.8 || Math.abs(x - cx) < 0.6 || Math.abs(y - y0 - ph / 2) < 0.6; p.t(x, y, PAL.kagit, hk ? 0.15 : a < q ? 0.6 : 0.86); continue; }
+        p.t(x, y, PAL.kagit, s ? 0.2 + 0.5 * par + (n - 0.5) * 0.1 + 0.07 * gurultu(x * 0.05 + t * 0.6, y * 0.07) : 0.05);
+        if (s && karma(x, 1, Math.floor(t * 5)) > 0.994) p.t(x, y, PAL.kagit, 0.95);
       }
-      const sayan = serit > 0.3 ? Math.ceil((serit - 0.3) / 0.25) : 0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-      for (let j = Math.round(y0 / k.hh); (j + 0.5) * k.hh < y1; j++) for (let i = Math.round(x0 / k.hw); (i + 0.5) * k.hw < x1; i++) {
-        const x = (i + 0.5) * k.hw, y = (j + 0.5) * k.hh, kenar = x - x0 < k.hw || x1 - x < k.hw || y - y0 < k.hh || y1 - y < k.hh, n = karma(i, j, Math.floor(S * 14)), ux = (x - cx) / (x1 - x0), uy = (y - cy) / (y1 - y0), parla = (1 - (ux * ux + uy * uy) * 1.5) * titre;
-        if (kenar) { k.nokta(i, j, "#", k.renk(200, 0.55, 20)); continue; }
-        if (sayan) { const u = Math.hypot(x - cx, y - cy), a = (Math.atan2(y - cy, x - cx) + TAU * 1.25) % TAU / TAU, q = 1 - ((serit - 0.3) / 0.25 % 1), halka = Math.abs(u - (y1 - y0) * 0.4) < 4 || Math.abs(u - (y1 - y0) * 0.33) < 3 || Math.abs(x - cx) < 2.5 || Math.abs(y - cy) < 4; k.nokta(i, j, halka ? "+" : a < q ? ":" : "=", k.renk(48, (halka ? 0.85 : a < q ? 0.34 : 0.58) * titre, 25)); continue; }
-        const cizik = karma(i, 1, Math.floor(S * 6)) > 0.985;
-        if (cizik || n > 0.8) k.nokta(i, j, cizik ? "|" : n > 0.95 ? "+" : "·", k.renk(200, (cizik ? 0.5 : 0.16 + n * 0.16) * parla, 25));
+      const yazi = sayan ? String(sayan) : s ? (serit > 0 && serit < 0.3 ? yaz_ : etiket(s)) : "", b = Math.max(2, Math.floor(Math.min(ph / 9, pw / (yazi.length * 4 + 3))));
+      if (yazi) { const w = yazi.length * 4 * b - b, X = cx - (w >> 1), Y = y0 + ((ph - 5 * b) >> 1); p.rakam(yazi, X + 1, Y + 1, b, PAL.kagit, 0.95); p.rakam(yazi, X, Y, b, PAL.kagit, 0.02); }
+      else if (s) for (let i = 0; i < 3; i++) p.kare(cx - 9 + i * 7, y0 + ph / 2 - 2, 4, 4, PAL.kagit, 0.05);
+      const ara_ = pw / 2 * yumusak(acik) + 2;   // the curtain
+      for (let y = 8; y < yer; y++) for (let x = 0; x < W; x++) {
+        const u = Math.abs(x - cx); if (u < ara_ - 1 + Math.sin(y * 0.05 + 2) * 2 * acik) continue; if (u > pw / 2 + 26 + 8 * (1 - acik) + (y > y1 - 8 ? 3 : 0)) continue;
+        const sik = 0.36 + 0.4 * acik, kat = 0.5 + 0.5 * Math.sin((u - ara_) * sik + Math.sin(y * 0.045 + (x < cx ? 0 : 2)) * 1.4 + Math.sin(t * 0.7) * 0.25); p.t(x, y, KOLTUK, 0.12 + 0.46 * kat ** 1.5 + (s ? 0.12 * titre * Math.exp(-(u - ara_) / 9) : 0.05) + (y > yer - 4 ? (y > yer - 2 ? -0.3 : 0.4) : 0));
       }
-      if (sayan) k.rakam(sayan, cx, cy - 2.5 * k.hh, k.renk(48, 1, 40), { orta: true, bos: true });
-      else if (s) { const t = serit > 0 && serit < 0.3 ? yaz_ : etiket(s); if (t) k.rakam(t, cx, cy - 2.5 * k.hh, k.renk(200, 0.92 * titre + 0.08, 45), { orta: true, bos: true }); else k.satir("FİLM", cx, cy, k.renk(200, 1), true); }
-      if (!s) return;
-      for (const [mx, my, r] of [[px - 18, py - 40, 17], [px + 14, py - 44, 20]]) for (let y = -r; y <= r; y += k.hh * 0.98) for (let x = -r; x <= r; x += k.hw * 0.98) {   // reels
-        const u = Math.hypot(x, y) / r; if (u > 1) continue;
-        const a = Math.atan2(y, x) + makara * 1.6, delik = u > 0.34 && u < 0.78 && Math.cos(a * 3) > 0.35;
-        if (!delik) k.koy(u > 0.84 ? "#" : u < 0.2 ? "@" : "=", mx + x, my + y, k.renk(212, u > 0.84 ? 0.85 : 0.5, 30));
+      if (s) for (let i = 0; i < 40; i++) { const u = karma(i, 7), v = (karma(i, 8) + t * 0.03 * (0.5 + karma(i, 9))) % 1; const X = ara(cx, x0 + pw * v, 1 - u), Y = ara(-4, y0 + ph * karma(i, 11), 1 - u); if (bay(Math.floor(X), Math.floor(Y)) < 0.6) p.t(X, Y, PAL.kagit, 0.5 + 0.4 * u); }   // dust in the beam
+      for (const y of [-1, 1]) for (let i = 0; i < 2; i++) { const X = cx + y * (pw / 2 + 42 + i * 52); if (X > 5 && X < W - 5) { p.kare(X - 2, H * 0.44, 5, 2, PAL.altin, 0.6); p.kare(X - 1, H * 0.44 + 2, 3, 6, PAL.altin, 0.4); alev(p, X, H * 0.44 - 1, 6, t, X); } }
+      for (let g = 0; g < 2; g++) for (let x = -20; x < W + 20; x += 17) {   // the seats, and who sits in them
+        const X = x + g * 8, Y = yer + 5 + g * 6; if (Y > H + 6) continue; const bas = karma(x, g, 4) > 0.55;
+        if (bas) { p.top(X + 6, Y - 5, 3.4, GRI, { amb: 0.05, guc: 0.12 + 0.3 * titre * (s ? 1 : 0), isik: [0, -0.9, 0.3] }); p.kare(X + 2, Y - 3, 9, 5, GRI, 0.05); }
+        for (let j = 0; j < 12; j++) for (let i = 0; i < 13; i++) if (j > 0 || (i > 1 && i < 11)) p.t(X + i, Y - 1 + j, KOLTUK, (j < 1 ? 0.3 : 0.12) + (s ? 0.1 * titre : 0) - g * 0.05);
       }
-      for (let y = py - 22; y < py + 14; y += k.hh * 0.98) for (let x = px - 30; x < px + 26; x += k.hw * 0.98) k.koy(y < py - 14 || x < px - 26 ? "#" : (Math.round(x / k.hw) + Math.round(y / k.hh)) % 3 ? "=" : "-", x, y, k.renk(212, 0.62, 28));
-      k.satir("=D", px + 28, py - 8, k.renk(48, 1, 60));
-      k.cizgi(px - 4, py + 14, px - 26, Y, k.renk(212, 0.5, 20)); k.cizgi(px - 2, py + 14, px + 20, Y, k.renk(212, 0.5, 20)); k.cizgi(px - 3, py + 14, px - 3, Y, k.renk(212, 0.4, 20));
     },
   });
   const ver = k.durum((yeni) => {
-    yaz_ = etiket(dizi());
-    d = yeni;
+    yaz_ = etiket(dizi()); d = yeni;
     if (!dizi()) sec = d.shows[0]?.id || "";
     const s = dizi();
     geri.hidden = !d.undo;
@@ -57,7 +63,7 @@ export function sahne({ bas }) {
     alt.hidden = !alt.textContent;
     ileri.hidden = !s; ileri.textContent = s && !etiket(s) ? "İzledim" : "+1 bölüm"; kapat(ileri, !s);
     secim.hidden = d.shows.length < 2;
-    secim.replaceChildren(...d.shows.slice(0, 4).map((x) => { const b = dugme("cip tek", x.name); b.dataset.delik = 1; b.classList.toggle("secili", x.id === sec); b.setAttribute("aria-pressed", String(x.id === sec)); b.addEventListener("click", () => { sec = x.id; serit = 0.3; ver(d); }); return b; }));
+    secim.replaceChildren(...d.shows.slice(0, 4).map((x) => { const b = dugme("cip tek", x.name); b.classList.toggle("secili", x.id === sec); b.setAttribute("aria-pressed", String(x.id === sec)); b.addEventListener("click", () => { sec = x.id; serit = 0.3; ver(d); }); return b; }));
   });
   return { kok: eser.dis, ver };
 }

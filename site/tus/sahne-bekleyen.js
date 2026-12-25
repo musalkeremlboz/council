@@ -1,74 +1,67 @@
-// What waits for the owner: a radar. Every waiting task is an echo; the beam lights it as it passes. Choosing one in the list
-// locks onto it, "bitti" takes it down. An empty screen is the reward.
-import { RAMPA, TAU, dokular, dugme, el, karma, kutu, sinirla, tohum, tuval, yakla } from "./sahne-kit.js";
+// What waits for the owner: a rack of candles under a rose window. Every waiting task is a flame; the nearer its day, the
+// higher it burns. Choosing one in the list makes its candle glow, "bitti" puts it out. When none is left it is morning.
+import { TAU, dugme, el, karma, kutu, yakla } from "./sahne-kit.js";
+import { PAL, bay, mum, oda, piksel, rampa, sayac } from "./piksel.js";
 
-const YESIL = 152;
+
+const CAM = [rampa(212, 62), rampa(276, 50)];
 
 export function sahne({ bas, soyle }) {
-  const kok = el("div", "sahne bekle"), liste = el("div", "liste"), bosluk = el("div", "ekran"), ad = kutu("yeni iş"), ekle = dugme("dar", "ekle"), geri = dugme("dar cip", "geri al");
-  kok.style.setProperty("--ton", YESIL);
-  let d = null, aci = 0, kilit = "", kx = 0, ky = 0, boyutTam = 0;
+  const kok = el("div", "sahne bekle"), liste = el("div", "liste"), ekran = el("div", "ekran"), ad = kutu("yeni iş"), ekle = dugme("dar", "ekle"), geri = dugme("dar cip", "geri al");
+  kok.style.setProperty("--ton", 38);
+  let d = null, kilit = "", sabah = 0;
+  const duman = [], sayi = sayac();
   const eko = new Map();
-  const yaz = async () => { const n = ad.value.trim(); if (!n) return soyle("Önce işin adını yaz.", true); if (await k.vur(() => bas(ekle, "add", { name: n }), { yer: { x: merkez().x, y: merkez().y }, h: YESIL, oldu: () => k.dalga(merkez().x, merkez().y, { h: YESIL, basik: 1, guc: 0.6 }) })) ad.value = ""; };
+  const yaz = async () => { const n = ad.value.trim(); if (!n) return soyle("Önce işin adını yaz.", true); if (await k.vur(() => bas(ekle, "add", { name: n }), { oldu: () => k.sars(2) })) ad.value = ""; };
   ekle.addEventListener("click", yaz);
   ad.addEventListener("keydown", (e) => { if (e.key === "Enter") yaz(); });
-  geri.addEventListener("click", () => k.vur(() => bas(geri, "undo"), { yer: merkez(), h: YESIL }));
-  kok.append(bosluk, el("div", "yanliste", liste, el("div", "dizi", ad, ekle, geri)));
-
-  const merkez = () => { const x = bosluk.offsetLeft + bosluk.offsetWidth / 2, y = bosluk.offsetTop + bosluk.offsetHeight / 2; return { x, y, r: Math.min(bosluk.offsetWidth, bosluk.offsetHeight) / 2 - 4 }; };
-  const konum = (e, m) => ({ x: m.x + Math.cos(e.a) * m.r * e.r, y: m.y + Math.sin(e.a) * m.r * e.r });
+  geri.addEventListener("click", () => k.vur(() => bas(geri, "undo")));
+  kok.append(ekran, sayi.kutu, el("div", "yanliste", liste, el("div", "dizi", ad, ekle, geri)));
 
   function bitir(id, b) {
-    const e = eko.get(id), p = konum(e, merkez());
-    kilit = id;
-    return k.vur(() => bas(b, "done", { task: id }), { yer: p, h: 28, bekle: 520, oldu: () => {
-      const q = konum(e, merkez());
-      k.patlat(q.x, q.y, { kac: 70, guc: 0.8, h: 28, sap: -110 });
-      k.dalga(q.x, q.y, { h: 40, guc: 0.9, basik: 1 });
-      k.sars(9);
-      eko.delete(id); kilit = "";
+    const e = eko.get(id); kilit = id;
+    return k.vur(() => bas(b, "done", { task: id }), { bekle: 520, oldu: () => {
+      const m = yuva(e.n), y = m.y - 14; for (let i = 0; i < 16; i++) duman.push({ x: m.x, y: y - i * 0.6, t: -i * 0.05, s: i });
+      k.patlat(m.x, y, { kac: 26, guc: 0.3, r: PAL.sicak, yukari: 14 }); k.sars(3); eko.delete(id); kilit = "";
     } });
   }
 
-  const k = tuval(kok, {
-    hucre: 8.2, fps: 30,
-    hareketli: () => kilit && boyutTam < 0.97,
+  /** Where the n-th candle stands: tiers of brass, the nearest first, filled from the middle out. */
+  const yuva = (n) => { const s = Math.max(3, Math.floor((k.W - 26) / 13)), kat = Math.floor(n / s), i = n % s, sag = i % 2 ? -1 : 1, x = k.W / 2 + sag * Math.ceil(i / 2) * 13; return { x: Math.round(x), y: Math.round(k.H - 15 - kat * 19), kat }; };
+  const k = piksel(kok, {
+    yer: () => ({ x: ekran.offsetLeft, y: ekran.offsetTop, en: ekran.offsetWidth, boy: ekran.offsetHeight }), fps: 14,
+    hareketli: () => Boolean(kilit),
+    dur() { sabah = d && !d.tasks.length ? 1 : 0; for (const e of eko.values()) e.dogus = 1; },
     adim(dt) {
-      aci = (aci + dt * 1.15) % TAU;
-      const m = merkez();
-      for (const e of eko.values()) {
-        const fark = (aci - e.a + TAU * 2) % TAU;
-        if (fark < dt * 1.4 + 0.02) e.parlak = 1;
-        e.parlak = Math.max(e.id === kilit ? 0.95 : 0.24, e.parlak * Math.exp(-0.55 * dt));
-        e.dogus = Math.min(1, e.dogus + dt * 1.6);
-      }
-      const e = eko.get(kilit), h = e ? konum(e, m) : m;
-      kx = yakla(kx, h.x, 9, dt); ky = yakla(ky, h.y, 9, dt); boyutTam = yakla(boyutTam, e ? 1 : 0, 7, dt);
-      if (k.sarj?.x) k.topla(k.sarj.x, k.sarj.y, dt, { h: k.sarj.h, r: 46 });
+      sabah = yakla(sabah, d && !d.tasks.length ? 1 : 0, 0.9, dt);
+      for (const e of eko.values()) { e.dogus = Math.min(1, e.dogus + dt * 1.6); e.parlak = yakla(e.parlak, e.id === kilit ? 1 : 0, 6, dt); }
+      for (let i = duman.length - 1; i >= 0; i--) { const s = duman[i]; s.t += dt; s.y -= 9 * dt; s.x += Math.sin(s.t * 3 + s.s) * 6 * dt; if (s.t > 2.6) duman.splice(i, 1); }
     },
-    ciz() {
+    ciz(p, t) {
       if (!d) return;
-      const { x: mx, y: my, r } = merkez(), S = k.saat;
-      for (let j = Math.floor((my - r) / k.hh); j <= (my + r) / k.hh; j++) for (let i = Math.floor((mx - r) / k.hw); i <= (mx + r) / k.hw; i++) {
-        const x = (i + 0.5) * k.hw - mx, y = (j + 0.5) * k.hh - my, q = Math.hypot(x, y) / r;
-        if (q > 1.02) continue;
-        const fark = (aci - Math.atan2(y, x) + TAU * 2) % TAU, iz = Math.pow(sinirla(1 - fark / 2.1), 2.2), n = dokular(x * 0.05 + 40, y * 0.07 + 40, 2);
-        const halka = Math.abs(q - 1) < 0.03 || Math.abs(q - 0.66) < 0.02 || Math.abs(q - 0.33) < 0.024, eksen = Math.abs(x) < k.hw * 0.6 || Math.abs(y) < k.hh * 0.6;
-        const v = iz * (0.55 + n * 0.55) + (halka ? 0.3 : eksen ? 0.17 : 0);
-        if (v > 0.1) k.nokta(i, j, halka && iz < 0.3 ? "·" : RAMPA[sinirla(Math.round(v * 8), 1, 8)], k.renk(YESIL, 0.12 + v * 0.75, 60));
+      const { W, H } = k, q = Math.floor(t * 6) % 3, yer = H - 9, L = [...eko.values()].sort((a, b) => b.n - a.n), cx = W / 2, R = Math.min(W * 0.33, H * 0.25), cy = R + 5, im = L.map((e) => e.n).join(), acik = k.acik(), isik = 0.34 + 0.66 * sabah;
+      k.arka(`oda ${q} ${im} ${Math.round(sabah * 6)}`, (a) => oda(a, yer, L.map((e) => { const y = yuva(e.n); return [y.x, y.y - 16, 0.5 + q * 0.05, 230]; }), (acik ? 0.75 : 0.36) + sabah * 0.5, (x, y) => { const u = Math.hypot(x - cx, y - cy); return u < R + 4 && u >= R ? 0.75 + (x < cx ? 0.12 : -0.12) : undefined; }));
+      for (let y = Math.floor(cy - R); y <= cy + R; y++) for (let x = Math.floor(cx - R); x <= cx + R; x++) {   // the rose window
+        const dx = x + 0.5 - cx, dy = y + 0.5 - cy, u = Math.hypot(dx, dy) / R; if (u > 1) continue;
+        const a = (Math.atan2(dy, dx) / TAU + 1.0417) % 1, d1 = a * 12 % 1, i = Math.floor(a * 12), kurs = Math.abs(u - 0.34) < 0.045 || Math.abs(u - 0.72) < 0.04 || u > 0.96 || (u > 0.34 && Math.abs(d1 - 0.5) > 0.5 - 0.055 / u) || (u > 0.72 && Math.abs(Math.hypot((d1 - 0.5) * u * 0.52, u - 0.84) - 0.1) < 0.014);
+        if (kurs) { p.t(x, y, PAL.tas, 0.34 - dx / R * 0.1); continue; }
+        const r = u < 0.34 ? PAL.altin : u < 0.72 ? [PAL.kan, CAM[0], CAM[1]][i % 3] : [CAM[1], PAL.kan][i % 2]; p.t(x, y, r, (0.2 + 0.32 * karma(Math.floor(u * 9), i) + 0.3 * (1 - u)) * (0.62 + isik * 0.8) + 0.08 * Math.sin(t * 0.8 + i));
       }
-      for (const e of eko.values()) {
-        const p = konum(e, { x: mx, y: my, r }), v = e.parlak * e.dogus, h = e.gun !== null && e.gun <= 7 ? 28 : YESIL, tit = k.sarj && e.id === kilit ? Math.sin(S * 60) * 2.5 : 0;
-        for (const [a, b, c] of [[0, 0, "@"], [-1, 0, "("], [1, 0, ")"]]) k.koy(c, p.x + a * k.hw + tit, p.y + b * k.hh, k.renk(h, c === "@" ? 0.35 + v * 0.65 : v * 0.8, 85));
-        if (e.parlak > 0.85 && e.id !== kilit) for (let i = 0; i < 8; i++) { const q = i / 8 * TAU, u = (1.15 - e.parlak) * 90 + 10; k.koy(".", p.x + Math.cos(q) * u, p.y + Math.sin(q) * u, k.renk(h, 0.4)); }
+      if (sabah > 0.05) for (let y = Math.floor(cy); y < H; y++) for (let x = 0; x < W; x++) { const u = (x - cx) - (y - cy) * 0.35, w = R * 0.7 + (y - cy) * 0.22; if (Math.abs(u) < w && Math.sin(u * 0.33) > -0.2 && bay(x, y) < 0.34 * sabah * (1 - (y - cy) / H * 0.5)) p.t(x, y, PAL.safak, 0.66 + 0.3 * (1 - y / H)); }
+      const kat = L.length ? Math.max(...L.map((e) => yuva(e.n).kat)) : 0, yarim = Math.floor((W - 18) / 2);
+      for (let i = kat; i >= 0; i--) {
+        const y0 = H - 15 - i * 19;
+        for (let x = -yarim; x <= yarim; x++) { p.t(cx + x, y0 + 1, PAL.altin, 0.75 - Math.abs(x) / yarim * 0.25); p.t(cx + x, y0 + 2, PAL.altin, 0.36); if ((x + 700) % 13 === 5) p.t(cx + x, y0 + 3, PAL.altin, 0.5); }
+        for (const s of [-1, 1]) for (let y = y0 + 3; y < H - 4; y++) p.t(cx + s * (yarim - 3), y, PAL.altin, 0.42);
+        for (const e of L) {
+          const m = yuva(e.n); if (m.kat !== i) continue;
+          const boy = 7 + Math.round(karma(e.n, 5) * 5), acil = e.gun !== null && e.gun !== undefined && e.gun <= 7, al = (acil ? 9 : 6.5) * e.dogus * (k.sarj && e.id === kilit ? 0.5 + 0.4 * Math.sin(k.sarj.t * 40) : 1) + e.parlak * 2.5;
+          if (e.parlak > 0.03) for (let y = -13; y <= 13; y++) for (let x = -13; x <= 13; x++) { const u = Math.hypot(x, y) / 13; if (u < 1 && bay(m.x + x, m.y + y) < (1 - u) * 0.75 * e.parlak) p.t(m.x + x, m.y - boy - 4 + y, PAL.sicak, 0.45 + 0.5 * (1 - u)); }
+          mum(p, m.x, m.y - boy, m.y + 1, t, e.n, al > 1, Math.max(2, al)); if (acil) for (let y = 0; y < boy; y += 3) p.t(m.x + 2, m.y - y, PAL.kan, 0.5);
+        }
       }
-      if (boyutTam > 0.05) {   // the lock
-        const u = 17 + (1 - boyutTam) * 60 + Math.sin(S * 5) * 1.5;
-        for (const [a, b, c] of [[-1, -1, "┌"], [1, -1, "┐"], [-1, 1, "└"], [1, 1, "┘"]]) k.koy(c, kx + a * u, ky + b * u * 0.8, k.renk(28, boyutTam, 90));
-        k.cizgi(mx, my, kx, ky, k.renk(28, 0.3 * boyutTam, 60), "·");
-      }
-      if (!d.tasks.length) { k.sil(mx - 32, my - 9, 64, 16); k.yaz("TEMİZ", mx, my, 14, k.renk(YESIL, 1), "center"); }
-      else k.rakam(d.tasks.length, bosluk.offsetLeft + 3, bosluk.offsetTop + 3, k.renk(YESIL, 0.95, 50));
+      for (const s of duman) p.t(s.x, s.y, PAL.duman, 0.9 - s.t * 0.28);
+      sayi.yaz(d.tasks.length || "", d.tasks.length ? "" : "");
     },
   });
   const ver = k.durum((yeni) => {
@@ -76,8 +69,8 @@ export function sahne({ bas, soyle }) {
     geri.hidden = !d.undo;
     const var_ = new Set(d.tasks.map((t) => t.id));
     for (const id of [...eko.keys()]) if (!var_.has(id)) eko.delete(id);
-    d.tasks.forEach((t, i) => {
-      const s = tohum(t.id), e = eko.get(t.id) || { id: t.id, a: (i * 2.399 + karma(s | 0, 1) * 0.5) % TAU, r: 0.34 + 0.56 * karma(s | 0, i, 7), parlak: 1, dogus: 0 };
+    d.tasks.forEach((t) => {
+      let e = eko.get(t.id); if (!e) { const dolu = new Set([...eko.values()].map((x) => x.n)); let n = 0; while (dolu.has(n)) n++; e = { id: t.id, n, parlak: 0, dogus: 0 }; }   // the first free place on the rack
       e.gun = t.days;
       eko.set(t.id, e);
     });

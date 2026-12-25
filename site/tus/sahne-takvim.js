@@ -1,9 +1,11 @@
-// The calendar: every day is that night's moon, as it will really stand. The chosen day's moon is the big one; what falls on a
-// day is written beside it.
-import { AYLAR, GUNLER, RAMPA, TAU, dokular, dugme, el, gunParca, kapat, sinirla, tuval, yakla } from "./sahne-kit.js";
+// The calendar: every day is that night's moon, as it will really stand. The chosen day's moon is the big one over the hills;
+// what falls on a day is written under it.
+import { AYLAR, GUNLER, TAU, dokular, dugme, el, gunParca, gurultu, kapat, karma, sinirla, yakla } from "./sahne-kit.js";
+import { B as PX, PAL, R, ayCiz, bay, gokyuzu, piksel, rampa } from "./piksel.js";
+
 
 const TUR = { task: ["iş", 268], pay: ["ödeme", 4], workout: ["antrenman", 146], birthday: ["doğum günü", 336] };
-const GUN = 86400000;
+const GUN = 86400000, GUNDUZ = R("1c1830", "3a3158", "85602c", "c48c2c", "ecbc4c");   // the small moons on a light page
 /** The moon's age as a share of its month: 0 new, 0.5 full (mean month from the new moon of 6 January 2000, 18:14 UTC). */
 export const evre = (utc) => { const x = (utc + GUN / 2 - Date.UTC(2000, 0, 6, 18, 14)) / GUN / 29.530588853; return x - Math.floor(x); };
 export const evreAdi = (e) => ["yeni ay", "hilal", "ilk dördün", "şişkin ay", "dolunay", "şişkin ay", "son dördün", "hilal"][Math.floor(((e + 1 / 16) % 1) * 8)];
@@ -11,8 +13,8 @@ export const evreAdi = (e) => ["yeni ay", "hilal", "ilk dördün", "şişkin ay"
 export function sahne() {
   const kok = el("div", "sahne takvimli"), baslik = el("div", "ink iri tek"), alt = el("div", "soz kucukyazi tek"), olaylar = el("div"), ay = el("div", "ink iri tek"), once = dugme("cip", "‹", "önceki ay"), sonra = dugme("cip", "›", "sonraki ay"), izgara = el("div", "ayizgara");
   const sol = el("div", "aysol", baslik, alt, olaylar);
-  for (const e of [baslik, alt, olaylar, once, sonra]) e.dataset.delik = 0;
-  kok.append(sol, el("div", "aysag", el("div", "aybas", once, ay, sonra), izgara));
+  const sag = el("div", "aysag", el("div", "aybas", once, ay, sonra), izgara);
+  kok.append(sol, sag);
   let d = null, kay = 0, sec = "", E = 0, hedefE = 0, B = [2026, 0, 1], gunler = [];
   const iso = (u) => new Date(u).toISOString().slice(0, 10), utc = (s) => Date.UTC(...gunParca(s));
   once.addEventListener("click", () => { kay--; kurAy(); });
@@ -25,10 +27,10 @@ export function sahne() {
     baslik.textContent = `${gun} ${AYLAR[a]} ${GUNLER[(new Date(u).getUTCDay() + 6) % 7]}`;
     alt.textContent = `${fark === 0 ? "bugün" : fark === 1 ? "yarın" : fark > 0 ? `${fark} gün sonra` : `${-fark} gün önce`} · ${evreAdi(e)}`;
     const o = d.events.filter((x) => x.date === g);
-    olaylar.replaceChildren(...o.slice(0, 4).map((x) => { const i = el("i", "", "@"), s = el("div", "olay", i, el("span", "tek", x.name)); i.style.color = `hsl(${TUR[x.kind]?.[1] ?? 268} 65% 58%)`; s.title = TUR[x.kind]?.[0] || ""; return s; }));
+    olaylar.replaceChildren(...o.slice(0, 4).map((x) => { const i = el("i", "nokta"), s = el("div", "olay", i, el("span", "tek", x.name)); i.style.background = `hsl(${TUR[x.kind]?.[1] ?? 268} 65% 58%)`; s.title = TUR[x.kind]?.[0] || ""; return s; }));
     if (o.length > 4) olaylar.append(el("div", "soz kucukyazi", `ve ${o.length - 4} tane daha`));
     for (const b of gunler) { b.b.classList.toggle("secili", b.g === g); b.b.setAttribute("aria-pressed", String(b.g === g)); }
-    k?.yenile();
+    k.yenile(); kucuk.yenile();
   }
   function kurAy() {
     kay = sinirla(kay, 0, 3);
@@ -44,32 +46,32 @@ export function sahne() {
     izgara.replaceChildren(...GUNLER.map((g) => el("span", "", g[0])), ...gunler.map((x) => x.b));
     secil(gunler.some((x) => x.g === sec) ? sec : kay ? gunler[0].g : d.today);
   }
-  /** One moon: which side is lit follows from its age; the dark side stays just visible. */
-  function ayCiz(x, y, r, e, v, ayrinti) {
-    const a = e * TAU, lx = Math.sin(a), lz = -Math.cos(a);
-    for (let j = Math.floor((y - r) / k.hh); j <= (y + r) / k.hh; j++) for (let i = Math.floor((x - r) / k.hw); i <= (x + r) / k.hw; i++) {
-      const nx = ((i + 0.5) * k.hw - x) / r, ny = ((j + 0.5) * k.hh - y) / r, q = nx * nx + ny * ny;
-      if (q > 1) continue;
-      const nz = Math.sqrt(1 - q), l = nx * lx + nz * lz;
-      if (!ayrinti) { k.nokta(i, j, l > 0.04 ? (l > 0.5 ? "#" : "=") : "·", k.renk(48, l > 0.04 ? v : v * 0.26, l > 0.04 ? 55 : 15)); continue; }
-      const n = dokular(nx * 1.7 + 9, ny * 1.7 + 4, nz * 1.7), m = dokular(nx * 5 + 2, ny * 5, nz * 5 + 7), w = l > 0 ? sinirla(0.18 + Math.pow(l, 0.6) * (0.35 + n * 0.75) + (m - 0.5) * 0.5) : 0.09 + n * 0.08;
-      k.nokta(i, j, RAMPA[sinirla(Math.round(w * 9), 1, 9)], k.renk(l > 0 ? 46 : 230, w * v, l > 0 ? 42 : 20));
-    }
-  }
-  const k = tuval(kok, {
-    hucre: () => (kok.offsetWidth < 520 ? 5.6 : 6.4), fps: 12,
+  const kucuk = piksel(kok, {   // the small moons, one behind each day
+    yer: () => ({ x: izgara.offsetLeft + sag.offsetLeft, y: izgara.offsetTop + sag.offsetTop, en: izgara.offsetWidth, boy: izgara.offsetHeight }), fps: 2, kenar: 0,
+    ciz(p) {
+      if (!d) return;
+      const o = izgara.getBoundingClientRect();
+      for (const g of gunler) {
+        const q = g.b.getBoundingClientRect(), x = Math.round((q.x - o.x) / PX), y = Math.round((q.y - o.y) / PX), w = q.width / PX, h = q.height / PX, r = Math.min(h * 0.36, w * 0.24, 6.5), secili = g.g === sec;
+        ayCiz(p, x + r + 2, y + h / 2, r, g.e, k.acik() ? GUNDUZ : PAL.ay, secili ? 1 : g.g < d.today ? 0.45 : 0.86, false);
+        g.tur.forEach((t, i) => p.kare(x + w - 4 - i * 4, y + h - 4, 3, 3, rampa(TUR[t]?.[1] ?? 268, 80), 0.68));
+      }
+    },
+  });
+  const k = piksel(kok, {
+    yer: () => ({ x: 0, y: 0, en: sol.offsetWidth, boy: baslik.offsetTop + sol.offsetTop - 6 }), fps: 12,
     hareketli: () => Math.abs(hedefE - E) > 0.002,
     dur() { E = hedefE; },
     adim(dt) { E = yakla(E, hedefE, 4, dt); },
-    ciz() {
+    ciz(p, t) {
       if (!d) return;
-      const o = kok.getBoundingClientRect(), dar = k.en < 520;
-      if (!dar) { const w = sol.offsetWidth, y1 = baslik.offsetTop, r = Math.min(w * 0.42, y1 * 0.47); ayCiz(w / 2, y1 * 0.5, r, E, 1, true); for (let i = 0; i < 40; i++) { const x = (i * 97.3) % w, y = (i * 53.7) % y1; if (Math.hypot(x - w / 2, y - y1 / 2) > r + 8) k.koy(i % 3 ? "·" : "+", x, y, k.renk(230, 0.3, 20)); } }
-      for (const g of gunler) {
-        const q = g.b.getBoundingClientRect(), x = q.x - o.x, y = q.y - o.y, r = Math.min(q.height * 0.4, q.width * 0.27, 13), secili = g.g === sec;
-        ayCiz(x + r + (dar ? 1 : 6), y + q.height / 2, r, g.e, secili ? 1 : g.g < d.today ? 0.4 : 0.78, false);
-        g.tur.forEach((t, i) => k.koy("@", x + q.width - 6 - i * k.hw * 1.6, y + q.height - k.hh * 0.6, k.renk(TUR[t]?.[1] ?? 268, 0.75 + 0.25 * Math.sin(k.saat * 2.2 + i), 85)));
-      }
+      const { W, H } = k, G = k.acik() ? PAL.aksam : PAL.gece, r = Math.min(W * 0.33, H * 0.36), mx = W / 2, my = H * 0.42, su = Math.round(H * 0.9), dolu = 0.5 - 0.5 * Math.cos(E * TAU);
+      k.arka("gece", (a) => gokyuzu(a, H, 0, { r: G, alttan: 0.3 }));
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const u = Math.hypot(x - mx, y - my) - r; if (u > 0 && u < r * 0.9 && bay(x, y) < (1 - u / (r * 0.9)) ** 1.5 * 0.85 * dolu) p.t(x, y, G, 0.42 + 0.3 * (1 - u / r)); }
+      ayCiz(p, mx, my, r, E, PAL.ay, 1, true);
+      for (let i = 0; i < 14; i++) { const x = karma(i, 41) * W, y = karma(i, 42) * H * 0.7; if (Math.hypot(x - mx, y - my) > r + 3 && Math.sin(t * (1 + karma(i, 43)) + i) > -0.2) p.t(x, y, G, 0.95); }
+      for (let x = 0; x < W; x++) { const a = su - dokular(x * 0.05 + 2, 4) * H * 0.2, b = H - 3 - gurultu(x * 0.13, 7) * H * 0.09; for (let y = Math.floor(a); y < H; y++) p.t(x, y, PAL.tas, y > b ? 0.05 + (y - b < 1 ? 0.12 : 0) : 0.12 + (y - a < 1.2 ? 0.14 + dolu * 0.2 : 0)); }
+      const kx = Math.round(W * 0.7), ky = Math.round(su - H * 0.08); for (const [x, w, h, s] of [[-7, 5, 13, 5], [-2, 7, 8, 0], [5, 5, 17, 6]]) { p.kare(kx + x, ky - h, w, h + 12, PAL.tas, (i) => 0.06 + (i === 0 ? 0.12 : 0)); for (let j = 0; j < s; j++) { const g = w / 2 * (1 - j / s); for (let i = -g; i <= g; i++) p.t(kx + x + w / 2 + i, ky - h - j, PAL.tas, 0.08 + (i < 0 ? 0.08 : 0)); } } p.kare(kx + 1, ky - 4, 2, 2, PAL.ates, 0.72); p.kare(kx + 7, ky - 11, 1, 2, PAL.ates, 0.72);
     },
   });
   const ver = k.durum((yeni) => { const yeniGun = d && d.today !== yeni.today; d = yeni; B = gunParca(d.today); if (!sec || yeniGun) { sec = d.today; kay = 0; } kurAy(); });

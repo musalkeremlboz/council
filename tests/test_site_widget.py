@@ -1,4 +1,4 @@
-"""The ASCII widget page (site/widget): built next to the site, embeddable, out of the menu and the sitemap."""
+"""The small pixel widgets (site/widget): built next to the site, embeddable, out of the menu and the sitemap."""
 import importlib.util
 import re
 import shutil

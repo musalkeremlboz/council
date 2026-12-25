@@ -57,8 +57,8 @@ BOS = {
     "planlar": {"plans": []}, "saglik": {"today": g(0), "weight": [], "others": [], "undo": False},
     "hafiza": {"total": 0, "skills": 0, "rules": 0, "projects": [], "notes": []}, "izle": {"shows": [], "undo": False}, "podcast": {"now": [], "queue": [], "undo": False},
 }
-BOYALI = """(() => { const c = document.querySelector(".sahne canvas"); if (!c || !c.width) return -1;
-  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; })()"""
+BOYALI = """[...document.querySelectorAll(".sahne canvas")].filter((c) => c.width && c.offsetHeight).reduce((n, c) => {
+  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; }, 0)"""
 
 
 @pytest.fixture
@@ -95,6 +95,18 @@ def test_every_scene_draws_inside_its_frame(ac, w, hal):
     assert t.js("document.documentElement.scrollWidth - innerWidth") <= 0
     assert t.js("document.documentElement.scrollHeight - innerHeight") <= (0 if hal != "still" else 40)   # a phone's frame may scroll a little
     assert hatasiz(t) == []
+    kare_ = t.js("""[...document.querySelectorAll('.sahne canvas')].filter((c) => c.offsetHeight).map((c) => [c.offsetWidth / c.width, c.offsetHeight / c.height, getComputedStyle(c).imageRendering])""")
+    assert kare_ and all(k == [2, 2, "pixelated"] for k in kare_)   # every pixel is a clean square of the page
+
+
+@chrome
+@pytest.mark.parametrize("w", [w for w in DOLU if w not in ("bekleyen", "suren", "takvim", "butce", "hafiza")])
+def test_a_picture_stays_off_the_buttons(ac, w):
+    """The picture ends above the first row of buttons: nothing is written over it but its own number."""
+    t = ac(w, DOLU[w])
+    t.bekle(f"{BOYALI} > 60", 5)
+    assert t.js("""(() => { const c = document.querySelector('.sahne canvas').getBoundingClientRect();
+      return [...document.querySelectorAll('.sahne button, .sahne input')].filter((b) => b.offsetHeight && !b.closest('.kose')).every((b) => { const r = b.getBoundingClientRect(); return r.top >= c.bottom - 1 || r.bottom <= c.top + 1; }); })()""")
 
 
 @chrome
@@ -147,8 +159,25 @@ def test_that_there_is_no_work_stands_in_the_middle(ac, w, en):
     assert b["tus"] == 0
 
 
+@chrome
+@pytest.mark.parametrize("w,boy", [("gezegen", 260), ("saat", 150), ("ay", 170), ("yil", 100), ("geri-sayim", 170), ("telefon", 260)])
+@pytest.mark.parametrize("azalt", (False, True))
+def test_the_small_widgets_draw_and_answer_a_touch(tarayici, adres, w, boy, azalt):  # noqa: F811
+    t = tarayici
+    t.hatalar.clear(); t.olcu(320, boy, azalt=azalt)
+    t.ac(f"{adres}hafiza/widget/?w={w}&tarih=2099-01-16&ad=Tatil&n={time.monotonic()}")
+    dolu = """(() => { const c = document.querySelector('canvas'); if (!c || !c.width) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n / (c.width * c.height); })()"""
+    t.bekle(f"{dolu} > 0.6", 5)
+    once = t.js("document.querySelector('.alt').textContent")
+    t.js("document.getElementById('widget').click()")
+    if w != "gezegen":
+        t.bekle(f"document.querySelector('.alt').textContent !== {json.dumps(once)}", 3)
+    assert t.js("[document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]") == [0, 0]
+    assert hatasiz(t) == []
+
+
 def test_scenes_keep_the_panel_pages_promises():
-    for yol in TUS.glob("*.js"):
+    for yol in [*TUS.glob("*.js"), *(TUS.parent / "widget").glob("*.js")]:
         js = yol.read_text(encoding="utf-8")
         for yasak in ("innerHTML", "console.", "localStorage", "sessionStorage", "document.cookie", "https://", "eval("):
             assert yasak not in js, (yol.name, yasak)

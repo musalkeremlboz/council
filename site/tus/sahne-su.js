@@ -1,20 +1,19 @@
-// Water: the panel is the tank. What was drunk today is its level; a press hangs a drop from the ceiling, its fall lifts the
-// surface, tea and coffee bleed into it for a while, fish come as the day fills up and a whale when it is full.
-import { RAMPA, TAU, ara, dokular, dugme, el, karma, kutu, sinirla, tuval, yakla, yumusak } from "./sahne-kit.js";
+// Water: a great flask in a niche between candles. What was drunk today is its level; a press lets a drop fall through its
+// neck, tea and coffee bleed into it for a while, and small fish come as the day fills up.
+import { TAU, dugme, el, gurultu, karma, kutu, sinirla, yakla, yumusak } from "./sahne-kit.js";
+import { PAL, bay, kemer, mum, oda, piksel, rampa, sayac, tugla, ustu } from "./piksel.js";
 
-const TURLER = { water: ["Su", 204], tea: ["Çay", 22], coffee: ["Kahve", 30] };
-const BALINA = [
-  ["      .--''''--.      ", "  .-'            '. __", " (  o              `  >", "  '-._______.--.__.-'~ ", "      \\_\\              "],
-  [" __      .--''''--.      ", "<  `  .'            '-.  ", " >  `              o   ) ", "  ~'-.__.--._______.-'   ", "              /_/        "]];
+const TURLER = { water: ["Su", null], tea: ["Çay", 16], coffee: ["Kahve", 28] };
+const BALIK = [["  ##  ", "#####o", "  ##  "], [" ##  #", "o#####", " ##  #"]];
 
 export function sahne({ bas, soyle }) {
-  const kok = el("div", "sahne");
-  kok.style.setProperty("--ton", 204);
-  let d = null, tur = "water", seviye = 0, seviyeHiz = 0, hedefSeviye = 0, sayi = 0, damla = null, Y = [], V = [];
+  const kok = el("div", "sahne"), sayi = sayac();
+  kok.style.setProperty("--ton", 182);
+  let d = null, tur = "water", seviye = 0, hizS = 0, hedef = 0, say = 0, damla = null, calka = 0;
   const boya = [], kabarcik = [], baliklar = [];
 
   const geri = dugme("cip", "geri al");
-  geri.addEventListener("click", () => k.vur(() => bas(geri, "undo"), { oldu: () => { dalgalan(k.en / 2, -26, 60); } }));
+  geri.addEventListener("click", () => k.vur(() => bas(geri, "undo"), { oldu: () => { calka = 1; } }));
   const miktarlar = [200, 330, 500].map((ml) => { const b = dugme("", `${ml} ml`); b.addEventListener("click", () => ic(ml, b)); return b; });
   const turler = Object.keys(TURLER).map((t) => { const b = dugme("cip", TURLER[t][0]); b.addEventListener("click", () => { tur = t; sec(); }); return [t, b]; });
   const baska = kutu("ml", "numeric"), ekle = dugme("dar", "ekle");
@@ -22,125 +21,79 @@ export function sahne({ bas, soyle }) {
   ekle.addEventListener("click", elle);
   baska.addEventListener("keydown", (e) => { if (e.key === "Enter") elle(); });
   const kose = el("div", "kose", geri), alt1 = el("div", "dizi", ...miktarlar), alt2 = el("div", "dizi", ...turler.map((x) => x[1]), baska, ekle);
-  for (const e of [...miktarlar, ...turler.map((x) => x[1]), baska, ekle, geri]) e.dataset.delik = 1;
-  kok.append(kose, alt1, alt2);
+  kok.append(sayi.kutu, kose, alt1, alt2);
   const sec = () => turler.forEach(([t, b]) => { b.classList.toggle("secili", t === tur); b.setAttribute("aria-pressed", String(t === tur)); });
   sec();
-
-  const yuzey = (x) => k.boy * (1 - ara(0.035, 0.8, seviye)) + (Y[sinirla(Math.round(x / k.hw), 0, Y.length - 1)] || 0);
-  function dalgalan(x, guc, en = 26) { for (let i = 0; i < V.length; i++) { const u = (i * k.hw - x) / en; V[i] += guc * Math.exp(-u * u) * 7; } }
-
+  const pay = (x) => (x.goal ? Math.min(1, x.total / x.goal) : x.total ? 0.4 : 0);
   function ic(ml, b) {
-    const r = b.getBoundingClientRect(), q = kok.getBoundingClientRect(), x = sinirla(r.x - q.x + r.width / 2, 60, k.en - 60), [, h] = TURLER[tur];
-    damla = { x, y: 16, vy: 0, r: 0, tam: 7 + Math.sqrt(ml) * 0.42, h, t: 0, dusuyor: false, tur };
-    return k.vur(() => bas(b, "add", { ml, kind: tur }), { h, oldu: () => { damla.dusuyor = true; } }).then((o) => { if (!o) damla = null; return o; });
+    damla = { y: 3, vy: 0, r: 0, tam: 2 + Math.sqrt(ml) * 0.13, h: TURLER[tur][1], t: 0, dusuyor: false };
+    return k.vur(() => bas(b, "add", { ml, kind: tur }), { oldu: () => { damla.dusuyor = true; } }).then((o) => { if (!o) damla = null; return o; });
   }
-
-  function vur() {   // the drop meets the surface
-    const y = yuzey(damla.x), guc = damla.tam;
-    dalgalan(damla.x, guc * 2.2, 20 + guc);
-    k.patlat(damla.x, y, { kac: 26 + guc * 2, guc: 0.35 + guc * 0.012, h: damla.h === 204 ? 200 : damla.h, sap: 10, harf: "°o.*'", ag: 520, yukari: 120 + guc * 5 });
-    k.sars(3 + guc * 0.3);
-    if (damla.tur !== "water") boya.push({ x: damla.x, y: y + 12, h: damla.h, t: 0, r: guc });
-    for (let i = 0; i < 9; i++) kabarcik.push({ x: damla.x + (Math.random() - 0.5) * 30, y: y + 20 + Math.random() * 60, f: Math.random() * TAU, hiz: 26 + Math.random() * 30, g: "oO°"[i % 3] });
-    hedefSeviye = d.goal ? Math.min(1.08, d.total / d.goal) : 0.4;
-    damla = null;
+  const sise = () => { const { W, H } = k, r = Math.min(H * 0.365, W * 0.24); return { cx: W >> 1, cy: Math.round(H * 0.565), r, tas: Math.round(H * 0.565 + r + 1) }; };
+  const yuzey = (x) => { const { cy, r } = sise(), t = k.saat; return cy + r - 3 - sinirla(seviye, 0, 1.02) * (2 * r - 9) + Math.sin(x * 0.33 + t * 4) * (0.7 + calka * 2.8) + Math.sin(x * 0.17 - t * 2.7) * (0.6 + calka * 2.4); };
+  function vur() {
+    const { cx } = sise(), y = yuzey(cx), g = damla.tam;
+    calka = Math.min(1.6, 0.5 + g * 0.2); k.sars(2 + g * 0.4);
+    k.patlat(cx, y, { kac: 16 + g * 5, guc: 0.34, r: damla.h === null ? PAL.su : rampa(damla.h, 62), yukari: 34, ag: 150, boy: 1 });
+    if (damla.h !== null) boya.push({ y: y + 4, r: 4 + g, h: damla.h, t: 0 });
+    for (let i = 0; i < 12; i++) kabarcik.push({ x: cx + (Math.random() - 0.5) * 14, y: y + 6 + Math.random() * 22, v: 12 + Math.random() * 16, b: Math.random() < 0.4 });
+    hedef = pay(d); damla = null;
   }
-
-  const k = tuval(kok, {
-    hucre: 7.4,
-    hareketli: () => damla || boya.length || Math.abs(seviyeHiz) > 0.002 || V.some((v) => Math.abs(v) > 6),
-    olc() { if (Y.length !== k.W) { Y = new Array(k.W).fill(0); V = new Array(k.W).fill(0); } },
-    dur() { seviye = hedefSeviye = d?.goal ? Math.min(1.08, d.total / d.goal) : 0; sayi = d?.total || 0; damla = null; Y.fill(0); V.fill(0); },
+  const k = piksel(kok, {
+    yer: ustu(kok, alt1, alt2), fps: 14,
+    hareketli: () => damla || boya.length || calka > 0.12 || Math.abs(hizS) > 0.004,
+    dur() { seviye = hedef = d ? pay(d) : 0; say = d?.total || 0; damla = null; calka = 0; boya.length = 0; },
+    tikla() { calka = Math.max(calka, 0.7); },
     adim(dt) {
       if (!d) return;
-      seviyeHiz += ((hedefSeviye - seviye) * 34 - seviyeHiz * 6.5) * dt;   // it rises too far and settles
-      seviye += seviyeHiz * dt;
-      sayi = Math.abs(d.total - sayi) < 1 ? d.total : damla ? sayi : yakla(sayi, d.total, 5, dt);
-      for (let n = 0; n < 2; n++) {
-        const s = dt / 2;
-        for (let i = 0; i < Y.length; i++) V[i] += ((Y[i - 1] ?? Y[i]) + (Y[i + 1] ?? Y[i]) - 2 * Y[i]) * 900 * s - Y[i] * 26 * s;
-        for (let i = 0; i < Y.length; i++) { V[i] *= Math.exp(-1.5 * s); Y[i] = sinirla(Y[i] + V[i] * s, -60, 60); }
-      }
-      if (k.imlec.var && Math.abs(k.imlec.y - yuzey(k.imlec.x)) < 26) dalgalan(k.imlec.x, 0.5, 14);
-      if (damla) {
-        damla.t += dt;
-        if (damla.dusuyor) { damla.vy += 1500 * dt; damla.y += damla.vy * dt; if (damla.y + damla.tam * 0.4 >= yuzey(damla.x)) vur(); }
-        else damla.r = damla.tam * yumusak(damla.t / 0.45) * (1 + Math.sin(damla.t * 26) * 0.05);
-      }
-      for (let i = boya.length - 1; i >= 0; i--) { const b = boya[i]; b.t += dt; b.y += 9 * dt; b.r += 26 * dt * Math.exp(-b.t * 0.5); if (b.t > 5) boya.splice(i, 1); }
-      if (Math.random() < dt * (0.5 + seviye * 2.4)) kabarcik.push({ x: Math.random() * k.en, y: k.boy + 4, f: Math.random() * TAU, hiz: 14 + Math.random() * 26, g: ".°o"[Math.floor(Math.random() * 3)] });
-      for (let i = kabarcik.length - 1; i >= 0; i--) {
-        const b = kabarcik[i];
-        b.y -= b.hiz * dt; b.f += dt * 3;
-        if (b.y < yuzey(b.x) + 4) { dalgalan(b.x, 0.7, 7); kabarcik.splice(i, 1); }
-      }
-      const kac = Math.min(5, Math.floor(seviye * 5 + 0.05));
-      while (baliklar.length < kac) baliklar.push({ x: Math.random() * k.en, d: 0.2 + 0.6 * karma(baliklar.length, 4), yon: Math.random() < 0.5 ? 1 : -1, hiz: 12 + Math.random() * 14, s: ["><>", "><((°>", ">°)>", "><>", "><(('>"][baliklar.length % 5] });
+      hizS += ((hedef - seviye) * 34 - hizS * 7.5) * dt; seviye += hizS * dt;   // it rises too far and settles
+      calka = yakla(calka, 0, 1.5, dt); say = Math.abs(d.total - say) < 1 ? d.total : damla ? say : yakla(say, d.total, 5, dt);
+      const { cx, cy, r } = sise();
+      if (damla) { damla.t += dt; if (damla.dusuyor) { damla.vy += 560 * dt; damla.y += damla.vy * dt; if (damla.y >= yuzey(cx)) vur(); } else damla.r = damla.tam * yumusak(damla.t / 0.4); }
+      for (let i = boya.length - 1; i >= 0; i--) { const b = boya[i]; b.t += dt; b.y += 5 * dt; b.r += 15 * dt * Math.exp(-b.t * 0.5); if (b.t > 5) boya.splice(i, 1); }
+      if (Math.random() < dt * (0.6 + seviye * 1.8)) kabarcik.push({ x: cx + (Math.random() - 0.5) * r * 1.2, y: cy + r * 0.8, v: 10 + Math.random() * 18, b: Math.random() < 0.3 });
+      for (let i = kabarcik.length - 1; i >= 0; i--) { const b = kabarcik[i]; b.y -= b.v * dt; b.x += Math.sin(b.y * 0.4) * 6 * dt; if (b.y < yuzey(b.x) + 2 || Math.hypot(b.x - cx, b.y - cy) > r - 2) kabarcik.splice(i, 1); }
+      const kac = r < 18 ? 0 : Math.min(3, Math.floor(seviye * 3.4));
+      while (baliklar.length < kac) baliklar.push({ a: baliklar.length * 2.1, d: 0.3 + baliklar.length * 0.24, v: 0.35 + karma(baliklar.length, 5) * 0.4, h: [18, 46, 340][baliklar.length] });
       baliklar.length = Math.min(baliklar.length, kac);
-      for (const b of baliklar) { b.x += b.yon * b.hiz * dt; if (b.x > k.en + 50) b.yon = -1; if (b.x < -50) b.yon = 1; }
     },
-    ciz() {
+    ciz(p, t) {
       if (!d) return;
-      const S = k.saat;
-      const hedefY = Math.floor(k.boy * 0.2 / k.hh);
-      for (let i = 0; i < k.W; i += 2) k.nokta(i, hedefY, "-", k.renk(204, 0.2, 30));   // the day's goal
-      for (let i = 0; i < k.W; i++) {
-        const x = (i + 0.5) * k.hw, ys = yuzey(x) + Math.sin(x * 0.035 + S * 1.3) * 2.4 + Math.sin(x * 0.021 - S * 0.9) * 2;
-        for (let j = Math.max(0, Math.floor(ys / k.hh)); j < k.H; j++) {
-          const y = (j + 0.5) * k.hh, dr = y - ys;
-          if (dr < -k.hh * 0.5) continue;
-          if (dr < k.hh * 0.5) { k.nokta(i, j, dr < -k.hh * 0.16 ? "_" : dr < k.hh * 0.2 ? "~" : "=", k.renk(194, 1, 85)); continue; }
-          // light from above falls in slanting shafts and breaks into a net below the surface
-          const n = dokular(x * 0.03 + S * 0.07, y * 0.045 - S * 0.1, S * 0.2), ag = Math.pow(1 - Math.abs(n - 0.5) * 2, 7), derin = sinirla(dr / (k.boy * 0.85));
-          const huzme = Math.pow(sinirla(0.5 + 0.5 * Math.sin(x * 0.03 - y * 0.022 + S * 0.25 + Math.sin(x * 0.011) * 3)), 3) * (1 - derin) * 0.4;
-          const isik = ag * (1 - derin * 0.6);
-          let h = 200 + derin * 34, v = 0.42 - derin * 0.3 + isik * 0.5 + huzme, doy = 72;
-          for (const b of boya) {
-            const u = Math.hypot(x - b.x, (y - b.y) * 1.3) / (b.r * 2.4 * (0.7 + n * 0.8));
-            if (u < 1) { const q = (1 - u) * (1 - b.t / 5); if (q > 0.12) { h = b.h; v = 0.3 + q * 0.6; doy = 74; } }
-          }
-          k.nokta(i, j, RAMPA[sinirla(Math.round(v * 8.4), 1, 8)], k.renk(h, v, doy));
-        }
+      const { W, H } = k, { cx, cy, r, tas } = sise(), q = Math.floor(t * 6) % 3, M = [];
+      for (const y of [-1, 1]) for (let i = 0; i < 8; i++) { const x = Math.round(cx + y * (r + 24 + i * 13 + Math.floor(i / 3) * 16)); if (x > 8 && x < W - 8) M.push([x, tas - 11 - Math.floor(karma(i, y + 3) * 14) - (i % 3 === 0 ? 8 : 0), i * 7 + y]); }
+      k.arka(`nis ${q}`, (a) => oda(a, tas, M.map((m) => [m[0], m[1] - 5, 0.55 + q * 0.06]), k.acik() ? 0.8 : 0.42, (x, y) => { const dx = x - cx; return y >= tas ? (y - tas < 3 ? 0.85 - (y - tas) * 0.1 : tugla(x + 5, y - tas + 1) + 0.12) : kemer(dx, y, H * 0.44, r + 12) ? 0.2 + 0.1 * gurultu(x * 0.2, y * 0.2) + (Math.abs(dx) > r + 8 ? 0.12 : 0) : kemer(dx, y, H * 0.44, r + 16) ? 0.72 + (dx < 0 ? 0.1 : -0.1) - (y % 9 === 0 ? 0.35 : 0) : undefined; }));
+      const S = PAL.su, B = boya.map((b) => ({ ...b, m: rampa(b.h, 62), g: 1 - b.t / 5 }));
+      for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) {
+        const nx = (x + 0.5 - cx) / r, ny = (y + 0.5 - cy) / r, u = Math.hypot(nx, ny); if (u > 1) continue;
+        const nz = Math.sqrt(1 - u * u), l = sinirla(-nx * 0.45 - ny * 0.4 + nz * 0.62), a = Math.atan2(ny, nx), s = yuzey(x);
+        if (u > 1 - 1.5 / r) { p.t(x, y, S, 0.42 + 0.5 * sinirla(-nx * 0.6 - ny * 0.7) + 0.3 * sinirla(nx * 0.7 + ny * 0.6)); continue; }
+        if (Math.abs(u - 0.8) < 0.045 && a < -1.9 && a > -2.95) { p.n(x, y, S[6]); continue; }
+        if (Math.abs(u - 0.86) < 0.035 && a > 0.35 && a < 1.1) { p.t(x, y, S, 0.8); continue; }
+        if (y > s) {
+          const isin = Math.abs(gurultu(x * 0.09 - y * 0.05 + t * 0.35, 3) - 0.5) < 0.05 ? 0.14 : 0, v = y - s < 1.3 ? 1 : 0.17 + l * 0.36 + gurultu(x * 0.13 + t * 0.7, y * 0.13 - t * 0.5) * 0.2 + isin + (1 - u) * 0.08; let m = S;
+          for (const b of B) if (Math.hypot(x - cx + Math.sin(y * 0.2 + t * 2) * 4, (y - b.y) * 1.1) < b.r * (0.7 + 0.5 * gurultu(x * 0.14, y * 0.14 - t)) && bay(x + 1, y + 2) < b.g) m = b.m;
+          p.t(x, y, m, v);
+        } else if (y > s - 3 && Math.abs(nx) < 0.9 && Math.abs(y - s + 2) < 1) p.t(x, y, S, 0.6);
+        else if (bay(x, y) < 0.3 + l * 0.4) p.t(x, y, S, 0.08 + l * 0.26);
       }
-      for (const b of kabarcik) k.koy(b.g, b.x + Math.sin(b.f) * 4, b.y, k.renk(196, 0.95, 60));
-      for (const b of baliklar) {
-        const y0 = yuzey(b.x) + 14, y = y0 + (k.boy - y0 - 12) * b.d + Math.sin(S * 1.4 + b.d * 20) * 4;
-        k.satir(b.yon > 0 ? b.s : [...b.s].reverse().map((c) => ({ ">": "<", "<": ">", "(": ")", ")": "(" })[c] || c).join(""), b.x, y, k.renk(34 + b.d * 40, 0.9, 80));
-      }
-      if (d.goal && d.total >= d.goal && !damla) {
-        const w = 24 * k.hw, q = (S * 13) % (2 * (k.en + w)), sag = q < k.en + w, x = sag ? q - w : 2 * (k.en + w) - q - w, y = yuzey(x + w / 2) + 6 + Math.sin(S) * 3;
-        k.resim(BALINA[sag ? 1 : 0], x, y, k.renk(214, 0.98, 60));
-        if (Math.sin(S * 0.9) > 0.7) k.parca({ x: x + (sag ? w * 0.7 : w * 0.35), y: y - 2, vx: (Math.random() - 0.5) * 40, vy: -120, ag: 260, omur: 0.8, sakin: true, boy: 8, g: "'", h: 200 });
-      }
-      if (damla) {
-        const r = damla.r || damla.tam, uz = damla.dusuyor ? 1.5 : 1.15;
-        for (let y = -r * 2.1; y <= r; y += k.hh) for (let x = -r; x <= r; x += k.hw) {
-          const t = y < 0 ? 1 + y / (r * 2.1) : 1, gen = r * (y < 0 ? Math.pow(t, 1.5) : Math.sqrt(1 - (y / r) ** 2));
-          if (Math.abs(x) <= gen) k.koy(x < -gen * 0.25 && y < r * 0.4 ? "@" : "#", damla.x + x, damla.y + (y + r * 1.4) * uz, k.renk(damla.h, x < 0 ? 1 : 0.72, 75));
-        }
-        if (!damla.dusuyor) for (let i = -3; i <= 3; i++) k.koy("=", damla.x + i * k.hw, 2, k.renk(damla.h, 0.7));
-      }
-      k.rakam(Math.round(sayi), 6, 8, k.renk(196, 1, 70), { bos: yuzey(40) < 60 });
-      k.sil(0, k.hh * 6.6, 11 * 7, k.hh);
-      k.yaz(d.goal ? `/ ${d.goal} ml` : "ml", 5, k.hh * 7.2, 11.5, k.renk(204, 0.85, 40));
-      const hafta = d.week || [], x0 = k.en - 7 * 3 * k.hw - 2, enCok = Math.max(d.goal || 0, ...hafta.map((g) => g.ml), 1), us = kose.offsetHeight ? 38 : 4;
-      if (yuzey(k.en) < us + 5 * k.hh) k.sil(x0 - k.hw, us, k.en, 5 * k.hh);
-      hafta.forEach((g, i) => {   // the last seven days, today last
-        const dolu = g.ml / enCok * 5, bugun = i === hafta.length - 1;
-        for (let j = 0; j < 5; j++) for (let n = 0; n < 2; n++) k.koy(j < dolu ? (dolu - j < 0.5 ? "-" : "#") : ".", x0 + (i * 3 + n) * k.hw, us + (4 - j) * k.hh + 4, k.renk(204, j < dolu ? (bugun ? 1 : 0.6) : 0.22, bugun ? 80 : 45));
-      });
+      const dip = cy + r - 4, ust = yuzey(cx);
+      for (const b of baliklar) { const a = t * b.v + b.a, X = cx + Math.sin(a) * r * 0.55, Y = ust + 5 + (dip - ust - 9) * b.d + Math.sin(t * 1.3 + b.a) * 1.5, m = rampa(b.h, 85); if (Y < dip - 3 && Y > ust + 3) p.desen(BALIK[Math.floor(t * 5 + b.a) % 2 ? 0 : 0], X - 3, Y - 1, { "#": [m, 0.66], o: [m, 0.1] }, Math.cos(a) < 0); }
+      for (let y = Math.floor(cy - r - 13); y < cy - r + 3; y++) for (let x = -6; x <= 6; x++) { const dud = y < cy - r - 10; if (Math.abs(x) > (dud ? 7 : 5)) continue; if (dud || Math.abs(x) >= 4) p.t(cx + x, y, S, x < 0 ? 0.92 : 0.45); else if (x === -2) p.t(cx + x, y, S, 0.7); }
+      for (let x = -7; x <= 7; x++) for (let y = 0; y < 3; y++) p.t(cx + x, cy - r - 1 + y, PAL.altin, 0.85 - Math.abs(x + 3) * 0.07 - y * 0.16);
+      for (const s of [-1, 1]) for (let i = 0; i < 13; i++) { const u = i / 12, X = cx + s * (r * 0.55 + u * 8 + Math.sin(u * 3) * 3), Y = cy + r * 0.83 + u * r * 0.24; for (let j = 0; j < 3; j++) p.t(X + j * s, Y, PAL.altin, (s < 0 ? 0.85 : 0.55) - j * 0.2); }
+      for (const [x, y, s] of M) mum(p, x, y, tas, t, s);
+      for (const b of kabarcik) { p.n(b.x, b.y, S[6]); if (b.b) { p.n(b.x + 1, b.y, S[4]); p.n(b.x, b.y + 1, S[4]); p.n(b.x + 1, b.y + 1, S[5]); } }
+      if (damla && damla.r > 0.5) { const m = damla.h === null ? S : rampa(damla.h, 62), g = damla.r; for (let j = -Math.ceil(g * 2); j <= g; j++) { const w = j < 0 ? g * (1 + j / (g * 2)) : Math.sqrt(Math.max(0, g * g - j * j)); for (let i = Math.ceil(-w); i <= w; i++) p.t(cx + i, damla.y + j, m, 0.72 - i / g * 0.22); } }
+      if (d.goal && d.total >= d.goal) for (let i = 0; i < 10; i++) { const a = i / 10 * TAU + t * 0.3, u = r * (1.12 + 0.07 * Math.sin(t * 2 + i * 2)); if (Math.sin(t * 3 + i * 1.7) > -0.2) p.t(cx + Math.cos(a) * u, cy + Math.sin(a) * u, PAL.altin, 0.95); }
+      sayi.yaz(Math.round(say).toLocaleString("tr-TR"), d.goal ? `/ ${d.goal.toLocaleString("tr-TR")} ml` : "ml");
     },
   });
   const ver = k.durum((yeni) => {
-    const ilk = !d, once = d;
-    d = yeni;
-    geri.hidden = !d.undo;
-    kose.hidden = !d.undo;
+    const ilk = !d, once = d; d = yeni;
+    geri.hidden = kose.hidden = !d.undo;
     for (const [t, b] of turler) b.hidden = !d.kinds.includes(t);
-    const s = d.goal ? Math.min(1.08, d.total / d.goal) : sinirla(d.total / 2500);
-    if (ilk) { sayi = d.total; hedefSeviye = s; seviye = 0; dalgalan(0, 30, 90); }
-    else if (!damla) { hedefSeviye = s; if (once.total !== d.total) dalgalan(k.en / 2, 14, 50); }
+    if (ilk) { say = d.total; hedef = pay(d); seviye = hedef * 0.6; calka = 0.8; }
+    else if (!damla) { hedef = pay(d); if (once.total !== d.total) calka = 1; }
   });
   return { kok, ver };
 }

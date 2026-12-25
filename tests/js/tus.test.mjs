@@ -96,12 +96,22 @@ test("the calendar's moons stand as the real ones did", () => {
   assert.equal(evreAdi(0.99), "yeni ay");
 });
 
-import { adimla, izgaraBas, kareAra } from "../../site/tus/sahne-kit.js";
+import { adimla, kareAra } from "../../site/tus/sahne-kit.js";
+import { PAL, Resim, bay, rampa } from "../../site/tus/piksel.js";
 
-test("a grid is written with one stroke for each ink of a row", () => {
-  const yazilan = [], cx = { fillText: (y, x) => yazilan.push([cx.fillStyle, y, x]) };
-  izgaraBas(cx, ["a", "", "b", "c", "", " ", "", "┐"], ["r", "", "r", "s", "", "r", "", "r"], 4, 2, 10, 12);
-  assert.deepEqual(yazilan, [["r", "a b", 0], ["s", "c", 30], ["r", "┐", 30]]);
+test("a pixel between two inks is one of the two, and a picture keeps to its own frame", () => {
+  const p = new Resim(8, 8);
+  for (let y = -2; y < 12; y++) for (let x = -2; x < 12; x++) p.t(x, y, PAL.gece, 0.25);   // half way between the second ink and the third
+  const kac = new Map(); for (const c of p.d) kac.set(c, (kac.get(c) || 0) + 1);
+  assert.deepEqual([...kac.keys()].sort(), [PAL.gece[1], PAL.gece[2]].sort());
+  assert.equal(kac.get(PAL.gece[1]), 32);
+  p.t(3, 3, PAL.gece, 9); assert.equal(p.d[3 * 8 + 3], PAL.gece.at(-1));
+  assert.ok([...Array(16).keys()].every((i) => bay(i, i >> 2) > 0 && bay(i, i >> 2) < 1));
+});
+
+test("a colour's ramp goes from dark to light", () => {
+  const isik = (c) => (c & 255) * 0.3 + ((c >> 8) & 255) * 0.59 + ((c >> 16) & 255) * 0.11;
+  for (const h of [0, 40, 130, 210, 300]) { const r = [...rampa(h, 70)].map(isik); assert.deepEqual(r, [...r].sort((a, b) => a - b)); }
 });
 
 test("a scene nobody touches is drawn less often, and time still passes whole", () => {
