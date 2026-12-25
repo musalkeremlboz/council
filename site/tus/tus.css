@@ -12,22 +12,36 @@
   --yesil: #68d391; --mavi: #63b3ed; --sari: #ecc94b; --kirmizi: #fc8181; } }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: transparent; }
+/* The frame's height is the page owner's: the buttons grow into it, up to a point, and what is left goes around them. */
+body { display: flex; flex-direction: column; min-height: 100vh; }
 html { scrollbar-width: none; }
 ::-webkit-scrollbar { display: none; }
 body { color: var(--cizgi); padding: 6px; font: 500 14px/1.4 "DM Mono", ui-monospace, Menlo, monospace; font-variant-ligatures: none; }
-main { display: flex; flex-direction: column; gap: 8px; }
+main { display: flex; flex-direction: column; flex: 1 1 auto; justify-content: center; gap: 8px; }
+main > button, main > .kutu, main > .uc, main > .dort, main > .sira, main > .ikili { flex: 1 1 auto; max-height: 60px; }
+main > button.ana { max-height: 76px; }
 .sira { display: flex; flex-wrap: wrap; gap: 8px; }
 .sira > * { flex: 1 1 8em; }
 .sira > .baslik { align-self: center; }
-.uc, .dort { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.uc, .dort, .ikili { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .dort { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 519px) { .dort { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ikili { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+main > .ikili { max-height: 76px; }
+main > .ufaklar { max-height: 100px; }
+main > .sira { max-height: none; }
+@media (max-width: 519px) { .dort { grid-template-columns: repeat(2, minmax(0, 1fr)); } main > .dort { max-height: 128px; } }
 button, input { font: inherit; min-height: 44px; border: 1px solid var(--cizgi); border-radius: 6px; background: transparent; color: var(--guclu); }
-.uc button, .kutu button, .sira.ek button { white-space: nowrap; }
+.uc button, .kutu button { white-space: nowrap; }
 @media (max-width: 379px) { body { font-size: 12px; } }
 button { cursor: pointer; padding: 6px 4px; -webkit-tap-highlight-color: transparent; }
 button::before { content: "[ "; color: var(--cizgi); }
 button::after { content: " ]"; color: var(--cizgi); }
+button.ufak { min-height: 34px; font-size: 12px; padding: 4px 2px; white-space: nowrap; }
+button.ufak::before, button.ufak::after { content: none; }
+.saatli { display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.son { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 34px; }
+.son .soz { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.son button { flex: none; padding: 4px 10px; }
 @media (max-width: 299px) { button::before, button::after { content: none; } }   /* the words need the room */
 button:hover:enabled, button:active:enabled, button.basili, button.secili { background: var(--cizgi); color: var(--ters); }
 button:hover:enabled::before, button:hover:enabled::after, button.basili::before, button.basili::after,

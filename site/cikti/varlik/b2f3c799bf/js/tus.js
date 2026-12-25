@@ -151,7 +151,9 @@ function baslat(ana) {
     return oldu;
   }
 
-  const geriAl = () => durum.undo ? tus("geri al", (b) => bas(b, "undo"), { sinif: "ek" }) : null;
+  /** The last line: what was done, with the way back beside it. */
+  const son = (yazi) => (yazi || durum.undo) && el("div", "son", el("div", "soz", yazi),
+    durum.undo ? tus("geri al", (b) => bas(b, "undo"), { sinif: "ufak" }) : null);
 
   const CIZ = {
     water() {
@@ -163,29 +165,23 @@ function baslat(ana) {
         el("div", "uc", ...[200, 330, 500].map((ml) => tus(`${ml} ml`, (b) => ekle(ml, b)))),
         el("div", "uc ek", ...d.kinds.map((t) => tus(TURLER[t] || t, () => { tur = t; ciz(); }, { basili: tur === t }))),
         kutu("ml", "başka miktar (ml)", "ekle", ekle),
-        d.drinks.length ? el("div", "soz ek", d.drinks.map((i) => `${i.time} ${i.ml} ml ${TURLER[i.kind] || ""}`.trim()).join(" · ")) : null,
-        geriAl(),
+        son(d.drinks.slice(0, 2).map((i) => `${i.time} ${i.ml} ${TURLER[i.kind] || "ml"}`).join(" · ")),
       ];
     },
     sleep() {
       const d = durum, gecen = (Date.now() - alindi) / 1000;
-      const yazili = (hangi, ad_) => {
-        if (!d[hangi]) return null;
+      const saatli = (hangi, yazi, ad_) => {   // the button, and once pressed the time in its place
+        if (!d[hangi]) return tus(yazi, (b) => bas(b, hangi), { sinif: d.next === hangi ? "ana" : "" });
         const geri = geriDakika(d[`${hangi}_ago`], gecen);
-        return el("div", "sira",
-          el("div", "baslik", `${ad_} ${d[hangi]}`),
-          geri === null ? null : tus("-15 dk", (b) => bas(b, hangi, { minutes_ago: geri }), { ad: `${hangi}-geri`, sinif: "ek" }),
-          tus("sil", (b) => bas(b, "clear", { what: hangi }), { ad: `${hangi}-sil`, sinif: "ek" }));
+        return el("div", "saatli", el("div", "baslik", `${ad_} ${d[hangi]}`), el("div", "ikili ek",
+          geri === null ? null : tus("-15 dk", (b) => bas(b, hangi, { minutes_ago: geri }), { ad: `${hangi}-geri`, sinif: "ufak" }),
+          tus("sil", (b) => bas(b, "clear", { what: hangi }), { ad: `${hangi}-sil`, sinif: "ufak" })));
       };
       return [
-        el("div", "sira",
-          tus("Yatıyorum", (b) => bas(b, "bed"), { sinif: d.next === "bed" ? "ana" : "" }),
-          tus("Uyandım", (b) => bas(b, "wake"), { sinif: d.next === "wake" ? "ana" : "" })),
-        yazili("bed", "Yatış"),
-        yazili("wake", "Uyanış"),
+        el("div", "ikili", saatli("bed", "Yatıyorum", "Yatış"), saatli("wake", "Uyandım", "Uyanış")),
         d.minutes === null ? null : el("div", "baslik", `Uyku: ${sure(d.minutes)}`),
         el("div", "dort", ...d.options.quality.map((q, i) => tus(q, (b) => bas(b, "quality", { value: q }), { basili: d.quality === q, renk: Math.min(i, 3) }))),
-        el("div", "sira ek", ...d.options.factors.map((f) => tus(f, (b) => bas(b, "factor", { value: f }), { basili: d.factors.includes(f) }))),
+        el("div", "uc ek ufaklar", ...d.options.factors.map((f) => tus(f, (b) => bas(b, "factor", { value: f }), { basili: d.factors.includes(f), sinif: "ufak" }))),
       ];
     },
     game() {
@@ -195,7 +191,7 @@ function baslat(ana) {
       const parca = [];
       if (d.games.length > 1) parca.push(el("div", "sira", ...d.games.map((g) =>
         tus(g.name, () => { secilen = g.id; soyle(""); ciz(); }, { ad: g.id, basili: secilen === g.id }))));
-      else if (d.games.length) parca.push(el("div", "baslik", d.games[0].name));
+      else if (d.games.length) { if (!d.running) parca.push(el("div", "baslik", d.games[0].name)); }
       else parca.push(el("div", "soz", "Oynanıyor durumunda oyun yok."));
       if (d.running) {
         const sn = d.running.seconds + (Date.now() - alindi) / 1000, unutuldu = d.unutuldu || sn > 12 * 3600;
@@ -209,7 +205,7 @@ function baslat(ana) {
       }
       if (d.games.length) parca.push(el("div", "uc ek", ...[[30, "+30 dk"], [60, "+1 sa"], [120, "+2 sa"]].map(([dk, yazi]) =>
         tus(yazi, oyunla((b) => bas(b, "add", { game: secilen, minutes: dk }))))));
-      parca.push(el("div", "soz", `Bugün ${saat(d.today)}`), geriAl());
+      parca.push(son(`Bugün ${saat(d.today)}`));
       return parca;
     },
     book() {
@@ -221,7 +217,8 @@ function baslat(ana) {
           el("pre", "", cubuk(x.pages ? x.page / x.pages : 0, genislik() - 2)),
           el("div", "soz", x.pages ? `${x.page} / ${x.pages} sayfa` : "Sayfa sayısı yazılı değil"),
           x.pages ? kutu(`s-${x.id}`, "kaldığın sayfa", "kaydet", yaz) : null,
-          x.pages ? tus("+10", (b) => yaz(Math.min(x.pages, x.page + 10), b), { ad: `arti-${x.id}` }) : null,
+          x.pages ? el("div", "uc", ...[5, 10, 25].map((n) =>
+            tus(`+${n}`, (b) => yaz(Math.min(x.pages, x.page + n), b), { ad: `arti${n}-${x.id}` }))) : null,
         ];
       });
     },
