@@ -264,12 +264,14 @@ def test_page_stays_readable_when_the_orbit_does_not_load(cikti, tarayici, tmp_p
 # ---------------------------------------------------------------- the habits panel (site/tus/yolculuk.js)
 
 @chrome
-@pytest.mark.parametrize("gun", (0, 9), ids=("before the first day", "nine days"))
-def test_habit_planets_are_drawn(tarayici, adres, gun):
+@pytest.mark.parametrize("gun, gizli", ((0, False), (9, False), (9, True)), ids=("before the first day", "nine days", "in the background"))
+def test_habit_planets_are_drawn(tarayici, adres, gun, gizli):
     """Something stands in every habit's place, also when nothing has moved yet."""
     durum = {"today": "2026-01-09", "weekday": 4, "goal": 60, "full": False, "habits": [
         {"id": "a1b2", "name": "Deneme", "done": False, "total": gun, "streak": gun, "best": gun, "week": [False] * 7, "days": []}]}
     sahte = f"globalThis.fetch = async () => new Response(JSON.stringify({{ state: {json.dumps(durum)} }}), {{ status: 200 }})"
+    if gizli:
+        sahte += "; Object.defineProperty(document, 'hidden', { get: () => true })"
     no = tarayici.komut("Page.addScriptToEvaluateOnNewDocument", source=sahte)["identifier"]
     try:
         tarayici.hatalar.clear()

@@ -111,7 +111,7 @@ export function sahne({ bas, soyle }) {
       if (d.goal && d.total >= d.goal && !damla) {
         const w = 24 * k.hw, q = (S * 13) % (2 * (k.en + w)), sag = q < k.en + w, x = sag ? q - w : 2 * (k.en + w) - q - w, y = yuzey(x + w / 2) + 6 + Math.sin(S) * 3;
         k.resim(BALINA[sag ? 1 : 0], x, y, k.renk(214, 0.98, 60));
-        if (Math.sin(S * 0.9) > 0.7) k.parca({ x: x + (sag ? w * 0.7 : w * 0.35), y: y - 2, vx: (Math.random() - 0.5) * 40, vy: -120, ag: 260, omur: 0.8, boy: 8, g: "'", h: 200 });
+        if (Math.sin(S * 0.9) > 0.7) k.parca({ x: x + (sag ? w * 0.7 : w * 0.35), y: y - 2, vx: (Math.random() - 0.5) * 40, vy: -120, ag: 260, omur: 0.8, sakin: true, boy: 8, g: "'", h: 200 });
       }
       if (damla) {
         const r = damla.r || damla.tam, uz = damla.dusuyor ? 1.5 : 1.15;

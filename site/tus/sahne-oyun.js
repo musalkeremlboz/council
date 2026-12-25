@@ -40,7 +40,7 @@ export function sahne({ bas, soyle }) {
         const r = Math.floor(Math.random() * 3) - 1, ruzgar = k.imlec.var ? Math.sign(k.en / 2 - k.imlec.x) * (Math.random() < 0.3 ? 1 : 0) : 0, n = (j + 1) * W + sinirla(i + r + ruzgar, 0, W - 1);
         isi[j * W + i] = Math.max(0, (isi[n] * 0.62 + isi[(j + 1) * W + i] * 0.38) - Math.random() * (0.135 - ates * 0.052));
       }
-      if (Math.random() < dt * (3 + ates * 16)) k.parca({ x: k.en / 2 + (Math.random() - 0.5) * 60, y: taban() - 20, vx: (Math.random() - 0.5) * 40, vy: -60 - Math.random() * 90, omur: 1 + Math.random(), boy: 6, g: "·*'"[Math.floor(Math.random() * 3)], h: 34, v: 1 });
+      if (Math.random() < dt * (3 + ates * 16)) k.parca({ x: k.en / 2 + (Math.random() - 0.5) * 60, y: taban() - 20, vx: (Math.random() - 0.5) * 40, vy: -60 - Math.random() * 90, omur: 1 + Math.random(), sakin: true, boy: 6, g: "·*'"[Math.floor(Math.random() * 3)], h: 34, v: 1 });
       for (let i = odun.length - 1; i >= 0; i--) { const o = odun[i]; o.vy += 900 * dt; o.y += o.vy * dt; if (o.y > taban() - 16) { odun.splice(i, 1); kor = 1; k.sars(5); k.patlat(o.x, taban() - 14, { kac: 34, guc: 0.5, h: 32, harf: "*+.'", yukari: 190, ag: 160 }); } }
     },
     ciz() {

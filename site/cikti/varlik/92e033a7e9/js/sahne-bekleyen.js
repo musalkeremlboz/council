@@ -32,7 +32,7 @@ export function sahne({ bas, soyle }) {
 
   const k = tuval(kok, {
     hucre: 8.2, fps: 30,
-    hareketli: () => kilit,
+    hareketli: () => kilit && boyutTam < 0.97,
     adim(dt) {
       aci = (aci + dt * 1.15) % TAU;
       const m = merkez();

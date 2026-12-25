@@ -37,7 +37,7 @@ export function sahne() {
         if (k.imlec.var) { const ux = b.x - k.imlec.x, uy = b.y - k.imlec.y, q = Math.hypot(ux, uy); if (q < b.r + 34) { b.vx += ux / (q || 1) * 420 * dt; b.vy += uy / (q || 1) * 300 * dt; } }
         b.x += b.vx * dt; b.y += b.vy * dt;
       });
-      if (kisi.some((p) => p.days === 0) && k.saat > sonraki) { sonraki = k.saat + 0.7 + Math.random(); const x = Math.random() * k.en, y = 20 + Math.random() * alan * 0.6, h = Math.random() * 360; k.patlat(x, y, { kac: 46, guc: 0.6, h, harf: "*+.°@", ag: 110 }); k.dalga(x, y, { h, guc: 0.4, basik: 1, omur: 0.6 }); }
+      if (kisi.some((p) => p.days === 0) && k.saat > sonraki) { sonraki = k.saat + (k.saat < 8 || k.imlec.var ? 0.7 : 6) + Math.random(); const x = Math.random() * k.en, y = 20 + Math.random() * alan * 0.6, h = Math.random() * 360; k.patlat(x, y, { kac: 46, guc: 0.6, h, harf: "*+.°@", ag: 110 }); k.dalga(x, y, { h, guc: 0.4, basik: 1, omur: 0.6 }); }
     },
     ciz() {
       if (!d) return;

@@ -95,3 +95,18 @@ test("the calendar's moons stand as the real ones did", () => {
   assert.equal(evreAdi(0.5), "dolunay");
   assert.equal(evreAdi(0.99), "yeni ay");
 });
+
+import { adimla, izgaraBas, kareAra } from "../../site/tus/sahne-kit.js";
+
+test("a grid is written with one stroke for each ink of a row", () => {
+  const yazilan = [], cx = { fillText: (y, x) => yazilan.push([cx.fillStyle, y, x]) };
+  izgaraBas(cx, ["a", "", "b", "c", "", " ", "", "┐"], ["r", "", "r", "s", "", "r", "", "r"], 4, 2, 10, 12);
+  assert.deepEqual(yazilan, [["r", "a b", 0], ["s", "c", 30], ["r", "┐", 30]]);
+});
+
+test("a scene nobody touches is drawn less often, and time still passes whole", () => {
+  assert.ok(kareAra(true, 99) < kareAra(false, 1) && kareAra(false, 1) < kareAra(false, 20) && kareAra(false, 20) < kareAra(false, 90));
+  let t = 0, n = 0;
+  adimla(0.12, (dt) => { t += dt; n++; assert.ok(dt <= 0.034); });
+  assert.ok(Math.abs(t - 0.12) < 1e-9 && n === 4);
+});

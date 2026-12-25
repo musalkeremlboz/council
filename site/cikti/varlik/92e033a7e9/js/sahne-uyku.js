@@ -29,7 +29,7 @@ export function sahne({ bas }) {
 
   const k = tuval(kok, {
     hucre: 7.4,
-    hareketli: () => kapak > 0.01 || yagmur > 0.02 || Math.abs(gunesY - (evre === "sabah" ? 1 : 0)) > 0.01,
+    hareketli: () => kapak > 0.01 || Math.abs(gunesY - (evre === "sabah" ? 1 : 0)) > 0.01,
     dur() { gun = { aksam: 0.2, gece: 0, sabah: 1 }[evre]; gunesY = evre === "sabah" ? 1 : 0; ayY = 1 - gunesY; kapak = 0; },
     adim(dt) {
       gun = yakla(gun, { aksam: 0.2, gece: 0, sabah: 1 }[evre], 1.4, dt);

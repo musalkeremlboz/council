@@ -130,7 +130,7 @@ pre.bekle { animation: bekle 1.6s ease-in-out infinite; }
 .dizi.sar { flex-wrap: wrap; } .dizi.sar > * { flex: 1 1 28%; }
 .sahne [hidden] { display: none !important; }
 .bekle { flex-direction: row; align-items: stretch; gap: 14px; }
-.ekran { flex: 0 1 38%; min-width: 130px; }
+.ekran { flex: 0 1 31%; min-width: 130px; }
 .yanliste { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; max-height: 280px; }
 .liste { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 3px 14px; align-content: center; }
 .satir { display: flex; align-items: center; gap: 8px; min-width: 0; border-left: 2px solid transparent; padding-left: 6px; }

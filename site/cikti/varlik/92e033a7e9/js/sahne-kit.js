@@ -75,6 +75,32 @@ export function kutu(ipucu, tur = "text") {
 
 // ---------------------------------------------------------------- the canvas
 
+const satirlar = new Map();
+/** Puts a grid of characters on a canvas (font and scale set). Every ink of a row goes out as one string, blanks between:
+    a picture costs as many strokes as it has inks, not as many as it has characters. */
+export function izgaraBas(cx, C, R, W, H, hw, hh) {
+  cx.textBaseline = "middle";
+  cx.textAlign = "left";
+  for (let j = 0; j < H; j++) {
+    const y = (j + 0.5) * hh, bas = j * W;
+    satirlar.clear();
+    for (let i = 0; i < W; i++) {
+      const c = C[bas + i];
+      if (c === "" || c === " ") continue;
+      const r = R[bas + i], s = satirlar.get(r);
+      if (c > "\u00ff") { cx.fillStyle = r; cx.fillText(c, i * hw, y); }   // from another font, maybe of another width
+      else if (s) { s.yazi += i - s.son > 1 ? " ".repeat(i - s.son - 1) + c : c; s.son = i; }
+      else satirlar.set(r, { ilk: i, son: i, yazi: c });
+    }
+    for (const [r, s] of satirlar) { cx.fillStyle = r; cx.fillText(s.yazi, s.ilk * hw, y); }
+  }
+}
+
+/** How often a scene is drawn: quick while something happens or the pointer is on it, slow once it is only looked at. */
+export const kareAra = (hareketli, ilgiSn, fps = 24) => (hareketli ? 0.012 : 1 / (ilgiSn < 5 ? fps : ilgiSn < 60 ? 11 : 8) - 0.004);
+/** Passes `gecen` seconds in steps no longer than the motion can bear. */
+export function adimla(gecen, is) { const n = Math.max(1, Math.ceil(gecen / 0.034)); for (let i = 0; i < n; i++) is(gecen / n); }
+
 /** One canvas over `kok`. `s`: hucre (character size), adim(dt), ciz(), olc(), hareketli(), tikla(x, y), fps at rest. */
 export function tuval(kok, s) {
   const t = el("canvas"), cx = t.getContext("2d");
@@ -82,7 +108,7 @@ export function tuval(kok, s) {
   kok.prepend(t);
   const koyu = matchMedia("(prefers-color-scheme: dark)"), durgunluk = matchMedia("(prefers-reduced-motion: reduce)");
   const renkler = new Map(), parcalar = [], dalgalar = [];
-  let son = 0, istek = 0, gorunur = true, cizildi = false, C = [], R = [], M = null;
+  let son = 0, istek = 0, ilgi = performance.now(), gorunur = true, cizildi = false, C = [], R = [], M = null;
   const k = { cx, kok, en: 0, boy: 0, W: 0, H: 0, saat: 0, px: 10, hw: 6, hh: 11, titre: 0, sarj: null, parcalar,
     imlec: { x: 0, y: 0, var: false }, durgun: () => durgunluk.matches, acik: () => !koyu.matches };
 
@@ -139,6 +165,7 @@ export function tuval(kok, s) {
   let ust = [];
 
   // ---------- particles and waves ----------
+  // `sakin` ones belong to the scene at rest (sparks, exhaust) and do not ask for more pictures.
   k.parca = (p) => { if (parcalar.length < 460) parcalar.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, omur: 1, boy: 10, don: 0, dv: 0, sur: 1, ag: 0, g: "#", h: 268, v: 0.9, ...p }); };
   k.patlat = (x, y, { kac = 70, guc = 1, h = 268, r = 0, harf = "#@%*+=/\\|", sap = 40, ag = 0, yukari = 0, boy = 9 } = {}) => {
     if (k.durgun()) return;
@@ -198,21 +225,7 @@ export function tuval(kok, s) {
     cx.clearRect(0, 0, k.en, k.boy);
     if (k.titre > 0.3 && !k.durgun()) cx.translate((Math.random() - 0.5) * k.titre, (Math.random() - 0.5) * k.titre);
     cx.font = font(k.px);
-    cx.textBaseline = "middle";
-    cx.textAlign = "left";
-    for (let j = 0; j < k.H; j++) {   // neighbours of one ink go out as one word
-      const y = (j + 0.5) * k.hh, bas = j * k.W;
-      for (let i = 0; i < k.W;) {
-        let c = C[bas + i];
-        if (c === "" || c === " ") { i++; continue; }
-        const r = R[bas + i];
-        let n = i + 1, yazi = c;
-        while (n < k.W && (c = C[bas + n]) !== "" && R[bas + n] === r) { yazi += c; n++; }
-        cx.fillStyle = r;
-        cx.fillText(yazi, i * k.hw, y);
-        i = n;
-      }
-    }
+    izgaraBas(cx, C, R, k.W, k.H, k.hw, k.hh);
     for (const [yazi, x, y, boy, r, hiza] of ust) { cx.font = font(boy); cx.textAlign = hiza; cx.fillStyle = r; cx.fillText(yazi, x, y); }
     cx.textAlign = "center";
     for (const p of parcalar) parcaCiz(p);
@@ -224,6 +237,7 @@ export function tuval(kok, s) {
     if (k.en !== q.width || k.boy !== q.height || t.width !== Math.round(q.width * o)) {
       k.en = q.width; k.boy = q.height;
       t.width = Math.round(k.en * o); t.height = Math.round(k.boy * o);
+      cizildi = false;   // a canvas given a new size is empty
       t.style.width = `${k.en}px`; t.style.height = `${k.boy}px`;
     }
     k.px = typeof s.hucre === "function" ? s.hucre(k.en, k.boy) : s.hucre || 10;
@@ -247,14 +261,15 @@ export function tuval(kok, s) {
     istek = 0;
     if (!kok.isConnected || !k.en || ((document.hidden || !gorunur) && cizildi)) { son = 0; return; }
     const gecen = son ? (z - son) / 1000 : 0.05;
-    if (k.durgun()) {   // no motion wanted: one picture, with everything where it was going
+    if (k.durgun() || document.hidden || !gorunur) {   // no motion wanted, or nobody looks: one picture, with everything where it was going
       for (let i = 0; i < 60; i++) s.adim?.(0.05);
       s.dur?.();
       parcalar.length = dalgalar.length = 0; k.titre = 0;
       ciz();
       return;
     }
-    if (gecen >= (parcalar.length || dalgalar.length || k.sarj || s.hareketli?.() ? 0.012 : 1 / (s.fps || 24) - 0.004)) { son = z; ilerlet(Math.min(0.05, gecen)); ciz(); }
+    if (k.imlec.var) ilgi = z;
+    if (gecen >= kareAra(parcalar.some((p) => !p.sakin) || dalgalar.length || k.sarj || s.hareketli?.(), (z - ilgi) / 1000, s.fps)) { son = z; adimla(Math.min(0.12, gecen), ilerlet); ciz(); }
     istek = requestAnimationFrame(kare);
   }
   k.calis = () => { if (!istek) istek = requestAnimationFrame(kare); };
@@ -264,6 +279,7 @@ export function tuval(kok, s) {
       or gives way. `istek` returns true when it was written. The new state waits until it has landed. */
   k.vur = async (istek_, { yer = null, oldu = null, h = 268, bekle = 430 } = {}) => {
     if (k.sarj) return false;
+    ilgi = performance.now();
     k.sarj = { t: 0, h, ...(yer || {}) };
     k.calis();
     const bas = performance.now(), iyi = await istek_();
@@ -276,7 +292,7 @@ export function tuval(kok, s) {
     return iyi;
   };
   let bekleyen = null, uygula = null;
-  const bosalt = () => { if (bekleyen) { const d = bekleyen; bekleyen = null; uygula(d); k.yenile(); } };
+  const bosalt = () => { if (bekleyen) { const d = bekleyen; bekleyen = null; uygula(d); cizildi = false; ilgi = performance.now(); k.yenile(); } };
   /** The scene's ver(): states that arrive during a press are kept until it has landed. */
   k.durum = (is) => { uygula = is; return (d) => { bekleyen = d; if (!k.sarj) bosalt(); }; };
 

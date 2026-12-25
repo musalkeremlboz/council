@@ -30,7 +30,7 @@ export function sahne({ bas }) {
         g.hx = 16 + 10 * k.hw * 0.25 + Math.sin(k.saat * 0.5 + g.faz) * 5; g.hy = g.kol.offsetTop + 17;
         if (g.git) { g.git += dt; g.x += 240 * Math.exp(g.git * 7) * dt; k.parca({ x: g.x, y: g.y, vx: -500, omur: 0.4, boy: 11, g: "=", h: g.h }); if (g.x > k.en + 300) { g.kol.remove(); gemiler.delete(g.id); } continue; }
         g.x = yakla(g.x, g.hx, 2.4, dt); g.y = yakla(g.y, g.hy + Math.sin(k.saat * 1.3 + g.faz) * 2.5, 5, dt);
-        if (Math.random() < dt * 26 && !k.durgun()) k.parca({ x: g.x - 2, y: g.y + (Math.random() - 0.5) * 5, vx: -60 - Math.random() * 90, omur: 0.35 + Math.random() * 0.3, boy: 7, g: "=-~·"[Math.floor(Math.random() * 4)], h: 28 + Math.random() * 20, v: 0.9 });
+        if (Math.random() < dt * 26 && !k.durgun()) k.parca({ x: g.x - 2, y: g.y + (Math.random() - 0.5) * 5, vx: -60 - Math.random() * 90, omur: 0.35 + Math.random() * 0.3, boy: 7, sakin: true, g: "=-~·"[Math.floor(Math.random() * 4)], h: 28 + Math.random() * 20, v: 0.9 });
       }
     },
     ciz() {

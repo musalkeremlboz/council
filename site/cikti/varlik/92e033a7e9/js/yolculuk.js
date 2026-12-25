@@ -2,7 +2,7 @@
 // Every ticked day builds the habit's planet: dust, rock, seas and land, clouds, lights, whole at `goal` days.
 // Days in a row are stones on its orbit, seven to a ring; a full week closes the ring. A missed day scatters the rings,
 // the planet keeps what it has. Nothing here knows the date: it all comes from the server's answer.
-import { GUNLER, RAMPA, TAU, bloklar, dokular, dugme, el, karma, sinirla, tohum, yumusak } from "./sahne-kit.js";
+import { GUNLER, RAMPA, TAU, adimla, bloklar, dokular, dugme, el, izgaraBas, kareAra, karma, sinirla, tohum, yumusak } from "./sahne-kit.js";
 
 export { bloklar };
 const TONLAR = [268, 200, 150, 28, 330, 48, 178, 2, 236, 95, 300, 16];   // one colour per habit, in the note's order
@@ -35,7 +35,7 @@ export function sahne({ bas, soyle }) {
   kok.append(tuval, ray);
   const cx = tuval.getContext("2d"), koyu = matchMedia("(prefers-color-scheme: dark)"), durgun = matchMedia("(prefers-reduced-motion: reduce)");
   const gezegenler = new Map(), parcalar = [], imlec = { x: 0, y: 0, var: false };
-  let durum = null, en = 0, boy = 0, saat = 0, son = 0, istek = 0, gorunur = true, titre = 0, kuyruklu = 0;
+  let durum = null, en = 0, boy = 0, saat = 0, son = 0, istek = 0, gorunur = true, cizildi = false, ilgi = performance.now(), titre = 0, kuyruklu = 0;
   const renkler = new Map();
 
   /** Ink of a colour: v 0..1 from faint to strong, on either page. */
@@ -133,6 +133,7 @@ export function sahne({ bas, soyle }) {
 
   function ver(yeni) {
     const ilk = !durum;
+    ilgi = performance.now();
     durum = yeni;
     const sira = new Set();
     yeni.habits.forEach((h, i) => {
@@ -259,7 +260,9 @@ export function sahne({ bas, soyle }) {
 
   // ---------- drawing ----------
   let hw = 6, hh = 9;   // a character's cell
-  const koy = (c, x, y, r) => { cx.fillStyle = r; cx.fillText(c, (Math.floor(x / hw) + 0.5) * hw, (Math.floor(y / hh) + 0.5) * hh); };
+  let W = 0, H = 0, C = [], R = [], iriler = [];
+  const koy = (c, x, y, r) => { const i = Math.floor(x / hw), j = Math.floor(y / hh); if (i >= 0 && j >= 0 && i < W && j < H) { C[j * W + i] = c; R[j * W + i] = r; } };
+  const iriKoy = (c, x, y, r) => iriler.push([c, (Math.floor(x / hw) + 0.5) * hw, (Math.floor(y / hh) + 0.5) * hh, r]);
 
   const halkaR = (g, n) => Math.max(g.R * buyume(g.toplam, durum.goal).yaricap * 1.34, g.R * 0.72) + n * g.R * 0.17;
 
@@ -291,7 +294,7 @@ export function sahne({ bas, soyle }) {
     for (let i = 0; i < 7; i++) {   // the week being filled
       const p = halkaNokta(g, cizilen, tasAci(g, i));
       if (!gorunen(p)) continue;
-      if (i < tas) { cx.font = tasYazi; koy("@", p.x, p.y, renk(g.h, 0.8 + p.z * 0.2)); cx.font = yazi; }
+      if (i < tas) iriKoy("@", p.x, p.y, renk(g.h, 0.8 + p.z * 0.2));
       else koy("·", p.x, p.y, renk(g.h, 0.45));
     }
     const ara = Math.round(TAU * halkaR(g, cizilen) / hw * 0.3);
@@ -325,8 +328,7 @@ export function sahne({ bas, soyle }) {
         if (b.isik > 0 && isik < 0.1 && yuk > 0.5 && karma(Math.floor(px * 14), Math.floor(ty * 14), Math.floor(pz * 14)) > 0.93 - 0.28 * b.isik) { h = 44; doy = 90; v = 0.95; c = ":"; }
         v += g.flas * 0.9;
         const m = acik ? 1.05 - v * 0.8 : v;
-        cx.fillStyle = renk(h, sinirla(m, 0.08), doy);
-        cx.fillText(c || RAMPA[Math.max(1, Math.min(9, Math.round(m * 9)))], x, y);
+        koy(c || RAMPA[Math.max(1, Math.min(9, Math.round(m * 9)))], x, y, renk(h, sinirla(m, 0.08), doy));
       }
     }
     if (b.pay >= 1) for (let i = 0; i < 40; i++) {   // whole: a quiet halo
@@ -356,16 +358,14 @@ export function sahne({ bas, soyle }) {
     const n = Math.min(EN_COK, Math.floor((g.tas.yeni - 1) / 7)), a = tasAci(g, (g.tas.yeni - 1) % 7);
     for (let i = 7; i >= 0; i--) {
       const q = Math.max(0, k - i * 0.035), p = halkaNokta(g, n, a - (1 - q) * 4.2, 0.2 + 0.8 * q);
-      cx.font = i ? yazi : tasYazi;
-      koy("@#*+=-:."[i], p.x, p.y, renk(g.h, 1 - i * 0.1));
+      (i ? koy : iriKoy)("@#*+=-:."[i], p.x, p.y, renk(g.h, 1 - i * 0.1));
     }
-    cx.font = yazi;
   }
 
   function parcaCiz(p) {
     const F = 240, olcu = F / Math.max(30, F - p.z), k = p.t / p.omur, a = p.ice ? Math.min(1, k * 3) : 1 - k * k, b = Math.min(72, p.boy * olcu);
     if (p.kuyruk) {
-      for (let i = 8; i >= 0; i--) { cx.font = yazi; koy("@#*+=-:.."[i], p.x - p.vx * i * 0.022, p.y - p.vy * i * 0.022, renk(p.h, 1 - i * 0.09, 62, a)); }
+      for (let i = 8; i >= 0; i--) { koy("@#*+=-:.."[i], p.x - p.vx * i * 0.022, p.y - p.vy * i * 0.022, renk(p.h, 1 - i * 0.09, 62, a)); }
       return;
     }
     cx.save();
@@ -379,12 +379,11 @@ export function sahne({ bas, soyle }) {
 
   let yazi = "", tasYazi = "";
   function ciz() {
+    cizildi = true;
     const o = devicePixelRatio || 1;
     cx.setTransform(o, 0, 0, o, 0, 0);
     cx.clearRect(0, 0, en, boy);
-    cx.textAlign = "center";
-    cx.textBaseline = "middle";
-    cx.font = yazi;
+    C.fill(""); iriler = [];
     if (titre > 0.3 && !durgun.matches) cx.translate((Math.random() - 0.5) * titre, (Math.random() - 0.5) * titre);
     for (const g of gezegenler.values()) {
       if (g.x < -g.R * 3 || g.x > en + g.R * 3) continue;
@@ -400,11 +399,15 @@ export function sahne({ bas, soyle }) {
         const a = i / 36 * TAU + saat * 0.12;
         koy(i % 3 ? "." : ":", yeniKol.x + Math.cos(a) * yeniKol.R * 0.75, yeniKol.y + Math.sin(a) * yeniKol.R * 0.75, renk(268, 0.3, 25));
       }
-      cx.font = tasYazi;
-      koy("+", yeniKol.x, yeniKol.y, renk(268, 0.7, 40));
-      cx.font = yazi;
+      iriKoy("+", yeniKol.x, yeniKol.y, renk(268, 0.7, 40));
     }
-    for (const p of parcalar) parcaCiz(p);
+    for (const p of parcalar) if (p.kuyruk) parcaCiz(p);
+    cx.font = yazi;
+    izgaraBas(cx, C, R, W, H, hw, hh);
+    cx.textAlign = "center";
+    cx.font = tasYazi;
+    for (const [c, x, y, r] of iriler) { cx.fillStyle = r; cx.fillText(c, x, y); }
+    for (const p of parcalar) if (!p.kuyruk) parcaCiz(p);
   }
 
   function olc() {
@@ -414,6 +417,7 @@ export function sahne({ bas, soyle }) {
       en = kutu.width; boy = kutu.height;
       tuval.width = Math.round(en * o); tuval.height = Math.round(boy * o);
       tuval.style.width = `${en}px`; tuval.style.height = `${boy}px`;
+      cizildi = false;   // a canvas given a new size is empty
     }
     const yer = (alan, nesne) => {
       const r = alan.getBoundingClientRect();
@@ -424,19 +428,29 @@ export function sahne({ bas, soyle }) {
     let R = 60;
     for (const g of gezegenler.values()) R = yer(g.alan, g);
     if (yeniKol.isConnected) yer(yeniKol.firstChild, yeniKol);
-    hh = sinirla(Math.round(R / 4.4) / 2, 5.5, 12); hw = hh * 0.64;
+    hh = sinirla(Math.round(R / 4.4) / 2, 5.5, 12);
     yazi = `500 ${hh}px "DM Mono", ui-monospace, Menlo, monospace`;
     tasYazi = `500 ${Math.round(hh * 1.9)}px "DM Mono", ui-monospace, Menlo, monospace`;
+    cx.font = yazi;
+    hw = cx.measureText("0000000000").width / 10 || hh * 0.6;
+    W = Math.ceil(en / hw); H = Math.ceil(boy / hh);
+    if (C.length !== W * H) { C = new Array(W * H).fill(""); R = new Array(W * H).fill(""); }
   }
 
   const hareketli = () => parcalar.length || kuyruklu > 0 || [...gezegenler.values()].some((g) => g.olay || g.tas || g.dalga || g.karisik > 0 || g.toplam !== g.hedef);
 
   function kare(t) {
     istek = 0;
-    if (!kok.isConnected || document.hidden || !gorunur) { son = 0; return; }
+    const bakan = !document.hidden && gorunur;
+    if (!kok.isConnected || (!bakan && cizildi)) { son = 0; return; }
     const gecen = son ? (t - son) / 1000 : 0.04;   // the first picture is always drawn, also when nothing moves
-    if (durgun.matches) { for (const g of gezegenler.values()) { g.toplam = g.hedef = g.son.total; g.seri = g.son.streak; g.tamam = g.son.done; g.olay = g.tas = null; } ciz(); return; }
-    if (gecen >= (hareketli() ? 0.012 : 0.04)) { son = t; ilerlet(Math.min(0.05, gecen)); ciz(); }   // at rest 25 pictures a second are enough
+    if (durgun.matches || !bakan) {   // no motion wanted, or nobody looks: one picture
+      for (const g of gezegenler.values()) { g.toplam = g.hedef = g.son.total; g.seri = g.son.streak; g.tamam = g.son.done; g.olay = g.tas = null; }
+      ciz();
+      return;
+    }
+    if (imlec.var) ilgi = t;
+    if (gecen >= kareAra(hareketli(), (t - ilgi) / 1000)) { son = t; adimla(Math.min(0.12, gecen), ilerlet); ciz(); }
     istek = requestAnimationFrame(kare);
   }
   function calis() { if (!istek) istek = requestAnimationFrame(kare); }

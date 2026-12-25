@@ -66,7 +66,9 @@ def ac(tarayici, adres):  # noqa: F811
     """Opens a panel whose server always answers with the given state; `sahte` can say more about its answers."""
     betikler = []
 
-    def _ac(w, durum, en=420, azalt=False, sahte=None):
+    def _ac(w, durum, en=420, azalt=False, sahte=None, gizli=False):
+        if gizli:   # a tab in the background still gets one picture
+            betikler.append(tarayici.komut("Page.addScriptToEvaluateOnNewDocument", source="Object.defineProperty(document, 'hidden', { get: () => true })")["identifier"])
         betik = sahte or f"globalThis.fetch = async () => new Response(JSON.stringify({{ state: {json.dumps(durum)} }}), {{ status: 200 }})"
         betikler.append(tarayici.komut("Page.addScriptToEvaluateOnNewDocument", source=betik)["identifier"])
         tarayici.hatalar.clear()
@@ -85,10 +87,10 @@ def hatasiz(t):
 
 @chrome
 @pytest.mark.parametrize("w", DOLU)
-@pytest.mark.parametrize("hal", ("full", "empty", "still"))
+@pytest.mark.parametrize("hal", ("full", "empty", "still", "hidden"))
 def test_every_scene_draws_inside_its_frame(ac, w, hal):
     genis = {"bekleyen": 880, "takvim": 880, "hafiza": 1080}.get(w, 310)
-    t = ac(w, (BOS if hal == "empty" else DOLU)[w], en=342 if hal == "still" else genis, azalt=hal == "still")
+    t = ac(w, (BOS if hal == "empty" else DOLU)[w], en=342 if hal == "still" else genis, azalt=hal == "still", gizli=hal == "hidden")
     t.bekle(f"{BOYALI} > 60", 5)
     assert t.js("document.documentElement.scrollWidth - innerWidth") <= 0
     assert t.js("document.documentElement.scrollHeight - innerHeight") <= (0 if hal != "still" else 40)   # a phone's frame may scroll a little
