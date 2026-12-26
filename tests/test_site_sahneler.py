@@ -313,18 +313,33 @@ def test_the_past_half_year_is_only_looked_at(ac, adres):  # noqa: F811
 @chrome
 @pytest.mark.parametrize("en,boy", ((231, 320), (485, 291), (1711, 320)))
 @pytest.mark.parametrize("w,ad", (("suren", "Devam edenler"), ("antrenman", "Antrenman"), ("kitap", "Kitaplık")))
-def test_the_frame_of_characters_holds_the_name_and_the_panel(ac, w, ad, en, boy):
-    """A line of characters runs along every edge, the name stands in the upper one, and nothing of the panel lies on it."""
+def test_the_name_stands_above_the_panel_and_the_way_to_edit_under_it(ac, w, ad, en, boy):
     t = ac(w, DOLU[w], en=en)
     t.olcu(en, boy)
     time.sleep(0.3)
     assert t.js("document.getElementById('baslik').innerText") == ad
-    assert t.js("""(() => { const R = (e) => e.getBoundingClientRect(), ust = R(document.querySelector('header')), alt = R(document.querySelector('footer')), m = R(document.querySelector('main'));
-      const uc = [...document.querySelectorAll('.cit')].map((c) => [R(c.firstElementChild).left, R(c.lastElementChild).right, R(c).height, c.querySelector('i').scrollWidth >= c.querySelector('i').clientWidth]);
-      const yan = ['::before', '::after'].map((x) => { const c = getComputedStyle(document.querySelector('main'), x); return [c.content.replace(/[^|]/g, '').length * 14 >= m.height, Math.abs(parseFloat(c.height) - m.height) < 1]; });
+    assert t.js("""(() => { const R = (e) => e.getBoundingClientRect(), ust = R(document.getElementById('baslik')), alt = R(document.querySelector('footer'));
       const ic = [...document.querySelectorAll('main button, main input, main .soz, main .ink')].filter((e) => e.offsetHeight).map(R);
-      return [ust.top, Math.round(alt.bottom), uc.every(([a, b, h, dolu]) => a === 0 && Math.abs(b - innerWidth) < 1 && h === 18 && dolu), yan.flat().every(Boolean),
-        ic.every((r) => r.left >= 9 && r.right <= innerWidth - 9 && r.top >= ust.bottom - 1 && r.bottom <= alt.top + 1)]; })()""") == [0, boy, True, True, True]
+      return [ust.top >= 0, ust.left < 8, ust.right <= innerWidth, alt.bottom <= innerHeight, alt.height, ic.every((r) => r.left >= 0 && r.right <= innerWidth && r.top >= ust.bottom - 1 && r.bottom <= alt.top + 1)]; })()""") == [True, True, True, True, 20, True]
+
+
+@chrome
+@pytest.mark.parametrize("yol", ("hafiza/tus/?w=suren", "hafiza/widget/?w=saat"))
+def test_an_open_page_loads_a_newer_version_of_itself(ac, adres, yol):  # noqa: F811
+    """Unless something would be lost by it; and it stays as it is while the site is the same or does not answer."""
+    t = ac("suren", DOLU["suren"])
+    t.ac(f"{adres}{yol}&n={time.monotonic()}#k=deneme")
+    js = t.js("document.querySelector('script[type=module]').src")
+    bu = re.search(r"varlik/([0-9a-f]{10})/", js).group(1)
+    t.js(f"""globalThis.__eski = true; globalThis.__bos = false; globalThis.__yanit = 'varlik/{bu}/'; globalThis.__soran = 0;
+      globalThis.fetch = async (u) => {{ if (u !== location.pathname) return new Response(JSON.stringify({{ state: {json.dumps(DOLU['suren'])} }})); __soran++; if (__yanit === null) throw new Error(); return new Response(__yanit); }};
+      import({json.dumps(js.rsplit('/', 1)[0] + '/tazele.js')}).then((m) => m.tazele(() => globalThis.__bos, 60))""")
+    for yanit, bos_ in (("__yanit", "true"), ("null", "true"), ("'<p>bakım</p>'", "true"), ("'varlik/0123456789/js/tus.js'", "false")):
+        t.js(f"__yanit = {yanit}; __bos = {bos_}; __soran = 0")
+        t.bekle("__soran > 2", 3)
+        assert t.js("globalThis.__eski") is True
+    t.js("__bos = true")
+    t.bekle("!globalThis.__eski", 4)
 
 
 @chrome

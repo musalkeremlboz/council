@@ -7,31 +7,26 @@
 }
 /* The two schemes must match the embedding page's for the frame to stay see-through. */
 :root { color-scheme: light dark; --cizgi: #8a5fb8; --guclu: #5b3391; --soz: #5f5b66; --ters: #fff;
-  --yesil: #2f855a; --mavi: #2b6cb0; --sari: #b7791f; --kirmizi: #c53030; --cit: #a98bc9; }
+  --yesil: #2f855a; --mavi: #2b6cb0; --sari: #b7791f; --kirmizi: #c53030; }
 @media (prefers-color-scheme: dark) { :root { --cizgi: #a688d4; --guclu: #dccbf5; --soz: #b9b4c2; --ters: #1d1a22;
-  --yesil: #68d391; --mavi: #63b3ed; --sari: #ecc94b; --kirmizi: #fc8181; --cit: #7f62a8; } }
+  --yesil: #68d391; --mavi: #63b3ed; --sari: #ecc94b; --kirmizi: #fc8181; } }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: transparent; }
 /* The frame's height is the page owner's: the buttons grow into it, up to a point, and what is left goes around them. */
 body { display: flex; flex-direction: column; min-height: 100vh; }
 html { scrollbar-width: none; }
 ::-webkit-scrollbar { display: none; }
-body { color: var(--cizgi); font: 500 14px/1.4 "DM Mono", ui-monospace, Menlo, monospace; font-variant-ligatures: none; }
-main { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; justify-content: center; gap: 8px; padding: 2px 17px; min-height: 0; }
-/* The outermost thing of a panel is a frame of characters. Its upper line carries the name, the lower one what was done and the
-   way to edit; the lines are as long as they need to be and are cut where the panel ends. */
-.cit { flex: none; display: flex; align-items: flex-end; min-height: 18px; color: var(--cit); font-size: 13px; line-height: 18px; white-space: pre; }
-.cit > span { flex: none; } .cit > i { flex: 1 1 0; min-width: 0; overflow: hidden; font-style: normal; }
-.cit > i::before { content: "----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------"; }
-body:not(.kucuk) main::before, body:not(.kucuk) main::after { content: "|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A"; position: absolute; top: 0; bottom: 0; left: 0; width: 1ch; overflow: hidden; color: var(--cit); font-size: 13px; line-height: 14px; white-space: pre; pointer-events: none; }
-body:not(.kucuk) main::after { left: auto; right: 0; }
-#baslik { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--guclu); font-size: 15px; text-decoration: none; }
+body { color: var(--cizgi); padding: 2px 4px; font: 500 14px/1.4 "DM Mono", ui-monospace, Menlo, monospace; font-variant-ligatures: none; }
+main { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; justify-content: center; gap: 8px; min-height: 0; }
+/* A panel has no frame: its name stands above it, what was done and the way to edit under it. */
+header, footer { flex: none; display: flex; align-items: flex-end; gap: 12px; min-height: 20px; line-height: 18px; } header { margin-bottom: 5px; }
+#baslik { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--guclu); font-size: 16px; line-height: 20px; white-space: nowrap; text-decoration: none; }
 #baslik[href]:hover { text-decoration: underline; text-underline-offset: 3px; }
-#duzenle { flex: none; min-height: 18px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--guclu); font-size: 13px; line-height: 18px; }
-#duzenle::before { content: "[ "; color: var(--cit); } #duzenle::after { content: " ]"; color: var(--cit); }
+#duzenle { flex: none; margin-left: auto; min-height: 18px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--guclu); font-size: 13px; line-height: 18px; }
+#duzenle::before { content: "[ "; } #duzenle::after { content: " ]"; } #duzenle::before, #duzenle::after { color: var(--cizgi); }
 #duzenle:hover:enabled, #duzenle:active:enabled { background: none; color: var(--guclu); text-decoration: underline; text-underline-offset: 3px; }
-#duzenle:hover:enabled::before, #duzenle:hover:enabled::after { color: var(--cit); }
-body.kucuk .cit > :not(#haber) { display: none; } body.kucuk header { display: none; }
+#duzenle:hover:enabled::before, #duzenle:hover:enabled::after { color: var(--cizgi); }
+body.kucuk header { display: none; }
 main > button, main > .kutu, main > .uc, main > .dort, main > .sira, main > .ikili { flex: 1 1 auto; max-height: 60px; }
 main > button.ana { max-height: 76px; }
 .sira { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -75,10 +70,10 @@ pre { margin: 0; font: inherit; white-space: pre; overflow: hidden; text-align: 
 pre.buyuk { color: var(--guclu); line-height: 1.05; font-size: clamp(8px, 3vw, 16px); }
 .baslik { color: var(--guclu); text-align: center; overflow-wrap: anywhere; }
 .soz { color: var(--soz); text-align: center; overflow-wrap: anywhere; }
-#haber { flex: 0 1 auto; min-width: 0; margin: 0; padding: 0 1ch; color: var(--soz); overflow: hidden; text-overflow: ellipsis; }
+#haber { flex: 0 1 auto; min-width: 0; margin: 0; color: var(--soz); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #haber:empty { display: none; }
 #haber.hata { color: var(--kirmizi); white-space: normal; font-size: 12px; line-height: 15px; }   /* what went wrong is told in full; the way to edit makes room for it */
-@media (max-width: 459px) { .cit:has(> .hata:not(:empty)) > button { display: none; } }
+@media (max-width: 459px) { footer:has(> .hata:not(:empty)) > button { display: none; } }
 body.kucuk { padding: 2px; font-size: 12px; }
 body.kucuk main, body.kucuk .sira, body.kucuk .uc, body.kucuk .dort { gap: 4px; }
 body.kucuk .ek { display: none; }

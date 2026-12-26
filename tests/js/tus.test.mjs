@@ -145,7 +145,7 @@ test("a grid is written with one stroke for each ink of a row", () => {
 
 import { baslik } from "../../site/tus/tus.js";
 
-test("the frame carries the panel's name, and leads only to a page of Notion", () => {
+test("the panel's name leads only to a page of Notion", () => {
   assert.deepEqual(baslik("?w=su"), { yazi: "Su", sayfa: null });
   assert.equal(baslik("?w=aliskanlik&gorunum=gecmis").yazi, "Geçmiş");
   assert.equal(baslik("?w=market&sayfa=0123456789abcdef0123456789abcdef").sayfa, "0123456789abcdef0123456789abcdef");

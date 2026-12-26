@@ -1,5 +1,6 @@
 // ASCII widgets for a Notion page (an embed). ?w=saat | gezegen | ay | yil | geri-sayim&tarih=YYYY-AA-GG&ad=... | telefon&tarih=...&ad=...
-// Everything is worked out in the visitor's browser: nothing is sent, nothing is stored.
+// Everything is worked out in the visitor's browser: nothing is sent, nothing is stored. Now and then the page asks
+// whether there is a newer version of itself (tazele.js).
 const GUN = 86400000;
 const iki = (x) => String(x).padStart(2, "0");
 const gunBasi = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -212,6 +213,7 @@ function baslat(kutu) {
   addEventListener("resize", sigdir);
   koyu.addEventListener("change", sigdir);
   document.fonts.ready.then(sigdir);
+  import("./tazele.js").then((m) => m.tazele());
   sigdir();
   setInterval(() => {
     if (document.hidden) return;

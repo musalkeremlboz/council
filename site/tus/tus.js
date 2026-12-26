@@ -1,8 +1,10 @@
 // Button panels for a Notion page (an embed): ?w= one of PANELLER. Each has a scene of its own (SAHNELER), drawn behind its
 // buttons; &gorunum=tus shows su, uyku, oyun and kitap as plain buttons, &boy=kucuk those in a compact form.
 // The panel key comes from the part of the address after "#", goes out in one request header and is never shown.
-// Every number, date and time on screen comes from the server's answer. The panel's name stands in its frame; &sayfa=<id of a
+// Every number, date and time on screen comes from the server's answer. The panel's name stands above it; &sayfa=<id of a
 // Notion page> makes it a link there.
+import { tazele } from "./tazele.js";
+
 const PANELLER = { su: "water", uyku: "sleep", oyun: "game", kitap: "book", aliskanlik: "habit", bekleyen: "wait", suren: "doing",
   tarihler: "dates", takvim: "month", kisiler: "people", butce: "budget", odeme: "pay", market: "market", antrenman: "train",
   planlar: "plans", saglik: "health", hafiza: "memory", izle: "watch", podcast: "podcast" };
@@ -14,7 +16,7 @@ const BASLIK = { water: "Su", sleep: "Uyku", game: "Oyunlar", book: "Kitaplık",
 
 export const panelAdi = (arama) => PANELLER[new URLSearchParams(arama).get("w")] || null;
 
-/** What stands in the frame: the panel's name, and the Notion page it leads to, if the address says one. */
+/** What stands above the panel: its name, and the Notion page it leads to, if the address says one. */
 export function baslik(arama) {
   const a = new URLSearchParams(arama), ad = panelAdi(arama), sayfa = (a.get("sayfa") || "").replaceAll("-", "");
   return { yazi: ad === "habit" && a.get("gorunum") === "gecmis" ? "Geçmiş" : BASLIK[ad] || "", sayfa: /^[0-9a-f]{32}$/.test(sayfa) ? sayfa : null };
@@ -294,6 +296,7 @@ function baslat(ana) {
 
   ciz();
   addEventListener("hashchange", () => location.reload());   // Notion may add the key to a frame that is already open
+  tazele(() => !mesgul && !duzen && ![...ana.querySelectorAll("input")].some((i) => i.value || i === document.activeElement));
   if (!ad || !k) return;
   if (dosya) import(dosya).then((m) => { yol = m; if (durum) ciz(); }).catch(() => soyle("Çizim yüklenemedi. Sayfayı yenile.", true));
   yenile();
