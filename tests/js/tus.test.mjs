@@ -120,3 +120,35 @@ test("a scene nobody touches is drawn less often, and time still passes whole", 
   adimla(0.12, (dt) => { t += dt; n++; assert.ok(dt <= 0.034); });
   assert.ok(Math.abs(t - 0.12) < 1e-9 && n === 4);
 });
+
+import { duzenlenir, tarihOku, tarihYaz, tutarOku } from "../../site/tus/duzenle.js";
+
+test("a day is read the ways it is typed", () => {
+  const bugun = "2026-12-26";
+  for (const y of ["16.01.2027", "16.1.27", "16/1/2027", "16-01-2027", "16 ocak 2027", "16 Oca", "16.1", " 16 1 "]) assert.equal(tarihOku(y, bugun), "2027-01-16", y);
+  assert.equal(tarihOku("26.12", bugun), "2026-12-26");
+  assert.equal(tarihOku("25.12", bugun), "2027-12-25");
+  assert.equal(tarihOku("29.2", bugun), "2028-02-29");
+  assert.equal(tarihOku("3 ağustos", bugun), "2027-08-03");
+  assert.equal(tarihOku("5 ŞUBAT", bugun), "2027-02-05");
+  for (const y of ["", "31.02.2027", "0.1.2027", "12.13", "yarın", "2027-01-16", "16", "16.01.20277", "5 xyz"]) assert.equal(tarihOku(y, bugun), null, y);
+});
+
+test("a birthday may have no year, and two digits are a year gone by", () => {
+  assert.equal(tarihOku("29.2", "2026-12-26", true), "1904-02-29");
+  assert.equal(tarihOku("3.4.99", "2026-12-26", true), "1999-04-03");
+  assert.equal(tarihOku("3.4.05", "2026-12-26", true), "2005-04-03");
+  assert.equal(tarihYaz("1904-02-29"), "29.02");
+  assert.equal(tarihYaz("1999-04-03"), "03.04.1999");
+  assert.equal(tarihYaz(""), "");
+});
+
+test("an amount as it is written here", () => {
+  for (const [y, n] of [["450", 450], ["1.250,50", 1250.5], ["1.250", 1250], ["12.345.678", 12345678], ["12,5", 12.5], ["12.5", 12.5]]) assert.equal(tutarOku(y), n, y);
+  for (const y of ["", "-5", "1,2,3", "on", "1.25.0"]) assert.equal(tutarOku(y), null, y);
+});
+
+test("only the panels of the owner's own rows can be edited", () => {
+  assert.ok(["habit", "wait", "doing", "dates", "pay", "people", "market"].every(duzenlenir));
+  assert.ok(["memory", "month", "budget", "constructor"].every((x) => !duzenlenir(x)));
+});

@@ -5,6 +5,7 @@
 const PANELLER = { su: "water", uyku: "sleep", oyun: "game", kitap: "book", aliskanlik: "habit", bekleyen: "wait", suren: "doing",
   tarihler: "dates", takvim: "month", kisiler: "people", butce: "budget", odeme: "pay", market: "market", antrenman: "train",
   planlar: "plans", saglik: "health", hafiza: "memory", izle: "watch", podcast: "podcast" };
+const SIK = ["habit", "wait", "doing", "dates", "budget", "pay", "train", "health"];   // COUNCIL's own records: a look costs no time
 const TURLER = { water: "Su", tea: "Çay", coffee: "Kahve" };
 
 export const panelAdi = (arama) => PANELLER[new URLSearchParams(arama).get("w")] || null;
@@ -66,6 +67,9 @@ function baslat(ana) {
   const taslak = {}, bekleyen = {};   // what is typed; request ids of presses whose answer never came
   const dosya = sahneDosyasi(location.search);
   let yol = null, sahne = null;   // the panel's own drawing, brought in only for it
+  const kalem = document.getElementById("duzenle");
+  const eskiler = new URLSearchParams(location.search).get("gorunum") === "gecmis";   // the past half year: only to look at
+  let duzen = null, duzenle = null;   // the open form for its rows (duzenle.js), and the file that makes one
   let durum = null, gec = false, alindi = 0, mesgul = false, bagli = true, secilen = "", tur = "water", sira = 0;
   document.body.classList.toggle("kucuk", new URLSearchParams(location.search).get("boy") === "kucuk");
 
@@ -122,7 +126,7 @@ function baslat(ana) {
   const al = (yeni) => { durum = yeni; alindi = Date.now(); };
   const kopuk = (kod, c) => kod === 401 || (kod === 404 && c.code === "off");
 
-  async function yenile(sozKalsin = false) {
+  async function yenile(sozKalsin = false, kacinci = 0) {
     if (mesgul || !bagli) return;
     const no = ++sira;
     try {
@@ -130,6 +134,7 @@ function baslat(ana) {
       if (no !== sira) return;   // a press was made meanwhile: its answer is newer
       if (kod === 200) { al(c.state); if (!sozKalsin && haber.classList.contains("hata")) soyle(""); }
       else { bagli = !kopuk(kod, c); soyle(c.error || "Bir şey ters gitti.", true); }
+      if (c.soon && kacinci < 6) setTimeout(() => { if (!document.hidden) yenile(true, kacinci + 1); }, 1500);   // the owner's list is being read just now
     } catch {
       if (no === sira) soyle("Sunucuya ulaşılamıyor.", true);
     }
@@ -239,11 +244,25 @@ function baslat(ana) {
 
   function sahneCiz() {
     if (!yol) return [el("pre", "", "[ .. ]")];
-    if (yol.gecmis && new URLSearchParams(location.search).get("gorunum") === "gecmis") return [yol.gecmis(durum)];
+    if (yol.gecmis && eskiler) return [yol.gecmis(durum)];
     sahne ||= yol.sahne({ bas, soyle });
+    if (duzen) { duzen.ver(durum); return [duzen.kok]; }
     sahne.ver(durum);
     return [sahne.kok];
   }
+
+  async function kalemle() {
+    if (duzen) duzen = null;
+    else {
+      try { duzenle ||= (await import("./duzenle.js")).duzenle; } catch { return soyle("Yüklenemedi. Sayfayı yenile.", true); }
+      const kok = sahne?.kok, renkli = kok && (kok.matches("[style*='--ton']") ? kok : kok.querySelector("[style*='--ton']"));
+      duzen = duzenle({ ad, ton: renkli?.style.getPropertyValue("--ton"), bas, soyle, kapat: kalemle });
+    }
+    soyle("");
+    ciz();
+    if (!duzen) kalem.focus({ preventScroll: true });
+  }
+  kalem.addEventListener("click", () => { if (!mesgul) kalemle(); });
 
   function ciz() {
     const odak = document.activeElement?.dataset?.k;
@@ -255,6 +274,8 @@ function baslat(ana) {
     parca = parca.filter(Boolean);
     if (parca.length !== ana.childNodes.length || parca.some((p, i) => p !== ana.childNodes[i])) ana.replaceChildren(...parca);
     if (mesgul) for (const e of ana.querySelectorAll("button")) e.disabled = true;
+    kalem.hidden = !(dosya && yol && bagli && durum?.edit) || eskiler;
+    kalem.textContent = duzen ? "kapat" : "düzenle";
     if (odak) ana.querySelector(`[data-k="${CSS.escape(odak)}"]`)?.focus({ preventScroll: true });
   }
 
@@ -267,7 +288,7 @@ function baslat(ana) {
   document.fonts.ready.then(ciz);
   addEventListener("resize", ciz);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) yenile(); });
-  setInterval(() => { if (!document.hidden) yenile(); }, 60000);
+  setInterval(() => { if (!document.hidden) yenile(); }, SIK.includes(ad) ? 20000 : 60000);
   setInterval(() => {   // only the running clock moves between two answers
     const s = ana.querySelector(".sayac");
     if (s && durum?.running && !document.hidden) s.textContent = rakamlar(sayac(durum.running.seconds + (Date.now() - alindi) / 1000));

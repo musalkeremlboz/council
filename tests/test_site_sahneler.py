@@ -238,3 +238,119 @@ def test_a_button_opens_the_training_of_the_day(ac, en):
     assert t.js("document.querySelector('.antrdetay').offsetHeight") == 0
     assert t.js(f"{gunu}.map((b) => b.disabled)") == [True, False, False, True, True, True, True]
     assert hatasiz(t) == []
+
+
+# ---------------------------------------------------------------- the frame and the edit form
+
+@chrome
+@pytest.mark.parametrize("en,boy", ((231, 320), (485, 291), (1228, 320)))
+@pytest.mark.parametrize("w", ("suren", "antrenman", "kitap"))
+def test_the_drawn_frame_is_the_outermost_line(ac, w, en, boy):
+    """The frame runs along the edge, in the colours of the page's theme, and nothing of the panel lies on it."""
+    t = ac(w, DOLU[w], en=en)
+    t.olcu(en, boy)
+    time.sleep(0.3)
+    for tema in ("dark", "light"):
+        t.komut("Emulation.setEmulatedMedia", features=[{"name": "prefers-color-scheme", "value": tema}])
+        kaynak, yer = t.js("(() => { const c = getComputedStyle(document.body, '::before'); return [c.borderImageSource, [c.position, c.top, c.left, c.width, c.height, c.pointerEvents]]; })()")
+        assert f"cerceve-{'koyu' if tema == 'dark' else 'acik'}.svg" in kaynak and yer == ["fixed", "0px", "0px", f"{en - 64}px", f"{boy - 64}px", "none"], (kaynak, yer)
+        t.js(f"globalThis.__c = new Image(); __c.src = {json.dumps(kaynak[5:-2])}")
+        t.bekle("__c.complete && __c.naturalWidth === 34")
+    assert t.js("""(() => { const P = [document.querySelector('.alt'), ...document.querySelectorAll('main, main button, main input')].filter((e) => e.offsetHeight).map((e) => e.getBoundingClientRect());
+      return P.every((r) => r.left >= 11 && r.right <= innerWidth - 11 && r.top >= 11 && r.bottom <= innerHeight - 11); })()""")
+
+
+LISTE = {**DOLU["suren"], "undo": False, "edit": [
+    {"id": "t0", "name": "Balkon bahçesi", "next": "Toprak al", "date": ""}, {"id": "t1", "name": "Fotoğraf arşivi", "next": "", "date": "2026-03-20"}]}
+SUNUCU = """globalThis.__gelen = []; let S = %s; globalThis.fetch = async (u, o) => { const yanit = (c, status = 200) => new Response(JSON.stringify(c), { status });
+  if (o?.method !== "POST") return yanit({ state: S });
+  const { id, action, ...b } = JSON.parse(o.body); __gelen.push([action, b]);
+  if (b.name === "Olmaz") return yanit({ error: "Bu görev zaten açık.", state: S }, 409);
+  const edit = S.edit.map((x) => ({ ...x }));
+  if (action === "edit") Object.assign(edit.find((x) => x.id === b.item), { ...b, item: undefined });
+  if (action === "remove") edit.splice(edit.findIndex((x) => x.id === b.item), 1);
+  if (action === "add") edit.push({ id: "yeni", next: "", date: "", ...b });
+  S = { ...S, edit, tasks: edit.map((x) => ({ id: x.id, name: x.name, next: x.next, area: "", days: null })), undo: true };
+  return yanit({ state: S, note: "Tamam." }); }""" % json.dumps(LISTE)
+SATIR = "[...document.querySelectorAll('.duzliste button')]"
+KUTU = "[...document.querySelectorAll('.duzform input')]"
+
+
+def bas(t, yazi):
+    t.js(f"[...document.querySelectorAll('button')].find((b) => b.offsetHeight && b.textContent === {json.dumps(yazi)}).click()")
+
+
+@chrome
+def test_rows_are_changed_added_and_taken_out_in_the_panel(ac):
+    t = ac("suren", None, sahte=SUNUCU)
+    bas(t, "düzenle")
+    t.bekle(f"{SATIR}.length === 2")
+    assert t.js(f"{SATIR}.map((b) => b.innerText.replace(/\\n/g, ' '))") == ["Balkon bahçesi", "Fotoğraf arşivi 20.03.2026"]
+    t.js(f"{SATIR}[0].click()")
+    assert t.js(f"{KUTU}.map((i) => i.value)") == ["Balkon bahçesi", "Toprak al", ""] and t.js(f"document.activeElement === {KUTU}[0]")
+    t.js(f"{KUTU}[2].value = '30 şubat'")
+    bas(t, "Kaydet")
+    assert "16.01.2027" in t.js("document.getElementById('haber').textContent") and t.js("__gelen.length") == 0
+    t.js(f"{KUTU}[2].value = '3.4.2026'; {KUTU}[0].value = 'Teras bahçesi'; {KUTU}[0].dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Enter', bubbles: true }}))")
+    t.bekle(f"{SATIR}.length === 2")
+    assert t.js("__gelen") == [["edit", {"item": "t0", "name": "Teras bahçesi", "date": "2026-04-03"}]]   # only what was changed is sent
+    bas(t, "yeni ekle")
+    t.js(f"{KUTU}[0].value = 'Olmaz'")
+    bas(t, "Ekle")
+    t.bekle("document.getElementById('haber').classList.contains('hata')")
+    assert t.js(f"{KUTU}[0].value") == "Olmaz"   # turned down: what was typed is still there
+    t.js(f"{KUTU}[0].value = 'Piyano'")
+    t.bekle("![...document.querySelectorAll('.duzen button')].some((b) => b.disabled)")
+    bas(t, "Ekle")
+    t.bekle(f"{SATIR}.length === 3")
+    t.js(f"{SATIR}[1].click()")
+    bas(t, "Sil")
+    t.bekle(f"{SATIR}.length === 2")
+    assert t.js("__gelen.at(-1)") == ["remove", {"item": "t1"}]
+    bas(t, "kapat")
+    t.bekle("[...document.querySelectorAll('.gemi .yazi')].map((e) => e.innerText).join().includes('Piyano')")
+    t.bekle(f"{BOYALI} > 60", 5)   # the picture is back
+    assert hatasiz(t) == []
+
+
+@chrome
+def test_an_open_form_is_left_as_typed_and_escape_leads_out(ac):
+    t = ac("suren", None, sahte=SUNUCU)
+    bas(t, "düzenle")
+    t.bekle(f"{SATIR}.length === 2")
+    t.js(f"{SATIR}[1].click(); {KUTU}[1].value = 'yarım kal'")
+    t.js("document.dispatchEvent(new Event('visibilitychange'))")   # the panel asks the server again
+    time.sleep(0.4)
+    assert t.js(f"{KUTU}[1].value") == "yarım kal"
+    esc = "document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))"
+    t.js(esc)
+    assert t.js(f"{SATIR}.length") == 2
+    t.js(f"{SATIR}[0].focus(); {esc}")
+    t.bekle("!document.querySelector('.duzen') && document.activeElement.id === 'duzenle'")
+    assert t.js("__gelen.length") == 0 and hatasiz(t) == []
+
+
+@chrome
+def test_a_row_written_in_the_list_is_soon_in_the_panel(ac):
+    """The server says that the owner's list is being read: the panel asks again by itself."""
+    eski, yeni = json.dumps(DOLU["suren"]), json.dumps({**DOLU["suren"], "tasks": isler("Piyano")})
+    t = ac("suren", None, sahte=f"""let kac = 0; globalThis.fetch = async () => new Response(JSON.stringify(
+      ++kac < 3 ? {{ state: {eski}, soon: true }} : {{ state: {yeni} }}), {{ status: 200 }}); globalThis.__kac = () => kac;""")
+    t.bekle("[...document.querySelectorAll('.gemi .yazi')].map((e) => e.innerText).join().includes('Piyano')", 6)
+    time.sleep(1.8)
+    assert t.js("__kac()") == 3   # and then no more
+
+
+@chrome
+@pytest.mark.parametrize("w", ("takvim", "hafiza", "antrenman", "kitap"))
+def test_a_panel_without_rows_to_edit_has_no_edit_button(ac, w):
+    assert ac(w, DOLU[w]).js("document.getElementById('duzenle').offsetHeight") == 0
+
+
+@chrome
+def test_the_past_half_year_is_only_looked_at(ac, adres):  # noqa: F811
+    t = ac("suren", {**LISTE, "today": g(0), "weekday": 2, "goal": 60, "habits": [{"id": "h", "name": "Yürüyüş", "total": 1, "streak": 1, "best": 1, "days": [g(0)]}]})
+    assert t.js("document.getElementById('duzenle').offsetHeight") > 0
+    t.ac(f"{adres}hafiza/tus/?w=aliskanlik&gorunum=gecmis&n={time.monotonic()}#k=deneme")
+    t.bekle("!!document.querySelector('.takvim .dolu')")
+    assert t.js("document.getElementById('duzenle').offsetHeight") == 0
