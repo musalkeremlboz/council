@@ -173,7 +173,7 @@ canvas.piksel { position: absolute; image-rendering: pixelated; pointer-events: 
 .sahne .hafta button { min-height: 25px; margin: 0; padding: 0; font-size: 17px; background: transparent; box-shadow: none; color: var(--soz); }
 .sahne .hafta button.bugun { box-shadow: inset 0 0 0 2px var(--hat); color: var(--ink); }
 .sahne .hafta button.dolu, .sahne .hafta button.dolu:hover:enabled { background: var(--hat); color: var(--ters); opacity: 1; }
-.sahne .hafta button.bakilan { box-shadow: inset 0 0 0 2px var(--ink); color: var(--ink); } .sahne .hafta button.dolu.bakilan { color: var(--ters); }
+.sahne .hafta button.bakilan { box-shadow: inset 0 0 0 2px var(--ink); color: var(--ink); } .sahne .hafta button.dolu.bakilan, .sahne .hafta button.bakilan:hover:enabled { color: var(--ters); }
 /* The day of training, open beside the knight; without him where the panel is narrow. */
 .antren.acik > .kose, .antren.acik > .psayi { display: none; }
 .antrdetay { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; margin-left: calc(min(220px, 36%) + 14px); padding-top: 2px; }

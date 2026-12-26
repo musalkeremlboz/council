@@ -229,6 +229,10 @@ def test_a_button_opens_the_training_of_the_day(ac, en):
     t.js(f"{gunu}[5].click()")   # with the day open a day is looked at, not ticked: also one that has not come
     assert t.js("document.querySelector('.antrdetay').innerText.split('\\n').filter(Boolean)") == ["Yürüyüş", "Cumartesi · 30 dk", "Düz bantta"]
     t.js(f"{gunu}[1].click()")
+    x, y = t.js(f"(() => {{ const r = {gunu}[1].getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }})()")
+    t.komut("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)   # the mouse is still on the day it pressed: its letter can be read
+    renk = t.js(f"(() => {{ const c = getComputedStyle({gunu}[1]); return [{gunu}[1].matches(':hover'), c.color, c.backgroundColor, getComputedStyle({gunu}[0]).color]; }})()")
+    assert renk[0] and renk[1] == t.js("(() => { const e = document.createElement('i'); e.style.color = 'var(--ters)'; document.querySelector('.hafta').append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()"), renk
     assert t.js("yazilan.length") == 0
     t.js(f"{dugmesi}.click()")
     assert t.js("document.querySelector('.antrdetay').offsetHeight") == 0
