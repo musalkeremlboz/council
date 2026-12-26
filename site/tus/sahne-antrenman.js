@@ -1,8 +1,6 @@
-// Training: a knight in the yard that does the day's work: lifts, walks uphill, or sits and breathes. "Bugün yaptım" is the
-// last big one. "Antrenmanı gör" opens the day beside the knight: every exercise with its sets, and the week's days turn pages.
-import { GUNLER, TAU, dokular, dugme, el, kapat, karma, sinirla, yakla, yumusak } from "./sahne-kit.js";
-import { PAL, alev, bulutSeridi, gokyuzu, isikli, piksel, sayac, sicaklik, tugla, ustu } from "./piksel.js";
-
+// Training: a figure that does the day's work: lifts, walks uphill, or sits and breathes. "Bugün yaptım" is its last big one.
+// "Antrenmanı gör" opens the day beside it: every exercise with its sets, and the week's days turn pages.
+import { GUNLER, RAMPA, TAU, dugme, el, kapat, sinirla, tuval, yakla, yumusak } from "./sahne-kit.js";
 
 const tur = (g) => (/dinlen|rest/i.test(`${g.name} ${g.program}`) || !g.name ? "dinlen" : /yürü|koş|walk|run|bisiklet/i.test(`${g.name} ${g.program}`) ? "yuru" : "kaldir");
 /** What the day is called: of two programs that take turns, the one whose turn it is. */
@@ -15,19 +13,22 @@ const kol = (ax, ay, bx, by, l1, l2, yon) => {   // where the joint between two 
 };
 
 export function sahne({ bas }) {
-  const kok = el("div", "sahne antren"), ad = el("div", "ink iri tek"), alt = el("div", "soz tek kucukyazi"), yazi = el("div", "", ad, alt), yap = dugme("", "Bugün yaptım"), geri = dugme("cip", "geri al"), kose = el("div", "kose", geri), sayi = sayac();
+  const kok = el("div", "sahne antren"), ad = el("div", "ink iri tek"), alt = el("div", "soz tek kucukyazi"), yazi = el("div", "", ad, alt), yap = dugme("", "Bugün yaptım"), geri = dugme("cip", "geri al"), kose = el("div", "kose", geri);
   const gor = dugme("", "Antrenmanı gör"), dbas = el("div", "ink iri tek"), dalt = el("div", "soz kucukyazi"), liste = el("div", "hareketler"), detay = el("div", "antrdetay", el("div", "antrbas", dbas, dalt), liste);
-  kok.style.setProperty("--ton", 8);
+  kok.style.setProperty("--ton", 16);
   yazi.style.textAlign = "center";
   let d = null, faz = 0, hiz = 1, guc = 0, gosterilen = 0, acik = false;
   const gunler = GUNLER.map((g, i) => { const b = dugme("", g[0]); b.addEventListener("click", () => { if (acik) goster(i); else if (i <= d.weekday && !d.week[i].done && d.week[i].name) isaretle(b, d.weekday - i); }); b.addEventListener("pointerenter", () => { if (!acik) goster(i); }); b.addEventListener("pointerleave", () => { if (!acik) goster(d.weekday); }); return b; });
+  const hafta = el("div", "hafta", ...gunler);
   yap.addEventListener("click", () => isaretle(yap, 0));
-  geri.addEventListener("click", () => k.vur(() => bas(geri, "undo")));
+  geri.addEventListener("click", () => k.vur(() => bas(geri, "undo"), { h: 16 }));
   gor.addEventListener("click", () => ac(!acik));
   detay.hidden = true;
   const devam = () => liste.classList.toggle("devam", liste.scrollHeight - liste.clientHeight - liste.scrollTop > 4);   // more below the edge
   liste.addEventListener("scroll", devam);
-  kok.append(sayi.kutu, kose, detay, yazi, el("div", "hafta", ...gunler), el("div", "dizi", gor, yap));
+  kok.append(kose, detay, yazi, hafta, el("div", "dizi", gor, yap));
+  for (const e of [detay, yazi]) e.dataset.delik = 0;
+  for (const e of [yap, gor, geri, ...gunler]) e.dataset.delik = 1;
   function goster(i) {
     if (!d) return;
     gosterilen = i;
@@ -48,8 +49,9 @@ export function sahne({ bas }) {
     gor.textContent = acik ? "Kapat" : "Antrenmanı gör"; gor.setAttribute("aria-expanded", String(acik));
     gunleriAyarla(); goster(d.weekday); k.yenile();
   }
-  const isaretle = (b, ago) => k.vur(() => bas(b, "done", ago ? { ago } : {}), { bekle: 620, oldu: () => { ac(false); guc = 1; const z = zemin(); k.dalga(k.W / 2, z, { guc: 1.1, basik: 0.2 }); k.patlat(k.W / 2, z - 4, { kac: 80, guc: 0.7, r: PAL.tahta, yukari: 90, ag: 230 }); k.sars(9); } });
-  const zemin = () => Math.round(k.H * 0.86);
+  const isaretle = (b, ago) => k.vur(() => bas(b, "done", ago ? { ago } : {}), { h: 16, bekle: 620, oldu: () => { ac(false); guc = 1; const z = zemin(); k.dalga(k.en / 2, z, { h: 28, guc: 1.3, basik: 0.22 }); k.patlat(k.en / 2, z - 10, { kac: 80, guc: 0.9, h: 20, yukari: 220, ag: 520 }); k.sars(13); } });
+  const zemin = () => (acik ? hafta : yazi).offsetTop - 14;
+  const sahnesi = () => (acik ? Math.min(220, k.en * 0.36) : k.en);   // how wide the figure's place is
 
   /** The figure as bones [x0, y0, x1, y1, radius, ink] in heights of a person, feet at 0, up is positive. */
   function kemikler() {
@@ -80,44 +82,38 @@ export function sahne({ bas }) {
     }
     return K;
   }
-  const k = piksel(kok, {
-    yer: () => { const y = ustu(kok, acik ? kok.querySelector(".hafta") : yazi)(); return acik ? { ...y, en: Math.min(220, kok.clientWidth * 0.36) } : y; }, fps: 15,
+  const k = tuval(kok, {
+    hucre: 6.4, fps: 30,
     hareketli: () => guc > 0.05,
     dur() { faz = 0.6; },
     adim(dt) {
-      guc = Math.max(0, guc - dt * 0.6); hiz = yakla(hiz, 1 + (k.sarj ? 2.2 : 0) + guc * 2.4, 5, dt); faz += dt * hiz;
-      if (d && (k.sarj || guc > 0.2) && Math.random() < dt * 24) k.parca({ x: k.W / 2 + (Math.random() - 0.5) * 16, y: k.H * 0.34, vx: (Math.random() - 0.5) * 80, vy: -30 - Math.random() * 30, ag: 210, omur: 0.8, r: PAL.su, v: 0.9 });
+      guc = Math.max(0, guc - dt * 0.6);
+      hiz = yakla(hiz, 1 + (k.sarj ? 2.2 : 0) + guc * 2.4, 5, dt);
+      faz += dt * hiz;
+      if (d && (k.sarj || guc > 0.2) && Math.random() < dt * 24) k.parca({ x: sahnesi() / 2 + (Math.random() - 0.5) * 40, y: zemin() - 110, vx: (Math.random() - 0.5) * 160, vy: -60 - Math.random() * 60, ag: 420, omur: 0.8, boy: 8, g: "'", h: 200 });
     },
-    ciz(p, t) {
+    ciz() {
       if (!d) return;
-      const { W, H } = k, yer = zemin(), q = Math.floor(t * 6) % 3, sur = Math.round(H * 0.3), G = k.acik() ? PAL.aksam : PAL.gece, M = [[Math.round(W * 0.13), Math.round(H * 0.46)], [Math.round(W * 0.87), Math.round(H * 0.46)]], bulut = k.sakla("bulut", () => bulutSeridi(W, sur + 8, 0.5, 3));
-      k.arka(`avlu ${q}`, (a) => {
-        gokyuzu(a, sur + 8, 0, { r: G, ay: [W * 0.7, H * 0.13, 6], bulut });
-        const I = M.map((m) => [m[0], m[1] - 6, 0.85 + q * 0.07, 420]), amb = k.acik() ? 0.8 : 0.44;
-        for (let y = sur; y < H; y++) for (let x = 0; x < W; x++) { if (y < sur + 5 && Math.floor(x / 7) % 2) continue; const s = sicaklik(I, x, y); if (y < yer) isikli(a, x, y, tugla(x, y) + (y < sur + 6 ? 0.16 : 0), amb, s); else isikli(a, x, y, 0.4 + 0.2 * dokular(x * 0.12, y * 0.4, 5) + (karma(x, y, 6) > 0.96 ? 0.2 : 0), amb, s); }
-        for (const [x0, v] of [[0.27, 0], [0.31, 1], [0.35, 2]]) { const x = Math.round(W * x0), boy = [30, 25, 28][v]; a.kare(x, yer - boy, 2, boy, PAL.tahta, (i) => 0.55 - i * 0.2); if (v === 1) for (let y = 0; y < 8; y++) a.kare(x - 4 + Math.abs(y - 4) * 0.5, yer - boy + y, 5, 1, PAL.celik, 0.72 - y * 0.05); else for (let y = 0; y < 7; y++) a.kare(x + 1 - y / 3.5, yer - boy - 7 + y, Math.max(1, y / 1.8), 1, PAL.celik, 0.85); }
-        a.kare(W * 0.24, yer - 13, W * 0.14, 2, PAL.tahta, 0.5);
-      });
-      for (const m of M) { p.kare(m[0] - 1, m[1], 3, 9, PAL.tahta, 0.45); p.kare(m[0] - 2, m[1] - 1, 5, 2, PAL.celik, 0.4); alev(p, m[0], m[1] - 2, 12, t, m[0]); }
-      const S = Math.min(H * 0.74, W * 0.62), cx = W / 2, K = kemikler().sort((a, b) => (b[5] === 3) - (a[5] === 3));
-      for (let i = -S * 0.34; i <= S * 0.34; i++) for (let j = 0; j < 3; j++) if (karma(i | 0, j) > 0.25 + Math.abs(i) / S) p.t(cx + i, yer + 1 + j, PAL.tas, 0.04);
-      for (const [x0, y0, x1, y1, r, tur] of K) {
-        const a = [cx + x0 * S, yer - y0 * S], b = [cx + x1 * S, yer - y1 * S], R = Math.max(0.9, r * S * (r < 0.03 ? 1 : r >= 0.07 ? 1.12 : 1.34));
-        if (Math.abs(r - 0.062) < 0.001) { kask(p, b[0], (a[1] + b[1]) / 2 + 1, r * S * 1.42, t); continue; }
-        const govde = r >= 0.07, m = tur === 1 ? PAL.tahta : tur === 2 ? PAL.tas : govde ? PAL.kan : PAL.celik, v = tur === 3 ? 0.5 : 1, L = Math.max(1, Math.hypot(b[0] - a[0], b[1] - a[1])), nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L;
-        const X0 = Math.min(a[0], b[0]) - R - 1, X1 = Math.max(a[0], b[0]) + R + 1, Y0 = Math.min(a[1], b[1]) - R - 1, Y1 = Math.max(a[1], b[1]) + R + 1;
-        for (let y = Math.floor(Y0); y <= Y1; y++) for (let x = Math.floor(X0); x <= X1; x++) {
-          const u = sinirla(((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / (L * L)), dx = x - a[0] - (b[0] - a[0]) * u, dy = y - a[1] - (b[1] - a[1]) * u, e = Math.hypot(dx, dy) / R; if (e > 1) continue;
-          const nz = Math.sqrt(1 - e * e), l = 0.18 + 0.8 * Math.max(0, (dx / R) * -0.42 + (dy / R) * -0.55 + nz * 0.62), hal = govde ? (Math.abs(u - 0.12) < 0.07 ? 0.3 : 0) : tur === 0 || tur === 3 ? (u < 0.12 || u > 0.9 ? 0.14 : 0) : 0; p.t(x, y, govde && Math.abs(u - 0.12) < 0.07 ? PAL.altin : m, (l + hal) * v + (tur === 2 ? 0.16 : 0));
+      const Z = zemin(), t = tur(d.week[gosterilen]), O = Math.min(Z * { dinlen: 1.35, yuru: 0.98, kaldir: 0.83 }[t], 250, acik ? sahnesi() * 0.86 : 250), mx = sahnesi() / 2, K = kemikler(), yapildi = d.week[gosterilen].done;
+      for (let n = 0; n < 4; n++) for (let x = (n * 7) % 13; x < sahnesi(); x += 9 + n * 4) k.koy(n ? "·" : "-", x, Z + n * k.hh, k.renk(16, 0.3 - n * 0.06, 25));
+      if (t === "dinlen") for (let i = 0; i < 3; i++) { const u = ((faz * 0.16 + i / 3) % 1), r = 30 + u * 90; for (let n = 0; n < 60; n++) { const a = n / 60 * TAU; k.koy("·", mx + Math.cos(a) * r, Z - O * 0.3 + Math.sin(a) * r * 0.75, k.renk(262, (1 - u) * 0.42, 40)); } }
+      const i0 = Math.floor((mx - O * 0.62) / k.hw), i1 = Math.ceil((mx + O * 0.62) / k.hw), j0 = Math.max(0, Math.floor((Z - O * 1.05) / k.hh)), j1 = Math.floor(Z / k.hh);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const x = ((i + 0.5) * k.hw - mx) / O, y = (Z - (j + 0.5) * k.hh) / O;
+        let en = 1, nx = 0, ny = 0, tur_ = 0;
+        for (const [ax, ay, bx, by, r, c] of K) {
+          const vx = bx - ax, vy = by - ay, u = sinirla(((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy || 1e-6)), qx = x - ax - vx * u, qy = y - ay - vy * u, R = Math.max(r, k.hw * 0.5 / O), q = Math.hypot(qx, qy) / R;
+          if (q < en) { en = q; nx = qx / R; ny = qy / R; tur_ = c; }
         }
+        if (en >= 1) continue;
+        const v = sinirla(0.16 + (nx * -0.5 + ny * 0.55 + Math.sqrt(1 - en * en) * 0.68) * 0.85) * (tur_ === 3 ? 0.55 : 1);
+        k.nokta(i, j, tur_ === 1 ? "=" : RAMPA[sinirla(Math.round(v * 9), 2, 9)], k.renk(tur_ === 1 ? 210 : tur_ === 2 ? 48 : yapildi ? 146 : 16, 0.2 + v * 0.8, tur_ === 1 ? 20 : 75));
       }
-      const n = d.week.filter((g) => g.done).length; sayi.yaz(n, `/ ${d.week.filter((g) => g.name && tur(g) !== "dinlen").length} bu hafta`);
+      if (acik) return;
+      const n = d.week.filter((g) => g.done).length;
+      k.rakam(n, 5, 5, k.renk(16, 1, 60)); k.yaz(`/ ${d.week.filter((g) => g.name && tur(g) !== "dinlen").length} bu hafta`, 6, 5 + 6 * k.hh, 11, k.renk(16, 0.8, 25));
     },
   });
-  function kask(p, x, y, r, t) {   // a great helm with a red plume
-    for (let i = 0; i < 9; i++) for (let j = 0; j < 2 + (i < 5 ? 1 : 0); j++) p.t(x - 1 - i * 0.75 + Math.sin(t * 5 + i * 0.6) * 0.6, y - r * 1.25 - 1 + i * i * 0.09 + j - (i < 3 ? 2 - i : 0) * 0.8, PAL.kan, 0.72 - i * 0.035 - j * 0.1);
-    p.top(x, y, r * 1.18, PAL.celik, { rx: r, amb: 0.2, guc: 0.8, v: (l, nx, ny) => (Math.abs(ny + 0.02) < 0.13 && Math.abs(nx) < 0.78 ? 0 : Math.abs(nx) < 0.1 ? 0.9 : ny > 0.25 && Math.abs(nx) > 0.2 && (Math.round(nx * 9) + Math.round(ny * 9)) % 3 === 0 ? 0.1 : l) });
-  }
   const ver = k.durum((yeni) => {
     d = yeni;
     geri.hidden = kose.hidden = !d.undo;

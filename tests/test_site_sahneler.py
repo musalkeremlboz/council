@@ -95,18 +95,6 @@ def test_every_scene_draws_inside_its_frame(ac, w, hal):
     assert t.js("document.documentElement.scrollWidth - innerWidth") <= 0
     assert t.js("document.documentElement.scrollHeight - innerHeight") <= (0 if hal != "still" else 40)   # a phone's frame may scroll a little
     assert hatasiz(t) == []
-    kare_ = t.js("""[...document.querySelectorAll('.sahne canvas')].filter((c) => c.offsetHeight).map((c) => [c.offsetWidth / c.width, c.offsetHeight / c.height, getComputedStyle(c).imageRendering])""")
-    assert kare_ and all(k == [2, 2, "pixelated"] for k in kare_)   # every pixel is a clean square of the page
-
-
-@chrome
-@pytest.mark.parametrize("w", [w for w in DOLU if w not in ("bekleyen", "suren", "takvim", "butce", "hafiza")])
-def test_a_picture_stays_off_the_buttons(ac, w):
-    """The picture ends above the first row of buttons: nothing is written over it but its own number."""
-    t = ac(w, DOLU[w])
-    t.bekle(f"{BOYALI} > 60", 5)
-    assert t.js("""(() => { const c = document.querySelector('.sahne canvas').getBoundingClientRect();
-      return [...document.querySelectorAll('.sahne button, .sahne input')].filter((b) => b.offsetHeight && !b.closest('.kose')).every((b) => { const r = b.getBoundingClientRect(); return r.top >= c.bottom - 1 || r.bottom <= c.top + 1; }); })()""")
 
 
 @chrome
@@ -159,23 +147,6 @@ def test_that_there_is_no_work_stands_in_the_middle(ac, w, en):
     assert b["tus"] == 0
 
 
-@chrome
-@pytest.mark.parametrize("w,boy", [("gezegen", 260), ("saat", 150), ("ay", 170), ("yil", 100), ("geri-sayim", 170), ("telefon", 260)])
-@pytest.mark.parametrize("azalt", (False, True))
-def test_the_small_widgets_draw_and_answer_a_touch(tarayici, adres, w, boy, azalt):  # noqa: F811
-    t = tarayici
-    t.hatalar.clear(); t.olcu(320, boy, azalt=azalt)
-    t.ac(f"{adres}hafiza/widget/?w={w}&tarih=2099-01-16&ad=Tatil&n={time.monotonic()}")
-    dolu = """(() => { const c = document.querySelector('canvas'); if (!c || !c.width) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n / (c.width * c.height); })()"""
-    t.bekle(f"{dolu} > 0.6", 5)
-    once = t.js("document.querySelector('.alt').textContent")
-    t.js("document.getElementById('widget').click()")
-    if w != "gezegen":
-        t.bekle(f"document.querySelector('.alt').textContent !== {json.dumps(once)}", 3)
-    assert t.js("[document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]") == [0, 0]
-    assert hatasiz(t) == []
-
-
 def test_scenes_keep_the_panel_pages_promises():
     for yol in [*TUS.glob("*.js"), *(TUS.parent / "widget").glob("*.js")]:
         js = yol.read_text(encoding="utf-8")
@@ -189,8 +160,8 @@ def test_scenes_keep_the_panel_pages_promises():
 @pytest.mark.parametrize("en", [342, 420, 577, 700, 880])
 def test_the_small_moons_do_not_touch_the_day_numbers(ac, en):
     t = ac("takvim", BOS["takvim"], en=en)
-    t.bekle(f"[...document.querySelectorAll('.sahne canvas')].length > 1 && {BOYALI} > 1500", 5)
-    time.sleep(0.6)   # the small moons are drawn twice a second
+    t.bekle(f"{BOYALI} > 1500", 5)
+    time.sleep(0.6)
     degen = t.js("""(() => {
       const tuval = [...document.querySelectorAll(".sahne canvas")].map((c) => [c, c.getBoundingClientRect(), c.getContext("2d").getImageData(0, 0, c.width, c.height).data]);
       return [...document.querySelectorAll(".ayizgara button")].filter((b) => {
@@ -224,8 +195,11 @@ def test_a_button_opens_the_training_of_the_day(ac, en):
     assert t.js("[...document.querySelectorAll('.hareket')].map((h) => h.children[0].textContent + ' ' + h.children[1].textContent)") == [f"Hareket {i} 3 × 8–12" for i in range(6)]
     assert t.js("document.querySelector('.hareket').textContent").endswith("20 / 22,5 kg")
     # the list stays inside its place, above the days, and beside the picture if there is one
+    time.sleep(0.3)   # the picture makes room with its next drawing
     assert t.js("""(() => { const l = document.querySelector('.antrdetay').getBoundingClientRect(), h = document.querySelector('.hafta').getBoundingClientRect(), c = document.querySelector('.sahne canvas'), k = c.getBoundingClientRect();
-      return l.height > 90 && l.bottom <= h.top && (!c.offsetHeight || k.right <= l.left) && document.documentElement.scrollWidth <= innerWidth; })()""")
+      if (!(l.height > 90 && l.bottom <= h.top && document.documentElement.scrollWidth <= innerWidth)) return false;
+      if (!c.offsetHeight) return true;
+      const o = c.width / k.width, v = c.getContext('2d').getImageData((l.left - k.left) * o, (l.top - k.top) * o, l.width * o, l.height * o).data; return v.every((x, i) => i % 4 !== 3 || !x); })()""")
     t.js(f"{gunu}[5].click()")   # with the day open a day is looked at, not ticked: also one that has not come
     assert t.js("document.querySelector('.antrdetay').innerText.split('\\n').filter(Boolean)") == ["Yürüyüş", "Cumartesi · 30 dk", "Düz bantta"]
     t.js(f"{gunu}[1].click()")
@@ -238,26 +212,6 @@ def test_a_button_opens_the_training_of_the_day(ac, en):
     assert t.js("document.querySelector('.antrdetay').offsetHeight") == 0
     assert t.js(f"{gunu}.map((b) => b.disabled)") == [True, False, False, True, True, True, True]
     assert hatasiz(t) == []
-
-
-# ---------------------------------------------------------------- the frame and the edit form
-
-@chrome
-@pytest.mark.parametrize("en,boy", ((231, 320), (485, 291), (1228, 320)))
-@pytest.mark.parametrize("w", ("suren", "antrenman", "kitap"))
-def test_the_drawn_frame_is_the_outermost_line(ac, w, en, boy):
-    """The frame runs along the edge, in the colours of the page's theme, and nothing of the panel lies on it."""
-    t = ac(w, DOLU[w], en=en)
-    t.olcu(en, boy)
-    time.sleep(0.3)
-    for tema in ("dark", "light"):
-        t.komut("Emulation.setEmulatedMedia", features=[{"name": "prefers-color-scheme", "value": tema}])
-        kaynak, yer = t.js("(() => { const c = getComputedStyle(document.body, '::before'); return [c.borderImageSource, [c.position, c.top, c.left, c.width, c.height, c.pointerEvents]]; })()")
-        assert f"cerceve-{'koyu' if tema == 'dark' else 'acik'}.svg" in kaynak and yer == ["fixed", "0px", "0px", f"{en - 64}px", f"{boy - 64}px", "none"], (kaynak, yer)
-        t.js(f"globalThis.__c = new Image(); __c.src = {json.dumps(kaynak[5:-2])}")
-        t.bekle("__c.complete && __c.naturalWidth === 34")
-    assert t.js("""(() => { const P = [document.querySelector('.alt'), ...document.querySelectorAll('main, main button, main input')].filter((e) => e.offsetHeight).map((e) => e.getBoundingClientRect());
-      return P.every((r) => r.left >= 11 && r.right <= innerWidth - 11 && r.top >= 11 && r.bottom <= innerHeight - 11); })()""")
 
 
 LISTE = {**DOLU["suren"], "undo": False, "edit": [
@@ -352,5 +306,40 @@ def test_the_past_half_year_is_only_looked_at(ac, adres):  # noqa: F811
     t = ac("suren", {**LISTE, "today": g(0), "weekday": 2, "goal": 60, "habits": [{"id": "h", "name": "Yürüyüş", "total": 1, "streak": 1, "best": 1, "days": [g(0)]}]})
     assert t.js("document.getElementById('duzenle').offsetHeight") > 0
     t.ac(f"{adres}hafiza/tus/?w=aliskanlik&gorunum=gecmis&n={time.monotonic()}#k=deneme")
-    t.bekle("!!document.querySelector('.takvim .dolu')")
+    t.bekle("!!document.querySelector('pre.takvim b')")
     assert t.js("document.getElementById('duzenle').offsetHeight") == 0
+
+
+@chrome
+@pytest.mark.parametrize("en,boy", ((231, 320), (485, 291), (1711, 320)))
+@pytest.mark.parametrize("w,ad", (("suren", "Devam edenler"), ("antrenman", "Antrenman"), ("kitap", "Kitaplık")))
+def test_the_frame_of_characters_holds_the_name_and_the_panel(ac, w, ad, en, boy):
+    """A line of characters runs along every edge, the name stands in the upper one, and nothing of the panel lies on it."""
+    t = ac(w, DOLU[w], en=en)
+    t.olcu(en, boy)
+    time.sleep(0.3)
+    assert t.js("document.getElementById('baslik').innerText") == ad
+    assert t.js("""(() => { const R = (e) => e.getBoundingClientRect(), ust = R(document.querySelector('header')), alt = R(document.querySelector('footer')), m = R(document.querySelector('main'));
+      const uc = [...document.querySelectorAll('.cit')].map((c) => [R(c.firstElementChild).left, R(c.lastElementChild).right, R(c).height, c.querySelector('i').scrollWidth >= c.querySelector('i').clientWidth]);
+      const yan = ['::before', '::after'].map((x) => { const c = getComputedStyle(document.querySelector('main'), x); return [c.content.replace(/[^|]/g, '').length * 14 >= m.height, Math.abs(parseFloat(c.height) - m.height) < 1]; });
+      const ic = [...document.querySelectorAll('main button, main input, main .soz, main .ink')].filter((e) => e.offsetHeight).map(R);
+      return [ust.top, Math.round(alt.bottom), uc.every(([a, b, h, dolu]) => a === 0 && Math.abs(b - innerWidth) < 1 && h === 18 && dolu), yan.flat().every(Boolean),
+        ic.every((r) => r.left >= 9 && r.right <= innerWidth - 9 && r.top >= ust.bottom - 1 && r.bottom <= alt.top + 1)]; })()""") == [0, boy, True, True, True]
+
+
+@chrome
+def test_the_name_leads_to_the_page_named_in_the_address(ac, adres):  # noqa: F811
+    t = ac("suren", DOLU["suren"])
+    assert t.js("document.getElementById('baslik').getAttribute('href')") is None
+    t.ac(f"{adres}hafiza/tus/?w=suren&sayfa={'ab' * 16}&n={time.monotonic()}#k=deneme")
+    assert t.js("(() => { const a = document.getElementById('baslik'); return [a.href, a.target]; })()") == [f"https://app.notion.com/p/{'ab' * 16}", "_top"]
+
+
+@chrome
+def test_a_long_message_is_read_to_its_end(ac):
+    """What went wrong is told in the lower line, over several lines where the panel is narrow."""
+    soz = "Notion'dan yanıt gelmedi. Yazılmış olabilir; yeni değere bakmadan tekrar basma."
+    t = ac("suren", None, en=231, sahte=f"globalThis.fetch = async (u, o) => new Response(JSON.stringify(o?.method === 'POST' ? {{ error: {json.dumps(soz)}, state: {json.dumps(DOLU['suren'])} }} : {{ state: {json.dumps(DOLU['suren'])} }}), {{ status: o?.method === 'POST' ? 502 : 200 }})")
+    bas(t, "bitti")
+    t.bekle(f"document.getElementById('haber').textContent === {json.dumps(soz)}", 5)
+    assert t.js("(() => { const h = document.getElementById('haber'), r = h.getBoundingClientRect(); return [h.scrollWidth <= h.clientWidth + 1, h.scrollHeight <= h.clientHeight + 1, r.height > 30, document.documentElement.scrollHeight - innerHeight <= 4, r.right <= innerWidth]; })()") == [True] * 5

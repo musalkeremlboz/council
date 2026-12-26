@@ -1,95 +1,125 @@
-// Sleep: a house by a lake, in the evening, through the night and in the morning. "Yatıyorum" puts its light out and the moon
-// climbs; "Uyandım" brings the sun up, and how it was slept is the weather. The past week hangs in the sky as a
-// constellation: the higher the star, the longer the night.
-import { ara, dokular, dugme, el, gurultu, karma, sinirla, yakla, yumusak } from "./sahne-kit.js";
-import { PAL, bay, bulutSeridi, piksel, sayac, ustu } from "./piksel.js";
+// Sleep: one bay, seen in the evening, through the night and in the morning. "Yatıyorum" closes the eyes and opens them on the
+// night, the moon breathes slowly while the night counts, "Uyandım" brings the sun up; how it was slept is the weather.
+// The past week hangs in the sky as a constellation: the higher the star, the longer the night.
+import { RAMPA, TAU, ara, dokular, dugme, el, gurultu, karma, sinirla, tuval, yakla, yumusak } from "./sahne-kit.js";
 
 const HAVA = [150, 205, 42, 2];   // the inks of the four grades, best first
 const iki = (x) => String(x).padStart(2, "0");
 const sa = (dk) => `${Math.floor(dk / 60)}:${iki(Math.floor(dk) % 60)}`;
 
 export function sahne({ bas }) {
-  const kok = el("div", "sahne"), sayi = sayac();
-  let d = null, alindi = 0, evre = "aksam", gun = 0, uyudu = 0, bulut = 0.1, yagmur = 0, simsek = 0, kus = 0, duman = [];
+  const kok = el("div", "sahne");
+  let d = null, alindi = 0, evre = "aksam", gun = 0.2, kapak = 0, ayY = 0, gunesY = 0, bulut = 0, yagmur = 0, simsek = 0, kus = 0;
 
   const yat = dugme("", "Yatıyorum"), kalk = dugme("", "Uyandım"), kalk2 = dugme("cip dar", "uyandım"), once = dugme("cip", "-15 dk"), sil = dugme("cip", "sil");
-  yat.addEventListener("click", () => k.vur(() => bas(yat, "bed"), { bekle: 620, oldu: () => { for (let i = 0; i < 9; i++) setTimeout(() => k.parca({ x: Math.random() * k.W, y: 0, vx: 90 + Math.random() * 60, vy: 36 + Math.random() * 26, omur: 0.8, r: PAL.gece, v: 1, boy: 2 }), i * 90); } }));
-  const uyan = (b) => k.vur(() => bas(b, "wake"), { bekle: 560, oldu: () => { const x = k.W * 0.4, y = k.H * 0.62; k.dalga(x, y, { guc: 1.4, basik: 0.4, r: PAL.safak }); k.patlat(x, y, { kac: 60, guc: 0.8, r: PAL.safak, yukari: 30 }); k.sars(4); } });
+  yat.addEventListener("click", () => k.vur(() => bas(yat, "bed"), { bekle: 620, oldu: () => { k.dalga(k.en * 0.76, ufuk() * 0.45, { h: 230, guc: 1.1 }); for (let i = 0; i < 9; i++) kayan(i * 0.09); } }));
+  const uyan = (b) => k.vur(() => bas(b, "wake"), { bekle: 560, oldu: () => { const x = k.en * 0.66, y = ufuk(); k.dalga(x, y, { h: 38, guc: 1.6, basik: 0.4 }); k.patlat(x, y, { kac: 80, guc: 0.95, h: 40, sap: 20, r: 20, yukari: 90, ag: 160 }); k.sars(7); kapak = 0; } });
   kalk.addEventListener("click", () => uyan(kalk));
   kalk2.addEventListener("click", () => uyan(kalk2));
   const hangi = () => (d.wake ? "wake" : "bed");
   once.addEventListener("click", () => { const dk = Math.max(0, d[`${hangi()}_ago`] + Math.floor((performance.now() - alindi) / 60000)) + 15; if (dk <= 720) bas(once, hangi(), { minutes_ago: dk }); });
   sil.addEventListener("click", () => bas(sil, "clear", { what: hangi() }));
   const kose = el("div", "kose", once, sil), ana = el("div", "dizi", yat, kalk, kalk2), kalite = el("div", "dizi"), etken = el("div", "dizi sar");
-  kok.append(sayi.kutu, kose, kalite, etken, ana);
+  kok.append(kose, kalite, etken, ana);
+  for (const e of [yat, kalk, kalk2, once, sil]) e.dataset.delik = 1;
 
-  const k = piksel(kok, {
-    yer: ustu(kok, kalite, etken, ana), fps: 12,
-    hareketli: () => Math.abs(gun - (evre === "sabah" ? 1 : 0)) > 0.02 || Math.abs(uyudu - (evre === "aksam" ? 0 : 1)) > 0.02,
-    dur() { gun = evre === "sabah" ? 1 : 0; uyudu = evre === "aksam" ? 0 : 1; },
+  const alt = () => (ana.hidden ? kalite : ana);
+  const ufuk = () => Math.max(60, (alt().offsetTop || k.boy) * 0.72);
+  const kayan = (gec) => setTimeout(() => k.parca({ x: Math.random() * k.en, y: -6, vx: 190 + Math.random() * 120, vy: 80 + Math.random() * 60, omur: 1, boy: 12, g: "*", h: 220 }), gec * 1000);
+
+  const k = tuval(kok, {
+    hucre: 7.4,
+    hareketli: () => kapak > 0.01 || Math.abs(gunesY - (evre === "sabah" ? 1 : 0)) > 0.01,
+    dur() { gun = { aksam: 0.2, gece: 0, sabah: 1 }[evre]; gunesY = evre === "sabah" ? 1 : 0; ayY = 1 - gunesY; kapak = 0; },
     adim(dt) {
-      gun = yakla(gun, evre === "sabah" ? 1 : 0, 1.5, dt); uyudu = yakla(uyudu, evre === "aksam" ? (k.sarj ? 0.5 : 0) : 1, 1.6, dt);
+      gun = yakla(gun, { aksam: 0.2, gece: 0, sabah: 1 }[evre], 1.4, dt);
+      gunesY = yakla(gunesY, evre === "sabah" ? 1 : 0, 1.7, dt);
+      ayY = yakla(ayY, evre === "sabah" ? 0 : evre === "gece" ? 1 : 0.62, 1.3, dt);
+      if (k.sarj && evre !== "sabah") kapak = evre === "gece" || d.next !== "bed" ? 0 : yumusak(k.sarj.t / 0.5);
+      else kapak = yakla(kapak, 0, 3.2, dt);
       const i = d && evre === "sabah" ? d.options.quality.indexOf(d.quality) : -1;
-      bulut = yakla(bulut, [0.02, 0.3, 0.65, 1][i] ?? 0.12, 1.2, dt); yagmur = yakla(yagmur, i === 3 ? 1 : 0, 1.2, dt); kus = yakla(kus, i === 0 ? 1 : 0, 0.8, dt);
-      simsek *= Math.exp(-5 * dt); if (yagmur > 0.5 && Math.random() < dt * 0.12) simsek = 1;
-      if (yagmur > 0.1 && Math.random() < dt * 60 * yagmur) k.parca({ x: Math.random() * k.W, y: 0, vx: -14, vy: 150, omur: 0.8, r: PAL.su, v: 0.75, sakin: true });
-      if (Math.random() < dt * 2.2) duman.push({ x: 0, y: 0, t: 0 });
-      for (let j = duman.length - 1; j >= 0; j--) { const s = duman[j]; s.t += dt; s.y -= 5 * dt; s.x += (3 + Math.sin(s.t * 2)) * dt; if (s.t > 4) duman.splice(j, 1); }
+      bulut = yakla(bulut, [0.05, 0.3, 0.62, 0.95][i] ?? 0.1, 1.2, dt);
+      yagmur = yakla(yagmur, i === 3 ? 1 : 0, 1.2, dt);
+      kus = yakla(kus, i === 0 ? 1 : 0, 0.8, dt);
+      simsek *= Math.exp(-5 * dt);
+      if (yagmur > 0.5 && Math.random() < dt * 0.12) simsek = 1;
     },
-    ciz(p, t) {
+    ciz() {
       if (!d) return;
-      const { W, H } = k, dn = Math.round(H * 0.68), N = PAL.gece, S = PAL.safak, gx = ara(ara(W * 0.26, W * 0.5, uyudu), W * 0.72, gun), gy = ara(ara(H * 0.36, H * 0.27, uyudu), H * 0.95, yumusak(gun * 1.4)), sx = W * 0.4, sy = ara(H * 0.9, H * 0.42, yumusak(gun * 1.5 - 0.5)), ar = Math.min(15, H * 0.13);
-      const Z = k.sakla("yer", () => ({ a: Array.from({ length: W }, (_, x) => H * 0.62 - dokular(x * 0.03 + 11, 6) * H * 0.25 + 4), b: Array.from({ length: W }, (_, x) => H * 0.47 - dokular(x * 0.022 + 4, 1) * H * 0.3 + 6), c: bulutSeridi(W, dn, 0.42), n: Float32Array.from({ length: W * H }, (_, i) => gurultu((i % W) * 0.3, Math.floor(i / W) * 0.3)) }));
-      const esik = 0.12 - bulut * 0.14, kay = Math.floor(t * 1.4), saf = (x, y) => gun * 1.1 > bay(x, y) + 0.04;
-      const gok = (x, y) => {   // one colour of the sky; the lake asks for it again
-        const c = Math.max(0, Z.c[y * W * 2 + (x + kay) % (W * 2)] - esik) * (0.8 + bulut);
-        if (saf(x, y)) { const b = Math.hypot(x - sx, y - sy); if (b < 14 && c < 0.25) return [S, 1]; return [S, 0.12 + 0.62 * (y / dn) + 0.5 * Math.exp(-b / 24) * (1 - bulut * 0.6) + c * 0.55 - bulut * 0.22 + simsek]; }
-        const a = Math.hypot(x - gx, y - gy);
-        if (a < ar) { const g = ar / 15, kr = [[-5, -4, 4], [4, 3, 5], [5, -6, 2.4], [-4, 7, 2.6]].some(([i, j, r]) => Math.hypot(x - gx - i * g, y - gy - j * g) < r * g); return [N, (kr ? 0.76 : 0.99) - Math.max(0, (x - gx + y - gy) / 90)]; }
-        if (karma(x, y, 3) > 0.992 && y < dn * 0.7 && c < 0.05) return [N, karma(x, y, Math.floor(t * 1.5)) > 0.25 ? 0.9 : 0.5];
-        return [N, 0.04 + 0.32 * (y / dn) + 0.6 * Math.exp(-(a - ar) / 13) * (0.7 + 0.3 * uyudu) + c * (0.45 + 0.9 * Math.exp(-a / 40))];
-      };
-      for (let y = 0; y < dn; y++) for (let x = 0; x < W; x++) {
-        const s = saf(x, y);
-        if (y > Z.a[x]) p.t(x, y, s ? PAL.sicak : PAL.tas, (s ? 0.2 + 0.16 * Z.n[y * W + x] : 0.07 + 0.12 * Z.n[y * W + x]) + (y - Z.a[x] < 1.5 ? (s ? 0.35 : 0.24) : 0));
-        else if (y > Z.b[x]) p.t(x, y, s ? S : N, (s ? 0.24 : 0.13) + 0.14 * ((y - Z.b[x]) / 30) + (y - Z.b[x] < 1.4 ? 0.2 : 0));
-        else { const [r, v] = gok(x, y); p.t(x, y, r, v); }
+      const S = k.saat, U = ufuk(), us = Math.floor(U / k.hh), nefes = 1 + Math.sin(S * TAU / 9) * 0.045, sarj = k.sarj && d.next === "wake" ? yumusak(k.sarj.t / 0.6) : 0;
+      const ax = k.en * 0.77, ay = ara(U + 40, U * 0.4, ayY), ar = Math.min(30, k.en * 0.075) * nefes, gx = k.en * 0.66, gy = ara(U + 46, U * 0.62, gunesY) - sarj * 34, gr = Math.min(34, k.en * 0.085);
+      const gece = 1 - gun, altCiz = alt().offsetTop || k.boy;
+      for (let i = 0; i < 110; i++) {   // stars stand still: only the planet's may blink
+        const v = (0.25 + karma(i, 3) * 0.55) * gece;
+        if (v > 0.12) k.koy(".·+."[i % 4], karma(i, 1) * k.en, karma(i, 2) * U, k.renk(225, v, 30));
       }
-      if (gun < 0.9 && d.week.some((g) => g.minutes)) {   // the week, hung in the sky
-        const n = d.week.length, yer = d.week.map((g, i) => (g.minutes ? [W * 0.34 + (W * 0.6) * i / Math.max(1, n - 1), ara(H * 0.3, H * 0.05, sinirla((g.minutes - 300) / 280)) + Math.sin(t * 0.6 + i) * 0.6, HAVA[d.options.quality.indexOf(g.quality)] ?? 220] : null));
-        for (let i = 1; i < n; i++) if (yer[i] && yer[i - 1]) { const [a, b] = [yer[i - 1], yer[i]], u = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let j = 3; j < u - 3; j += 3) p.t(ara(a[0], b[0], j / u), ara(a[1], b[1], j / u), N, 0.62); }
-        for (const q of yer) if (q) for (const [i, j, v] of [[0, 0, 1], [1, 0, 0.85], [-1, 0, 0.85], [0, 1, 0.85], [0, -1, 0.85], [2, 0, 0.6], [-2, 0, 0.6], [0, 2, 0.6], [0, -2, 0.6]]) p.t(q[0] + i, q[1] + j, N, v);
+      for (let j = 0; j < us; j++) for (let i = 0; i < k.W; i++) {   // light above the horizon, then clouds
+        const x = (i + 0.5) * k.hw, y = (j + 0.5) * k.hh, u = Math.hypot((x - gx) / k.en * 1.9, (y - U) / U);
+        const isik = (gunesY * 0.85 + sarj * 0.7) * Math.pow(sinirla(1 - u), 1.5) * (0.62 + 0.38 * Math.sin(Math.atan2(y - gy, x - gx) * 11 + S * 0.35)) + gun * (1 - gunesY) * Math.pow(sinirla(1 - (U - y) / U * 1.5), 2) * 0.55;
+        if (isik > 0.09) k.nokta(i, j, RAMPA[sinirla(Math.round(isik * 9), 1, 7)], k.renk(ara(18, 46, sinirla((U - y) / U + 0.1)), 0.2 + isik * 0.75, 80));
+        const n = bulut > 0.08 && y < U * 0.78 ? dokular(x * 0.014 + S * 0.045, y * 0.05, 3) : 0, q = n - ara(0.72, 0.36, bulut);
+        if (q > 0) k.nokta(i, j, RAMPA[sinirla(Math.round(2 + q * 24), 2, 8)], k.renk(ara(215, 225, bulut), sinirla((bulut > 0.8 ? 0.28 : 0.42) + q * 1.7 + simsek * 0.6), 16));
       }
-      for (let y = dn; y < H; y++) for (let x = 0; x < W; x++) {   // the lake gives the sky back in strokes
-        const q = (y - dn) / (H - dn), e = (gurultu(x * 0.06, y * 0.9, t * 0.8) - 0.5) * (4 + q * 26), ky = Math.max(0, Math.round(dn - (y - dn) * 2.1 - 2)), ix = saf(x, y) ? sx : gx, sut = Math.abs(x - ix + e) < 3 + q * 13 && gurultu(x * 0.11 + t * 0.3, y * 1.4, t * 1.2) > 0.42 + bulut * 0.2, [r, v] = gok(sinirla(Math.round(x + e * 0.5), 0, W - 1), ky);
-        p.t(x, y, r, sut ? 0.94 - q * 0.2 : v * 0.62 + (Z.n[((y * 3) % H) * W + x] > 0.7 ? 0.1 : 0));
+      const kure = (mx, my, r, f) => { for (let y = Math.floor((my - r) / k.hh); y <= (my + r) / k.hh; y++) for (let x = Math.floor((mx - r) / k.hw); x <= (mx + r) / k.hw; x++) { if (y >= us) break; const nx = ((x + 0.5) * k.hw - mx) / r, ny = ((y + 0.5) * k.hh - my) / r, q = nx * nx + ny * ny; if (q <= 1) f(x, y, nx, ny, Math.sqrt(1 - q)); } };
+      if (ayY > 0.05) kure(ax, ay, ar, (x, y, nx, ny, nz) => {
+        const krater = dokular(nx * 2.2 + 9, ny * 2.2 + 4, nz * 2), v = sinirla(0.2 + (nx * -0.45 + ny * -0.35 + nz * 0.82) * (0.55 + krater * 0.75));
+        k.nokta(x, y, RAMPA[sinirla(Math.round(v * 9), 2, 9)], k.renk(48, 0.3 + v * 0.7, 45));
+      });
+      if (gunesY > 0.02 || sarj > 0) kure(gx, gy, gr * (1 + Math.sin(S * 1.1) * 0.02), (x, y, nx, ny, nz) => { const v = 0.55 + nz * 0.45; k.nokta(x, y, v > 0.9 ? "@" : v > 0.75 ? "%" : "#", k.renk(ara(24, 48, nz), v, 95)); });
+      if (kus > 0.05) for (let i = 0; i < 6; i++) { const x = (S * 17 + i * 21 + karma(i, 7) * 14) % (k.en + 60) - 30; k.koy(Math.sin(S * 6 + i) > 0 ? "v" : "~", x, U * 0.3 + Math.abs(i - 2.5) * 7 + Math.sin(S + i) * 3, k.renk(225, kus * 0.85, 25)); }
+      for (let i = 0; i < k.W; i++) {   // two lines of hills in front of all that
+        const x = (i + 0.5) * k.hw, u = Math.abs(x / k.en - 0.5) * 2, h1 = gurultu(x * 0.018, 2) * 26 * Math.pow(u, 0.8) + 3, h2 = gurultu(x * 0.03, 8) * 15 * Math.pow(u, 1.6);
+        for (let j = Math.floor((U - h1) / k.hh); j < us; j++) { const y = (j + 0.5) * k.hh, on = y > U - h2; k.nokta(i, j, on ? ":" : j === Math.floor((U - h1) / k.hh) ? "^" : ".", k.renk(ara(235, 150, gun), (on ? 0.14 : 0.26) + gun * 0.12, 26)); }
       }
-      const kx = Math.round(W * 0.76), ky = Math.round(H * 0.79), K = gun > 0.5 ? PAL.sicak : PAL.tas, yan = (1 - uyudu) * (1 - gun);
-      for (let x = Math.floor(W * 0.5); x < W; x++) { const u = sinirla((x - W * 0.5) / (W * 0.16)), ust = ky + 5 + (1 - u) * 24 - gurultu(x * 0.09, 2) * 4; for (let y = Math.max(0, Math.floor(ust)); y < H; y++) p.t(x, y, K, 0.1 + 0.16 * Z.n[y * W + x] + (y - ust < 1.5 ? 0.22 + gun * 0.25 : 0) + yan * 0.5 * Math.exp(-Math.hypot((x - kx + 6) / 16, (y - ky - 8) / 7))); }
-      for (let y = -13; y < 8; y++) for (let x = -14; x <= 14; x++) { const cati = 16 + y * 1.35; if (y < 0 ? Math.abs(x) > cati : Math.abs(x) > 12) continue; p.t(kx + x, ky + y, K, y < 0 ? 0.14 + ((y + 20) % 3 === 0 ? 0.1 : 0) + (x < 0 ? 0.1 : 0) + (Math.abs(x) > cati - 2 ? 0.25 : 0) : 0.26 - x * 0.008 + (y % 3 === 0 ? -0.09 : 0) + gun * 0.15); }
-      for (let y = 1; y < 6; y++) for (let x = -7; x <= -2; x++) p.n(kx + x, ky + y, yan > bay(x + 8, y) * 0.8 ? PAL.ates[x === -5 || y === 3 ? 3 : 6] : PAL.tas[x === -5 || y === 3 ? 1 : 2]);
-      p.kare(kx + 3, ky + 1, 5, 7, PAL.kumas, (i) => 0.25 + (i ? 0 : 0.2)); p.kare(kx + 6, ky - 17, 4, 10, K, (i) => 0.3 - i * 0.05);
-      for (const s of duman) { const r = 1 + s.t * 0.9, X = kx + 8 + s.x, Y = ky - 18 + s.y; for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y < r * r && bay(Math.floor(X + x), Math.floor(Y + y)) > 0.25 + s.t * 0.18) p.n(X + x, Y + y, K[4]); }
-      if (kus > 0.05) for (let i = 0; i < 5; i++) { const X = ((t * (9 + i) + i * 47) % (W + 40)) - 20, Y = H * (0.16 + 0.05 * i) + Math.sin(t + i) * 3, f = Math.sin(t * 7 + i * 2) > 0 ? -1 : 1; for (const [x, y] of [[-2, f], [-1, 0], [0, 0], [1, 0], [2, f]]) p.n(X + x, Y + y, PAL.tas[1]); }
-      const dk = evre === "gece" && d.bed_ago !== null ? d.bed_ago + (performance.now() - alindi) / 60000 : evre === "sabah" && d.minutes !== null ? d.minutes : null, hafta = d.week.map((g) => g.minutes).filter(Boolean);
-      if (dk !== null) sayi.yaz(sa(Math.max(0, dk)), evre === "gece" ? `${d.bed} yattın` : `${d.bed || "?"} › ${d.wake || "?"}`);
-      else if (evre === "aksam" && hafta.length) sayi.yaz(sa(hafta.reduce((a, b) => a + b, 0) / hafta.length), "hafta ortalaması");
-      sayi.kutu.hidden = dk === null && !(evre === "aksam" && hafta.length);
+      for (let j = us; j * k.hh < altCiz - 3; j++) for (let i = 0; i < k.W; i++) {   // the sea, with the light's road on it
+        const x = (i + 0.5) * k.hw, y = (j + 0.5) * k.hh, u = (y - U) / Math.max(20, altCiz - U), dalga = Math.sin(x * 0.11 / (0.5 + u) + S * 1.5 + j * 1.9) * Math.sin(x * 0.043 - S * 0.8 + j * 2.7);
+        const yol = (mx, en) => Math.exp(-Math.pow((x - mx + dalga * 9) / (en * (0.55 + u * 1.5)), 2));
+        const isik = yol(ax, 17) * ayY * gece * 0.95 + yol(gx, 30) * (gunesY + sarj * 0.8), v = 0.16 + gun * 0.1 + dalga * 0.13 + isik * (0.55 + dalga * 0.45);
+        k.nokta(i, j, isik > 0.3 && dalga > -0.2 ? "=" : v > 0.24 ? "~" : v > 0.12 ? "-" : ".", k.renk(isik > 0.2 ? (gunesY > ayY ? 36 : 48) : 215, sinirla(v), isik > 0.2 ? 80 : 45));
+      }
+      if (yagmur > 0.05) for (let i = 0; i < k.W * 0.9 * yagmur; i++) { const x = karma(i, 5) * k.en, hiz = 160 + karma(i, 6) * 90, y = (karma(i, 7) * U * 1.4 + S * hiz) % (U * 1.35); k.koy("/", x - y * 0.18, y, k.renk(212, 0.5 + simsek * 0.4, 50)); }
+      if (simsek > 0.4) { let x = k.en * 0.24; for (let y = 6; y < U; y += k.hh) { x += (karma(Math.floor(y), 2, Math.floor(S)) - 0.5) * 18; k.koy("#", x, y, k.renk(48, 1, 90)); } }
+
+      const hafta = d.week || [], gx0 = 14, gen = k.en * 0.5, yer = (g, i) => [gx0 + i / 6 * gen, ara(U * 0.8, 14, sinirla((g.minutes - 240) / 360))];
+      let onceki = null;
+      if (evre === "aksam") hafta.forEach((g, i) => {   // the week, star to star
+        if (!g.minutes) { onceki = null; return; }
+        const p = yer(g, i);
+        if (onceki) k.cizgi(...onceki, ...p, k.renk(228, 0.72, 40), "·");
+        onceki = p;
+      });
+      if (evre === "aksam") hafta.forEach((g, i) => {
+        if (!g.minutes) return;
+        const [x, y] = yer(g, i), h = HAVA[d.options.quality.indexOf(g.quality)] ?? 48;
+        for (const [a, b, c] of [[0, 0, "@"], [-1, 0, "-"], [1, 0, "-"], [0, -1, "'"], [0, 1, "."]]) k.koy(c, x + a * k.hw, y + b * k.hh, k.renk(h, c === "@" ? 1 : 0.7, 80));
+      });
+
+      const gecti = d.minutes ?? (d.bed && !d.wake ? d.bed_ago + (performance.now() - alindi) / 60000 : null), ort = hafta.filter((g) => g.minutes), dk = gecti ?? (ort.length ? ort.reduce((t, g) => t + g.minutes, 0) / ort.length : null);
+      if (evre !== "aksam" && dk !== null) {
+        k.sil(0, 0, 25 * k.hw, 8.6 * k.hh);
+        k.rakam(sa(dk), 8, 10, k.renk(evre === "gece" ? 225 : 40, 1, 60), { bos: true });
+        k.yaz(evre === "gece" ? `${d.bed} yattın` : `${d.bed || "?"} → ${d.wake || "?"}`, 7, k.hh * 7.4, 11.5, k.renk(225, 0.85, 30));
+      } else if (dk !== null) k.yaz(`hafta ortalaması ${sa(dk)}`, 8, U - k.hh * 0.9, 11, k.renk(228, 0.75, 25));
+      if (kapak > 0.01) {   // eyelids
+        const yari = k.boy / 2, q = kapak * yari * 1.04;
+        for (let j = 0; j < k.H; j++) { const y = (j + 0.5) * k.hh; for (let i = 0; i < k.W; i++) { const egim = Math.pow(((i + 0.5) / k.W - 0.5) * 2, 2) * 26 * (1 - kapak), kenar = Math.min(y, k.boy - y); if (kenar < q + egim) k.nokta(i, j, kenar > q + egim - k.hh * 1.2 ? "=" : " ", k.renk(250, 0.6)); } }
+      }
     },
   });
   const ver = k.durum((yeni) => {
-    const ilk = !d; d = yeni; alindi = performance.now();
+    const ilk = !d;
+    d = yeni; alindi = performance.now();
     evre = d.wake ? "sabah" : d.bed ? "gece" : d.next === "wake" ? "gece" : "aksam";
-    kok.style.setProperty("--ton", { aksam: 36, gece: 222, sabah: 26 }[evre]);
+    kok.style.setProperty("--ton", { aksam: 262, gece: 228, sabah: 34 }[evre]);
     yat.hidden = d.bed || d.wake || d.next === "wake"; kalk.hidden = Boolean(d.wake) || !yat.hidden; kalk2.hidden = yat.hidden;
     ana.hidden = Boolean(d.wake); kose.hidden = !d.bed && !d.wake;
     kalite.hidden = etken.hidden = !d.wake;
     if (d.wake) {
-      kalite.replaceChildren(...d.options.quality.map((q, i) => { const b = dugme("cip", q); b.style.setProperty("--ton", HAVA[i]); b.classList.add("tonlu"); b.classList.toggle("secili", d.quality === q); b.setAttribute("aria-pressed", String(d.quality === q));
-        b.addEventListener("click", () => k.vur(() => bas(b, "quality", { value: q }), { bekle: 260, oldu: () => { if (i === 3) { simsek = 1; k.sars(6); } if (i === 0) k.patlat(k.W / 2, k.H * 0.35, { kac: 46, guc: 0.6, r: PAL.altin }); } })); return b; }));
-      etken.replaceChildren(...d.options.factors.map((f) => { const b = dugme("cip", f), v = d.factors.includes(f); b.classList.toggle("secili", v); b.setAttribute("aria-pressed", String(v)); b.addEventListener("click", () => bas(b, "factor", { value: f })); return b; }));
+      kalite.replaceChildren(...d.options.quality.map((q, i) => { const b = dugme("cip", q); b.style.setProperty("--ton", HAVA[i]); b.style.setProperty("--hat", `hsl(${HAVA[i]} 50% 52%)`); b.classList.toggle("secili", d.quality === q); b.setAttribute("aria-pressed", String(d.quality === q)); b.dataset.delik = 1;
+        b.addEventListener("click", () => k.vur(() => bas(b, "quality", { value: q }), { h: HAVA[i], bekle: 260, oldu: () => { const r = b.getBoundingClientRect(), o = kok.getBoundingClientRect(); k.dalga(r.x - o.x + r.width / 2, r.y - o.y, { h: HAVA[i], guc: 0.9 }); if (i === 3) { simsek = 1; k.sars(9); } if (i === 0) k.patlat(k.en / 2, ufuk() * 0.6, { kac: 46, guc: 0.7, h: 48, harf: "*+.°" }); } })); return b; }));
+      etken.replaceChildren(...d.options.factors.map((f) => { const b = dugme("cip", f), v = d.factors.includes(f); b.classList.toggle("secili", v); b.setAttribute("aria-pressed", String(v)); b.dataset.delik = 1; b.addEventListener("click", () => bas(b, "factor", { value: f })); return b; }));
     }
-    if (ilk) { gun = evre === "sabah" ? 0.3 : 0; uyudu = evre === "aksam" ? 0 : 0.6; }
+    if (ilk) { gun = { aksam: 0.2, gece: 0, sabah: 0.4 }[evre]; ayY = evre === "sabah" ? 0 : 0.2; }
   });
   return { kok, ver };
 }

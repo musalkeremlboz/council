@@ -1,62 +1,68 @@
-// Health: a heart that beats in a golden shrine, a small fire on it. What is measured is written beside it as a line; the
-// numbers get no goal, praise or blame.
-import { dugme, el, gunAy, gurultu, kutu, yakla } from "./sahne-kit.js";
-import { PAL, alev, kemer, mum, oda, piksel, sayac, ustu } from "./piksel.js";
-
+// Health: a heart that beats, turned slowly so all of it is seen. What is measured is written under it; the numbers get no
+// goal, praise or blame.
+import { RAMPA, ara, dugme, el, gunAy, kutu, sinirla, tuval, yakla } from "./sahne-kit.js";
 
 const yaz1 = (v) => v.toFixed(1).replace(".", ",");
-const TAU_ = Math.PI * 2;
+const f = (x, y, z) => { const a = x * x + 2.25 * y * y + z * z - 1, z3 = z * z * z; return a * a * a - x * x * z3 - 0.1125 * y * y * z3; };
 
 export function sahne({ bas, soyle }) {
   const kok = el("div", "sahne"), alt = el("div", "soz tek kucukyazi"), kilo = kutu("kilo (82,4)", "decimal"), yaz = dugme("dar", "yaz"), geri = dugme("cip dar", "geri al"), giris = el("div", "dizi", kilo, yaz, geri);
   kok.style.setProperty("--ton", 350);
-  alt.style.textAlign = "center";
-  const olcu = sayac(); olcu.kutu.classList.add("sagda");
-  kok.append(olcu.kutu, alt, giris);
-  let d = null, nabiz = 0, sayi = 0, heyecan = 0;
+  alt.style.textAlign = "center"; alt.dataset.delik = 0;
+  for (const e of [kilo, yaz, geri]) e.dataset.delik = 1;
+  kok.append(alt, giris);
+  let d = null, a = 0.4, nabiz = 0, sayi = 0, heyecan = 0;
   const kaydet = async () => {
     const n = Number(kilo.value.trim().replace(",", "."));
     if (!(n >= 20 && n <= 400)) return soyle("Kiloyu 82,4 gibi yaz.", true);
-    if (await k.vur(() => bas(yaz, "weight", { value: Math.round(n * 10) / 10 }), { oldu: () => { const m = yer(); heyecan = 1; nabiz = 0; k.dalga(m.x, m.y, { guc: 0.9, basik: 1 }); k.patlat(m.x, m.y, { kac: 60, guc: 0.6, r: PAL.altin }); k.sars(5); } })) kilo.value = "";
+    if (await k.vur(() => bas(yaz, "weight", { value: Math.round(n * 10) / 10 }), { h: 350, oldu: () => { const m = yer(); heyecan = 1; nabiz = 0; k.dalga(m.x, m.y, { h: 350, guc: 1.1, basik: 1 }); k.patlat(m.x, m.y, { kac: 60, guc: 0.8, h: 350, r: 20 }); k.sars(8); } })) kilo.value = "";
   };
   yaz.addEventListener("click", kaydet);
   kilo.addEventListener("keydown", (e) => { if (e.key === "Enter") kaydet(); });
   geri.addEventListener("click", () => bas(geri, "undo"));
-  const yer = () => ({ x: Math.round(k.W * 0.31), y: Math.round(k.H * 0.47), r: Math.min(k.W * 0.16, k.H * 0.25) });
+  const yer = () => { const alan = alt.offsetTop; return { x: k.en * 0.33, y: alan * 0.47, r: Math.min(k.en * 0.21, alan * 0.32) }; };
   const vurus = (t) => { t %= 1; return Math.exp(-Math.pow((t - 0.12) / 0.055, 2)) + 0.6 * Math.exp(-Math.pow((t - 0.34) / 0.07, 2)); };
 
-  const k = piksel(kok, {
-    yer: ustu(kok, alt, giris), fps: 15,
+  const k = tuval(kok, {
+    hucre: 6.6, fps: 26,
     hareketli: () => heyecan > 0.1,
     dur() { sayi = d?.weight.at(-1)?.value || 0; },
-    tikla(x) { if (x < k.W * 0.6) { nabiz = 0.02; heyecan = 0.7; const m = yer(); k.dalga(m.x, m.y, { r: PAL.kan, guc: 0.5, basik: 1 }); } },
-    adim(dt) { heyecan = yakla(heyecan, 0, 0.7, dt); nabiz += dt * (1 + heyecan * 0.9 + (k.sarj ? 1.2 : 0)); const v = d?.weight.at(-1)?.value; if (v) sayi = yakla(sayi || v, v, 5, dt); },
-    ciz(p, t) {
+    tikla(x) { if (x < k.en * 0.6) { nabiz = 0.02; heyecan = 0.7; const m = yer(); k.dalga(m.x, m.y, { h: 350, guc: 0.6, basik: 1 }); } },
+    adim(dt) {
+      heyecan = yakla(heyecan, 0, 0.7, dt);
+      nabiz += dt * (1 + heyecan * 0.9 + (k.sarj ? 1.2 : 0)); a += dt * 0.5;
+      const v = d?.weight.at(-1)?.value;
+      if (v) sayi = yakla(sayi || v, v, 5, dt);
+    },
+    ciz() {
       if (!d) return;
-      const { W, H } = k, m = yer(), q = Math.floor(t * 6) % 3, b = vurus(nabiz), R = m.r * (1 + b * 0.075), yerY = Math.round(H * 0.86), M = [[m.x - m.r - 9, yerY - 17], [m.x - m.r - 18, yerY - 9], [m.x + m.r + 9, yerY - 12]].map(([x, y]) => [Math.round(x), Math.round(y)]).filter((c) => c[0] > 4);
-      k.arka(`nis ${q}`, (a) => oda(a, yerY, M.map((c) => [c[0], c[1] - 5, 0.5 + q * 0.05, 240]).concat([[m.x, m.y - m.r, 0.45, 500]]), k.acik() ? 0.76 : 0.4, (x, y) => { const dx = x - m.x, hw = m.r + 7; return y >= yerY ? (y - yerY < 2 ? 0.85 : undefined) : kemer(dx, y, H * 0.42, hw) ? 0.14 + 0.08 * gurultu(x * 0.2, y * 0.2) : kemer(dx, y, H * 0.42, hw + 3) ? 0.7 - (dx > 0 ? 0.16 : 0) : undefined; }));
-      for (let i = 0; i < 28; i++) { const a = i / 28 * TAU_ + t * 0.05, u0 = m.r * 1.12, u1 = m.r * (i % 2 ? 1.36 : 1.62) * (1 + b * 0.05); for (let u = u0; u < u1; u++) p.t(m.x + Math.cos(a) * u, m.y - m.r * 0.06 + Math.sin(a) * u, PAL.altin, 0.85 - (u - u0) / (u1 - u0) * 0.5 - (Math.cos(a) > 0 ? 0.12 : 0)); }   // the rays
-      // the heart: a height over the plane, lit from the upper left
-      const yuk = (x, y) => { const s = x * x + y * y - 1; return Math.max(0, -(s * s * s - x * x * y * y * y)); };   // y up
-      for (let j = Math.floor(-R * 1.3); j <= R * 1.25; j++) for (let i = Math.floor(-R * 1.25); i <= R * 1.25; i++) {
-        const x = i / R * 1.02, y = -j / R * 1.02 + 0.12, h = yuk(x, y); if (h <= 0) continue;
-        const z = Math.pow(h, 0.3), e = 0.05, gx = (Math.pow(yuk(x + e, y), 0.3) - Math.pow(yuk(x - e, y), 0.3)) / (2 * e), gy = (Math.pow(yuk(x, y + e), 0.3) - Math.pow(yuk(x, y - e), 0.3)) / (2 * e), L = Math.hypot(gx, gy, 1.1);
-        let v = 0.14 + 0.72 * Math.max(0, (gx * 0.5 - gy * 0.55 + 0.72) / L) + b * 0.08; const damar = Math.abs(gurultu(x * 2.6 + 3, y * 2.2 + x) - 0.5); if (damar < 0.035 && z > 0.5) v += 0.16; if (Math.hypot(x + 0.42, y - 0.52) < 0.13) v = 0.98;
-        p.t(m.x + i, m.y + j, PAL.kan, v);
+      const { x: mx, y: my, r } = yer(), b = vurus(nabiz), s = r * (1 + b * 0.13), don = Math.sin(a) * 0.75 + (k.imlec.var ? (k.imlec.x - mx) / k.en : 0), c = Math.cos(don), q = Math.sin(don), R = 1.3;
+      for (let y = -R * s; y <= R * s; y += k.hh * 0.99) for (let x = -R * s; x <= R * s; x += k.hw * 0.99) {
+        const u = x / s, w = -y / s + 0.12;
+        for (let t = 0.95, once = 1; t > -0.7; t -= 0.09) {   // from the front to the first point inside
+          const px = u * c - t * q, py = u * q + t * c, v = f(px, py, w);
+          if (v > 0) { once = v; continue; }
+          const e = 0.03, g = [f(px + e, py, w) - v, f(px, py + e, w) - v, f(px, py, w + e) - v], L = Math.hypot(...g) || 1, nx = (g[0] * c + g[1] * q) / L, ny = (-g[0] * q + g[1] * c) / L, nz = g[2] / L;
+          const l = sinirla(0.14 + (nx * -0.45 + nz * 0.55 + ny * 0.62) * 0.85), par = Math.pow(sinirla(nx * -0.4 + nz * 0.5 + ny * 0.75), 22);
+          k.koy(par > 0.4 ? "@" : RAMPA[sinirla(Math.round(l * 9), 1, 9)], mx + x, my + y, k.renk(par > 0.4 ? 20 : ara(350, 338, l), 0.16 + l * 0.72 + b * 0.16 + par * 0.4, 82));
+          break;
+        }
       }
-      const ty = m.y - R * 0.86; for (let i = -5; i <= 5; i++) for (let j = 0; j < 4; j++) p.t(m.x + i * R / 26, ty - j + 1, PAL.altin, 0.85 - j * 0.12 - i * 0.04 - (i % 2 && j > 2 ? 0.6 : 0)); alev(p, m.x, ty - 3, Math.max(6, R * 0.44) * (1 + b * 0.2), t, 4);
-      for (const c of M) mum(p, c[0], c[1], yerY, t, c[0], true, 6);
-      // the pulse along the foot of the wall, and what was weighed
-      const nx = Math.floor((nabiz % 3) / 3 * W); for (let x = 0; x < W; x++) { const s = ((x / W * 3) % 1), y = H - 4 - (vurus(s) - 0.35 * Math.exp(-(((s - 0.2) / 0.03) ** 2))) * 7, u = (nx - x + W) % W; if (u < W * 0.72) { p.t(x, y, PAL.kan, 0.86 - u / W * 0.8); p.t(x, y + 1, PAL.kan, 0.4 - u / W * 0.4); } }
-      const son = d.weight.at(-1), X = m.x + m.r + 26;
-      if (d.weight.length > 1 && W - X > 30) { const w = d.weight.slice(-24), a = Math.min(...w.map((q) => q.value)), c = Math.max(...w.map((q) => q.value)), en = W - X - 14, y0 = H * 0.52, boy = H * 0.24, N = w.map((q, i) => [X + i / (w.length - 1) * en, y0 + (c > a ? 1 - (q.value - a) / (c - a) : 0.5) * boy]); N.forEach((n, i) => { if (i) p.cizgi(...N[i - 1], ...n, PAL.altin, 0.62); }); N.forEach((n, i) => p.kare(n[0] - 1, n[1] - 1, 3, 3, PAL.altin, i === N.length - 1 ? 0.98 : 0.78)); }
-      olcu.yaz(son ? yaz1(sayi) : "", son ? `kg · ${gunAy(son.date)}` : "henüz ölçüm yok");
+      const Y = my + r * 1.62;   // the line the beat draws
+      for (let i = 0; i < k.W; i++) { const x = (i + 0.5) * k.hw, t = nabiz - (k.en - x) / k.en * 2.6, v = t < 0 ? 0 : vurus(t) * 1.1 - 0.35 * Math.exp(-Math.pow(((t % 1) - 0.2) / 0.03, 2)); k.koy(Math.abs(v) > 0.25 ? "|" : "-", x, Y - v * 11, k.renk(350, 0.2 + 0.7 * x / k.en, 70)); }
+      const X = k.en * 0.62, son = d.weight.at(-1);
+      if (son) {
+        k.rakam(yaz1(sayi), X, 10, k.renk(350, 1, 40)); k.yaz(`kg · ${gunAy(son.date)}`, X + 1, 10 + 6.3 * k.hh, 11, k.renk(350, 0.8, 20));
+        const w = d.weight.slice(-24), az = Math.min(...w.map((p) => p.value)), cok = Math.max(...w.map((p) => p.value)), en = k.en - X - 8, boy = 44, y0 = 10 + 8.2 * k.hh, nokta = w.map((p, i) => [X + (w.length > 1 ? i / (w.length - 1) : 1) * en, y0 + (cok > az ? 1 - (p.value - az) / (cok - az) : 0.5) * boy]);
+        nokta.forEach((p, i) => { if (i) k.cizgi(...nokta[i - 1], ...p, k.renk(350, 0.35, 30), "·"); });
+        nokta.forEach((p, i) => k.koy(i === nokta.length - 1 ? "@" : "o", ...p, k.renk(350, i === nokta.length - 1 ? 1 : 0.6, 60)));
+      } else k.yaz("henüz ölçüm yok", X - 6, 26, 11, k.renk(350, 0.75, 20));
     },
   });
   const ver = k.durum((yeni) => {
     d = yeni;
     geri.hidden = !d.undo;
-    alt.textContent = d.others.map((o) => `${o.name} ${String(o.value).replace(".", ",")}${o.unit ? ` ${o.unit}` : ""}`).join(" · ") || ""; alt.hidden = !alt.textContent;
+    alt.textContent = d.others.map((o) => `${o.name} ${String(o.value).replace(".", ",")}${o.unit ? ` ${o.unit}` : ""}`).join(" · ") || "";
   });
   return { kok, ver };
 }

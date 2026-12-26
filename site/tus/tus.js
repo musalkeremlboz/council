@@ -1,14 +1,24 @@
 // Button panels for a Notion page (an embed): ?w= one of PANELLER. Each has a scene of its own (SAHNELER), drawn behind its
 // buttons; &gorunum=tus shows su, uyku, oyun and kitap as plain buttons, &boy=kucuk those in a compact form.
 // The panel key comes from the part of the address after "#", goes out in one request header and is never shown.
-// Every number, date and time on screen comes from the server's answer.
+// Every number, date and time on screen comes from the server's answer. The panel's name stands in its frame; &sayfa=<id of a
+// Notion page> makes it a link there.
 const PANELLER = { su: "water", uyku: "sleep", oyun: "game", kitap: "book", aliskanlik: "habit", bekleyen: "wait", suren: "doing",
   tarihler: "dates", takvim: "month", kisiler: "people", butce: "budget", odeme: "pay", market: "market", antrenman: "train",
   planlar: "plans", saglik: "health", hafiza: "memory", izle: "watch", podcast: "podcast" };
 const SIK = ["habit", "wait", "doing", "dates", "budget", "pay", "train", "health"];   // COUNCIL's own records: a look costs no time
 const TURLER = { water: "Su", tea: "Çay", coffee: "Kahve" };
+const BASLIK = { water: "Su", sleep: "Uyku", game: "Oyunlar", book: "Kitaplık", habit: "Alışkanlıklar", wait: "Beni bekleyenler", doing: "Devam edenler",
+  dates: "Yaklaşan tarihler", month: "Takvim", people: "Doğum günleri", budget: "Bütçe", pay: "Yaklaşan ödemeler", market: "Market", train: "Antrenman",
+  plans: "Planlarım", health: "Sağlık", memory: "Hafızada son değişenler", watch: "İzleme", podcast: "Podcast" };
 
 export const panelAdi = (arama) => PANELLER[new URLSearchParams(arama).get("w")] || null;
+
+/** What stands in the frame: the panel's name, and the Notion page it leads to, if the address says one. */
+export function baslik(arama) {
+  const a = new URLSearchParams(arama), ad = panelAdi(arama), sayfa = (a.get("sayfa") || "").replaceAll("-", "");
+  return { yazi: ad === "habit" && a.get("gorunum") === "gecmis" ? "Geçmiş" : BASLIK[ad] || "", sayfa: /^[0-9a-f]{32}$/.test(sayfa) ? sayfa : null };
+}
 
 /** The file that draws a panel, or null when it is shown as plain buttons. */
 export function sahneDosyasi(arama) {
@@ -72,6 +82,9 @@ function baslat(ana) {
   let duzen = null, duzenle = null;   // the open form for its rows (duzenle.js), and the file that makes one
   let durum = null, gec = false, alindi = 0, mesgul = false, bagli = true, secilen = "", tur = "water", sira = 0;
   document.body.classList.toggle("kucuk", new URLSearchParams(location.search).get("boy") === "kucuk");
+  const bas_ = baslik(location.search), ust = document.getElementById("baslik");
+  ust.textContent = bas_.yazi || "COUNCIL";
+  if (bas_.sayfa) { ust.href = ust.dataset.yer + bas_.sayfa; ust.target = "_top"; }
 
   const el = (etiket, sinif, ...ic) => {
     const e = document.createElement(etiket);

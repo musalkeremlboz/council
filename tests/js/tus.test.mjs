@@ -96,23 +96,7 @@ test("the calendar's moons stand as the real ones did", () => {
   assert.equal(evreAdi(0.99), "yeni ay");
 });
 
-import { adimla, kareAra } from "../../site/tus/sahne-kit.js";
-import { PAL, Resim, bay, rampa } from "../../site/tus/piksel.js";
-
-test("a pixel between two inks is one of the two, and a picture keeps to its own frame", () => {
-  const p = new Resim(8, 8);
-  for (let y = -2; y < 12; y++) for (let x = -2; x < 12; x++) p.t(x, y, PAL.gece, 0.25);   // half way between the second ink and the third
-  const kac = new Map(); for (const c of p.d) kac.set(c, (kac.get(c) || 0) + 1);
-  assert.deepEqual([...kac.keys()].sort(), [PAL.gece[1], PAL.gece[2]].sort());
-  assert.equal(kac.get(PAL.gece[1]), 32);
-  p.t(3, 3, PAL.gece, 9); assert.equal(p.d[3 * 8 + 3], PAL.gece.at(-1));
-  assert.ok([...Array(16).keys()].every((i) => bay(i, i >> 2) > 0 && bay(i, i >> 2) < 1));
-});
-
-test("a colour's ramp goes from dark to light", () => {
-  const isik = (c) => (c & 255) * 0.3 + ((c >> 8) & 255) * 0.59 + ((c >> 16) & 255) * 0.11;
-  for (const h of [0, 40, 130, 210, 300]) { const r = [...rampa(h, 70)].map(isik); assert.deepEqual(r, [...r].sort((a, b) => a - b)); }
-});
+import { adimla, izgaraBas, kareAra } from "../../site/tus/sahne-kit.js";
 
 test("a scene nobody touches is drawn less often, and time still passes whole", () => {
   assert.ok(kareAra(true, 99) < kareAra(false, 1) && kareAra(false, 1) < kareAra(false, 20) && kareAra(false, 20) < kareAra(false, 90));
@@ -151,4 +135,21 @@ test("an amount as it is written here", () => {
 test("only the panels of the owner's own rows can be edited", () => {
   assert.ok(["habit", "wait", "doing", "dates", "pay", "people", "market"].every(duzenlenir));
   assert.ok(["memory", "month", "budget", "constructor"].every((x) => !duzenlenir(x)));
+});
+
+test("a grid is written with one stroke for each ink of a row", () => {
+  const yazilan = [], cx = { fillText: (y, x) => yazilan.push([cx.fillStyle, y, x]) };
+  izgaraBas(cx, ["a", "", "b", "c", "", " ", "", "┐"], ["r", "", "r", "s", "", "r", "", "r"], 4, 2, 10, 12);
+  assert.deepEqual(yazilan, [["r", "a b", 0], ["s", "c", 30], ["r", "┐", 30]]);
+});
+
+import { baslik } from "../../site/tus/tus.js";
+
+test("the frame carries the panel's name, and leads only to a page of Notion", () => {
+  assert.deepEqual(baslik("?w=su"), { yazi: "Su", sayfa: null });
+  assert.equal(baslik("?w=aliskanlik&gorunum=gecmis").yazi, "Geçmiş");
+  assert.equal(baslik("?w=market&sayfa=0123456789abcdef0123456789abcdef").sayfa, "0123456789abcdef0123456789abcdef");
+  assert.equal(baslik("?w=market&sayfa=01234567-89ab-cdef-0123-456789abcdef").sayfa, "0123456789abcdef0123456789abcdef");
+  for (const x of ["javascript:alert(1)", "https://example.com", "../x", "0123", "g".repeat(32)]) assert.equal(baslik(`?w=market&sayfa=${encodeURIComponent(x)}`).sayfa, null);
+  assert.equal(baslik("?w=yok").yazi, "");
 });

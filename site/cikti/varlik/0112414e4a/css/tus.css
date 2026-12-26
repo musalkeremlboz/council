@@ -1,0 +1,223 @@
+/* Button panels embedded in a Notion page: the widgets' purple and font on the page's own background,
+   with buttons a finger can hit. */
+@font-face {
+  font-family: "DM Mono";
+  src: url("../font/DMMono-Medium.ttf") format("truetype");
+  font-weight: 500;
+}
+/* The two schemes must match the embedding page's for the frame to stay see-through. */
+:root { color-scheme: light dark; --cizgi: #8a5fb8; --guclu: #5b3391; --soz: #5f5b66; --ters: #fff;
+  --yesil: #2f855a; --mavi: #2b6cb0; --sari: #b7791f; --kirmizi: #c53030; --cit: #a98bc9; }
+@media (prefers-color-scheme: dark) { :root { --cizgi: #a688d4; --guclu: #dccbf5; --soz: #b9b4c2; --ters: #1d1a22;
+  --yesil: #68d391; --mavi: #63b3ed; --sari: #ecc94b; --kirmizi: #fc8181; --cit: #7f62a8; } }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+/* The frame's height is the page owner's: the buttons grow into it, up to a point, and what is left goes around them. */
+body { display: flex; flex-direction: column; min-height: 100vh; }
+html { scrollbar-width: none; }
+::-webkit-scrollbar { display: none; }
+body { color: var(--cizgi); font: 500 14px/1.4 "DM Mono", ui-monospace, Menlo, monospace; font-variant-ligatures: none; }
+main { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; justify-content: center; gap: 8px; padding: 2px 17px; min-height: 0; }
+/* The outermost thing of a panel is a frame of characters. Its upper line carries the name, the lower one what was done and the
+   way to edit; the lines are as long as they need to be and are cut where the panel ends. */
+.cit { flex: none; display: flex; align-items: flex-end; min-height: 18px; color: var(--cit); font-size: 13px; line-height: 18px; white-space: pre; }
+.cit > span { flex: none; } .cit > i { flex: 1 1 0; min-width: 0; overflow: hidden; font-style: normal; }
+.cit > i::before { content: "----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------"; }
+body:not(.kucuk) main::before, body:not(.kucuk) main::after { content: "|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A|\A"; position: absolute; top: 0; bottom: 0; left: 0; width: 1ch; overflow: hidden; color: var(--cit); font-size: 13px; line-height: 14px; white-space: pre; pointer-events: none; }
+body:not(.kucuk) main::after { left: auto; right: 0; }
+#baslik { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--guclu); font-size: 15px; text-decoration: none; }
+#baslik[href]:hover { text-decoration: underline; text-underline-offset: 3px; }
+#duzenle { flex: none; min-height: 18px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--guclu); font-size: 13px; line-height: 18px; }
+#duzenle::before { content: "[ "; color: var(--cit); } #duzenle::after { content: " ]"; color: var(--cit); }
+#duzenle:hover:enabled, #duzenle:active:enabled { background: none; color: var(--guclu); text-decoration: underline; text-underline-offset: 3px; }
+#duzenle:hover:enabled::before, #duzenle:hover:enabled::after { color: var(--cit); }
+body.kucuk .cit > :not(#haber) { display: none; } body.kucuk header { display: none; }
+main > button, main > .kutu, main > .uc, main > .dort, main > .sira, main > .ikili { flex: 1 1 auto; max-height: 60px; }
+main > button.ana { max-height: 76px; }
+.sira { display: flex; flex-wrap: wrap; gap: 8px; }
+.sira > * { flex: 1 1 8em; }
+.sira > .baslik { align-self: center; }
+.uc, .dort, .ikili { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dort { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ikili { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+main > .ikili { max-height: 76px; }
+main > .ufaklar { max-height: 100px; }
+main > .sira { max-height: none; }
+@media (max-width: 519px) { .dort { grid-template-columns: repeat(2, minmax(0, 1fr)); } main > .dort { max-height: 128px; } }
+button, input { font: inherit; min-height: 44px; border: 1px solid var(--cizgi); border-radius: 6px; background: transparent; color: var(--guclu); }
+.uc button, .kutu button { white-space: nowrap; }
+@media (max-width: 379px) { body { font-size: 12px; } }
+button { cursor: pointer; padding: 6px 4px; -webkit-tap-highlight-color: transparent; }
+button::before { content: "[ "; color: var(--cizgi); }
+button::after { content: " ]"; color: var(--cizgi); }
+button.ufak { min-height: 34px; font-size: 12px; padding: 4px 2px; white-space: nowrap; }
+button.ufak::before, button.ufak::after { content: none; }
+.saatli { display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.son { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 34px; }
+.son .soz { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.son button { flex: none; padding: 4px 10px; }
+@media (max-width: 299px) { button::before, button::after { content: none; } }   /* the words need the room */
+button:hover:enabled, button:active:enabled, button.basili, button.secili { background: var(--cizgi); color: var(--ters); }
+button:hover:enabled::before, button:hover:enabled::after, button.basili::before, button.basili::after,
+button.secili::before, button.secili::after { color: inherit; }
+button.ana { border-width: 3px; font-size: 1.15em; min-height: 56px; }
+button:disabled { cursor: default; }
+button:disabled:not(.basili) { opacity: .55; }
+:focus-visible { outline: 3px solid var(--guclu); outline-offset: 2px; }
+input { width: 100%; min-width: 0; padding: 6px 10px; text-align: center; }
+input::placeholder { color: var(--soz); }
+.kutu { display: flex; gap: 8px; }
+.kutu input { flex: 2 1 0; }
+.kutu button { flex: 1 1 0; }
+.renk { display: inline-block; width: .7em; height: .7em; margin-right: .5em; border-radius: 2px; }
+.r0 { background: var(--yesil); } .r1 { background: var(--mavi); } .r2 { background: var(--sari); } .r3 { background: var(--kirmizi); }
+pre { margin: 0; font: inherit; white-space: pre; overflow: hidden; text-align: center; }
+pre.buyuk { color: var(--guclu); line-height: 1.05; font-size: clamp(8px, 3vw, 16px); }
+.baslik { color: var(--guclu); text-align: center; overflow-wrap: anywhere; }
+.soz { color: var(--soz); text-align: center; overflow-wrap: anywhere; }
+#haber { flex: 0 1 auto; min-width: 0; margin: 0; padding: 0 1ch; color: var(--soz); overflow: hidden; text-overflow: ellipsis; }
+#haber:empty { display: none; }
+#haber.hata { color: var(--kirmizi); white-space: normal; font-size: 12px; line-height: 15px; }   /* what went wrong is told in full; the way to edit makes room for it */
+@media (max-width: 459px) { .cit:has(> .hata:not(:empty)) > button { display: none; } }
+body.kucuk { padding: 2px; font-size: 12px; }
+body.kucuk main, body.kucuk .sira, body.kucuk .uc, body.kucuk .dort { gap: 4px; }
+body.kucuk .ek { display: none; }
+body.kucuk button.ana { min-height: 44px; font-size: 1em; }
+body.kucuk #haber { flex: 1 1 auto; text-align: center; }
+
+/* The habits (yolculuk.js): a canvas behind a row of columns, one habit each. */
+.yol { position: relative; flex: 1 1 auto; display: flex; min-height: 240px; }
+.yol canvas { position: absolute; inset: 0; pointer-events: none; }
+.ray { position: relative; flex: 1 1 auto; display: flex; gap: 10px; min-width: 0; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+.alis { --ink: hsl(var(--ton, 268) 62% 34%); --hat: hsl(var(--ton, 268) 45% 52%); flex: 1 0 186px; min-width: 0; display: flex; flex-direction: column; gap: 6px; scroll-snap-align: center; }
+@media (prefers-color-scheme: dark) { .alis { --ink: hsl(var(--ton, 268) 78% 86%); --hat: hsl(var(--ton, 268) 48% 66%); } }
+.alisad { color: var(--ink); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.08em; }
+.alan { flex: 1 1 128px; min-height: 96px; }
+button.gezegen { border: 0; padding: 0; }
+button.gezegen::before, button.gezegen::after, button.gun::before, button.gun::after { content: none; }
+button.gezegen:hover:enabled, button.gezegen:active:enabled, button.gezegen.basili { background: transparent; }
+button.gezegen:disabled:not(.basili), button.yap.tamam:disabled { opacity: 1; }
+.ozet { display: flex; align-items: center; justify-content: center; gap: 10px; }
+pre.seri { color: var(--ink); font-size: 5px; line-height: 1; }
+.gunler { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+button.gun { min-height: 26px; padding: 0; font-size: 11px; border-color: transparent; color: var(--soz); }
+button.gun.bugun { border-color: var(--hat); }
+button.gun.dolu, button.gun.dolu:hover:enabled { background: var(--hat); color: var(--ters); }
+button.gun:hover:enabled { background: transparent; border-color: var(--hat); color: var(--ink); }
+button.gun:disabled:not(.basili) { opacity: .4; }
+button.yap { min-height: 44px; border-color: var(--hat); color: var(--ink); font-size: 13px; white-space: nowrap; }
+button.yap::before, button.yap::after { color: var(--hat); }
+button.yap:hover:enabled, button.yap.basili { background: var(--hat); }
+button.yap.tamam { border-color: transparent; }
+.yeni .alan { min-height: 96px; }
+.yenikutu { display: flex; flex-direction: column; gap: 6px; }
+.gecmis { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px 14px; }
+pre.takvim { font-size: 9.5px; line-height: 1.35; color: var(--soz); overflow: hidden; }
+pre.takvim b { font-weight: 500; color: var(--hat); }
+
+pre.bekle { animation: bekle 1.6s ease-in-out infinite; }
+@keyframes bekle { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { pre.bekle { animation: none; } }
+
+/* The drawn panels (sahne-*.js): one canvas over the whole panel, words and buttons on top of it. */
+.sahne, .eserli { --ton: 268; --ink: hsl(var(--ton) 62% 30%); --hat: hsl(var(--ton) 45% 50%); --zemin: #fff; }
+.sahne {
+  position: relative; flex: 1 1 auto; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; min-height: 236px; font-size: 13px; }
+@media (prefers-color-scheme: dark) { .sahne, .eserli { --ink: hsl(var(--ton) 78% 87%); --hat: hsl(var(--ton) 48% 64%); --zemin: #191919; } }
+.sahne > canvas { position: absolute; inset: 0; pointer-events: none; }
+.sahne > :not(canvas) { position: relative; }
+.sahne button { border-color: var(--hat); color: var(--ink); min-height: 38px; white-space: nowrap; }
+.sahne button::before, .sahne button::after { color: var(--hat); }
+.sahne button:hover:enabled, .sahne button:active:enabled, .sahne button.basili, .sahne button.secili { background: var(--hat); color: var(--ters); }
+.sahne button.yalin { border: 0; min-height: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: inherit; }
+.sahne button.yalin::before, .sahne button.yalin::after, .sahne button.cip::before, .sahne button.cip::after { content: none; }
+.sahne button.yalin:hover:enabled, .sahne button.yalin:active:enabled, .sahne button.yalin.basili { background: none; color: var(--ink); }
+.sahne button.cip { min-height: 30px; padding: 2px 9px; font-size: 12px; }
+.sahne button:disabled:not(.basili) { opacity: .45; }
+.sahne input, .sahne select { min-height: 38px; border-color: var(--hat); color: var(--ink); }
+.sahne select { font: inherit; border: 1px solid var(--hat); border-radius: 6px; background: transparent; padding: 4px 8px; min-width: 0; }
+.sahne select option { color: #222; background: #fff; }
+.dizi { display: flex; gap: 6px; align-items: stretch; min-width: 0; }
+.dizi > * { flex: 1 1 0; min-width: 0; }
+.dizi > .dar { flex: 0 0 auto; }
+.dizi.sag { justify-content: flex-end; } .dizi.sag > *, .dizi.orta > * { flex: 0 0 auto; } .dizi.orta { justify-content: center; }
+.kose { position: absolute !important; top: 0; right: 0; display: flex; gap: 6px; }
+.ink { color: var(--ink); } .iri { font-size: 1.12em; } .kucukyazi { font-size: 11.5px; }
+.tek { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dizi.sar { flex-wrap: wrap; } .dizi.sar > * { flex: 1 1 28%; }
+.sahne [hidden], .eserli [hidden] { display: none !important; }
+/* A panel about one work: its name over the picture, or in the middle of it that there is none. */
+.eserli { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 236px; text-align: center; }
+.eserli .sahne { min-height: 0; }
+.eserad { font-size: 21px; line-height: 1.25; padding: 0 4px 4px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.eserli > .soz { padding-bottom: 4px; }
+.eserbos { flex: 1 1 0; display: flex; align-items: center; justify-content: center; font-size: 19px; line-height: 1.3; }
+@media (max-width: 379px) { .eserad { font-size: 18px; } .eserbos { font-size: 17px; } }
+.bekle { flex-direction: row; align-items: stretch; gap: 14px; }
+.ekran { flex: 0 1 31%; min-width: 130px; }
+.yanliste { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; max-height: 280px; }
+.liste { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 3px 14px; align-content: center; }
+.satir { display: flex; align-items: center; gap: 8px; min-width: 0; border-left: 2px solid transparent; padding-left: 6px; }
+.satir.acik { border-color: hsl(28 80% 55%); }
+.sahne button.yalin.is { flex: 1 1 0; min-width: 0; text-align: left; white-space: normal; }
+.is .soz { text-align: left; } .satir .cip { opacity: .75; } .satir .cip:hover { opacity: 1; }
+@media (max-width: 519px) { .bekle { flex-direction: column; gap: 6px; } .ekran { flex: 0 0 118px; } .liste { align-content: start; grid-template-columns: 1fr; } .yanliste { flex: 1 1 150px; max-height: none; min-height: 150px; } }
+.suren { justify-content: space-evenly; gap: 2px; overflow: hidden; }
+.gemi { display: flex; align-items: flex-end; gap: 8px; min-height: 62px; padding: 0 2px 0 8px; }
+.gemi .yazi { flex: 1 1 0; min-width: 0; } .gemi .yazi .soz { text-align: left; }
+.sagyazi { position: absolute !important; left: 44%; right: 0; top: 52px; }
+.sagyazi .soz { text-align: left; }
+.cubuklar { display: flex; flex-direction: column; gap: 3px; }
+.cubuk { display: grid; grid-template-columns: minmax(0, 1fr) auto 3.6em; gap: 6px; font-size: 11.5px; color: var(--ink); line-height: 1.5; }
+.cubuk i { font-style: normal; color: var(--hat); } .cubuk b { font-weight: 500; text-align: right; color: var(--soz); }
+.cubuk.asti, .cubuk.asti i, .cubuk.asti b { color: var(--kirmizi); }
+.butce .kose { top: auto; bottom: 46px; }
+.hafta { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.sahne .hafta button { min-height: 27px; padding: 0; font-size: 11px; border-color: transparent; color: var(--soz); }
+.sahne .hafta button.bugun { border-color: var(--hat); color: var(--ink); }
+.sahne .hafta button.dolu, .sahne .hafta button.dolu:hover:enabled { background: var(--hat); color: var(--ters); opacity: 1; }
+.sahne .hafta button.bakilan { border-color: var(--ink); color: var(--ink); } .sahne .hafta button.dolu.bakilan, .sahne .hafta button.bakilan:hover:enabled { color: var(--ters); }
+/* The day of training, open beside the figure; without it where the panel is narrow. */
+.antren.acik > .kose { display: none; }
+.antrdetay { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; margin-left: calc(min(220px, 36%) + 14px); padding-top: 2px; }
+.antrbas { display: flex; align-items: baseline; gap: 12px; } .antrbas .iri { flex: 1 1 0; min-width: 0; } .antrbas .soz { flex: none; }
+.antrdetay .soz { text-align: left; }
+.hareketler { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--hat) transparent; padding: 6px 4px 0 0; display: flex; flex-direction: column; gap: 5px; }
+.hareketler.devam { mask-image: linear-gradient(#000 calc(100% - 26px), transparent); }
+.antrnot { color: var(--soz); font-size: 12px; line-height: 1.35; }
+.hareket { flex: none; color: var(--ink); display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; font-size: 12.5px; line-height: 1.3; border-left: 2px solid var(--hat); padding-left: 8px; }
+.hareket b { font-weight: 500; white-space: nowrap; }
+.hareket .soz { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 11px; }
+@media (max-height: 340px) { .hareket .kas { display: none; } }
+@media (max-width: 459px) { .antren.acik > canvas { display: none; } .antrdetay { margin-left: 0; } }
+@media (max-width: 299px) { .sahne button { font-size: 11.5px; } .antren > .dizi { flex-wrap: wrap; } .antren > .dizi > * { flex: 1 1 110px; min-height: 30px; } }
+.hafizali .liste { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 1px 16px; }
+@media (min-width: 520px) { .hafizali .ekran { flex-basis: 46%; } }
+.hafizali .liste { grid-auto-rows: max-content; }
+.sahne button.yalin.not { display: flex; gap: 10px; justify-content: space-between; min-width: 0; padding: 3px 6px; border-left: 2px solid transparent; border-radius: 0; }
+.sahne button.yalin.not.acik { border-left: 2px solid var(--hat); color: var(--ink); }
+.not span:last-child { color: var(--soz); flex: none; font-size: 11.5px; }
+.raf { display: flex; flex-wrap: wrap; gap: 5px; max-height: 98px; overflow-y: auto; scrollbar-width: none; align-content: flex-start; }
+.sahne .hafta button::before, .sahne .hafta button::after { content: none; }
+.takvimli { flex-direction: row; gap: 12px; align-items: stretch; }
+.aysol { flex: 0 1 30%; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; }
+.aysol .soz { text-align: left; }
+.aysag { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.aybas { display: flex; align-items: center; gap: 8px; } .aybas .iri { flex: 1 1 0; text-align: center; }
+.ayizgara { flex: 1 1 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; grid-auto-rows: minmax(0, 1fr); }
+.ayizgara > span { color: var(--soz); font-size: 11px; text-align: center; align-self: end; }
+.sahne .ayizgara button { border: 1px solid transparent; background: none; min-height: 30px; padding: 0 5px 0 0; text-align: right; font-size: 12px; color: var(--soz); }
+.sahne .ayizgara button::before, .sahne .ayizgara button::after { content: none; }
+.sahne .ayizgara button.var { color: var(--ink); }
+.sahne .ayizgara button.bugun { color: var(--ink); border-color: var(--hat); }
+.sahne .ayizgara button.secili, .sahne .ayizgara button:hover:enabled { background: none; color: var(--ink); border-color: var(--ink); }
+.olay { display: flex; gap: 6px; align-items: baseline; font-size: 12px; } .olay i { font-style: normal; }
+@media (max-width: 519px) { .takvimli { flex-direction: column; gap: 4px; } .aysol { flex: 0 0 auto; min-height: 34px; } .sahne .ayizgara button { min-height: 23px; padding-right: 2px; font-size: 11px; } }
+/* Editing the rows of a panel (duzenle.js): the list, or one row with its cells. */
+.duzliste { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--hat) transparent; display: flex; flex-direction: column; gap: 2px; }
+.sahne .duzliste button.yalin { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-height: 30px; padding: 5px 8px; color: var(--ink); border-left: 2px solid var(--hat); border-radius: 0; }
+.sahne .duzliste button.yalin:hover:enabled { background: color-mix(in srgb, var(--hat) 18%, transparent); }
+.duzliste .soz { flex: none; font-size: 11.5px; }
+.duzform { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; justify-content: center; gap: 9px; padding: 3px; }
+.duzform input { flex: none; text-align: left; }
+.sahne button.sil { --hat: var(--kirmizi); color: var(--kirmizi); } .sahne button.sil:hover:enabled, .sahne button.sil.basili { color: var(--ters); }

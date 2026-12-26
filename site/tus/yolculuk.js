@@ -1,9 +1,8 @@
-// Habits as planets, a night sky of pixels behind their columns (?w=aliskanlik; &gorunum=gecmis for the past half year).
+// Habits as planets, drawn in characters on a canvas (?w=aliskanlik; &gorunum=gecmis for the past half year).
 // Every ticked day builds the habit's planet: dust, rock, seas and land, clouds, lights, whole at `goal` days.
 // Days in a row are stones on its orbit, seven to a ring; a full week closes the ring. A missed day scatters the rings,
 // the planet keeps what it has. Nothing here knows the date: it all comes from the server's answer.
-import { GUNLER, TAU, adimla, bloklar, dokular, dugme, el, gurultu, kareAra, karma, sinirla, tohum, yumusak } from "./sahne-kit.js";
-import { B, PAL, Resim, bay, rampa } from "./piksel.js";
+import { GUNLER, RAMPA, TAU, adimla, bloklar, dokular, dugme, el, izgaraBas, kareAra, karma, sinirla, tohum, yumusak } from "./sahne-kit.js";
 
 export { bloklar };
 const TONLAR = [268, 200, 150, 28, 330, 48, 178, 2, 236, 95, 300, 16];   // one colour per habit, in the note's order
@@ -31,12 +30,24 @@ export function haftalar(bugun, gunler, kac = 26) {
 // ---------------------------------------------------------------- the scene
 
 export function sahne({ bas, soyle }) {
-  const kok = el("div", "yol"), tuval = el("canvas", "piksel"), ray = el("div", "ray");
+  const kok = el("div", "yol"), tuval = el("canvas"), ray = el("div", "ray");
   tuval.setAttribute("aria-hidden", "true");
   kok.append(tuval, ray);
   const cx = tuval.getContext("2d"), koyu = matchMedia("(prefers-color-scheme: dark)"), durgun = matchMedia("(prefers-reduced-motion: reduce)");
   const gezegenler = new Map(), parcalar = [], imlec = { x: 0, y: 0, var: false };
   let durum = null, en = 0, boy = 0, saat = 0, son = 0, istek = 0, gorunur = true, cizildi = false, ilgi = performance.now(), titre = 0, kuyruklu = 0;
+  const renkler = new Map();
+
+  /** Ink of a colour: v 0..1 from faint to strong, on either page. */
+  function renk(h, v, doy = 62, saydam = 1) {
+    const q = Math.round(sinirla(v) * 15), a = Math.round(sinirla(saydam) * 10), no = ((h + 360) % 360 | 0) * 100000 + doy * 1000 + q * 20 + a + (koyu.matches ? 0 : 5e8);
+    let c = renkler.get(no);
+    if (!c) {
+      c = koyu.matches ? `hsla(${h},${doy}%,${24 + q * 4.1}%,${a / 10})` : `hsla(${h},${doy}%,${76 - q * 3.5}%,${a / 10})`;
+      renkler.set(no, c);
+    }
+    return c;
+  }
 
   // ---------- the new habit's column, always the last ----------
   const yeniAd = el("input"), yeniTus = dugme("", "ekle");
@@ -61,7 +72,7 @@ export function sahne({ bas, soyle }) {
       olcek: 1, olay: null, flas: 0, dalga: null, tas: null, yanma: 0, ex: 0, ey: 0, x: 0, y: 0, R: 0, gizliTas: false };
     g.alan = dugme("alan gezegen", "", "");
     g.adYazi = el("div", "alisad");
-    g.sayi = el("b", "seri");
+    g.sayi = el("pre", "seri");
     g.sayi.setAttribute("aria-hidden", "true");
     g.alt = el("div", "soz");
     g.gunler = GUNLER.map((gun, i) => {
@@ -96,7 +107,7 @@ export function sahne({ bas, soyle }) {
   function yaz(g, karisik = false) {
     const h = g.son;
     g.adYazi.textContent = h.name;
-    g.sayi.textContent = karisik ? Math.floor(Math.random() * 10 ** String(h.streak).length) : h.streak;
+    g.sayi.textContent = bloklar(karisik ? Math.floor(Math.random() * 10 ** String(h.streak).length) : h.streak);
     g.alt.textContent = `gün seri · ${h.total}/${durum.goal}`;
     g.yap.textContent = h.done ? "Tamam" : "Bugün yaptım";
     g.yap.classList.toggle("tamam", h.done);
@@ -248,9 +259,11 @@ export function sahne({ bas, soyle }) {
   }
 
   // ---------- drawing ----------
-  let W = 0, H = 0, Y0 = 0, P = null, img = null, gok = null, bosluk = [];
-  const koy = (x, y, r, v) => P.t(x / B, (y - Y0) / B, r, v);
-  const kure = (x, y, r, m, v) => P.top(x / B, (y - Y0) / B, r, m, { amb: 0.22 * v, guc: 0.8 * v });
+  let hw = 6, hh = 9;   // a character's cell
+  let W = 0, H = 0, C = [], R = [], iriler = [];
+  const koy = (c, x, y, r) => { const i = Math.floor(x / hw), j = Math.floor(y / hh); if (i >= 0 && j >= 0 && i < W && j < H) { C[j * W + i] = c; R[j * W + i] = r; } };
+  const iriKoy = (c, x, y, r) => iriler.push([c, (Math.floor(x / hw) + 0.5) * hw, (Math.floor(y / hh) + 0.5) * hh, r]);
+
   const halkaR = (g, n) => Math.max(g.R * buyume(g.toplam, durum.goal).yaricap * 1.34, g.R * 0.72) + n * g.R * 0.17;
 
   /** A point of ring n at angle a; z > 0 is on this side of the planet. */
@@ -267,73 +280,114 @@ export function sahne({ bas, soyle }) {
   }
 
   function halkaCiz(g, on) {
-    const { dolu, tas } = halkalar(g.seri), cizilen = Math.min(dolu, EN_COK), r0 = g.R * buyume(g.toplam, durum.goal).yaricap * g.olcek, m = rampa(g.h, 64);
+    const { dolu, tas } = halkalar(g.seri), cizilen = Math.min(dolu, EN_COK), r0 = g.R * buyume(g.toplam, durum.goal).yaricap * g.olcek;
     const gorunen = (p) => (on ? p.z >= 0 : p.z < 0) && (on || Math.hypot(p.x - g.x, p.y - g.y) > r0 - 2);
-    for (let n = 0; n < cizilen; n++) for (let i = 0, kac = Math.round(TAU * halkaR(g, n) / B); i < kac; i++) {
-      const a = i / kac * TAU, p = halkaNokta(g, n, a);
-      if (!gorunen(p)) continue;
-      const dalga = Math.pow(0.5 + 0.5 * Math.sin(a * 2 - saat * 1.6 + n), 6), v = 0.4 + (p.z + 1) * 0.12 + dalga * 0.35 + g.yanma + Math.min(0.2, Math.max(0, dolu - EN_COK) * 0.05);
-      koy(p.x, p.y, m, v); if (p.z > 0.2) koy(p.x, p.y + B, m, v * 0.55);
+    for (let n = 0; n < cizilen; n++) {
+      const kac = Math.round(TAU * halkaR(g, n) / hw * 0.7);
+      for (let i = 0; i < kac; i++) {
+        const a = i / kac * TAU, p = halkaNokta(g, n, a);
+        if (!gorunen(p)) continue;
+        const dalga = Math.pow(0.5 + 0.5 * Math.sin(a * 2 - saat * 1.6 + n), 6), v = 0.24 + (p.z + 1) * 0.13 + dalga * 0.5 + g.yanma + Math.min(0.2, Math.max(0, dolu - EN_COK) * 0.05);
+        koy(v > 0.95 ? "#" : dalga > 0.4 ? "=" : p.z > 0 ? "-" : "·", p.x, p.y, renk(g.h, v));
+      }
     }
-    for (let i = 0, kac = Math.round(TAU * halkaR(g, cizilen) / B * 0.4); i < kac; i++) { const p = halkaNokta(g, cizilen, i / kac * TAU + saat * 0.22); if (gorunen(p)) koy(p.x, p.y, m, 0.36); }
     for (let i = 0; i < 7; i++) {   // the week being filled
       const p = halkaNokta(g, cizilen, tasAci(g, i));
       if (!gorunen(p)) continue;
-      if (i < tas) kure(p.x, p.y, 2.6, m, 0.9 + p.z * 0.2); else { koy(p.x, p.y, m, 0.55); koy(p.x + B, p.y, m, 0.4); }
+      if (i < tas) iriKoy("@", p.x, p.y, renk(g.h, 0.8 + p.z * 0.2));
+      else koy("·", p.x, p.y, renk(g.h, 0.45));
+    }
+    const ara = Math.round(TAU * halkaR(g, cizilen) / hw * 0.3);
+    for (let i = 0; i < ara; i++) {
+      const p = halkaNokta(g, cizilen, i / ara * TAU + saat * 0.22);
+      if (gorunen(p)) koy(".", p.x, p.y, renk(g.h, 0.12));
     }
   }
 
   function govde(g) {
-    const b = buyume(g.toplam, durum.goal), r = g.R * b.yaricap * g.olcek / B, kara = rampa(g.h, 56);
+    const b = buyume(g.toplam, durum.goal), r = g.R * b.yaricap * g.olcek, acik = !koyu.matches;
     if (!b.yaricap) {   // dust, before the first day
-      for (let i = 0; i < 40; i++) {
-        const a = karma(i, 1, 5) * TAU + saat * (0.25 + karma(i, 2, 5) * 0.5), q = g.R * (0.1 + karma(i, 3, 5) * 0.46) * g.olcek, x = g.x + Math.cos(a) * q, y = g.y + Math.sin(a) * q * 0.7, v = 0.35 + karma(i, 4, 5) * 0.5 + g.flas;
-        if (i % 6 === 0) kure(x, y, 1.6 + karma(i, 6), kara, v + 0.2); else koy(x, y, kara, v);
+      for (let i = 0; i < 34; i++) {
+        const a = karma(i, 1, 5) * TAU + saat * (0.25 + karma(i, 2, 5) * 0.5), q = g.R * (0.14 + karma(i, 3, 5) * 0.42) * g.olcek;
+        koy("..:·*"[i % 5], g.x + Math.cos(a) * q, g.y + Math.sin(a) * q * 0.7, renk(g.h, 0.25 + karma(i, 4, 5) * 0.5 + g.flas));
       }
       return;
     }
-    const cs = Math.cos(g.don), sn = Math.sin(g.don), eg = 0.35 + g.ey, ce = Math.cos(eg), se = Math.sin(eg), deniz = rampa(g.h - 62, 58), bulut = rampa(g.h, 12);
-    const lx = -0.52 + g.ex, ly = -0.5 + g.ey, lz = 0.69, X0 = g.x / B, YY = (g.y - Y0) / B, h = r * 1.1;
-    for (let y = Math.floor(YY - h); y <= YY + h; y++) for (let x = Math.floor(X0 - h); x <= X0 + h; x++) {
-      const nx = (x + 0.5 - X0) / r, ny = (y + 0.5 - YY) / r, d = nx * nx + ny * ny;
-      if (d > 1) { const u = Math.sqrt(d), l = (nx * lx + ny * ly) / u; if (b.deniz > 0.3 && u < 1.09 && l > -0.1 && bay(x, y) < (1.09 - u) * 7 * (l + 0.35)) P.t(x, y, deniz, 0.72); continue; }   // the air around it
-      const nz = Math.sqrt(1 - d), ty = ny * ce - nz * se, tz = ny * se + nz * ce;   // tilted, then turned
-      const px = nx * cs + tz * sn, pz = -nx * sn + tz * cs, s = g.tohum;
-      const yuk = dokular(px * 1.6 + s, ty * 1.6 + 5, pz * 1.6), isik = Math.max(0, nx * lx + ny * ly + nz * lz);
-      let m = kara, v = (0.1 + 0.95 * isik) * (0.66 + (yuk - 0.3) * 1.15);
-      if (b.deniz > 0 && yuk < 0.36 + 0.14 * b.deniz) { m = deniz; v = 0.1 + 0.5 * isik + Math.pow(isik, 11) * 0.5; }
-      if (b.bulut > 0 && dokular(px * 2 + s + saat * 0.03, ty * 3.4, pz * 2 + 40) > 0.68 - 0.09 * b.bulut) { m = bulut; v = 0.2 + isik * 0.85; }
-      if (b.isik > 0 && isik < 0.12 && yuk > 0.5 && karma(Math.floor(px * 16), Math.floor(ty * 16), Math.floor(pz * 16)) > 0.93 - 0.28 * b.isik) { m = PAL.ates; v = 0.72; }
-      P.t(x, y, m, v + g.flas * 0.8);
+    const cs = Math.cos(g.don), sn = Math.sin(g.don), eg = 0.35 + g.ey, ce = Math.cos(eg), se = Math.sin(eg);
+    const lx = -0.52 + g.ex, ly = -0.5 + g.ey, lz = 0.69;
+    for (let y = (Math.floor((g.y - r) / hh) + 0.5) * hh; y <= g.y + r; y += hh) {
+      for (let x = (Math.floor((g.x - r) / hw) + 0.5) * hw; x <= g.x + r; x += hw) {
+        const nx = (x - g.x) / r, ny = (y - g.y) / r, d = nx * nx + ny * ny;
+        if (d > 1) continue;
+        const nz = Math.sqrt(1 - d), ty = ny * ce - nz * se, tz = ny * se + nz * ce;   // tilted, then turned
+        const px = nx * cs + tz * sn, pz = -nx * sn + tz * cs, s = g.tohum;
+        const yuk = dokular(px * 1.6 + s, ty * 1.6 + 5, pz * 1.6), isik = Math.max(0, nx * lx + ny * ly + nz * lz);
+        let v = (0.1 + 0.9 * isik) * (0.62 + (yuk - 0.3) * 1.15), h = g.h, doy = 60, c = "";
+        if (b.deniz > 0 && yuk < 0.36 + 0.14 * b.deniz) { h = g.h - 62; doy = 48; v = (0.08 + 0.55 * isik) + Math.pow(isik, 9) * 0.45; c = v > 0.62 ? "" : v > 0.3 ? "~" : ""; }
+        if (b.bulut > 0 && dokular(px * 2 + s + saat * 0.03, ty * 3.4, pz * 2 + 40) > 0.68 - 0.09 * b.bulut) { doy = 22; v = 0.2 + isik * 0.95; c = ""; }
+        if (b.isik > 0 && isik < 0.1 && yuk > 0.5 && karma(Math.floor(px * 14), Math.floor(ty * 14), Math.floor(pz * 14)) > 0.93 - 0.28 * b.isik) { h = 44; doy = 90; v = 0.95; c = ":"; }
+        v += g.flas * 0.9;
+        const m = acik ? 1.05 - v * 0.8 : v;
+        koy(c || RAMPA[Math.max(1, Math.min(9, Math.round(m * 9)))], x, y, renk(h, sinirla(m, 0.08), doy));
+      }
     }
-    if (b.pay >= 1) for (let i = 0; i < 44; i++) { const a = i / 44 * TAU, k = r * (1.17 + 0.03 * Math.sin(a * 5 + saat)); if (Math.sin(a * 3 + saat * 0.8) > -0.4) P.t(X0 + Math.cos(a) * k, YY + Math.sin(a) * k, PAL.altin, 0.85); }   // whole: a quiet halo
+    if (b.pay >= 1) for (let i = 0; i < 40; i++) {   // whole: a quiet halo
+      const a = i / 40 * TAU, k = r * (1.1 + 0.04 * Math.sin(a * 5 + saat));
+      koy("·", g.x + Math.cos(a) * k, g.y + Math.sin(a) * k, renk(g.h, 0.45 + 0.35 * Math.sin(a * 3 + saat * 0.8)));
+    }
+  }
+
+  function yildizlar(g) {   // a few still ones around the planet, moving a little with the pointer
+    for (let i = 0; i < 16; i++) {
+      const a = karma(i, 11, 3 + (g.tohum | 0)) * TAU, q = g.R * (1.55 + karma(i, 12, 3) * 1.1);
+      koy(i % 5 ? "." : "+", g.x + Math.cos(a) * q - g.ex * 16, g.y + Math.sin(a) * q * 0.72 - g.ey * 12, renk(g.h, 0.16 + karma(i, 13, 3) * 0.2, 25));
+    }
   }
 
   function dalgaCiz(g) {
-    const k = g.dalga.t / 1.1, r = 1 + k * 3.4 * g.dalga.guc, kac = Math.round(90 + 200 * k), m = rampa(g.h, 70);
-    for (let i = 0; i < kac; i++) { const p = halkaNokta(g, 0, i / kac * TAU, r); if (karma(i, 3) > k) { koy(p.x, p.y, m, 1 - k * 0.5); if (k < 0.4) koy(p.x, p.y + B, m, 0.7); } }
+    const k = g.dalga.t / 1.1, r = 1 + k * 3.4 * g.dalga.guc, kac = Math.round(60 + 90 * k);
+    for (let i = 0; i < kac; i++) {
+      const p = halkaNokta(g, 0, i / kac * TAU, r);
+      koy(k < 0.25 ? "#" : k < 0.5 ? "=" : k < 0.75 ? "-" : ".", p.x, p.y, renk(g.h, 1 - k, 70, 1 - k));
+    }
   }
 
   function tasCiz(g) {
-    const k = yumusak(g.tas.t / 0.6), m = rampa(g.h, 70);
+    const k = yumusak(g.tas.t / 0.6);
     if (g.tas.t < 0) return;
     const n = Math.min(EN_COK, Math.floor((g.tas.yeni - 1) / 7)), a = tasAci(g, (g.tas.yeni - 1) % 7);
-    for (let i = 14; i >= 0; i--) { const q = Math.max(0, k - i * 0.02), p = halkaNokta(g, n, a - (1 - q) * 4.2, 0.2 + 0.8 * q); if (i) koy(p.x, p.y, m, 0.95 - i * 0.05); else kure(p.x, p.y, 3, m, 1.1); }
+    for (let i = 7; i >= 0; i--) {
+      const q = Math.max(0, k - i * 0.035), p = halkaNokta(g, n, a - (1 - q) * 4.2, 0.2 + 0.8 * q);
+      (i ? koy : iriKoy)("@#*+=-:."[i], p.x, p.y, renk(g.h, 1 - i * 0.1));
+    }
   }
 
   function parcaCiz(p) {
-    const olcu = 240 / Math.max(30, 240 - p.z), k = p.t / p.omur, v = p.v * (p.ice ? Math.min(1, k * 3) : 1 - k * k * 0.8), m = rampa(p.h, 72);
-    if (p.kuyruk) { for (let i = 22; i >= 0; i--) for (let e = 0; e < (i < 4 ? 3 : 1); e++) koy(p.x - p.vx * i * 0.008 + e * B, p.y - p.vy * i * 0.008, m, (1 - i * 0.035) * (1 - k * 0.5)); return; }
-    const n = Math.max(1, Math.min(5, Math.round(p.boy * olcu / 9))); for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) koy(p.x + i * B, p.y + j * B, m, v - (i + j) * 0.05);
+    const F = 240, olcu = F / Math.max(30, F - p.z), k = p.t / p.omur, a = p.ice ? Math.min(1, k * 3) : 1 - k * k, b = Math.min(72, p.boy * olcu);
+    if (p.kuyruk) {
+      for (let i = 8; i >= 0; i--) { koy("@#*+=-:.."[i], p.x - p.vx * i * 0.022, p.y - p.vy * i * 0.022, renk(p.h, 1 - i * 0.09, 62, a)); }
+      return;
+    }
+    cx.save();
+    cx.translate(p.x, p.y);
+    cx.rotate(p.don);
+    cx.font = `500 ${b.toFixed(1)}px "DM Mono", ui-monospace, Menlo, monospace`;
+    cx.fillStyle = renk(p.h, p.v, 66, a);
+    cx.fillText(p.g, 0, 0);
+    cx.restore();
   }
 
+  let yazi = "", tasYazi = "";
   function ciz() {
-    if (!P) return;
     cizildi = true;
-    P.d.set(gok.d);
-    for (let i = 0; i < W * H / 420; i++) if (Math.sin(saat * (0.8 + karma(i, 73)) + i) > 0.1) P.t(karma(i, 71) * W, karma(i, 72) * H, PAL.gece, 0.95);
+    const o = devicePixelRatio || 1;
+    cx.setTransform(o, 0, 0, o, 0, 0);
+    cx.clearRect(0, 0, en, boy);
+    C.fill(""); iriler = [];
+    if (titre > 0.3 && !durgun.matches) cx.translate((Math.random() - 0.5) * titre, (Math.random() - 0.5) * titre);
     for (const g of gezegenler.values()) {
       if (g.x < -g.R * 3 || g.x > en + g.R * 3) continue;
+      yildizlar(g);
       halkaCiz(g, false);
       govde(g);
       halkaCiz(g, true);
@@ -341,33 +395,46 @@ export function sahne({ bas, soyle }) {
       if (g.tas) tasCiz(g);
     }
     if (yeniKol.isConnected && yeniKol.R) {   // the place of the next one
-      for (let i = 0; i < 40; i++) { const a = i / 40 * TAU + saat * 0.12; koy(yeniKol.x + Math.cos(a) * yeniKol.R * 0.75, yeniKol.y + Math.sin(a) * yeniKol.R * 0.75, PAL.ay, i % 3 ? 0.4 : 0.85); }
-      for (let i = -4; i <= 4; i++) for (const e of [0, 1]) { koy(yeniKol.x + i * B, yeniKol.y + e * B, PAL.ay, 0.9); koy(yeniKol.x + e * B, yeniKol.y + i * B, PAL.ay, 0.9); }
+      for (let i = 0; i < 36; i++) {
+        const a = i / 36 * TAU + saat * 0.12;
+        koy(i % 3 ? "." : ":", yeniKol.x + Math.cos(a) * yeniKol.R * 0.75, yeniKol.y + Math.sin(a) * yeniKol.R * 0.75, renk(268, 0.3, 25));
+      }
+      iriKoy("+", yeniKol.x, yeniKol.y, renk(268, 0.7, 40));
     }
-    for (const p of parcalar) parcaCiz(p);
-    for (const n of bosluk) P.d[n] = 0;
-    const g = titre > 0.8 && !durgun.matches ? titre * 0.4 : 0;
-    cx.clearRect(0, 0, W, H); cx.putImageData(img, Math.round((Math.random() - 0.5) * g), Math.round((Math.random() - 0.5) * g));
+    for (const p of parcalar) if (p.kuyruk) parcaCiz(p);
+    cx.font = yazi;
+    izgaraBas(cx, C, R, W, H, hw, hh);
+    cx.textAlign = "center";
+    cx.font = tasYazi;
+    for (const [c, x, y, r] of iriler) { cx.fillStyle = r; cx.fillText(c, x, y); }
+    for (const p of parcalar) if (!p.kuyruk) parcaCiz(p);
   }
 
-  let olculen = "";
   function olc() {
-    const kutu = kok.getBoundingClientRect(), alan = (gezegenler.values().next().value?.alan || yeniKol.firstChild).getBoundingClientRect();
-    if (!kutu.width || !alan.height) return;
-    en = kutu.width; boy = kutu.height; Y0 = Math.round(alan.y - kutu.y);
-    const w = Math.floor(en / B), h = Math.floor(alan.height / B), im = `${w} ${h} ${koyu.matches}`;
-    tuval.style.top = `${Y0}px`; tuval.style.left = "0";
-    if (im !== olculen) {
-      olculen = im; W = w; H = h; tuval.width = W; tuval.height = H; tuval.style.width = `${W * B}px`; tuval.style.height = `${H * B}px`;
-      P = new Resim(W, H); img = new ImageData(new Uint8ClampedArray(P.d.buffer), W, H); gok = new Resim(W, H); bosluk = []; cizildi = false;   // a canvas given a new size is empty
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {   // a night with the Milky Way across it
-        const u = (y - H * (0.78 - x / W * 0.55)) / (H * 0.3), n = dokular(x * 0.03, y * 0.03, 11), v = 0.07 + 0.34 * Math.exp(-u * u) * n; gok.t(x, y, PAL.gece, v + (karma(x, y, 75) > 0.996 ? 0.5 : 0));
-        const m = Math.min(x / 14, (W - 1 - x) / 14, y / 10, (H - 1 - y) / 8); if (m < 1 && m < bay(x, y) * 0.95 + gurultu(x * 0.2, y * 0.2) * 0.25 - 0.1) bosluk.push(y * W + x);
-      }
+    const kutu = kok.getBoundingClientRect(), o = devicePixelRatio || 1;
+    if (!kutu.width) return;
+    if (en !== kutu.width || boy !== kutu.height || tuval.width !== Math.round(kutu.width * o)) {
+      en = kutu.width; boy = kutu.height;
+      tuval.width = Math.round(en * o); tuval.height = Math.round(boy * o);
+      tuval.style.width = `${en}px`; tuval.style.height = `${boy}px`;
+      cizildi = false;   // a canvas given a new size is empty
     }
-    const yer = (a, nesne) => { const r = a.getBoundingClientRect(); nesne.x = r.x - kutu.x + r.width / 2; nesne.y = r.y - kutu.y + r.height / 2; nesne.R = Math.max(18, Math.min(r.width * 0.255, r.height * 0.43)); };
-    for (const g of gezegenler.values()) yer(g.alan, g);
+    const yer = (alan, nesne) => {
+      const r = alan.getBoundingClientRect();
+      nesne.x = r.x - kutu.x + r.width / 2; nesne.y = r.y - kutu.y + r.height / 2;
+      nesne.R = Math.max(18, Math.min(r.width * 0.255, r.height * 0.43));
+      return nesne.R;
+    };
+    let R = 60;
+    for (const g of gezegenler.values()) R = yer(g.alan, g);
     if (yeniKol.isConnected) yer(yeniKol.firstChild, yeniKol);
+    hh = sinirla(Math.round(R / 4.4) / 2, 5.5, 12);
+    yazi = `500 ${hh}px "DM Mono", ui-monospace, Menlo, monospace`;
+    tasYazi = `500 ${Math.round(hh * 1.9)}px "DM Mono", ui-monospace, Menlo, monospace`;
+    cx.font = yazi;
+    hw = cx.measureText("0000000000").width / 10 || hh * 0.6;
+    W = Math.ceil(en / hw); H = Math.ceil(boy / hh);
+    if (C.length !== W * H) { C = new Array(W * H).fill(""); R = new Array(W * H).fill(""); }
   }
 
   const hareketli = () => parcalar.length || kuyruklu > 0 || [...gezegenler.values()].some((g) => g.olay || g.tas || g.dalga || g.karisik > 0 || g.toplam !== g.hedef);
@@ -391,7 +458,7 @@ export function sahne({ bas, soyle }) {
   new ResizeObserver(() => { olc(); calis(); }).observe(kok);
   new IntersectionObserver(([g]) => { gorunur = g.isIntersecting; calis(); }).observe(kok);
   document.addEventListener("visibilitychange", calis);
-  koyu.addEventListener("change", () => { olc(); calis(); });
+  koyu.addEventListener("change", calis);
   ray.addEventListener("scroll", () => { olc(); calis(); }, { passive: true });
   kok.addEventListener("pointermove", (e) => { const r = kok.getBoundingClientRect(); imlec.x = e.clientX - r.x; imlec.y = e.clientY - r.y; imlec.var = e.pointerType !== "touch"; });
   kok.addEventListener("pointerleave", () => { imlec.var = false; });
@@ -404,11 +471,14 @@ export function sahne({ bas, soyle }) {
 export function gecmis(durum) {
   if (!durum.habits.length) return el("div", "soz", "Henüz alışkanlık yok.");
   return el("div", "gecmis", ...durum.habits.map((h, i) => {
-    const kutu = el("section", "alis"), cizim = el("div", "takvim"), hafta = haftalar(durum.today, h.days, 26);
+    const kutu = el("section", "alis"), cizim = el("pre", "takvim"), hafta = haftalar(durum.today, h.days, 26);
     kutu.style.setProperty("--ton", TONLAR[i % TONLAR.length]);
     cizim.setAttribute("role", "img");
     cizim.setAttribute("aria-label", `${h.name}: son 26 haftada ${h.days.length} gün`);
-    for (const w of hafta) for (let g = 0; g < 7; g++) cizim.append(el("i", w[g] ? "dolu" : w[g] === null ? "yok" : ""));
+    for (let g = 0; g < 7; g++) {
+      for (const w of hafta) cizim.append(w[g] ? el("b", "", "# ") : w[g] === null ? "  " : "· ");
+      cizim.append("\n");
+    }
     kutu.append(el("div", "alisad", h.name), cizim, el("div", "soz", `toplam ${h.total} · seri ${h.streak} · en uzun ${h.best}`));
     return kutu;
   }));

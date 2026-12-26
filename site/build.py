@@ -141,8 +141,8 @@ def _varliklar() -> list[tuple[str, Path]]:
         ("css", SABLON, ["site.css", "yorunge.css"]),   # yorunge.css is loaded by the home page only
         ("js", SABLON, ["site.js", "yorunge*.js"]),     # yorunge.js is imported by site.js where the canvas is
         ("css", WIDGET, ["widget.css"]),                # the widget page only
-        ("js", WIDGET, ["*.js"]),                        # draws with piksel.js of the panels
-        ("css", TUS, ["tus.css", "cerceve-*.svg"]),     # the button panels only, and the frame drawn around them
+        ("js", WIDGET, ["widget.js"]),
+        ("css", TUS, ["tus.css"]),                      # the button panels only
         ("js", TUS, ["*.js"]),                          # yolculuk.js is imported by tus.js for the habits only
     ]
     out = []
