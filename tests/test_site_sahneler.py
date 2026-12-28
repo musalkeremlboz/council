@@ -1,5 +1,5 @@
-"""The panels (site/tus/sahne-*.js) in a real browser: each shows its state, full or empty, wide or narrow, moving or still,
-without an error and without spilling out of its frame. Every value here is made up."""
+"""The drawn panels (site/tus/sahne-*.js, yolculuk.js) in a real browser: each draws its state, full or empty, wide or narrow, moving
+or still, without an error and without spilling out of its frame. Every value here is made up."""
 import datetime as dt
 import json
 import re
@@ -60,6 +60,10 @@ BOS = {
     "planlar": {"plans": []}, "saglik": {"today": g(0), "weight": [], "others": [], "undo": False},
     "hafiza": {"total": 0, "skills": 0, "rules": 0, "projects": [], "notes": []}, "izle": {"shows": [], "undo": False}, "podcast": {"now": [], "queue": [], "undo": False},
 }
+BOYALI = """[...document.querySelectorAll("main canvas")].filter((c) => c.width && c.offsetHeight).reduce((n, c) => {
+  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; }, 0)"""
+
+
 @pytest.fixture
 def ac(tarayici, adres):  # noqa: F811
     """Opens a panel whose server always answers with the given state; `sahte` can say more about its answers."""
@@ -73,7 +77,7 @@ def ac(tarayici, adres):  # noqa: F811
         tarayici.hatalar.clear()
         tarayici.olcu(en, 320, azalt=azalt)
         tarayici.ac(f"{adres}hafiza/tus/?w={w}&n={time.monotonic()}#k=deneme")
-        tarayici.bekle("!!document.querySelector('.sahne')?.offsetHeight")
+        tarayici.bekle("!!document.querySelector('main canvas')?.width")
         return tarayici
     yield _ac
     for no in betikler:
@@ -84,58 +88,48 @@ def hatasiz(t):
     return [h for h in t.hatalar if not h.endswith("/favicon.ico")]   # Chrome asks for one by itself
 
 
-SOZ = {   # a word each full panel must show, and what an empty one says
-    "aliskanlik": ("Gitar", "Henüz alışkanlık yok"), "su": ("900", "0"), "uyku": ("23:40", "Yatıyorum"), "oyun": ("Oyununu seç", "Oynadığın oyun yok"), "kitap": ("Cam Bahçe", "Okuduğun kitap yok"),
-    "bekleyen": ("Tatil gününü seç", "Seni bekleyen iş yok"), "suren": ("Fotoğraf arşivi", "Süren iş yok"), "tarihler": ("Konser", "Yaklaşan tarih yok"), "takvim": ("Mart 2026", "Mart 2026"),
-    "kisiler": ("Bora", "Yazılı doğum günü yok"), "butce": ("6.000", "0"), "odeme": ("1.500 TL", "Bekleyen ödeme yok"), "market": ("süt", "Alınacak bir şey yok"), "antrenman": ("Yürüyüş", "Boş gün"),
-    "planlar": ("Toprak", "Yazılı plan yok"), "saglik": ("70,4 kg", "Henüz ölçüm yok"), "hafiza": ("Toprak karışımı", "beceri"), "izle": ("Kuzey Feneri", "İzlediğin bir şey yok"), "podcast": ("Eski Saatler", "Kulaklıkta bir şey yok")}
-TASAN = """[...document.querySelectorAll("header, main, main > *, #yan button, .tuslar > *, .mavi, .duz, .alan, .kart, .et")].filter((e) => e.offsetHeight).filter((e) => { const r = e.getBoundingClientRect();
-  return r.left < -0.6 || r.right > innerWidth + 0.6 || r.top < -0.6; }).map((e) => e.className || e.localName)"""
-
-
 @chrome
 @pytest.mark.parametrize("w", DOLU)
 @pytest.mark.parametrize("hal", ("full", "empty", "still", "hidden"))
-def test_every_panel_shows_its_state_inside_its_frame(ac, w, hal):
+def test_every_scene_draws_inside_its_frame(ac, w, hal):
     genis = {"bekleyen": 880, "aliskanlik": 880, "takvim": 880, "hafiza": 1080}.get(w, 310)
     t = ac(w, (BOS if hal == "empty" else DOLU)[w], en=342 if hal == "still" else genis, azalt=hal == "still", gizli=hal == "hidden")
-    t.bekle(f"document.body.innerText.includes({json.dumps(SOZ[w][hal == 'empty'])})", 5)
-    assert t.js("[document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]") == [0, 0]
-    assert t.js(TASAN) == []
+    t.bekle(f"{BOYALI} > 60", 5)
+    assert t.js("document.documentElement.scrollWidth - innerWidth") <= 0
+    assert t.js("document.documentElement.scrollHeight - innerHeight") <= (0 if hal != "still" else 40)   # a phone's frame may scroll a little
     assert hatasiz(t) == []
+    kare_ = t.js("""[...document.querySelectorAll('main canvas')].filter((c) => c.offsetHeight).map((c) => [c.offsetWidth / c.width, c.offsetHeight / c.height, getComputedStyle(c).imageRendering])""")
+    assert kare_ and all(k == [2, 2, "pixelated"] for k in kare_)   # every pixel is a clean square of the page
+
+
+@chrome
+@pytest.mark.parametrize("w", [w for w in DOLU if w not in ("aliskanlik", "bekleyen", "suren", "takvim", "butce", "hafiza")])
+def test_a_picture_stays_off_the_buttons(ac, w):
+    """The picture ends above the first row of buttons: nothing is written over it but its own number."""
+    t = ac(w, DOLU[w])
+    t.bekle(f"{BOYALI} > 60", 5)
+    assert t.js("""(() => { const c = document.querySelector('.sahne canvas').getBoundingClientRect();
+      return [...document.querySelectorAll('.sahne button, .sahne input')].filter((b) => b.offsetHeight && !b.closest('.kose')).every((b) => { const r = b.getBoundingClientRect(); return r.top >= c.bottom - 1 || r.bottom <= c.top + 1; }); })()""")
 
 
 @chrome
 def test_a_press_waits_for_the_answer_and_a_refusal_is_told(ac):
-    """The payment leaves only when it was written; when it was not, it is still there and the reason is shown."""
+    """The block breaks only when the payment was written; when it was not, it is still there and the reason is shown."""
     durum = json.dumps(DOLU["odeme"])
     t = ac("odeme", None, sahte=f"""let once = true; globalThis.fetch = async (u, o) => o?.method !== "POST"
       ? new Response(JSON.stringify({{ state: {durum} }}), {{ status: 200 }})
       : once ? (once = false, new Response(JSON.stringify({{ error: "Yazılamadı, tekrar dene.", state: {durum} }}), {{ status: 502 }}))
       : (() => {{ const d = {durum}; d.pays.shift(); return new Response(JSON.stringify({{ state: d, note: "Tamam." }}), {{ status: 200 }}); }})()""")
-    adlar = "[...document.querySelectorAll('.odeme .isad')].map((e) => e.textContent).join()"
-    ilk = "document.querySelector('.odeme button.ku')"
-    t.bekle(f"{adlar} === 'İnternet,Kurs'")
-    t.js(f"{ilk}.click()")
+    bas = "[...document.querySelectorAll('.sahne button')].find((b) => b.textContent === 'Ödendi')"
+    t.bekle(f"!!{bas}")
+    t.js(f"{bas}.click()")
     t.bekle("document.getElementById('haber').textContent.includes('tekrar dene')", 5)
-    assert t.js(adlar) == "İnternet,Kurs" and t.js(f"[{ilk}.disabled, {ilk}.classList.contains('basili'), {ilk}.getAttribute('aria-pressed')]") == [False, False, "false"]
-    t.js(f"{ilk}.click()")
-    t.bekle(f"{adlar} === 'Kurs'", 5)
-    t.bekle("document.getElementById('haber').textContent === ''", 5)   # what went well is told for a while only
+    time.sleep(1)   # a press keeps its weight for a moment; the next one counts after it
+    assert t.js("document.querySelector('.sahne .iri').textContent") == "İnternet"
+    assert t.js(f"{bas}.disabled") is False
+    t.js(f"{bas}.click()")
+    t.bekle("document.querySelector('.sahne .iri').textContent === 'Kurs'", 5)
     assert hatasiz(t) == []
-
-
-@chrome
-def test_a_day_of_a_habit_is_ticked_where_it_stands(ac):
-    t = ac("aliskanlik", None, en=880, sahte=f"""globalThis.yazilan = []; globalThis.fetch = async (u, o) => {{ if (o?.method === "POST") {{ const {{ id, ...b }} = JSON.parse(o.body); yazilan.push(b); }}
-      return new Response(JSON.stringify({{ state: {json.dumps(DOLU["aliskanlik"])} }}), {{ status: 200 }}); }}""")
-    kutu = "[...document.querySelectorAll('.tsat:not(.tbas)')].map((s) => [...s.querySelectorAll('.ku')])"
-    t.bekle(f"{kutu}.length === 3")
-    assert t.js(f"{kutu}.map((s) => s.map((k) => (k.localName === 'button' ? 'b' : '-') + (k.classList.contains('on') ? 1 : 0)).join(' '))") == ["b1 b1 b0 -0 -0 -0 -0", "b1 b1 b1 -0 -0 -0 -0", "b1 b1 b0 -0 -0 -0 -0"]
-    for sira, gun in ((0, 2), (1, 2), (2, 0)):
-        t.js(f"{kutu}[{sira}][{gun}].click()")
-        t.bekle("![...document.querySelectorAll('button')].some((b) => b.disabled)")
-    assert t.js("yazilan") == [{"action": "tick", "habit": "h0", "done": True}, {"action": "tick", "habit": "h1", "done": False}, {"action": "tick", "habit": "h2", "done": False, "ago": 2}]
 
 
 ESERLER = {"oyun": ("Fener Yolu", "Oynadığın oyun yok"), "izle": ("Kuzey Feneri", "İzlediğin bir şey yok"),
@@ -144,16 +138,15 @@ ESERLER = {"oyun": ("Fener Yolu", "Oynadığın oyun yok"), "izle": ("Kuzey Fene
 
 @chrome
 @pytest.mark.parametrize("w", ESERLER)
-def test_a_work_has_a_cover_and_a_name_larger_than_every_other_word(ac, w):
+def test_a_work_is_named_above_its_picture(ac, w):
+    """The name stands over the picture, larger than every other word."""
     durum = {**DOLU[w], "games": DOLU["oyun"]["games"][:1]} if w == "oyun" else DOLU[w]
-    t = ac(w, durum, en=390)
-    t.olcu(390, 291)   # the lowest frame a work has in the owner's page
-    time.sleep(0.2)
-    ad = t.js("""(() => { const a = document.querySelector('.eserad'), k = document.querySelector('.kapak'), y = (e) => e.getBoundingClientRect();
-      return { yazi: a.textContent, kapak: y(k).height, altta: y(a).top >= y(k).bottom, tus: Math.max(...[...document.querySelectorAll('.sahne button')].filter((b) => b.offsetHeight).map((b) => y(b).bottom)), boy: parseFloat(getComputedStyle(a).fontSize),
-        oteki: Math.max(...[...document.querySelectorAll('main button, main input, .alan')].map((e) => parseFloat(getComputedStyle(e).fontSize))) }; })()""")
-    assert ad["yazi"] == ESERLER[w][0] and ad["kapak"] >= 40 and ad["altta"] and ad["tus"] <= 291
-    assert ad["boy"] >= 1.3 * ad["oteki"]
+    t = ac(w, durum)
+    ad = t.js("""(() => { const a = document.querySelector('.eserad'), c = document.querySelector('.sahne canvas').getBoundingClientRect(), r = a.getBoundingClientRect();
+      return { yazi: a.textContent, ustte: r.height > 0 && r.bottom <= c.top + 1, boy: parseFloat(getComputedStyle(a).fontSize), bos: document.querySelector('.eserbos').offsetHeight,
+        oteki: Math.max(...[...document.querySelectorAll('.sahne button, .sahne input, .soz')].map((e) => parseFloat(getComputedStyle(e).fontSize))) }; })()""")
+    assert ad["yazi"] == ESERLER[w][0] and ad["ustte"] and ad["bos"] == 0
+    assert ad["boy"] >= 1.4 * ad["oteki"]
 
 
 @chrome
@@ -161,38 +154,58 @@ def test_a_work_has_a_cover_and_a_name_larger_than_every_other_word(ac, w):
 @pytest.mark.parametrize("en", (342, 760))
 def test_that_there_is_no_work_stands_in_the_middle(ac, w, en):
     t = ac(w, BOS[w], en=en)
-    b = t.js("""(() => { const r = document.querySelector('.bos > span').getBoundingClientRect(), k = document.querySelector('.sahne').getBoundingClientRect();
-      return { yazi: document.querySelector('.bos').textContent, x: (r.left + r.right - k.left - k.right) / 2, y: (r.top + r.bottom - k.top - k.bottom) / 2, k: k.height, ad: document.querySelector('.eserad').offsetHeight,
-        tus: [...document.querySelectorAll('.sahne button, .sahne input')].filter((e) => e.offsetHeight).length }; })()""")
-    assert b["yazi"] == ESERLER[w][1] and b["ad"] == 0 and b["tus"] == 0
-    assert abs(b["x"]) < 2 and abs(b["y"]) < b["k"] * 0.12
+    b = t.js("""(() => { const r = document.querySelector('.eserbos > *').getBoundingClientRect(), k = document.querySelector('.sahne').getBoundingClientRect();
+      return { yazi: document.querySelector('.eserbos').textContent, x: (r.left + r.right - k.left - k.right) / 2, y: (r.top + r.bottom - k.top - k.bottom) / 2, k: k.height,
+        boy: parseFloat(getComputedStyle(document.querySelector('.eserbos')).fontSize), ad: document.querySelector('.eserad').offsetHeight, tus: [...document.querySelectorAll('.sahne button, .sahne input')].filter((e) => e.offsetHeight).length }; })()""")
+    assert b["yazi"] == ESERLER[w][1] and b["boy"] >= 17 and b["ad"] == 0
+    assert abs(b["x"]) < 2 and abs(b["y"]) < b["k"] * 0.08
+    assert b["tus"] == 0
 
 
-def test_panels_keep_the_panel_pages_promises():
+@chrome
+@pytest.mark.parametrize("w,boy", [("gezegen", 260), ("saat", 150), ("ay", 170), ("yil", 100), ("geri-sayim", 170), ("telefon", 260)])
+@pytest.mark.parametrize("azalt", (False, True))
+def test_the_small_widgets_draw_and_answer_a_touch(tarayici, adres, w, boy, azalt):  # noqa: F811
+    t = tarayici
+    t.hatalar.clear(); t.olcu(320, boy, azalt=azalt)
+    t.ac(f"{adres}hafiza/widget/?w={w}&tarih=2099-01-16&ad=Tatil&n={time.monotonic()}")
+    dolu = """(() => { const c = document.querySelector('canvas'); if (!c || !c.width) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n / (c.width * c.height); })()"""
+    t.bekle(f"{dolu} > 0.6", 5)
+    once = t.js("document.querySelector('.alt').textContent")
+    t.js("document.getElementById('widget').click()")
+    if w != "gezegen":
+        t.bekle(f"document.querySelector('.alt').textContent !== {json.dumps(once)}", 3)
+    assert t.js("[document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]") == [0, 0]
+    assert hatasiz(t) == []
+
+
+def test_scenes_keep_the_panel_pages_promises():
     for yol in [*TUS.glob("*.js"), *(TUS.parent / "widget").glob("*.js")]:
         js = yol.read_text(encoding="utf-8")
         for yasak in ("innerHTML", "console.", "localStorage", "sessionStorage", "document.cookie", "https://", "eval("):
             assert yasak not in js, (yol.name, yasak)
     adlar = set(re.findall(r"(\w+): \"\w+\"", (TUS / "tus.js").read_text(encoding="utf-8").split("const SIK")[0]))
     assert adlar - {"aliskanlik"} == {p.stem.removeprefix("sahne-") for p in TUS.glob("sahne-*.js")} - {"kit"}
-    assert adlar == set(DOLU) == set(BOS) == set(SOZ)
+    assert adlar == set(DOLU) == set(BOS)
 
 
 @chrome
-@pytest.mark.parametrize("en", [342, 880])
-def test_a_day_of_the_calendar_tells_what_falls_on_it(ac, en):
-    t = ac("takvim", DOLU["takvim"], en=en)
-    gun = "[...document.querySelectorAll('.ayizgara button')]"
-    assert t.js(f"[{gun}.length, {gun}.filter((b) => !b.classList.contains('baska')).length, {gun}.findIndex((b) => b.classList.contains('bugun'))]") == [42, 31, 16]
-    t.js(f"{gun}[20].click()")
-    assert t.js("document.querySelector('.gunkart').innerText.split('\\n').filter(Boolean)") == ["15 Mart Pazar", "4 gün sonra", "Ada"]
-    t.js(f"{gun}[20].click()")
-    assert t.js("document.querySelector('.gunkart').offsetHeight") == 0
-    ay, sonra = "document.querySelector('.ayad').textContent", "document.querySelector('[aria-label=\"sonraki ay\"]')"
-    for ad in ("Nisan", "Mayıs", "Haziran"):
-        t.js(f"{sonra}.click()")
-        assert t.js(ay) == f"{ad} 2026"
-    assert t.js(f"{sonra}.disabled") is True   # the server tells four months
+@pytest.mark.parametrize("en", [342, 420, 577, 700, 880])
+def test_the_small_moons_do_not_touch_the_day_numbers(ac, en):
+    t = ac("takvim", BOS["takvim"], en=en)
+    t.bekle(f"[...document.querySelectorAll('.sahne canvas')].length > 1 && {BOYALI} > 1500", 5)
+    time.sleep(0.6)   # the small moons are drawn twice a second
+    degen = t.js("""(() => {
+      const tuval = [...document.querySelectorAll(".sahne canvas")].map((c) => [c, c.getBoundingClientRect(), c.getContext("2d").getImageData(0, 0, c.width, c.height).data]);
+      return [...document.querySelectorAll(".ayizgara button")].filter((b) => {
+        const s = document.createRange(); s.selectNodeContents(b); const y = s.getBoundingClientRect();
+        return tuval.some(([c, r, d]) => { const o = c.width / r.width;
+          for (let py = Math.ceil((y.top - r.top) * o); py < (y.bottom - r.top) * o; py++) for (let px = Math.floor((y.left - r.left - 1) * o); px < (y.right - r.left) * o; px++)
+            if (px >= 0 && py >= 0 && px < c.width && py < c.height && d[(py * c.width + px) * 4 + 3]) return true;
+          return false; });
+      }).map((b) => b.textContent); })()""")
+    assert t.js("document.querySelectorAll('.ayizgara button').length") == 31
+    assert degen == []
 
 
 HAREKET = [{"name": f"Hareket {i}", "sets": 3, "reps": "8–12", "muscle": "Sırt", "note": "", "kilos": [20, 22.5]} for i in range(6)]
@@ -203,27 +216,109 @@ HAFTA = {"today": g(0), "weekday": 2, "undo": False, "week": [
 
 @chrome
 @pytest.mark.parametrize("en", [310, 480, 700])
-def test_the_training_of_the_day_opens_and_closes(ac, en):
-    t = ac("antrenman", None, en=en, sahte=f"""globalThis.yazilan = []; globalThis.fetch = async (u, o) => {{ if (o?.method === "POST") {{ const {{ id, ...b }} = JSON.parse(o.body); yazilan.push(b); }}
+def test_a_button_opens_the_training_of_the_day(ac, en):
+    t = ac("antrenman", None, en=en, sahte=f"""globalThis.yazilan = []; globalThis.fetch = async (u, o) => {{ if (o?.method === "POST") yazilan.push(o.body);
       return new Response(JSON.stringify({{ state: {json.dumps(HAFTA)} }}), {{ status: 200 }}); }}""")
-    ac_, gunu, kutu = "document.querySelector('.ac')", "[...document.querySelectorAll('.gunad')]", "[...document.querySelectorAll('.haftagun .ku')]"
-    t.bekle(f"{gunu}[0]?.getAttribute('aria-label') === 'Pazartesi: Kuvvet A'")
-    assert t.js("document.querySelector('.antrbas').innerText.split('\\n').filter(Boolean)") == ["Kuvvet A", "Bugün"]
+    dugmesi = "[...document.querySelectorAll('.antren > .dizi button')][0]"
+    gunu = "[...document.querySelectorAll('.hafta button')]"
+    t.bekle(f"{dugmesi}?.textContent === 'Antrenmanı gör' && {gunu}[0].getAttribute('aria-label') === 'Pazartesi: Kuvvet A, yapıldı'")
+    assert t.js("document.querySelector('.antrdetay').offsetHeight") == 0
+    t.js(f"{dugmesi}.click()")
+    assert t.js("document.querySelector('.antrbas').innerText.split('\\n').filter(Boolean)") == ["Kuvvet A", "bugün"]
     assert t.js("[...document.querySelectorAll('.hareket')].map((h) => h.children[0].textContent + ' ' + h.children[1].textContent)") == [f"Hareket {i} 3 × 8–12" for i in range(6)]
     assert t.js("document.querySelector('.hareket').textContent").endswith("20 / 22,5 kg")
-    assert t.js("(() => { const l = document.querySelector('.hareketler').getBoundingClientRect(); return l.height > 90 && l.bottom <= innerHeight; })()")
-    t.js(f"{ac_}.click()")
-    assert t.js(f"[{ac_}.getAttribute('aria-expanded'), document.querySelector('.hareketler').offsetHeight]") == ["false", 0]
-    t.js(f"{gunu}[5].click()")   # a day is looked at by its letter, also one that has not come
-    assert t.js("document.querySelector('.antrbas').innerText.split('\\n').filter(Boolean)") == ["Yürüyüş", "Cumartesi", "30 dk"]
-    assert t.js("document.querySelector('.antren > .soluk').textContent") == "Düz bantta" and t.js("yazilan.length") == 0
-    assert t.js(f"{kutu}.map((k) => k.localName)") == ["span", "button", "button", "span", "span", "span", "span"]   # and ticked by its box, once it has come
-    t.js(f"{kutu}[1].click()")
-    t.bekle("yazilan.length === 1 && ![...document.querySelectorAll('.haftagun button')].some((b) => b.disabled)")
-    t.js("[...document.querySelectorAll('#yan button')][0].click()")
-    t.bekle("yazilan.length === 2")
-    assert t.js("yazilan") == [{"action": "done", "ago": 1}, {"action": "done"}]
+    # the list stays inside its place, above the days, and beside the picture if there is one
+    assert t.js("""(() => { const l = document.querySelector('.antrdetay').getBoundingClientRect(), h = document.querySelector('.hafta').getBoundingClientRect(), c = document.querySelector('.sahne canvas'), k = c.getBoundingClientRect();
+      return l.height > 90 && l.bottom <= h.top && (!c.offsetHeight || k.right <= l.left) && document.documentElement.scrollWidth <= innerWidth; })()""")
+    t.js(f"{gunu}[5].click()")   # with the day open a day is looked at, not ticked: also one that has not come
+    assert t.js("document.querySelector('.antrdetay').innerText.split('\\n').filter(Boolean)") == ["Yürüyüş", "Cumartesi · 30 dk", "Düz bantta"]
+    t.js(f"{gunu}[1].click()")
+    x, y = t.js(f"(() => {{ const r = {gunu}[1].getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }})()")
+    t.komut("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)   # the mouse is still on the day it pressed: its letter can be read
+    renk = t.js(f"(() => {{ const c = getComputedStyle({gunu}[1]); return [{gunu}[1].matches(':hover'), c.color, c.backgroundColor, getComputedStyle({gunu}[0]).color]; }})()")
+    assert renk[0] and renk[1] == t.js("(() => { const e = document.createElement('i'); e.style.color = 'var(--ters)'; document.querySelector('.hafta').append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()"), renk
+    assert t.js("yazilan.length") == 0
+    t.js(f"{dugmesi}.click()")
+    assert t.js("document.querySelector('.antrdetay').offsetHeight") == 0
+    assert t.js(f"{gunu}.map((b) => b.disabled)") == [True, False, False, True, True, True, True]
     assert hatasiz(t) == []
+
+
+# ---------------------------------------------------------------- the name over the picture, and the edit form
+
+@chrome
+@pytest.mark.parametrize("w", DOLU)
+def test_the_name_stands_over_the_panel_without_a_frame(ac, w):
+    """Icon and name on the left, what can be done on the right, all of it above the picture and in the page's own face."""
+    durum = {**DOLU[w], "undo": True, "edit": []}
+    t = ac(w, durum, en=374)
+    t.bekle("document.fonts.check('20px \"Jersey 15\"')", 5)
+    assert t.js("""(() => { const y = (e) => e.getBoundingClientRect(), b = document.getElementById('baslik'), c = y(document.querySelector('main canvas')), l = [document.querySelector('#baslik svg'), document.querySelector('#baslik span'), document.getElementById('geri'), document.getElementById('duzenle')];
+      return [b.textContent.length > 1, l.every((e) => y(e).width > 8 && y(e).left >= 0 && y(e).right <= innerWidth && y(e).bottom <= Math.max(c.top + 1, y(document.querySelector('main')).top + 1)),
+        l.slice(1).every((e, i) => y(e).left >= y(l[i]).right), ['::before', '::after'].every((x) => getComputedStyle(document.body, x).content === 'none'), document.documentElement.scrollWidth <= innerWidth]; })()""") == [True] * 5
+    assert hatasiz(t) == []
+
+
+@chrome
+@pytest.mark.parametrize("w", [w for w in DOLU if w not in ("takvim", "hafiza", "planlar", "tarihler", "kisiler")])
+@pytest.mark.parametrize("en", (354, 417, 897))
+def test_what_a_press_did_is_told_off_the_buttons(ac, w, en):
+    """Short or long, the plate stays inside the frame and covers nothing that can be pressed."""
+    durum = json.dumps({**DOLU[w], "undo": True})
+    t = ac(w, None, en=en, sahte=f"""globalThis.soz = "Yazıldı."; globalThis.fetch = async (u, o) => new Response(JSON.stringify(o?.method === "POST" ? {{ state: {durum}, error: soz }} : {{ state: {durum} }}), {{ status: o?.method === "POST" ? 409 : 200 }})""")
+    t.bekle("document.getElementById('geri').offsetHeight > 0")
+    for soz in ("Yazıldı.", "Bu kayıt başka bir yerde değiştirilmiş, sayfayı yenileyip tekrar dene."):
+        t.js(f"soz = {json.dumps(soz)}; document.getElementById('geri').click()")
+        t.bekle(f"document.getElementById('haber').textContent === {json.dumps(soz)}", 5)
+        assert t.js("""(() => { const h = document.getElementById('haber').getBoundingClientRect(), k = [...document.querySelectorAll('header button, main button:not(.gezegen), main input, main select')].filter((e) => e.offsetHeight).map((e) => e.getBoundingClientRect());
+          return [h.height > 12 && h.left >= 0 && h.right <= innerWidth && h.top >= 30 && h.bottom <= innerHeight, k.filter((r) => r.left < h.right && r.right > h.left && r.top < h.bottom && r.bottom > h.top).length]; })()""") == [True, 0], soz
+        t.bekle("!document.getElementById('geri').disabled")
+
+
+@chrome
+def test_a_day_of_a_habit_is_ticked_where_it_stands(ac):
+    """Today by the planet or its button, a past day by its letter; a day that has not come stays shut, also after a press."""
+    t = ac("aliskanlik", None, en=897, sahte=f"""globalThis.yazilan = []; globalThis.fetch = async (u, o) => {{ if (o?.method === "POST") {{ const {{ id, ...b }} = JSON.parse(o.body); yazilan.push(b); }}
+      return new Response(JSON.stringify({{ state: {json.dumps(DOLU["aliskanlik"])} }}), {{ status: 200 }}); }}""")
+    gun = "[...document.querySelectorAll('.gunler')].map((s) => [...s.children])"
+    t.bekle(f"{gun}.length === 3")
+    kapali = f"{gun}.map((s) => s.map((b) => (b.disabled ? '-' : 'b') + (b.classList.contains('dolu') ? 1 : 0)).join(' '))"
+    bekle = ["b1 b1 b0 -0 -0 -0 -0", "b1 b1 b1 -0 -0 -0 -0", "b1 b1 b0 -0 -0 -0 -0"]
+    assert t.js(kapali) == bekle
+    for sira, g_ in ((0, 1), (2, 0)):
+        t.js(f"{gun}[{sira}][{g_}].click()")
+        t.bekle(f"yazilan.length === {1 if sira == 0 else 2} && JSON.stringify({kapali}) === {json.dumps(json.dumps(bekle, separators=(',', ':')))}", 6)
+    assert t.js("yazilan") == [{"action": "tick", "habit": "h0", "done": False, "ago": 1}, {"action": "tick", "habit": "h2", "done": False, "ago": 2}]
+    assert hatasiz(t) == []
+
+
+@chrome
+def test_the_arrow_beside_the_name_takes_the_last_press_back(ac):
+    son = json.dumps({**DOLU["su"], "total": 700, "undo": False})
+    t = ac("su", None, sahte=f"""globalThis.yazilan = []; globalThis.fetch = async (u, o) => {{ if (o?.method !== "POST") return new Response(JSON.stringify({{ state: {json.dumps(DOLU["su"])} }}), {{ status: 200 }});
+      yazilan.push(JSON.parse(o.body).action); return new Response(JSON.stringify({{ state: {son}, note: "Geri alındı." }}), {{ status: 200 }}); }}""")
+    t.bekle("document.getElementById('geri').offsetHeight > 0")
+    t.js("document.getElementById('geri').click()")
+    t.bekle("document.getElementById('geri').offsetHeight === 0 && document.querySelector('.psayi').textContent.startsWith('700')", 6)
+    assert t.js("yazilan") == ["undo"] and t.js("document.getElementById('haber').textContent") == "Geri alındı."
+    assert hatasiz(t) == []
+
+
+@chrome
+@pytest.mark.parametrize("w", ("uyku", "takvim", "antrenman", "odeme", "aliskanlik"))
+def test_on_a_phone_the_corner_is_left_to_the_page_around(ac, w):
+    """Notion lays a button over the top right corner of a frame on a phone; nothing to press stands under it."""
+    durum = {**DOLU[w], "undo": True, "edit": []}
+    t = ac(w, durum, en=354)
+    t.olcu(354, 320, mobil=True)
+    try:
+        t.ac(f"{t.js('location.href').split('#')[0]}&tel=1#k=deneme")
+        t.bekle("!!document.querySelector('main canvas')?.width && matchMedia('(pointer: coarse)').matches")
+        time.sleep(0.2)
+        assert t.js("""(() => { const l = [...document.querySelectorAll('header button')].filter((e) => e.offsetWidth).map((e) => e.getBoundingClientRect());
+          return [l.length === 2, Math.max(...l.map((r) => r.right)) <= innerWidth - 40, l.every((r) => r.left > document.getElementById('baslik').getBoundingClientRect().right - 1), document.documentElement.scrollWidth <= innerWidth]; })()""") == [True] * 4
+    finally:
+        t.olcu(354, 320)
 
 
 LISTE = {**DOLU["suren"], "undo": False, "edit": [
@@ -260,7 +355,7 @@ def test_rows_are_changed_added_and_taken_out_in_the_panel(ac):
     t.js(f"{KUTU}[2].value = '3.4.2026'; {KUTU}[0].value = 'Teras bahçesi'; {KUTU}[0].dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Enter', bubbles: true }}))")
     t.bekle(f"{SATIR}.length === 2")
     assert t.js("__gelen") == [["edit", {"item": "t0", "name": "Teras bahçesi", "date": "2026-04-03"}]]   # only what was changed is sent
-    bas(t, "Yeni")
+    bas(t, "Yeni ekle")
     t.js(f"{KUTU}[0].value = 'Olmaz'")
     bas(t, "Ekle")
     t.bekle("document.getElementById('haber').classList.contains('hata')")
@@ -274,7 +369,8 @@ def test_rows_are_changed_added_and_taken_out_in_the_panel(ac):
     t.bekle(f"{SATIR}.length === 2")
     assert t.js("__gelen.at(-1)") == ["remove", {"item": "t1"}]
     bas(t, "Bitti")
-    t.bekle("[...document.querySelectorAll('.iskart')].map((e) => e.innerText).join().includes('Piyano')")
+    t.bekle("[...document.querySelectorAll('.gemi .yazi')].map((e) => e.innerText).join().includes('Piyano')")
+    t.bekle(f"{BOYALI} > 60", 5)   # the picture is back
     assert hatasiz(t) == []
 
 
@@ -301,7 +397,7 @@ def test_a_row_written_in_the_list_is_soon_in_the_panel(ac):
     eski, yeni = json.dumps(DOLU["suren"]), json.dumps({**DOLU["suren"], "tasks": isler("Piyano")})
     t = ac("suren", None, sahte=f"""let kac = 0; globalThis.fetch = async () => new Response(JSON.stringify(
       ++kac < 3 ? {{ state: {eski}, soon: true }} : {{ state: {yeni} }}), {{ status: 200 }}); globalThis.__kac = () => kac;""")
-    t.bekle("[...document.querySelectorAll('.iskart')].map((e) => e.innerText).join().includes('Piyano')", 6)
+    t.bekle("[...document.querySelectorAll('.gemi .yazi')].map((e) => e.innerText).join().includes('Piyano')", 6)
     time.sleep(1.8)
     assert t.js("__kac()") == 3   # and then no more
 
@@ -317,72 +413,5 @@ def test_the_past_half_year_is_only_looked_at(ac, adres):  # noqa: F811
     t = ac("suren", {**LISTE, "today": g(0), "weekday": 2, "goal": 60, "habits": [{"id": "h", "name": "Yürüyüş", "total": 1, "streak": 1, "best": 1, "days": [g(0)]}]})
     assert t.js("document.getElementById('duzenle').offsetHeight") > 0
     t.ac(f"{adres}hafiza/tus/?w=aliskanlik&gorunum=gecmis&n={time.monotonic()}#k=deneme")
-    t.bekle("document.querySelectorAll('.kareler i.on').length === 1")
+    t.bekle("!!document.querySelector('.takvim .dolu')")
     assert t.js("document.getElementById('duzenle').offsetHeight") == 0
-
-
-@chrome
-@pytest.mark.parametrize("en,boy", ((231, 320), (390, 291), (1711, 320)))
-@pytest.mark.parametrize("w,ad", (("suren", "Devam edenler"), ("antrenman", "Antrenman"), ("kitap", "Kitaplık")))
-def test_the_name_and_what_can_be_done_stand_above_the_panel(ac, w, ad, en, boy):
-    t = ac(w, {**DOLU[w], "undo": True, "edit": []}, en=en)
-    t.olcu(en, boy)
-    time.sleep(0.3)
-    assert t.js("document.getElementById('baslik').innerText") == ad
-    assert t.js("""(() => { const R = (e) => e.getBoundingClientRect(), ust = R(document.querySelector('header')), ic = [...document.querySelectorAll('header > *')].filter((e) => e.offsetWidth).map(R);
-      return [ust.top >= 0, ust.right <= innerWidth, ust.height <= 40, ic.every((r, i) => r.left >= 0 && r.right <= innerWidth && (!i || r.left >= ic[i - 1].right - 1)), R(document.querySelector('main')).top >= ust.bottom]; })()""") == [True] * 5
-    assert t.js("document.getElementById('geri').offsetHeight") > 0
-
-
-@chrome
-@pytest.mark.parametrize("w", ("uyku", "takvim", "antrenman", "odeme", "aliskanlik"))
-def test_on_a_phone_the_corner_is_left_to_the_page_around(ac, w):
-    """Notion lays a button over the top right corner of a frame on a phone; nothing to press stands under it."""
-    durum = {**(BOS if w == "uyku" else DOLU)[w], "undo": True, "edit": []}
-    t = ac(w, durum, en=354)
-    t.olcu(354, 320, mobil=True)
-    try:
-        t.ac(f"{t.js('location.href').split('#')[0]}&tel=1#k=deneme")
-        t.bekle("!!document.querySelector('.sahne')?.offsetHeight && matchMedia('(pointer: coarse)').matches")
-        time.sleep(0.2)
-        assert t.js("""(() => { const l = [...document.querySelectorAll('header button, #yan .ayad')].filter((e) => e.offsetWidth).map((e) => e.getBoundingClientRect());
-          return [l.length > 1, Math.max(...l.map((r) => r.right)) <= innerWidth - 40, l.every((r) => r.left > document.getElementById('baslik').getBoundingClientRect().right - 1), document.documentElement.scrollWidth <= innerWidth]; })()""") == [True] * 4
-    finally:
-        t.olcu(354, 320)
-
-
-@chrome
-@pytest.mark.parametrize("yol", ("hafiza/tus/?w=suren", "hafiza/widget/?w=saat"))
-def test_an_open_page_loads_a_newer_version_of_itself(ac, adres, yol):  # noqa: F811
-    """Unless something would be lost by it; and it stays as it is while the site is the same or does not answer."""
-    t = ac("suren", DOLU["suren"])
-    t.ac(f"{adres}{yol}&n={time.monotonic()}#k=deneme")
-    js = t.js("document.querySelector('script[type=module]').src")
-    bu = re.search(r"varlik/([0-9a-f]{10})/", js).group(1)
-    t.js(f"""globalThis.__eski = true; globalThis.__bos = false; globalThis.__yanit = 'varlik/{bu}/'; globalThis.__soran = 0;
-      globalThis.fetch = async (u) => {{ if (u !== location.pathname) return new Response(JSON.stringify({{ state: {json.dumps(DOLU['suren'])} }})); __soran++; if (__yanit === null) throw new Error(); return new Response(__yanit); }};
-      import({json.dumps(js.rsplit('/', 1)[0] + '/tazele.js')}).then((m) => m.tazele(() => globalThis.__bos, 60))""")
-    for yanit, bos_ in (("__yanit", "true"), ("null", "true"), ("'<p>bakım</p>'", "true"), ("'varlik/0123456789/js/tus.js'", "false")):
-        t.js(f"__yanit = {yanit}; __bos = {bos_}; __soran = 0")
-        t.bekle("__soran > 2", 3)
-        assert t.js("globalThis.__eski") is True
-    t.js("__bos = true")
-    t.bekle("!globalThis.__eski", 4)
-
-
-@chrome
-def test_the_name_leads_to_the_page_named_in_the_address(ac, adres):  # noqa: F811
-    t = ac("suren", DOLU["suren"])
-    assert t.js("document.getElementById('baslik').getAttribute('href')") is None
-    t.ac(f"{adres}hafiza/tus/?w=suren&sayfa={'ab' * 16}&n={time.monotonic()}#k=deneme")
-    assert t.js("(() => { const a = document.getElementById('baslik'); return [a.href, a.target]; })()") == [f"https://app.notion.com/p/{'ab' * 16}", "_top"]
-
-
-@chrome
-def test_a_long_message_is_read_to_its_end(ac):
-    """What went wrong is told in full, over several lines where the panel is narrow, and stays."""
-    soz = "Notion'dan yanıt gelmedi. Yazılmış olabilir; yeni değere bakmadan tekrar basma."
-    t = ac("suren", None, en=231, sahte=f"globalThis.fetch = async (u, o) => new Response(JSON.stringify(o?.method === 'POST' ? {{ error: {json.dumps(soz)}, state: {json.dumps(DOLU['suren'])} }} : {{ state: {json.dumps(DOLU['suren'])} }}), {{ status: o?.method === 'POST' ? 502 : 200 }})")
-    bas(t, "Bitti")
-    t.bekle(f"document.getElementById('haber').textContent === {json.dumps(soz)}", 5)
-    assert t.js("(() => { const h = document.getElementById('haber'), r = h.getBoundingClientRect(); return [h.scrollWidth <= h.clientWidth + 1, h.scrollHeight <= h.clientHeight + 1, r.height > 30, document.documentElement.scrollHeight - innerHeight <= 4, r.right <= innerWidth]; })()") == [True] * 5

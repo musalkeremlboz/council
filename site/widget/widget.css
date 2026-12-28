@@ -1,23 +1,18 @@
-/* Small widgets shown inside a Notion page, in its visual language; the frame hands its colour scheme down, the ground is the page's own. */
+/* Small pixel widgets shown inside a Notion page: they follow its light or dark theme (the frame hands its colour scheme
+   down), on the page's own background. */
+@font-face { font-family: "Jersey 15"; src: url("../font/Jersey15-Regular.ttf") format("truetype"); }
 /* The two schemes must match the embedding page's for the frame to stay see-through. */
-:root { color-scheme: light dark; --yazi: light-dark(#32302c, #e6e6e4); --soluk: light-dark(#73726e, #9b9a97); --iz: light-dark(rgba(55, 53, 47, .13), rgba(255, 255, 255, .13)); --mor: light-dark(#8a63c9, #9d74dd); }
-* { box-sizing: border-box; min-width: 0; }
+:root { color-scheme: light dark; --guclu: #5b3391; --soz: #5f5b66; }
+@media (prefers-color-scheme: dark) { :root { --guclu: #dccbf5; --soz: #b9b4c2; } }
 html, body { height: 100%; margin: 0; background: transparent; }
-body { color: var(--yazi); overflow: hidden; font: 400 14px/1.45 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
-main { height: 100%; padding: 6px 8px; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 8px; text-align: center; container-type: size; }
-i { font-style: normal; } b { font-weight: 600; } .soluk { color: var(--soluk); } .ad { font-weight: 600; font-size: 16px; }
-.dev { font-size: clamp(38px, 21cqi, 60px); line-height: 1.02; font-weight: 650; letter-spacing: -.035em; }
-.sim { width: 18px; height: 18px; flex: none; fill: currentColor; color: var(--mor); }
-.bar { display: block; flex: 1 1 0; height: 6px; border-radius: 4px; overflow: hidden; background: var(--iz); } .bar::before { content: ""; display: block; width: var(--d); height: 100%; background: var(--mor); }
-.ikiuc { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 16px; } .aylar { display: flex; gap: 3px; } .aylar .bar { border-radius: 2px; height: 8px; }
-
-[data-ad="gezegen"] { padding: 0; } [data-ad="gezegen"] svg { width: 100%; height: 100%; display: block; }
-.kure { fill: light-dark(#a585da, #8d66cf); } .acik { fill: light-dark(#bba2e6, #a585e0); } .koyu { fill: light-dark(#8f6bcb, #7650b8); } .golge { fill: light-dark(#4d3287, #2b1a52); opacity: .38; }
-.halka, .ince { fill: none; } .halka { stroke: light-dark(#d2bff0, #c9b3ef); } .ince { stroke: light-dark(#a78cd8, #8c72bd); } .uydu { fill: light-dark(#6f4db0, #d9caf5); }
-.donen { animation: don 60s linear infinite; } @keyframes don { to { transform: translateX(calc(var(--r) * 2)); } }
-.yildiz { fill: light-dark(#8a63c9, #c9b3ef); animation: parla 5s ease-in-out infinite; } @keyframes parla { 0%, 100% { opacity: .85; } 50% { opacity: .2; } }
-
-[data-ad="ay"] { gap: 10px; } .ay { width: min(96px, 52cqb); height: auto; margin: 0 auto; flex: none; } .karanlik { fill: light-dark(#dcd9e2, #34313b); } .aydinlik { fill: light-dark(#8d86a0, #ece8f4); } .krater { fill: light-dark(#7a738e, #d3cce0); }
-.bilgi { background: light-dark(#f7f6f3, #252525); border-radius: 10px; padding: 14px 16px; display: grid; gap: 5px; } .bilgi .ad { display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 15px; } .bilgi .dev { color: var(--mor); font-size: clamp(38px, 19cqi, 52px); } .bilgi small { font-size: 16px; font-weight: 500; letter-spacing: 0; margin-left: 7px; }
-[data-ad="telefon"] { text-align: left; gap: 10px; } [data-ad="telefon"] .dev { font-size: 46px; } .alanlar { display: grid; gap: 1px; } .alan { display: grid; grid-template-columns: 122px minmax(0, 1fr); gap: 10px; min-height: 31px; align-items: center; } .alanad { display: flex; align-items: center; gap: 8px; color: var(--soluk); white-space: nowrap; } .alanad .sim { width: 16px; height: 16px; } .deger { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; } .uydu { display: none; } }
+body { overflow: hidden; font: 400 20px/1 "Jersey 15", "DM Mono", ui-monospace, monospace; }
+main { position: relative; box-sizing: border-box; height: 100%; padding: 4px; display: flex; flex-direction: column; gap: 6px; color: var(--soz); text-align: center; cursor: pointer; user-select: none; -webkit-user-select: none; outline: 0; }
+main:focus-visible .alt { text-decoration: underline; }
+main[data-ad="gezegen"] { padding: 0; }
+.resim { flex: 1 1 0; min-height: 0; }
+canvas { position: absolute; image-rendering: pixelated; pointer-events: none; }
+p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ust { color: var(--guclu); font-size: 22px; }
+.satirlar { display: grid; gap: 5px; } .satirlar p { display: flex; justify-content: space-between; gap: 12px; padding-inline: 8px; }
+.satirlar b { font-weight: 400; color: var(--guclu); }
+[hidden] { display: none !important; }
