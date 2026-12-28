@@ -4,9 +4,9 @@ import { dugme, el, eserli, gurultu, kapat, karma, kutu, tohum, yakla, yumusak }
 import { PAL, mum, oda, piksel, sayac, ustu } from "./piksel.js";
 
 export function sahne({ bas, soyle }) {
-  const kok = el("div", "sahne"), eser = eserli(kok, 34), secim = el("div", "dizi"), sayfa = kutu("Kaldığın sayfa", "numeric"), yaz = dugme("dar", "Kaydet"), sayac_ = sayac();
+  const kok = el("div", "sahne"), eser = eserli(kok, 34), sayfa = kutu("Kaldığın sayfa", "numeric"), yaz = dugme("dar", "Kaydet"), sayac_ = sayac();
   const artilar = [5, 10, 25].map((n) => { const b = dugme("cip", `+${n}`, `${n} sayfa daha`); b.addEventListener("click", () => git(Math.min(kitap().pages, kitap().page + n), b)); return b; });
-  const sira = [secim, el("div", "dizi", ...artilar), el("div", "dizi", sayfa, yaz)];
+  const sira = [el("div", "dizi", ...artilar), el("div", "dizi", sayfa, yaz)];
   kok.append(sayac_.kutu, ...sira);
   let d = null, sec = "", sayi = 0, pay = 0;
   const yaprak = [];   // leaves in the air: { t, yon, hiz }
@@ -40,7 +40,7 @@ export function sahne({ bas, soyle }) {
     }
   }
   const k = piksel(kok, {
-    yer: ustu(kok, ...sira), fps: 14,
+    yer: eser.yer(ustu(kok, ...sira)), fps: 14,
     hareketli: () => yaprak.length,
     dur() { yaprak.length = 0; const x = kitap(); if (x) { sayi = x.page; pay = x.pages ? x.page / x.pages : 0; } },
     tikla(x) { const b = kitap(); if (b && !yaprak.length) yaprak.push({ t: 0, yon: x > k.W / 2 ? 1 : -1, hiz: 1, bak: true }); },
@@ -74,7 +74,7 @@ export function sahne({ bas, soyle }) {
         const a = (y.bak ? Math.sin(y.t * Math.PI) * 0.3 : yumusak(y.t)) * Math.PI, c = Math.cos(a) * y.yon; sayfaCiz(p, cx, ust, w, h, c > 0 ? 1 : -1, y.bak ? no + 1 : T + 3 + Math.round(y.hiz * 90), bos, isik * (0.72 + 0.28 * Math.abs(c)), Math.max(0.04, Math.abs(c)), Math.sin(a) * h * 0.2);
       }
       for (let i = 0; i < 9; i++) { const u = (t * (0.03 + karma(i, 1) * 0.04) + karma(i, 2)) % 1; p.t(cx + (karma(i, 3) - 0.5) * w * 3 + Math.sin(t * 0.7 + i) * 5, alt - u * (alt + 4), PAL.sicak, 0.55 + 0.4 * Math.sin(t + i * 2)); }   // dust in the light
-      if (x) sayac_.yaz(Math.round(sayi), x.pages ? `/ ${x.pages} · %${Math.round(x.page / x.pages * 100)}` : "sayfa");
+      if (x) sayac_.yaz(Math.round(sayi), x.pages ? `/ ${x.pages}${W < 200 ? "\n" : " · "}%${Math.round(x.page / x.pages * 100)}` : "sayfa");
     },
   });
   const ver = k.durum((yeni) => {
@@ -82,11 +82,10 @@ export function sahne({ bas, soyle }) {
     if (!kitap()) sec = d.books[0]?.id || "";
     const x = kitap();
     if (ilk && x) { sayi = x.page; pay = x.pages ? x.page / x.pages : 0; }
-    eser.yaz(x?.name || "", "Okuduğun kitap yok"); sayac_.kutu.hidden = !x;
-    secim.hidden = d.books.length < 2;
-    secim.replaceChildren(...d.books.map((b) => { const t = dugme("cip tek", b.name); t.classList.toggle("secili", b.id === sec); t.setAttribute("aria-pressed", String(b.id === sec)); t.addEventListener("click", () => { sec = b.id; yaprak.length = 0; ver(d); }); return t; }));
+    eser.yaz(x?.name || "", "Okuduğun kitap yok", x?.cover); eser.secenek(d.books.map((b) => b.id), sec, (id) => { sec = id; yaprak.length = 0; ver(d); }); sayac_.kutu.hidden = !x;
     for (const b of [...artilar, sayfa, yaz]) b.hidden = !x?.pages;
     if (x) for (const b of artilar) kapat(b, x.page >= x.pages);
   });
+  eser.bagla(k);
   return { kok: eser.dis, ver };
 }

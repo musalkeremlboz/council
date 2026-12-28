@@ -132,6 +132,81 @@ def test_a_press_waits_for_the_answer_and_a_refusal_is_told(ac):
     assert hatasiz(t) == []
 
 
+@pytest.fixture
+def resimler(tarayici):  # noqa: F811
+    """Pictures the panels ask for are answered here, without the network: a cover of 200 by 300, and one that is not there."""
+    betik = """(() => { const c = document.createElement('canvas'); c.width = 200; c.height = 300; c.getContext('2d').fillRect(0, 0, 200, 300); const iyi = c.toDataURL(), src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+      globalThis.__istenen = []; Object.defineProperty(HTMLImageElement.prototype, 'src', { get: src.get, set(v) { __istenen.push(v); src.set.call(this, v.includes('/yok') ? 'data:image/png;base64,AAAA' : iyi); } }); })()"""
+    no = tarayici.komut("Page.addScriptToEvaluateOnNewDocument", source=betik)["identifier"]
+    yield
+    tarayici.komut("Page.removeScriptToEvaluateOnNewDocument", identifier=no)
+
+
+def kapakli(w, *adresler):
+    """The full state of a panel with one work for every address."""
+    ad = {"oyun": "games", "kitap": "books", "izle": "shows", "podcast": "now"}[w]
+    ilk = DOLU[w][ad][0]
+    return {**DOLU[w], ad: [{**ilk, "id": f"k{i}", "name": f"{ilk['name']} {i + 1}", **({"cover": a} if a else {})} for i, a in enumerate(adresler)]}
+
+
+KUTULAR = """(() => { const y = (e) => e.getBoundingClientRect(), k = document.querySelector('.kapak'), c = y(document.querySelector('.sahne canvas')); if (!k.offsetHeight) return null; const r = y(k);
+  return { en: r.width, boy: r.height, resim: [y(k.firstChild).width, y(k.firstChild).height], icerde: r.left >= 4 && r.top >= 30 && r.bottom <= innerHeight, ayri: [...document.querySelectorAll('.eserbas, .eserli > .soz, .sahne canvas, .sahne button, .sahne input, .psayi')].filter((e) => e.offsetHeight).every((e) => { const q = y(e); return q.left >= r.right + 4 || q.top >= r.bottom + 4; }),
+    resimli: c.width > 90 && c.height > 60, tasma: [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight] }; })()"""
+
+
+@chrome
+@pytest.mark.parametrize("w,boy", (("oyun", 306), ("kitap", 291), ("izle", 320), ("podcast", 331)))
+@pytest.mark.parametrize("en", (354, 417, 700))
+def test_a_work_shows_its_cover_beside_the_picture(ac, resimler, w, boy, en):
+    t = ac(w, kapakli(w, "https://a.example.com/bir.jpg?imza=1", "https://a.example.com/iki.jpg?imza=1"), en=en)
+    t.olcu(en, boy)
+    t.bekle("document.querySelector('.kapak').offsetHeight > 60 && document.querySelector('.kapak img').complete", 5)
+    time.sleep(0.3)
+    k = t.js(KUTULAR)
+    assert k["icerde"] and k["ayri"] and k["resimli"] and k["tasma"] == [0, 0], k
+    assert abs(k["en"] / k["boy"] - 2 / 3) < 0.02 and k["resim"] == [k["en"], k["boy"]]
+    ad = "document.querySelector('.eserad').textContent"
+    assert t.js(ad).endswith(" 1")
+    t.js("document.querySelector('[aria-label=sonraki]').click()")
+    assert t.js(ad).endswith(" 2") and t.js("__istenen.at(-1)").startswith("https://a.example.com/iki.jpg")
+    t.js("document.querySelector('[aria-label=sonraki]').click()")
+    assert t.js(ad).endswith(" 1")   # and round again
+    assert hatasiz(t) == []
+
+
+@chrome
+def test_the_same_cover_is_not_loaded_again_when_only_its_signature_changed(ac, resimler):
+    ilk = json.dumps(kapakli("oyun", "https://a.example.com/bir.jpg?imza=1"))
+    t = ac("oyun", None, sahte=f"""let n = 0; globalThis.fetch = async () => new Response(JSON.stringify({{ state: JSON.parse({json.dumps(ilk)}.replace('imza=1', 'imza=' + ++n)) }}), {{ status: 200 }}); globalThis.__n = () => n;""")
+    t.bekle("document.querySelector('.kapak').offsetHeight > 60")
+    t.js("document.dispatchEvent(new Event('visibilitychange'))")
+    t.bekle("__n() >= 2")
+    time.sleep(0.2)
+    assert t.js("__istenen.length") == 1 and t.js("[...document.querySelectorAll('.cevir')].map((b) => b.offsetHeight)") == [0, 0]   # one game: nothing to turn to
+
+
+@chrome
+@pytest.mark.parametrize("kapak", ("https://a.example.com/yok.jpg", "javascript:alert(1)", "http://a.example.com/x.jpg", ""))
+def test_without_a_cover_that_can_be_shown_the_picture_keeps_the_whole_panel(ac, resimler, kapak):
+    t = ac("kitap", kapakli("kitap", kapak), en=417)
+    time.sleep(0.6)
+    assert t.js(KUTULAR) is None and t.js("document.querySelector('.sahne canvas').offsetWidth") > 400
+    assert (t.js("__istenen.length") == 0) == (not kapak.startswith("https:"))
+
+
+@chrome
+@pytest.mark.parametrize("en", (354, 417))
+def test_a_long_name_beside_a_cover_is_not_broken_inside_a_word(ac, resimler, en):
+    durum = kapakli("oyun", "https://a.example.com/bir.jpg", "https://a.example.com/iki.jpg")
+    durum["games"][0]["name"] = "Karanlıktakiler ve Unutulmuş Denizfenerleri"
+    t = ac("oyun", durum, en=en)
+    t.olcu(en, 306)
+    t.bekle("document.querySelector('.kapak').offsetHeight > 60")
+    time.sleep(0.3)
+    sigdi = t.js("(() => { const a = document.querySelector('.eserad'); return [a.scrollWidth <= a.clientWidth + 1, a.scrollHeight <= a.clientHeight + 1, parseFloat(getComputedStyle(a).fontSize) >= 19]; })()")
+    assert sigdi == [True, en > 400, True]   # on a phone what is left of it ends in dots
+
+
 ESERLER = {"oyun": ("Fener Yolu", "Oynadığın oyun yok"), "izle": ("Kuzey Feneri", "İzlediğin bir şey yok"),
            "kitap": ("Cam Bahçe", "Okuduğun kitap yok"), "podcast": ("Eski Saatler", "Kulaklıkta bir şey yok")}
 

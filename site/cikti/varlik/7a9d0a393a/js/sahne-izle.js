@@ -4,8 +4,8 @@ import { TAU, ara, dugme, el, eserli, gurultu, kapat, karma, yakla, yumusak } fr
 import { PAL, alev, bay, piksel, ustu } from "./piksel.js";
 
 export function sahne({ bas }) {
-  const kok = el("div", "sahne"), alt = el("div", "soz tek"), eser = eserli(kok, 354, alt), secim = el("div", "dizi"), ileri = dugme("", "+1 bölüm");
-  const sira = [secim, el("div", "dizi", ileri)];
+  const kok = el("div", "sahne"), alt = el("div", "soz tek"), eser = eserli(kok, 354, alt), ileri = dugme("", "+1 bölüm");
+  const sira = [el("div", "dizi", ileri)];
   kok.append(...sira);
   let d = null, sec = "", serit = 0, yaz_ = "", acik = 0;
   const dizi = () => d?.shows.find((s) => s.id === sec);
@@ -13,7 +13,7 @@ export function sahne({ bas }) {
   ileri.addEventListener("click", () => { const s = dizi(); k.vur(() => bas(ileri, "next", { show: s.id }), { bekle: 350, oldu: () => { serit = 1.05; k.sars(4); } }); });
   const GRI = PAL.duman, KOLTUK = PAL.kan;
   const k = piksel(kok, {
-    yer: ustu(kok, ...sira), fps: 14,
+    yer: eser.yer(ustu(kok, ...sira)), fps: 14,
     hareketli: () => serit > 0 || Math.abs(acik - (d?.shows.length ? 1 : 0)) > 0.02,
     adim(dt) { serit = Math.max(0, serit - dt); acik = yakla(acik, d?.shows.length ? 1 : 0, 2.2, dt); },
     dur() { serit = 0; acik = d?.shows.length ? 1 : 0; },
@@ -56,12 +56,11 @@ export function sahne({ bas }) {
     yaz_ = etiket(dizi()); d = yeni;
     if (!dizi()) sec = d.shows[0]?.id || "";
     const s = dizi();
-    eser.yaz(s?.name || "", "İzlediğin bir şey yok");
+    eser.yaz(s?.name || "", "İzlediğin bir şey yok", s?.cover); eser.secenek(d.shows.map((x) => x.id), sec, (id) => { sec = id; serit = 0.3; ver(d); });
     alt.textContent = s ? [s.kind, s.left ? `${s.left} bölüm kaldı` : "", s.minutes ? `${s.minutes} dk` : ""].filter(Boolean).join(" · ") : "";
     alt.hidden = !alt.textContent;
     ileri.hidden = !s; ileri.textContent = s && !etiket(s) ? "İzledim" : "+1 bölüm"; kapat(ileri, !s);
-    secim.hidden = d.shows.length < 2;
-    secim.replaceChildren(...d.shows.slice(0, 4).map((x) => { const b = dugme("cip tek", x.name); b.classList.toggle("secili", x.id === sec); b.setAttribute("aria-pressed", String(x.id === sec)); b.addEventListener("click", () => { sec = x.id; serit = 0.3; ver(d); }); return b; }));
   });
+  eser.bagla(k);
   return { kok: eser.dis, ver };
 }

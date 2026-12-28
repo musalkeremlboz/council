@@ -6,9 +6,9 @@ import { Ates, PAL, bulutSeridi, doseme, isikli, kemer, piksel, sayac, tugla, us
 const iki = (x) => String(x).padStart(2, "0");
 
 export function sahne({ bas, soyle }) {
-  const kok = el("div", "sahne"), eser = eserli(kok, 34), secim = el("div", "dizi"), ana = dugme("", "Başla"), dk = kutu("Kaç dakika", "numeric"), sayi = sayac();
+  const kok = el("div", "sahne"), eser = eserli(kok, 34), ana = dugme("", "Başla"), dk = kutu("Kaç dakika", "numeric"), sayi = sayac();
   const ekler = [[30, "+30 dk"], [60, "+1 sa"], [120, "+2 sa"]].map(([n, y]) => { const b = dugme("cip", y); b.addEventListener("click", () => oyunla((g) => k.vur(() => bas(b, "add", { game: g, minutes: n }), { bekle: 300, oldu: () => at(n / 60 + 1) }))); return b; });
-  const sira = [secim, el("div", "dizi", dk, ana), el("div", "dizi", ...ekler)];
+  const sira = [el("div", "dizi", dk, ana), el("div", "dizi", ...ekler)];
   kok.append(sayi.kutu, ...sira);
   let d = null, sec = "", ates = 0.4, alindi = 0, kor = 0, odun = [], koz = [];
   const yanan = new Ates(64, 84);
@@ -40,7 +40,7 @@ export function sahne({ bas, soyle }) {
     return { alb, gok, yer, cx, bulut: bulutSeridi(W, yer, 0.5, 2) };
   }
   const k = piksel(kok, {
-    yer: ustu(kok, ...sira), fps: 14, isin: 26,
+    yer: eser.yer(ustu(kok, ...sira)), fps: 14, isin: 26,
     dur() { ates = d?.running ? 0.95 : 0.42; },
     adim(dt) {
       if (!d) return;
@@ -83,15 +83,15 @@ export function sahne({ bas, soyle }) {
   }
   const ver = k.durum((yeni) => {
     d = yeni; alindi = performance.now();
-    if (!d.games.some((g) => g.id === sec)) sec = d.games.length === 1 ? d.games[0].id : "";
-    eser.yaz(d.running?.name || d.games.find((g) => g.id === sec)?.name || (d.games.length ? "Oyununu seç" : ""), "Oynadığın oyun yok");
-    secim.hidden = d.games.length < 2 || Boolean(d.running);
-    secim.replaceChildren(...d.games.map((g) => { const b = dugme("cip tek", g.name); b.classList.toggle("secili", g.id === sec); b.setAttribute("aria-pressed", String(g.id === sec)); b.addEventListener("click", () => { sec = g.id; ver(d); }); return b; }));
+    if (d.running?.id) sec = d.running.id; else if (!d.games.some((g) => g.id === sec)) sec = d.games[0]?.id || "";
+    const oyun = d.games.find((g) => g.id === sec);
+    eser.yaz(d.running?.name || oyun?.name || "", "Oynadığın oyun yok", d.running && !d.running.id ? "" : oyun?.cover);
+    eser.secenek(d.running ? [] : d.games.map((g) => g.id), sec, (id) => { sec = id; ver(d); });
     ana.textContent = d.running ? "Bitir" : "Başla";
     ana.hidden = !d.games.length && !d.running;
     dk.hidden = !unutuldu();
     for (const b of ekler) b.hidden = !d.games.length;
   });
-  eser.dis.classList.add("oyunadi");
+  eser.dis.classList.add("oyunadi"); eser.bagla(k);
   return { kok: eser.dis, ver };
 }

@@ -64,12 +64,50 @@ export function kutu(ipucu, tur = "text") {
   return i;
 }
 
-/** A panel about one work: its name large over the picture; and when there is none, that in the middle of the picture. */
+/** A panel about one work: its own cover in a gilded frame beside the picture, its name large over it; and when there is none,
+    that in the middle of the picture. With several works two arrows beside the name turn from one to the next. */
 export function eserli(kok, ton, ...ust) {
-  const ad = el("div", "eserad ink"), orta = el("div", "ink"), bos = el("div", "eserbos", orta), dis = el("div", "eserli", ad, ...ust, kok);
+  const ad = el("div", "eserad ink"), once = dugme("cevir", "‹", "önceki"), sonra = dugme("cevir", "›", "sonraki"), bas = el("div", "eserbas", once, ad, sonra);
+  const orta = el("div", "ink"), bos = el("div", "eserbos", orta), resim = el("img"), kapak = el("div", "kapak", resim), dis = el("div", "eserli", bas, ...ust, kok, kapak);
+  let sira = [], simdi = "", sec = null, k = null, oran = 0, kimlik = "";
   for (const e of [dis, kok]) e.style.setProperty("--ton", ton);
-  kok.append(bos);
-  return { dis, yaz(isim, yoksa) { ad.textContent = isim; ad.hidden = !isim; orta.textContent = yoksa; bos.hidden = Boolean(isim); } };
+  kok.append(bos); kapak.hidden = true; resim.decoding = "async"; resim.referrerPolicy = "no-referrer";
+  for (const [b, y] of [[once, -1], [sonra, 1]]) b.addEventListener("click", () => sec(sira[(sira.indexOf(simdi) + y + sira.length) % sira.length]));
+  const kaldir = () => { oran = 0; kapak.hidden = true; dis.classList.remove("kapakli"); };
+  resim.addEventListener("load", () => { oran = sinirla(resim.naturalWidth / (resim.naturalHeight || 1), 0.55, 1.1); k?.yenile(); });
+  resim.addEventListener("error", () => { kaldir(); k?.yenile(); });
+  /** The name as large as fits in two lines without breaking a word. */
+  function sigdir() {
+    const bicim = ad.style; bicim.cssText = "overflow-wrap: normal";
+    const asil = parseFloat(getComputedStyle(ad).fontSize);
+    for (let n = asil; n > 19; n -= 2) { bicim.fontSize = `${n}px`; if (ad.scrollWidth <= ad.clientWidth + 1 && ad.scrollHeight <= ad.clientHeight + 1) return; }
+    bicim.overflowWrap = "anywhere";
+  }
+  return {
+    dis,
+    /** The picture of the scene, once it is made: it gives way to the cover. */
+    bagla(yeni) { k = yeni; },
+    yaz(isim, yoksa, adres = "") {
+      ad.textContent = isim; bas.hidden = !isim; orta.textContent = yoksa; bos.hidden = Boolean(isim);
+      let u = null; try { u = new URL(adres); } catch { /* no cover */ }
+      const no = u && (u.protocol === "https:" || u.origin === location.origin) ? u.origin + u.pathname : "";   // the rest of the address changes with every answer, the picture does not
+      if (no === kimlik) return;
+      kimlik = no; kaldir(); resim.alt = `${isim} kapağı`;
+      if (no) resim.src = adres; else resim.removeAttribute("src");
+    },
+    /** The works one can turn to: their ids, the one shown, and what a turn does. */
+    secenek(yeniSira, yeniSimdi, is) { sira = yeniSira; simdi = yeniSimdi; sec = is; once.hidden = sonra.hidden = sira.length < 2; },
+    /** `yer` of the scene (piksel.js) with the room of the cover taken off its left side. */
+    yer: (asil) => () => {
+      const y = asil(), hh = kok.offsetTop + y.boy;
+      if (!oran || y.en < 250 || hh < 90) { kapak.hidden = true; dis.classList.remove("kapakli"); sigdir(); return y; }
+      const en = Math.round(Math.min((hh - 8) * oran, y.en * 0.37)), boy = Math.round(en / oran), bosluk = en + 22;
+      kapak.hidden = false; dis.classList.add("kapakli"); dis.style.setProperty("--kapak", `${bosluk}px`);
+      kapak.style.cssText = `width: ${en}px; height: ${boy}px; top: ${Math.round((hh - boy) / 2)}px`;
+      sigdir();
+      return { ...asil(), x: bosluk, en: y.en - bosluk };
+    },
+  };
 }
 
 // ---------------------------------------------------------------- time

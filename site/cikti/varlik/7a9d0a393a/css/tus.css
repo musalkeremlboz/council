@@ -100,7 +100,15 @@ canvas.piksel { position: absolute; image-rendering: pixelated; pointer-events: 
 .tek { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dizi.sar { flex-wrap: wrap; } .dizi.sar > * { flex: 1 1 28%; }
 /* A panel about one work: its name over the picture, or in the middle of it that there is none. */
-.eserli { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 236px; text-align: center; }
+.eserli { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; min-height: 236px; text-align: center; }
+.eserbas { display: flex; align-items: flex-start; justify-content: center; gap: 4px; } .eserbas .eserad { min-width: 0; }
+.cevir { flex: none; width: 28px; height: 30px; margin-top: 1px; font-size: 30px; line-height: 0.8; color: var(--hat); } .cevir:hover:enabled { color: var(--ink); }
+.eserli:has(.cevir:not([hidden])) .eserbas { justify-content: space-between; }
+/* The work's own cover, in a gilded frame that leaves its corners out. */
+.kapakli > .eserbas, .kapakli > .soz { margin-left: var(--kapak); }
+.kapakli .psayi { left: calc(var(--kapak) + 14px); }
+.kapak { position: absolute; left: 6px; background: #120e18; box-shadow: 0 -2px 0 0 #2a1808, 0 2px 0 0 #2a1808, -2px 0 0 0 #2a1808, 2px 0 0 0 #2a1808, 0 -4px 0 0 #fbe08c, -4px 0 0 0 #d9a53a, 4px 0 0 0 #9d6a1c, 0 4px 0 0 #9d6a1c, 0 -6px 0 0 #5e3a10, -6px 0 0 0 #5e3a10, 6px 0 0 0 #5e3a10, 0 6px 0 0 #5e3a10; }
+.kapak img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .eserli .sahne { min-height: 0; }
 .eserad { font-size: 32px; line-height: 1; padding: 0 4px 6px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .oyunadi .eserad { font-family: "Jacquard 12", "Jersey 15", serif; font-size: 40px; line-height: 0.9; }
@@ -111,7 +119,7 @@ canvas.piksel { position: absolute; image-rendering: pixelated; pointer-events: 
 .psayi { position: absolute !important; left: 16px; top: 12px; z-index: 1; color: #ffd98f; text-align: left; line-height: 1; pointer-events: none; text-shadow: 2px 2px 0 #0b0810, -2px 0 0 #0b0810, 0 -2px 0 #0b0810, 2px 0 0 #0b0810, 0 0 9px #0b0810; }
 .psayi.sagda { left: 56%; }
 .tabela { position: absolute !important; left: 0; top: 0; z-index: 1; margin: 0; padding: 2px 8px 3px; font-size: 17px; line-height: 1; white-space: nowrap; pointer-events: none; }
-.psayi b { display: block; font-size: 42px; line-height: 0.82; font-weight: 400; } .psayi span { font-size: 19px; }
+.psayi b { display: block; font-size: 42px; line-height: 0.82; font-weight: 400; } .psayi span { font-size: 19px; white-space: pre-line; }
 @media (max-width: 379px) { .eserad { font-size: 27px; } .oyunadi .eserad { font-size: 34px; } .eserbos { font-size: 23px; } .sahne { font-size: 17px; } .sahne button { font-size: 18px; } .psayi b { font-size: 36px; } }
 .bekle { flex-direction: row; align-items: stretch; gap: 14px; }
 .ekran { flex: 0 1 31%; min-width: 130px; }
