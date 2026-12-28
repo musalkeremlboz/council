@@ -335,6 +335,23 @@ def test_the_name_and_what_can_be_done_stand_above_the_panel(ac, w, ad, en, boy)
 
 
 @chrome
+@pytest.mark.parametrize("w", ("uyku", "takvim", "antrenman", "odeme", "aliskanlik"))
+def test_on_a_phone_the_corner_is_left_to_the_page_around(ac, w):
+    """Notion lays a button over the top right corner of a frame on a phone; nothing to press stands under it."""
+    durum = {**(BOS if w == "uyku" else DOLU)[w], "undo": True, "edit": []}
+    t = ac(w, durum, en=354)
+    t.olcu(354, 320, mobil=True)
+    try:
+        t.ac(f"{t.js('location.href').split('#')[0]}&tel=1#k=deneme")
+        t.bekle("!!document.querySelector('.sahne')?.offsetHeight && matchMedia('(pointer: coarse)').matches")
+        time.sleep(0.2)
+        assert t.js("""(() => { const l = [...document.querySelectorAll('header button, #yan .ayad')].filter((e) => e.offsetWidth).map((e) => e.getBoundingClientRect());
+          return [l.length > 1, Math.max(...l.map((r) => r.right)) <= innerWidth - 40, l.every((r) => r.left > document.getElementById('baslik').getBoundingClientRect().right - 1), document.documentElement.scrollWidth <= innerWidth]; })()""") == [True] * 4
+    finally:
+        t.olcu(354, 320)
+
+
+@chrome
 @pytest.mark.parametrize("yol", ("hafiza/tus/?w=suren", "hafiza/widget/?w=saat"))
 def test_an_open_page_loads_a_newer_version_of_itself(ac, adres, yol):  # noqa: F811
     """Unless something would be lost by it; and it stays as it is while the site is the same or does not answer."""
