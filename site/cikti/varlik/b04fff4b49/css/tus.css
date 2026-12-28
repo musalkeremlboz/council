@@ -67,7 +67,7 @@ button.yap.tamam { background: transparent; box-shadow: none; }
 .ozet .soz { font-size: 18px; }
 .yeni .alan { min-height: 90px; }
 .yenikutu { display: flex; flex-direction: column; gap: 9px; }
-.gecmis { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px 14px; }
+.gecmis { display: grid; grid-template-columns: repeat(auto-fit, minmax(236px, 1fr)); gap: 18px 14px; }
 .takvim { display: grid; grid-template-rows: repeat(7, 1fr); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; margin: 6px 0; }
 .takvim i { aspect-ratio: 1; background: color-mix(in srgb, var(--soz) 22%, transparent); } .takvim .dolu { background: var(--hat); } .takvim .yok { visibility: hidden; }
 

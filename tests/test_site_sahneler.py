@@ -415,3 +415,16 @@ def test_the_past_half_year_is_only_looked_at(ac, adres):  # noqa: F811
     t.ac(f"{adres}hafiza/tus/?w=aliskanlik&gorunum=gecmis&n={time.monotonic()}#k=deneme")
     t.bekle("!!document.querySelector('.takvim .dolu')")
     assert t.js("document.getElementById('duzenle').offsetHeight") == 0
+
+
+@chrome
+def test_the_past_of_four_habits_fits_the_frame_of_the_owners_page(ac, adres):  # noqa: F811
+    """Four habits stand side by side and end inside the frame (1247 by 320); nothing of the last one is below its edge."""
+    ad = ["Yürüyüş", "Kitap", "Gitar", "Resim"]
+    t = ac("suren", {**LISTE, "today": g(0), "weekday": 2, "goal": 60, "habits": [{"id": f"h{i}", "name": a, "total": 1, "streak": 1, "best": 1, "days": [g(0)]} for i, a in enumerate(ad)]})
+    t.olcu(1247, 320)
+    t.ac(f"{adres}hafiza/tus/?w=aliskanlik&gorunum=gecmis&n={time.monotonic()}#k=deneme")
+    t.bekle("document.querySelectorAll('.gecmis .alis').length === 4")
+    time.sleep(0.3)
+    kutular = t.js("[...document.querySelectorAll('.gecmis .alis')].map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), r.bottom <= innerHeight, r.right <= innerWidth]; })")
+    assert len({k[0] for k in kutular}) == 1 and all(k[1] and k[2] for k in kutular), kutular
