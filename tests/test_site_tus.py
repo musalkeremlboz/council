@@ -37,7 +37,7 @@ def test_a_frame_opened_without_the_key_takes_it_when_it_comes():
 
 def test_panel_follows_the_embedding_pages_theme():
     css = (KOK / "site" / "tus" / "tus.css").read_text(encoding="utf-8")
-    assert "color-scheme: light dark" in css and "prefers-color-scheme: dark" in css
+    assert "color-scheme: light dark" in css and "light-dark(" in css and re.search(r"html, body \{[^}]*background: transparent", css)
     assert "min-height: 44px" in css and ":focus-visible" in css
 
 

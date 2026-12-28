@@ -1,8 +1,9 @@
 // Editing what a panel shows, in the panel: its rows in a list, and the chosen one (or a new one) in a form with its name and
 // the few cells that panel has. The server decides what may be changed (council/panels_edit.py) and answers with the rows.
-import { AYLAR, dugme, el, gunParca, kutu, tl } from "./sahne-kit.js";
+import { AYLAR, bos, dugme, el, gunParca, kutu, simge, tl } from "./sahne-kit.js";
 
-const HUCRE = { next: ["sıradaki adım"], note: ["not"], date: ["gün.ay.yıl", "decimal"], amount: ["tutar", "decimal"], count: ["adet", "numeric"] };
+// a cell: its icon, its name, what its box takes and an example of it
+const HUCRE = { next: ["yazi", "Sıradaki adım", "text", "Boş"], note: ["yazi", "Not", "text", "Boş"], date: ["gun", "Tarih", "decimal", "gün.ay.yıl"], amount: ["sayi", "Tutar", "decimal", "Boş"], count: ["sayi", "Adet", "numeric", "1"] };
 const PANEL = { habit: [], wait: ["next", "date"], doing: ["next", "date"], dates: ["date", "note"], pay: ["amount", "date"], people: ["date"], market: ["count"] };
 const YILSIZ = 1904;   // a birthday whose year is not known, kept in a year that has a 29 February
 const iki = (n) => String(n).padStart(2, "0");
@@ -34,12 +35,11 @@ export function tutarOku(yazi) {
   return /^(\d{1,3}(\.\d{3})+|\d+)([.,]\d{1,2})?$/.test(s) ? Number(s.replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")) : null;
 }
 
-const goster = (x, alan) => (alan === "date" ? tarihYaz(x.date) : alan === "amount" ? (x.amount ? tl(x.amount) : "") : alan === "count" ? (x.count > 1 ? `×${x.count}` : "") : "");
+const goster = (x, alan) => (alan === "date" ? tarihYaz(x.date) : alan === "amount" ? (x.amount ? tl(x.amount) : "") : alan === "count" ? (x.count > 1 ? `${x.count} adet` : "") : "");
 const yazilan = (x, alan) => (alan === "date" ? tarihYaz(x.date) : String(x[alan] ?? "").replace(".", alan === "amount" ? "," : "."));
 
-export function duzenle({ ad, ton, bas, soyle, kapat }) {
+export function duzenle({ ad, bas, soyle, kapat }) {
   const alanlar = PANEL[ad], kok = el("div", "sahne duzen");
-  if (ton) kok.style.setProperty("--ton", ton);
   let d = null, acik = null;   // acik: null for the list, else { id, isim, kutular } with id "" for a new row
 
   function oku() {   // what the form says, only what differs from the row; null when something cannot be read
@@ -63,31 +63,36 @@ export function duzenle({ ad, ton, bas, soyle, kapat }) {
   }
 
   function form(x) {
-    const isim = kutu("ad"), kutular = {}, yaz = dugme("", x ? "Kaydet" : "Ekle"), don = dugme("dar", "Vazgeç"), sil = x && dugme("dar sil", "Sil", `${x.name}: sil`);
-    isim.maxLength = 200; isim.value = x?.name || "";
-    for (const alan of alanlar) { const [ipucu, tur] = HUCRE[alan], i = kutular[alan] = kutu(ipucu, tur); i.maxLength = 300; i.value = x ? yazilan(x, alan) : ""; }
+    const isim = kutu("Ad"), kutular = {}, yaz = dugme("mavi", x ? "Kaydet" : "Ekle"), don = dugme("duz", "Vazgeç"), sil = x && dugme("duz sil", "Sil", `${x.name}: sil`);
+    isim.className = "duzad"; isim.maxLength = 200; isim.value = x?.name || "";
+    const satirlar = alanlar.map((alan) => {
+      const [sim, isim_, tur, ornek] = HUCRE[alan], i = kutular[alan] = kutu(isim_, tur);
+      i.placeholder = ornek; i.maxLength = 300; i.value = x ? yazilan(x, alan) : "";
+      return el("label", "alan", el("span", "alanad", simge(sim), isim_), i);
+    });
     acik = { id: x?.id || "", isim, kutular };
     for (const i of [isim, ...Object.values(kutular)]) i.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (!yaz.disabled) kaydet(yaz); } });
     yaz.addEventListener("click", () => kaydet(yaz));
     don.addEventListener("click", () => { soyle(""); listele(); });
     sil?.addEventListener("click", async () => { if (await bas(sil, "remove", { item: x.id })) listele(); });
-    kok.replaceChildren(el("div", "duzform", isim, ...Object.values(kutular)), el("div", "dizi", yaz, sil, don));
+    kok.replaceChildren(el("div", "duzform", isim, ...satirlar), el("div", "tuslar", yaz, don, sil));
     isim.focus({ preventScroll: true });
   }
 
   function listele() {
     acik = null;
-    const yeni = dugme("", "yeni ekle"), geri = d.undo && dugme("", "geri al"), liste = el("div", "duzliste");
+    const yeni = dugme("yeni", "", "Yeni ekle"), liste = el("div", "duzliste satirlar");
+    yeni.append(simge("arti"), "Yeni");
     yeni.disabled = Boolean(d.full); yeni.dataset.kapali = d.full ? "1" : "";
     yeni.addEventListener("click", () => { soyle(""); form(null); });
-    geri && geri.addEventListener("click", async () => { await bas(geri, "undo"); listele(); });
     for (const x of d.edit) {
-      const b = dugme("yalin", "", `${x.name}: düzenle`), yan = alanlar.map((a) => goster(x, a)).filter(Boolean).join(" · ");
-      b.append(el("span", "tek", x.name), el("span", "soz", yan));
+      const b = dugme("satir", "", `${x.name}: düzenle`), yan = alanlar.map((a) => goster(x, a)).filter(Boolean).join(", ");
+      b.append(el("span", "tek ad", x.name), el("span", "soluk", yan), simge("kalem"));
       b.addEventListener("click", () => { soyle(""); form(x); });
       liste.append(b);
     }
-    kok.replaceChildren(liste, el("div", "dizi", yeni, geri));
+    if (!d.edit.length) liste.append(bos("liste", "Burada bir şey yok"));
+    kok.replaceChildren(liste, yeni);
   }
 
   kok.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); if (acik && d.edit.length) listele(); else kapat(); } });

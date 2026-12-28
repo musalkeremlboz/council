@@ -141,7 +141,7 @@ def _varliklar() -> list[tuple[str, Path]]:
         ("css", SABLON, ["site.css", "yorunge.css"]),   # yorunge.css is loaded by the home page only
         ("js", SABLON, ["site.js", "yorunge*.js"]),     # yorunge.js is imported by site.js where the canvas is
         ("css", WIDGET, ["widget.css"]),                # the widget page only
-        ("js", WIDGET, ["widget.js"]),
+        ("js", WIDGET, ["*.js"]),                        # it takes its parts from the button panels' sahne-kit.js
         ("css", TUS, ["tus.css"]),                      # the button panels only
         ("js", TUS, ["*.js"]),                          # yolculuk.js is imported by tus.js for the habits only
     ]
@@ -574,7 +574,7 @@ def main(argv: list[str] | None = None) -> int:
         yol = hedef / SAYFALAR[ad][dil] / "index.html"
         yol.parent.mkdir(parents=True, exist_ok=True)
         yol.write_bytes(icerik.replace(OZET_YER, ozet).encode("utf-8"))   # same bytes on every system
-    widget = hedef / WIDGET_YOL / "index.html"   # one page, ?w=<name>: ASCII widgets to embed elsewhere; not in the menu or sitemap
+    widget = hedef / WIDGET_YOL / "index.html"   # one page, ?w=<name>: small widgets to embed elsewhere; not in the menu or sitemap
     widget.parent.mkdir(parents=True, exist_ok=True)
     widget.write_bytes(_bayt(WIDGET / "index.html").replace(OZET_YER.encode(), ozet.encode()))
     tus = hedef / TUS_YOL / "index.html"         # embedded in the owner's own page; not in the menu or sitemap either
