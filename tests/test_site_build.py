@@ -501,12 +501,14 @@ def test_en_memory_has_no_turkish_letters(cikti):
 
 def test_home_weight_budget(cikti):
     """First load of the home page (HTML, CSS, JS, glyph subset, JSON; gzip; fonts and images excluded) <= 250 KB.
-    The still frames are not part of it: only a browser without WebGL2 asks for them, and only its language's."""
+    The still frames are not part of it: only a browser without WebGL2 asks for them, and only its language's. Nor is what
+    only the embedded pages (site/tus, site/widget) load."""
     (varlik,) = (cikti / "varlik").iterdir()
+    gomulu = {f"js/{p.relative_to(k).as_posix()}" for k in (build.TUS, build.WIDGET) for p in k.rglob("*.js")} | {f"css/{p.name}" for k in (build.TUS, build.WIDGET) for p in k.rglob("*.css")}
     boy = lambda b: len(gzip.compress(b, mtime=0))   # noqa: E731
     for dosya in ANA.values():
         yuk = [(cikti / dosya).read_bytes()]
-        yuk += [p.read_bytes() for p in sorted(varlik.rglob("*")) if p.suffix in (".css", ".js", ".json") and not p.name.startswith("kareler-")]
+        yuk += [p.read_bytes() for p in sorted(varlik.rglob("*")) if p.suffix in (".css", ".js", ".json") and not p.name.startswith("kareler-") and p.relative_to(varlik).as_posix() not in gomulu]
         toplam = sum(map(boy, yuk))
         assert toplam <= 250 * 1024, (dosya, toplam)
     for dil in build.DILLER:

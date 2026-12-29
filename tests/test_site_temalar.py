@@ -1,0 +1,129 @@
+"""The looks of the embedded pages (site/tus/tema.js): every panel and small widget in each of them, their dividers and card
+pictures, and the panel that changes them all at once. Every value here is made up (test_site_sahneler.py)."""
+import importlib.util
+import json
+import re
+import time
+from pathlib import Path
+
+import pytest
+
+from test_site_sahneler import BOS, DOLU, ac, hatasiz  # noqa: F401  (a fixture and the made-up states)
+from test_site_tarayici import adres, chrome, cikti, tarayici  # noqa: F401  (fixtures)
+
+KOK = Path(__file__).resolve().parent.parent
+TUS = KOK / "site" / "tus"
+_spec = importlib.util.spec_from_file_location("site_build_tema", KOK / "site" / "build.py")
+build = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(build)
+TEMALAR = build.TEMALAR
+YENI = [t for t in TEMALAR if t != "notion"]   # the first look has its own tests in test_site_sahneler.py
+KUCUK = {"gezegen": 260, "saat": 150, "ay": 171, "yil": 100, "geri-sayim": 170, "telefon": 195}
+GENIS = {"bekleyen": 880, "aliskanlik": 880, "takvim": 880, "hafiza": 1080}
+TASAN = """[...document.querySelectorAll("header, main, main > *, .tuslar > *, .dizi > *, .dg")].filter((e) => e.offsetHeight).filter((e) => { const r = e.getBoundingClientRect();
+  return r.left < -1 || r.right > innerWidth + 1; }).map((e) => e.className || e.localName)"""
+
+
+def test_the_build_knows_every_look():
+    js = (TUS / "tema.js").read_text(encoding="utf-8")
+    assert tuple(re.findall(r'^  (\w+): \{ ad: "', js, re.M)) == TEMALAR
+
+
+def test_every_look_has_the_same_dividers_and_a_picture_of_itself(tmp_path):
+    adlar = {t: {p.stem for p in (TUS / t / "ayirici").glob("*.svg")} for t in TEMALAR}
+    assert len(adlar["notion"]) == 42 + 4 and all(a == adlar["notion"] for a in adlar.values())
+    assert {p.stem for p in (TUS / "resim" / "tema").glob("*.webp")} == set(TEMALAR)
+    for t in TEMALAR:
+        for p in (TUS / t / "ayirici").glob("*.svg"):
+            svg = p.read_text(encoding="utf-8")
+            assert svg.startswith("<svg") and "<script" not in svg and p.stat().st_size < 90_000, p
+            assert "prefers-color-scheme" in svg or p.stem.startswith("kart-"), p   # it is seen on a light page and on a dark one
+    assert build.main(["--cikti", str(tmp_path)]) == 0
+    resim = tmp_path / "hafiza" / "widget" / "resim"   # the address the server writes into Notion (council/panels_look.py)
+    assert {t: {p.stem for p in (resim / t).iterdir()} for t in TEMALAR} == adlar
+
+
+def test_every_file_a_sheet_of_a_look_names_is_there(tmp_path):
+    assert build.main(["--cikti", str(tmp_path)]) == 0
+    (varlik,) = (tmp_path / "varlik").iterdir()
+    for css in (varlik / "css").glob("*.css"):
+        for yol in re.findall(r"url\(\s*['\"]?([^'\")]+)", css.read_text(encoding="utf-8")):
+            assert yol.startswith("#") or (css.parent / yol).resolve().is_file(), (css.name, yol)
+
+
+@chrome
+@pytest.mark.parametrize("tema", YENI)
+@pytest.mark.parametrize("hal", ("full", "empty", "narrow"))
+def test_every_panel_in_every_look(ac, tema, hal):  # noqa: F811
+    for w in DOLU:
+        t = ac(f"{w}&tema={tema}", (BOS if hal == "empty" else DOLU)[w], en=342 if hal == "narrow" else GENIS.get(w, 374), kok="main > :not(.iskelet)")
+        t.bekle("getComputedStyle(document.body).opacity === '1'", 5)
+        assert t.js("document.documentElement.dataset.tema") == tema
+        assert t.js(TASAN) == [], (tema, w)
+        assert t.js("[...document.querySelectorAll('main img')].filter((i) => i.getAttribute('src') && i.complete && !i.naturalWidth).map((i) => i.src)") == [], (tema, w)
+        assert hatasiz(t) == [], (tema, w)
+
+
+@chrome
+@pytest.mark.parametrize("tema", YENI)
+def test_every_small_widget_in_every_look(tarayici, adres, tema):  # noqa: F811
+    t = tarayici
+    for w, boy in KUCUK.items():
+        t.hatalar.clear()
+        t.olcu(1200 if w == "gezegen" else 354 if w == "telefon" else 288, boy)
+        t.ac(f"{adres}hafiza/widget/?w={w}&tarih=2099-01-16&ad=Tatil&tema={tema}&n={time.monotonic()}")
+        t.bekle("document.getElementById('widget').childElementCount > 0 && getComputedStyle(document.body).opacity === '1'", 5)
+        assert t.js("document.documentElement.scrollWidth - innerWidth") <= 0, (tema, w)
+        assert hatasiz(t) == [], (tema, w)
+
+
+SUNUCU = """globalThis.__gonderilen = []; const asil = globalThis.fetch; globalThis.fetch = async (u, o) => {
+  if (!String(u).includes('/api/panel/')) return asil(u, o);
+  if (String(u).endsWith('/theme')) { if (o?.method === 'POST') { localStorage.setItem('sunucu', JSON.parse(o.body).value); }
+    const t = localStorage.getItem('sunucu') || ''; return new Response(JSON.stringify({ state: { theme: t }, theme: t })); }
+  return new Response(JSON.stringify({ state: %s })); }""" % json.dumps(DOLU["suren"])
+
+
+@chrome
+def test_one_press_changes_every_frame_of_the_page(tarayici, adres):  # noqa: F811
+    """The panel that chooses, another panel and two small widgets stand on one page; after a press all four have the new look, a
+    page opened later begins in it, and one held to a look by its address stays."""
+    t = tarayici
+    no = t.komut("Page.addScriptToEvaluateOnNewDocument", source=SUNUCU)["identifier"]
+    try:
+        t.olcu(1200, 900)
+        t.ac(f"{adres}hafiza/widget/?w=saat&tema=notion&n={time.monotonic()}")
+        t.js("""(() => { localStorage.clear(); document.body.replaceChildren(...['tus/?w=tema#k=a', 'tus/?w=suren#k=a', 'widget/?w=saat', 'widget/?w=yil', 'tus/?w=suren&tema=sade#k=a'].map((y) => { const f = document.createElement('iframe'); f.src = `/hafiza/${y}`; f.style.cssText = 'width: 900px; height: 160px'; return f; })); })()""")
+        hepsi = "[...document.querySelectorAll('iframe')].map((f) => f.contentDocument?.documentElement).map((d) => (d?.classList.contains('hazir') ? d.dataset.tema : ''))"
+        t.bekle(f"JSON.stringify({hepsi}) === '[\"notion\",\"notion\",\"notion\",\"notion\",\"sade\"]'", 8)
+        t.bekle("document.querySelector('iframe').contentDocument.querySelectorAll('.temalar button').length === %d" % len(TEMALAR), 5)
+        t.js("[...document.querySelector('iframe').contentDocument.querySelectorAll('.temalar button')].find((b) => b.textContent === 'Cult of the Lamb').click()")
+        t.bekle(f"JSON.stringify({hepsi}) === '[\"kuzu\",\"kuzu\",\"kuzu\",\"kuzu\",\"sade\"]'", 8)
+        t.bekle("document.querySelector('iframe').contentDocument.querySelector('.temalar button[aria-pressed=true]')?.textContent === 'Cult of the Lamb'", 5)
+        t.js("localStorage.setItem('sunucu', 'cam')")   # chosen on another device: the next look at the server finds out
+        t.ac(f"{adres}hafiza/widget/?w=ay&n={time.monotonic()}")
+        t.bekle("document.documentElement.dataset.tema === 'cam'", 8)
+    finally:
+        t.komut("Page.removeScriptToEvaluateOnNewDocument", identifier=no)
+        t.js("localStorage.clear()")
+
+
+@chrome
+def test_a_look_that_is_not_known_is_shown_as_the_first(tarayici, adres):  # noqa: F811
+    t = tarayici
+    t.ac(f"{adres}hafiza/widget/?w=saat&tema=__proto__&n={time.monotonic()}")
+    t.js("localStorage.setItem('council-tema', 'eskiden-vardi')")
+    t.ac(f"{adres}hafiza/widget/?w=saat&n={time.monotonic()}")
+    t.bekle("document.documentElement.classList.contains('hazir')", 8)
+    assert t.js("document.documentElement.dataset.tema") == "notion"
+
+
+@chrome
+def test_what_is_being_typed_is_not_lost_to_a_new_look(ac):  # noqa: F811
+    t = ac("bekleyen", {**DOLU["bekleyen"], "edit": []}, en=880)
+    t.js("(() => { const i = document.querySelector('main input'); i.value = 'yarım kalan'; globalThis.__ayni = true; new BroadcastChannel('council-tema').postMessage('sade'); })()")
+    time.sleep(0.6)
+    assert t.js("[globalThis.__ayni, document.querySelector('main input').value]") == [True, "yarım kalan"]
+    t.js("document.querySelector('main input').value = ''")
+    t.bekle("document.documentElement.dataset.tema === 'sade' && !globalThis.__ayni", 6)
+    t.js("localStorage.clear()")

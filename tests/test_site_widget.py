@@ -39,7 +39,7 @@ def test_each_small_widget_fits_its_frame(tarayici, adres, w, en, boy, soz):  # 
     t.bekle("document.getElementById('widget').childElementCount > 0")
     assert soz in t.js("document.body.innerText")
     assert t.js("[...document.querySelectorAll('main *')].filter((e) => !e.closest('svg') || e.localName === 'svg').filter((e) => { const r = e.getBoundingClientRect(); return r.left < -0.6 || r.right > innerWidth + 0.6 || r.top < -0.6 || r.bottom > innerHeight + 0.6; }).map((e) => e.className?.baseVal ?? e.className)") == []
-    assert [h for h in t.hatalar if not h.endswith("/favicon.ico")] == []
+    assert [h for h in t.hatalar if not h.endswith(("/favicon.ico", "/api/panel/theme"))] == []   # there is no server beside the files here
 
 
 def test_widget_follows_the_embedding_pages_theme():

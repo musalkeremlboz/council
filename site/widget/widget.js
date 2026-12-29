@@ -1,7 +1,7 @@
 // Small widgets for a Notion page (an embed): flat pastel tiles with the ink drawings of the button panels.
 // ?w=saat | gezegen | ay | yil | geri-sayim&tarih=YYYY-AA-GG&ad=... | telefon&tarih=...&ad=...
-// Everything is worked out in the visitor's browser: nothing is sent, nothing is stored. Now and then the page asks
-// whether there is a newer version of itself (tazele.js).
+// Everything is worked out in the visitor's browser; the page only asks which look it has (tema.js, by giris.js) and, now and
+// then, whether there is a newer version of itself (tazele.js).
 import { bar, buyuk, cizim, el, on, svg } from "./sahne-kit.js";   // of the button panels; the site puts both in one folder
 import { ay, aydinlik, kalanGun, yil, yildizlar } from "./zaman.js";
 

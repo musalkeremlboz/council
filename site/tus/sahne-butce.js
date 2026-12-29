@@ -1,6 +1,6 @@
 // The budget: what is left on the cover with the month's money as one long bar cut into its kinds, the kinds that are closest to
 // their limit under it, and a row to write a spending in.
-import { bar, buyuk, cizim, dugme, el, kapat, kutu, on, say, tl } from "./sahne-kit.js";
+import { EK, bar, buyuk, cizim, dugme, el, kapat, kutu, on, say, tl } from "./sahne-kit.js";
 
 const SIRA = [8, 6, 3, 4, 5, 7, 2, 1];
 
@@ -28,7 +28,7 @@ export function sahne({ bas, soyle }) {
       const parca = [...l.map((r, i) => [r.name, r.spent, SIRA[i % 8]]), ["Diğer", Math.max(0, d.spent - gosterilen), 0]].filter(([, x]) => x > 0);
       serit.replaceChildren(...parca.map(([ad, x, r]) => { const i = el("i", `e${r}`); i.style.width = `${(x / tam * 100).toFixed(2)}%`; i.title = `${ad}: ${tl(x)}`; return i; }));
       serit.setAttribute("aria-label", `Harcanan ${tl(d.spent)}, ay için ${tl(d.limit)}`);
-      satirlar.replaceChildren(...l.map((r, i) => { const p = r.limit ? r.spent / r.limit : 0, s = el("div", `butkat e${SIRA[i % 8]}${p > 1 ? " asti" : ""}`, el("span", "tek", r.name), bar(p), el("span", "sayi", r.limit ? say(r.limit - r.spent) : say(r.spent))); s.title = `${tl(r.spent)} / ${tl(r.limit)}`; return s; }));
+      satirlar.replaceChildren(...l.map((r, i) => { const p = r.limit ? r.spent / r.limit : 0, s = el("div", `butkat e${SIRA[i % 8]}${p > 1 ? " asti" : ""}`, EK.kalem?.(i, p), el("span", "tek", r.name), bar(p), el("span", "sayi", r.limit ? say(r.limit - r.spent) : say(r.spent))); s.title = `${tl(r.spent)} / ${tl(r.limit)}`; return s; }));
       tur.replaceChildren(...d.categories.map((c) => { const o = el("option", "", c); o.value = c; return o; }));
       if (d.categories.includes(once)) tur.value = once;
       kapat(yaz, !d.categories.length);

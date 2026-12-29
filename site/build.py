@@ -28,6 +28,7 @@ WIDGET = SITE / "widget"
 WIDGET_YOL = "hafiza/widget/"   # under a path the web server already hands to the site
 TUS = SITE / "tus"
 TUS_YOL = "hafiza/tus/"         # the button panels; they talk to /api/panel/ on the same origin
+TEMALAR = ("notion", "cam", "defter", "kuzu", "piksel", "ascii", "sade")   # their looks, as in tus/tema.js
 KARELER = VERI / "kareler"
 CIKTI = SITE / "cikti"
 SUNUCU = KOK / "council" / "server.py"
@@ -142,9 +143,13 @@ def _varliklar() -> list[tuple[str, Path]]:
         ("js", SABLON, ["site.js", "yorunge*.js"]),     # yorunge.js is imported by site.js where the canvas is
         ("css", WIDGET, ["widget.css"]),                # the widget page only
         ("js", WIDGET, ["*.js"]),                        # it takes its parts from the button panels' sahne-kit.js
-        ("css", TUS, ["tus.css"]),                      # the button panels only
+        ("css", TUS, ["*.css"]),                         # the button panels only
         ("resim", TUS / "resim", ["*.webp"]),            # the ink drawings on the covers; the small widgets show them too
+        ("resim/tema", TUS / "resim" / "tema", ["*.webp"]),   # a small picture of each look, for the panel that chooses it
         ("js", TUS, ["*.js"]),                          # yolculuk.js is imported by tus.js for the habits only
+        *(parca for ad in TEMALAR for parca in (        # what a look (tus/tema.js) brings with it
+            ("css", TUS / ad, ["*.css"]), (f"js/{ad}", TUS / ad, ["*.js"]), ("font", TUS / ad / "font", ["*.woff2"]),
+            (f"resim/{ad}", TUS / ad / "resim", ["*.webp", "*.svg"]), (f"resim/{ad}/ui", TUS / ad / "ui", ["*.svg"]))),
     ]
     out = []
     for hedef, kaynak, desenler in secim:
@@ -581,6 +586,12 @@ def main(argv: list[str] | None = None) -> int:
     tus = hedef / TUS_YOL / "index.html"         # embedded in the owner's own page; not in the menu or sitemap either
     tus.parent.mkdir(parents=True, exist_ok=True)
     tus.write_bytes(_bayt(TUS / "index.html").replace(OZET_YER.encode(), ozet.encode()))
+    resimler = hedef / WIDGET_YOL / "resim"      # dividers and card pictures of each look, at an address that never changes: Notion keeps it
+    shutil.rmtree(resimler, ignore_errors=True)
+    for ad in TEMALAR:
+        (resimler / ad).mkdir(parents=True)
+        for yol in sorted((TUS / ad / "ayirici").glob("*.svg")):
+            (resimler / ad / yol.name).write_bytes(_bayt(yol))
     (hedef / "sitemap.xml").write_text(sitemap(), encoding="utf-8", newline="\n")
     (hedef / "robots.txt").write_text(robots(), encoding="utf-8", newline="\n")
     paylas_gorselleri(hedef)

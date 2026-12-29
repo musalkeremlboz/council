@@ -65,7 +65,7 @@ def ac(tarayici, adres):  # noqa: F811
     """Opens a panel whose server always answers with the given state; `sahte` can say more about its answers."""
     betikler = []
 
-    def _ac(w, durum, en=420, azalt=False, sahte=None, gizli=False):
+    def _ac(w, durum, en=420, azalt=False, sahte=None, gizli=False, kok=".sahne"):
         if gizli:   # a tab in the background still gets one picture
             betikler.append(tarayici.komut("Page.addScriptToEvaluateOnNewDocument", source="Object.defineProperty(document, 'hidden', { get: () => true })")["identifier"])
         betik = sahte or f"globalThis.fetch = async () => new Response(JSON.stringify({{ state: {json.dumps(durum)} }}), {{ status: 200 }})"
@@ -73,7 +73,7 @@ def ac(tarayici, adres):  # noqa: F811
         tarayici.hatalar.clear()
         tarayici.olcu(en, 320, azalt=azalt)
         tarayici.ac(f"{adres}hafiza/tus/?w={w}&n={time.monotonic()}#k=deneme")
-        tarayici.bekle("!!document.querySelector('.sahne')?.offsetHeight")
+        tarayici.bekle(f"!!document.querySelector({json.dumps(kok)})?.offsetHeight")
         return tarayici
     yield _ac
     for no in betikler:
@@ -81,7 +81,7 @@ def ac(tarayici, adres):  # noqa: F811
 
 
 def hatasiz(t):
-    return [h for h in t.hatalar if not h.endswith("/favicon.ico")]   # Chrome asks for one by itself
+    return [h for h in t.hatalar if not h.endswith(("/favicon.ico", "/api/panel/theme"))]   # Chrome asks for the one by itself; the other needs a server beside the files
 
 
 SOZ = {   # a word each full panel must show, and what an empty one says
@@ -241,18 +241,21 @@ def test_the_small_widgets_show_their_drawing(tarayici, adres, w, boy, azalt):  
 
 
 def test_panels_keep_the_panel_pages_promises():
-    for yol in [*TUS.glob("*.js"), *(TUS.parent / "widget").glob("*.js")]:
+    for yol in [*TUS.rglob("*.js"), *(TUS.parent / "widget").glob("*.js")]:
         js = yol.read_text(encoding="utf-8")
+        if yol.name == "tema.js":   # it keeps one word, the name of the look
+            assert re.findall(r"localStorage\.\w+\([^)]*\)", js) == ["localStorage.getItem(YER)", "localStorage.setItem(YER, t)"]
+            js = js.replace("localStorage", "")
         for yasak in ("innerHTML", "console.", "localStorage", "sessionStorage", "document.cookie", "https://", "eval("):
             assert yasak not in js, (yol.name, yasak)
     adlar = set(re.findall(r"(\w+): \"\w+\"", (TUS / "tus.js").read_text(encoding="utf-8").split("const SIK")[0]))
     assert adlar - {"aliskanlik"} == {p.stem.removeprefix("sahne-") for p in TUS.glob("sahne-*.js")} - {"kit"}
-    assert adlar == set(DOLU) == set(BOS) == set(SOZ)
+    assert adlar - {"tema"} == set(DOLU) == set(BOS) == set(SOZ)
 
 
 def test_every_drawing_is_used_and_small():
     kod = "".join(y.read_text(encoding="utf-8") for y in [*TUS.glob("*.js"), TUS / "tus.css", *(TUS.parent / "widget").glob("*.js")])
-    for y in (TUS / "resim").glob("*"):
+    for y in (TUS / "resim").glob("*.*"):
         ad = y.stem.removesuffix("-once")
         assert y.suffix == ".webp" and y.stat().st_size < 60_000 and re.search(rf'["/]{ad}[".]', kod), y.name
 

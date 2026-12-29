@@ -1,5 +1,9 @@
 // What the panels share. They speak Notion's visual language: its type sizes, tags, checkboxes and charts under a flat pastel
 // cover, on which one number stands large beside an ink drawing of the same person (../resim, drawn for this).
+import { TEMALAR, tema } from "./tema.js";
+
+/** What the chosen look draws in its own way (its ek.js, see kabuk.js): cizim, simge, on, bardak, kalem, soz. */
+export const EK = {};
 export const TAU = Math.PI * 2;
 export const GUNLER = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
 export const KISA_GUN = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
@@ -82,11 +86,14 @@ const DOLU = {
   beyin: "M10 1.700 17.200 5.600c.8.400.8 1.500 0 1.900L10 11.400 2.800 7.500c-.8-.4-.8-1.500 0-1.900L10 1.700ZM2.900 9.700 10 13.500l7.100-3.800.5.300c.6.300.6 1.200 0 1.500L10 15.600l-7.600-4.100c-.6-.3-.6-1.200 0-1.500l.5-.3ZM2.900 13.100 10 16.900l7.100-3.800.3.200c.6.300.6 1.200 0 1.500L10 18.800l-7.400-4c-.6-.3-.6-1.200 0-1.500l.3-.2Z",
 };
 const CIZGI = {
+  firca: "M16.500 3.500 9 11M8.500 11.500c-2-.3-3.600 1-3.800 2.800-.1 1.200-.8 1.900-1.700 2.200 3 1 6.600.300 7.100-2.500.2-1.200-.5-2.300-1.600-2.500Z",
   tik: "M4.500 10.500 8.200 14.200 15.700 6", arti: "M10 4v12M4 10h12", carpi: "M5 5l10 10M15 5 5 15", geri: "M7.500 4 3.500 8l4 4M3.500 8h8a5 5 0 0 1 0 10H8", sol: "M12 4.500 6.500 10l5.500 5.500", sag: "M8 4.500 13.500 10 8 15.500", ok: "M7 4.500 12.500 10 7 15.500",
   kalem: "M12.500 4.200l3.300 3.300L7 16.300l-4 .700.7-4 8.800-8.800Z", yazi: "M3.500 5.500h13M3.500 10h13M3.500 14.500h8", sayi: "M8 3 6 17M14 3l-2 14M3.500 7.500h13.500M3 12.500h13.500", secim: "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM7 9l3 3 3-3", gun: "M3 4.500h14v12H3zM3 8.500h14M6.500 2.500v3.500M13.500 2.500v3.500", saatc: "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM10 6v4.200l2.800 1.800", topla: "M15 5V3.500H5l5.500 6.500L5 16.500h10V15", cubuk: "M4 16V9M10 16V4M16 16v-5", kisi: "M10 10.500a3.300 3.300 0 1 0 0-6.600 3.300 3.300 0 0 0 0 6.600ZM3.500 17c.6-3 3.200-4.500 6.500-4.500s5.900 1.500 6.500 4.500", liste: "M7.500 5h9M7.500 10h9M7.500 15h9M3.500 5h.01M3.500 10h.01M3.500 15h.01",
 };
 export const bilinenSimge = (ad) => Object.hasOwn(DOLU, ad) || Object.hasOwn(CIZGI, ad);
 export function simge(ad) {
+  const kendi = EK.simge?.(ad);
+  if (kendi) return kendi;
   const dolu = Object.hasOwn(DOLU, ad), s = svg("svg", { viewBox: "0 0 20 20", "aria-hidden": "true", class: dolu ? "sim" : "sim cizgi" });
   s.append(svg("path", { d: dolu ? DOLU[ad] : CIZGI[ad], ...(dolu ? { "fill-rule": "evenodd" } : {}) }));
   return s;
@@ -96,21 +103,29 @@ export function simge(ad) {
 
 /** One of the drawings; it says nothing the words beside it do not say. */
 export function cizim(ad, sinif = "") {
+  const kendi = EK.cizim?.(ad, sinif);
+  return kendi || resim(ad, sinif);
+}
+/** The file of a drawing, from the folder of the chosen look. */
+export const resimYolu = (ad) => new URL(`../resim/${TEMALAR[tema()].resim || ""}${ad}.webp`, import.meta.url).href;
+export function resim(ad, sinif = "") {
   const i = el("img", `fig ${sinif}`);
-  i.alt = ""; i.decoding = "async"; i.draggable = false; i.src = new URL(`../resim/${ad}.webp`, import.meta.url).href;
+  i.alt = ""; i.decoding = "async"; i.draggable = false; i.src = resimYolu(ad);
   return i;
 }
+/** Words as the chosen look says them. */
+export const soz = (yazi) => (EK.soz ? EK.soz(yazi) : yazi);
 /** Two drawings in one place, before and after: `v(true)` turns to the second. */
 export function ikili(once, sonra, sinif = "") {
   const k = el("div", `fig ikili ${sinif}`, cizim(once, "bir"), cizim(sonra, "iki"));
   return { kok: k, v(acik) { k.classList.toggle("v", Boolean(acik)); } };
 }
 /** The pastel cover of a panel: what it says on the left, the drawing on the right. The page's header lies over its top. */
-export const on = (renk, resim, ...ic) => el("section", `yuzey r-${renk}`, el("div", "yuzic", ...ic), resim);
+export const on = (renk, resim, ...ic) => { const k = el("section", `yuzey r-${renk}`, el("div", "yuzic", ...ic), resim); EK.on?.(k, renk); return k; };
 /** A number with its unit, as large as a cover needs it. */
 export function buyuk() {
   const n = el("b"), birim = el("span"), kok = el("div", "buyuk", n, birim);
-  return { kok, yaz(sayi, yazi = "") { n.textContent = sayi; birim.textContent = yazi; } };
+  return { kok, yaz(sayi, yazi = "") { n.textContent = typeof sayi === "string" ? soz(sayi) : sayi; birim.textContent = soz(yazi); } };
 }
 /** A panel with nothing in it: its cover takes the room and says so. */
 export function bosKapak(kok, n, bosMu, yazi) { kok.classList.toggle("bosken", bosMu); n.kok.classList.toggle("soz", bosMu); if (bosMu) n.yaz(yazi); return bosMu; }
@@ -193,6 +208,7 @@ export function eserli(renk, resim, bosResim = resim) {
   const foto = el("img"), kapak = el("div", "eserkapak", foto), fig = cizim(resim), bosFig = resim === bosResim ? null : cizim(bosResim, "bosfig");
   const kok = el("div", `sahne yuzey tam eser r-${renk}`, el("div", "eserorta", kapak, el("div", "eseric", ad, yon, durum), fig, bosFig), tuslar);
   let sira = [], simdi = "", sec = null, kimlik = "";
+  EK.on?.(kok, renk);
   kapak.hidden = true; foto.decoding = "async"; foto.referrerPolicy = "no-referrer";
   for (const [b, y] of [[once, -1], [sonra, 1]]) b.addEventListener("click", () => sec(sira[(sira.indexOf(simdi) + y + sira.length) % sira.length]));
   const goster = (var_) => { kapak.hidden = !var_; kok.classList.toggle("kapakli", var_); sigdir(); };
@@ -209,7 +225,7 @@ export function eserli(renk, resim, bosResim = resim) {
   return {
     kok, tuslar, durum,
     yaz(isim, yoksa, adres = "") {
-      ad.textContent = isim || yoksa; ad.title = isim || "";
+      ad.textContent = isim || soz(yoksa); ad.title = isim || "";
       kok.classList.toggle("bosken", !isim);
       let u = null; try { u = new URL(adres); } catch { /* no cover */ }
       const no = u && (u.protocol === "https:" || u.origin === location.origin) ? u.origin + u.pathname : "";   // the rest of the address changes with every answer, the picture does not

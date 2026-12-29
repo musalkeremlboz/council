@@ -1,7 +1,7 @@
 // Habits: a card for each, whose drawing goes from "before" to "done" when it is ticked, with the week as squares to touch
 // (?w=aliskanlik); and the past half year as small squares (&gorunum=gecmis). Nothing here knows the date: it all comes from
 // the server's answer.
-import { GUNLER, bos, cizim, dugme, el, ikili, tik, yeniSatir } from "./sahne-kit.js";
+import { GUNLER, bos, cizim, dugme, el, ikili, soz, tik, yeniSatir } from "./sahne-kit.js";
 
 /** Which pair of drawings a habit has, by a word in its name, and the colour that goes with it. */
 const RESIM = [[/spor|yürü|koş|bisiklet|yüz/, "spor", "mercan"], [/medit|nefes|dua|namaz/, "meditasyon", "mor"], [/plan|düzen|günlük/, "planlama", "sari"], [/gitar|müzik|enstr/, "gitar", "yesil"], [/kitap|oku/, "kitap", "turuncu"]];
@@ -34,7 +34,7 @@ export function sahne({ bas }) {
       k.kok.classList.toggle("v", bugun); resim.v(bugun);
       kut.classList.toggle("on", bugun); kut.setAttribute("aria-pressed", String(bugun));
       for (const b of [kut, kapak]) b.setAttribute("aria-label", `${yeni_.name}, bugün: ${bugun ? "yapıldı" : "yapılmadı"}`);
-      seri.textContent = yeni_.streak > 1 ? `${yeni_.streak} gün üst üste` : yeni_.total ? `Toplam ${yeni_.total} gün` : "Yeni başlıyor";
+      seri.textContent = soz(yeni_.streak > 1 ? `${yeni_.streak} gün üst üste` : yeni_.total ? `Toplam ${yeni_.total} gün` : "Yeni başlıyor");
       hafta.replaceChildren(...yeni_.week.map((v, j) => {
         const b = dugme(`g7${v ? " on" : ""}${j === d.weekday ? " bugun" : ""}`, "", `${yeni_.name}, ${GUNLER[j]}: ${v ? "yapıldı" : "yapılmadı"}`);
         b.title = GUNLER[j]; b.setAttribute("aria-pressed", String(Boolean(v)));
