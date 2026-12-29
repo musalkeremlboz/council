@@ -20,6 +20,7 @@ export function sahne({ bas }) {
       const bu = i === l.length - 1, dk = bu && uyuyor !== null ? uyuyor : g.minutes, r = d.options.quality.indexOf(g.quality);
       return { yazi: KISA_GUN[haftaGunu(g.date)], pay: (dk || 0) / enc, ust: dk ? saatDk(dk) : "", sinif: `${r >= 0 ? `e${NOT_RENK[r]}` : "e6"}${bu ? " on" : ""}${bu && uyuyor !== null ? " canli" : ""}`, ad: g.quality || "" };
     }));
+    kok.classList.toggle("gecesiz", !dolu.length && !d.bed && !d.wake);
     if (uyuyor !== null) n.yaz(saatDk(uyuyor), "sa"); else if (d.minutes || son) n.yaz(saatDk(d.minutes || son.minutes), "sa"); else n.yaz("", "");
     alt.replaceChildren(...(d.bed || d.wake ? [el("div", "", `${d.bed || "?"} yattın`), d.wake && el("div", "", `${d.wake} kalktın`)] : son ? [el("div", "", son === d.week.at(-2) ? "Dün gece" : "Son gece")] : [el("div", "", "Henüz gece yok")]).filter(Boolean));
   }
