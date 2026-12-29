@@ -82,3 +82,4 @@ input, select, .yuzey input { min-height: 38px; padding: 0 9px 2px; color: var(-
 @media (prefers-reduced-motion: reduce) { .kar path { animation: none !important; } }
 /* both times of a night in one line, where the questions about it need the room */
 .kalkti .alt > div { display: inline; } .kalkti .alt > div + div::before { content: ", "; } .kalkti .sol { white-space: nowrap; }
+@media (max-width: 310px) { .eserad { font-size: 22px; } .eserdurum .buyuk b { font-size: 30px; } .grafik .ust, .grafik .gun { font-size: 14.5px; } .grafik { gap: 5px; } .su .canavar { display: none; } .tuslar.ufak > .dg, .ufak .sec { font-size: 16.5px; padding: 0 2px 2px; } }

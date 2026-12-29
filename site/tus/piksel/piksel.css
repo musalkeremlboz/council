@@ -188,3 +188,4 @@ canvas.piksel { position: absolute; image-rendering: pixelated; pointer-events: 
 .duzform input { flex: none; text-align: left; width: calc(100% - 4px); }
 .sahne button.sil { --hat: var(--kirmizi); color: var(--kirmizi); } .sahne button.sil:hover:enabled, .sahne button.sil.basili { color: var(--ters); }
 .uyari { justify-content: center; } .uyari .eserbos { flex: 0 0 auto; }
+@media (max-width: 330px) { body[data-w="water"] main button { padding-left: 2px; padding-right: 2px; } }

@@ -64,6 +64,24 @@ def test_every_panel_in_every_look(ac, tema, hal):  # noqa: F811
         assert hatasiz(t) == [], (tema, w)
 
 
+UZUN = {   # numbers and names as long as they get
+    "su": {**DOLU["su"], "total": 2630}, "odeme": {**DOLU["odeme"], "due": 173418}, "butce": {**DOLU["butce"], "limit": 90000, "spent": 69120, "left": 20880},
+    "kisiler": {**DOLU["kisiler"], "people": [{**DOLU["kisiler"]["people"][0], "name": "Abdurrahman Karaosmanoğlu"}]},
+    "tarihler": {**DOLU["tarihler"], "dates": [{**DOLU["tarihler"]["dates"][0], "name": "Güz dönemi final sınavları"}]}, "saglik": DOLU["saglik"], "uyku": DOLU["uyku"], "market": BOS["market"], "takvim": DOLU["takvim"]}
+
+
+@chrome
+@pytest.mark.parametrize("en", (283, 354))
+@pytest.mark.parametrize("tema", [t for t in TEMALAR if not (TUS / t / "kabuk.js").exists()])   # the looks that share the scenes
+def test_no_word_lies_on_a_drawing(ac, tema, en):  # noqa: F811
+    for w, d in UZUN.items():
+        t = ac(f"{w}&tema={tema}", d, en=en, kok="main .sahne")
+        t.bekle("getComputedStyle(document.body).opacity === '1'", 5)
+        t.js("import(document.querySelector('script[src]').src.replace('tus.js', 'sigdir.js')).then((m) => { globalThis.__degen = m.degenler; })")
+        t.bekle("globalThis.__degen && document.fonts.status === 'loaded' && [...document.images].every((i) => i.complete) && __degen().length === 0", 4)
+        assert t.js(TASAN) == [], (tema, w)
+
+
 @chrome
 @pytest.mark.parametrize("tema", YENI)
 def test_every_small_widget_in_every_look(tarayici, adres, tema):  # noqa: F811

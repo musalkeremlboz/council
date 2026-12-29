@@ -4,6 +4,7 @@
 // Every number, date and time on screen comes from the server's answer. The panel's name stands above it; &sayfa=<id of a
 // Notion page> makes it a link there.
 import { bosken, duy, hazirla } from "./tema.js";
+import { kurSigdir } from "./sigdir.js";
 import { tazele } from "./tazele.js";
 
 const PANELLER = { su: "water", uyku: "sleep", oyun: "game", kitap: "book", aliskanlik: "habit", bekleyen: "wait", suren: "doing",
@@ -85,6 +86,7 @@ function baslat(ana, { kendi = "./" }, { cizim, dugme, el, simge, uyari, yerles 
     ciz();
   }
 
+  const sigdir = kurSigdir(ana);
   const tuslar = () => document.querySelectorAll("#tus button, #yan button, #geri, #duzenle");
   async function bas(b, action, args = {}) {
     if (mesgul) return false;
@@ -159,6 +161,7 @@ function baslat(ana, { kendi = "./" }, { cizim, dugme, el, simge, uyari, yerles 
     geri.hidden = !(acik && durum.undo);
     yan.hidden = !acik || Boolean(duzen);
     if (odak) ana.querySelector(`[data-k="${CSS.escape(odak)}"]`)?.focus({ preventScroll: true });
+    sigdir();
   }
 
   ciz();
