@@ -1,52 +1,46 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ay, ek, kalanGun, sozler } from "../../site/widget/metin.js";
+import { ay, aydinlik, kalanGun, yil, yildizlar } from "../../site/widget/zaman.js";
 
 const an = new Date(2026, 11, 25, 11, 38, 12);
 
-test("clock: hour, the share of the minute, date", () => {
-  const s = sozler("saat", an);
-  assert.equal(s.sayi, "11:38");
-  assert.ok(Math.abs(s.pay - 12 / 59) < 1e-9);
-  assert.match(s.alt, /25 Aralık/);
-});
-
-test("countdown: days, today, past, bad or missing date, long name", () => {
+test("countdown: days, today, past, bad or missing date", () => {
   assert.equal(kalanGun(an, "2027-01-16"), 22);
   assert.equal(kalanGun(an, "2026-12-25"), 0);
-  assert.equal(kalanGun(an, "2026-02-31"), null);
-  assert.equal(kalanGun(an, undefined), null);
-  const son = (tarih, ad = "Tatil") => sozler("geri-sayim", an, { tarih, ad });
-  assert.deepEqual(son("2027-01-16"), { ust: "Tatil", sayi: "22", alt: "gün kaldı" });
-  assert.deepEqual([son("2026-12-25").sayi, son("2026-12-25").alt], ["", "Bugün"]);
-  assert.equal(son("2026-12-24").alt, "Geçti");
-  assert.match(son("bozuk").alt, /Tarih yok/);
-  assert.equal(son("2030-01-01", "x".repeat(99)).ust.length, 40);
-  assert.equal(sozler("geri-sayim", an, { tarih: "2030-01-01" }).ust, "");
+  assert.equal(kalanGun(an, "2026-12-24"), -1);
+  for (const bozuk of ["2026-02-31", "bozuk", "", undefined]) assert.equal(kalanGun(an, bozuk), null);
 });
 
-test("moon and year", () => {
-  const dolu = ay(new Date(Date.UTC(2026, 11, 24, 1, 28)));
-  assert.equal(dolu.ad, "Dolunay");
-  assert.ok(Math.abs(dolu.pay - 0.5) < 0.04);
-  assert.equal(sozler("yil", an).alt, "2026 yılının %98'i bitti");
-  assert.ok(sozler("yil", an).pay > 0.98 && sozler("yil", an).pay < 0.99);
-  assert.deepEqual([98, 99, 90, 40, 100, 3, 6].map(ek), ["i", "u", "ı", "ı", "ü", "ü", "sı"]);
+test("the year runs from 0 to 1", () => {
+  assert.equal(yil(new Date(2026, 0, 1)), 0);
+  assert.equal(Math.floor(yil(an) * 100), 98);
+  assert.ok(yil(new Date(2026, 11, 31, 23, 59)) < 1);
 });
 
-test("phone summary: everything in one box", () => {
-  const son = (secim) => sozler("telefon", an, secim).satirlar;
-  assert.deepEqual(son({ tarih: "2027-01-16", ad: "Güz finalleri" }), [["Güz finalleri", "22 gün"], ["Yılın geçen kısmı", "%98"]]);
-  assert.equal(son({}).length, 1);                       // no date, no countdown line
-  assert.equal(son({ tarih: "2026-12-24" }).length, 1);  // past
-  assert.equal(son({ tarih: "2026-12-25" })[0][1], "bugün");
-  assert.match(sozler("telefon", an).alt, /25 Aralık.* · /);
+test("the moon stands as the real one did", () => {
+  assert.equal(ay(new Date(Date.UTC(2026, 11, 24, 1, 28))).ad, "Dolunay");
+  assert.equal(ay(new Date(Date.UTC(2026, 11, 24, 1, 28))).dolunay, 0);
+  for (const g of [[2026, 2, 3, 12], [2026, 4, 31, 12]]) assert.ok(Math.abs(ay(new Date(Date.UTC(...g))).p - 0.5) < 0.04, String(g));
+  for (const g of [[2026, 0, 18, 12], [2026, 7, 12, 12]]) { const { p } = ay(new Date(Date.UTC(...g))); assert.ok(Math.min(p, 1 - p) < 0.04, String(g)); }
 });
 
-test("a click shows the second text", () => {
-  const son = (w) => sozler(w, an, { tarih: "2027-01-16", ad: "Tatil", ters: true }).alt;
-  assert.equal(son("yil"), "Yeni yıla 7 gün");
-  assert.match(son("geri-sayim"), /16 Ocak/);
-  assert.equal(son("saat"), "Yılın 359. günü");
-  assert.match(son("ay"), /dolunay/i);
+/** The share of the disc a path of two arcs covers: half a disc, and half an ellipse more or less. */
+function pay(p) {
+  const [, r1, dis, ic, , icYon] = /A(\S+) \1 0 0 (\d) .*?A(\S+) (\S+) 0 0 (\d)/.exec(aydinlik(p, 40)), yarim = Number(ic) / Number(r1) / 2;
+  return 0.5 + (dis === icYon ? yarim : -yarim);
+}
+
+test("the lit part grows to the full moon and wanes after it, right side first", () => {
+  assert.ok(pay(0.02) < 0.03 && Math.abs(pay(0.25) - 0.5) < 0.01 && pay(0.48) > 0.97 && pay(0.52) > 0.97 && Math.abs(pay(0.75) - 0.5) < 0.01 && pay(0.98) < 0.03);
+  for (let i = 1; i < 24; i++) { assert.ok(pay(i / 50 + 0.01) > pay(i / 50), String(i)); assert.ok(pay(0.5 + i / 50 + 0.01) < pay(0.5 + i / 50), String(i)); }
+  assert.match(aydinlik(0.25, 40), /0 0 1 0 40/);
+  assert.match(aydinlik(0.75, 40), /0 0 0 0 40/);
+});
+
+test("stars stand around the planet, off it and its rings, inside the frame", () => {
+  for (const [n, r, en] of [[34, 75, 1100], [20, 50, 354]]) {
+    const y = yildizlar(n, r, en);
+    assert.ok(y.length >= n * 0.6 && y.length <= n, String(y.length));
+    assert.ok(y.every(([x, v]) => Math.abs(x) < en / 2 && Math.hypot(x, v) > r && Math.hypot(x, v) < r * 6));
+  }
 });

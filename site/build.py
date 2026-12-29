@@ -143,6 +143,7 @@ def _varliklar() -> list[tuple[str, Path]]:
         ("css", WIDGET, ["widget.css"]),                # the widget page only
         ("js", WIDGET, ["*.js"]),                        # it takes its parts from the button panels' sahne-kit.js
         ("css", TUS, ["tus.css"]),                      # the button panels only
+        ("resim", TUS / "resim", ["*.webp"]),            # the ink drawings on the covers; the small widgets show them too
         ("js", TUS, ["*.js"]),                          # yolculuk.js is imported by tus.js for the habits only
     ]
     out = []
@@ -177,7 +178,7 @@ def kareler(dil: str) -> str:
 def _bayt(yol: Path) -> bytes:
     """File bytes; text files with LF line ends, so a CRLF checkout builds the same site."""
     veri = yol.read_bytes()
-    return veri if yol.suffix in (".woff2", ".ttf", ".png") else veri.replace(b"\r\n", b"\n")
+    return veri if yol.suffix in (".woff2", ".ttf", ".png", ".webp") else veri.replace(b"\r\n", b"\n")
 
 
 def varlik_kopyala(hedef: Path, glifler: str) -> str:

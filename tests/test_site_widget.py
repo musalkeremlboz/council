@@ -1,4 +1,4 @@
-"""The small pixel widgets (site/widget): built next to the site, embeddable, out of the menu and the sitemap."""
+"""The small widgets' page (site/widget): built next to the site, embeddable, out of the menu and the sitemap."""
 import datetime as dt
 import importlib.util
 import re
@@ -29,15 +29,15 @@ def test_widget_page_is_built_and_kept_out_of_the_way(tmp_path):
 
 
 @chrome
-@pytest.mark.parametrize("w,en,boy,soz", (("saat", 260, 150, ":"), ("ay", 260, 171, ""), ("yil", 260, 100, "bitti"), ("geri-sayim&tarih=GUN&ad=Tatil", 260, 170, "gün kaldı"),
+@pytest.mark.parametrize("w,en,boy,soz", (("saat", 260, 150, ":"), ("ay", 260, 171, "olunay"), ("yil", 260, 100, "Yeni yıla"), ("geri-sayim&tarih=GUN&ad=Tatil", 260, 170, "gün"),
                                           ("geri-sayim", 260, 170, "Tarih yok"), ("telefon&tarih=GUN&ad=Güz%20finalleri", 354, 195, "Güz finalleri"), ("gezegen", 1200, 260, ""), ("gezegen", 354, 190, "")))
 def test_each_small_widget_fits_its_frame(tarayici, adres, w, en, boy, soz):  # noqa: F811
     t = tarayici
     t.hatalar.clear()
     t.olcu(en, boy)
     t.ac(f"{adres}hafiza/widget/?w={w.replace('GUN', (dt.date.today() + dt.timedelta(128)).isoformat())}&n={time.monotonic()}")
-    t.bekle("!!document.querySelector('canvas')?.width")
-    assert soz in t.js("document.body.innerText + ' ' + document.getElementById('widget').ariaLabel")   # the hour is a picture
+    t.bekle("document.getElementById('widget').childElementCount > 0")
+    assert soz in t.js("document.body.innerText")
     assert t.js("[...document.querySelectorAll('main *')].filter((e) => !e.closest('svg') || e.localName === 'svg').filter((e) => { const r = e.getBoundingClientRect(); return r.left < -0.6 || r.right > innerWidth + 0.6 || r.top < -0.6 || r.bottom > innerHeight + 0.6; }).map((e) => e.className?.baseVal ?? e.className)") == []
     assert [h for h in t.hatalar if not h.endswith("/favicon.ico")] == []
 

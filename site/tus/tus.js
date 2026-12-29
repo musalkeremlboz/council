@@ -1,19 +1,18 @@
-// Button panels for a Notion page (an embed): ?w= one of PANELLER, each drawn by a file of its own (sahneDosyasi) as a pixel
-// picture (piksel.js) with words and buttons on it. The panel key comes from the part of the address after "#", goes out in one request header and is never shown.
+// Button panels for a Notion page (an embed): ?w= one of PANELLER, each drawn by a file of its own (sahneDosyasi): a pastel
+// cover with an ink drawing and one large number, and rows or buttons in Notion's visual language under it. The panel key comes from the part of the address after "#", goes out in one request header and is never shown.
 // Every number, date and time on screen comes from the server's answer. The panel's name stands above it; &sayfa=<id of a
 // Notion page> makes it a link there.
-import { dugme, el } from "./sahne-kit.js";
-import { simge } from "./simge.js";
+import { cizim, dugme, el, simge } from "./sahne-kit.js";
 import { tazele } from "./tazele.js";
 
 const PANELLER = { su: "water", uyku: "sleep", oyun: "game", kitap: "book", aliskanlik: "habit", bekleyen: "wait", suren: "doing",
   tarihler: "dates", takvim: "month", kisiler: "people", butce: "budget", odeme: "pay", market: "market", antrenman: "train",
   planlar: "plans", saglik: "health", hafiza: "memory", izle: "watch", podcast: "podcast" };
 const SIK = ["habit", "wait", "doing", "dates", "budget", "pay", "train", "health"];   // COUNCIL's own records: a look costs no time
-const BASLIK = { water: ["Su", "damla"], sleep: ["Uyku", "ay"], game: ["Oyunlar", "oyun"], book: ["Kitaplık", "kitap"], habit: ["Alışkanlıklar", "hedef"],
+const BASLIK = { water: ["Su", "damla"], sleep: ["Uyku", "ay"], game: ["Oyunlar", "oyun"], book: ["Kitaplık", "kitapAcik"], habit: ["Alışkanlıklar", "hedef"],
   wait: ["Beni bekleyenler", "saat"], doing: ["Devam edenler", "oynat"], dates: ["Yaklaşan tarihler", "bayrak"], month: ["Takvim", "takvim"],
-  people: ["Doğum günleri", "pasta"], budget: ["Bütçe", "sikke"], pay: ["Yaklaşan ödemeler", "kart"], market: ["Market", "sepet"],
-  train: ["Antrenman", "halter"], plans: ["Planlarım", "tabela"], health: ["Sağlık", "kalp"], memory: ["Hafızada son değişenler", "kitaplar"],
+  people: ["Doğum günleri", "pastaDogum"], budget: ["Bütçe", "pasta"], pay: ["Yaklaşan ödemeler", "kart"], market: ["Market", "sepet"],
+  train: ["Antrenman", "halter"], plans: ["Planlarım", "harita"], health: ["Sağlık", "kalp"], memory: ["Hafızada son değişenler", "beyin"],
   watch: ["İzleme", "film"], podcast: ["Podcast", "kulaklik"] };
 
 export const panelAdi = (arama) => PANELLER[new URLSearchParams(arama).get("w")] || null;
@@ -42,22 +41,31 @@ function baslat(ana) {
   const bekleyen = {};   // request ids of presses whose answer never came
   const dosya = sahneDosyasi(location.search);
   let yol = null, sahne = null;   // the panel's own drawing, brought in only for it
-  const kalem = document.getElementById("duzenle"), geri = document.getElementById("geri");
+  const yan = document.getElementById("yan"), kalem = document.getElementById("duzenle"), geri = document.getElementById("geri");
   const eskiler = new URLSearchParams(location.search).get("gorunum") === "gecmis";   // the past half year: only to look at
   let duzen = null, duzenle = null;   // the open form for its rows (duzenle.js), and the file that makes one
   let durum = null, gec = false, mesgul = false, bagli = true, sira = 0, sus = 0;
+  document.body.dataset.w = ad || "";
   const bas_ = baslik(location.search), ust = document.getElementById("baslik");
   ust.append(...[bas_.simge && simge(bas_.simge), el("span", "tek", bas_.yazi || "COUNCIL")].filter(Boolean));
   if (bas_.sayfa) { ust.href = ust.dataset.yer + bas_.sayfa; ust.target = "_top"; }
   geri.append(simge("geri"));
 
-  /** A small plate over the foot of the picture, where it covers no button; without a picture it stands above the last row. */
+  /** A line that comes up as low in the panel as it covers nothing that can be pressed: gone again in a while, unless something went wrong. */
   function soyle(yazi, hata = false) {
     clearTimeout(sus);
     haber.textContent = yazi; haber.classList.toggle("hata", hata);
-    const r = yazi && [...ana.querySelectorAll("canvas")].find((c) => c.offsetHeight > 60)?.getBoundingClientRect(), en = r && Math.min(innerWidth - 12, Math.max(200, r.width - 24));
-    haber.style.cssText = r ? `bottom: ${Math.round(innerHeight - r.bottom + 10)}px; max-width: ${Math.round(en)}px; left: ${Math.round(Math.max(haber.offsetWidth ? Math.min(haber.offsetWidth, en) / 2 + 6 : 0, r.x + r.width / 2))}px` : "";
-    if (yazi && !hata) sus = setTimeout(() => { haber.textContent = ""; }, 3500);
+    if (yazi) yerles(); else haber.classList.remove("yerde");
+    if (yazi && !hata) sus = setTimeout(() => { soyle(""); }, 3500);
+  }
+
+  function yerles() {
+    haber.classList.remove("yerde");
+    const { offsetWidth: en, offsetHeight: boy } = haber, sol = (innerWidth - en) / 2 - 3, dolu = [...document.querySelectorAll("header button, main button:not(.kapak), main input, main select")].filter((e) => e.offsetHeight).map((e) => e.getBoundingClientRect());
+    let alt = 8;
+    while (alt < innerHeight - boy - 34 && dolu.some((r) => r.left < sol + en + 6 && r.right > sol && r.top < innerHeight - alt + 3 && r.bottom > innerHeight - alt - boy - 3)) alt += 4;
+    const yok = alt >= innerHeight - boy - 34;
+    haber.style.bottom = yok ? "" : `${alt}px`; haber.classList.toggle("yerde", yok);   // no such place: it gets a row of its own under the panel
   }
 
   async function iste(govde) {
@@ -85,7 +93,7 @@ function baslat(ana) {
     ciz();
   }
 
-  const tuslar = () => document.querySelectorAll("#tus button, #geri, #duzenle");
+  const tuslar = () => document.querySelectorAll("#tus button, #yan button, #geri, #duzenle");
   async function bas(b, action, args = {}) {
     if (mesgul) return false;
     mesgul = true;
@@ -117,7 +125,7 @@ function baslat(ana) {
   function sahneCiz() {
     if (!yol) return [iskelet];
     if (yol.gecmis && eskiler) return [yol.gecmis(durum)];
-    sahne ||= yol.sahne({ bas, soyle });
+    if (!sahne) { sahne = yol.sahne({ bas, soyle }); if (sahne.yan) yan.append(sahne.yan); }
     if (duzen) { duzen.ver(durum); return [duzen.kok]; }
     sahne.ver(durum);
     return [sahne.kok];
@@ -127,8 +135,7 @@ function baslat(ana) {
     if (duzen) duzen = null;
     else {
       try { duzenle ||= (await import("./duzenle.js")).duzenle; } catch { return soyle("Yüklenemedi. Sayfayı yenile.", true); }
-      const kok = sahne?.kok, renkli = kok && (kok.matches("[style*='--ton']") ? kok : kok.querySelector("[style*='--ton']"));
-      duzen = duzenle({ ad, ton: renkli?.style.getPropertyValue("--ton"), bas, soyle, kapat: kalemle });
+      duzen = duzenle({ ad, bas, soyle, kapat: kalemle });
     }
     soyle("");
     ciz();
@@ -137,18 +144,18 @@ function baslat(ana) {
   kalem.addEventListener("click", () => { if (!mesgul) kalemle(); });
   geri.addEventListener("click", () => bas(geri, "undo"));
 
-  const iskelet = el("div", "iskelet", el("i"), el("i"), el("i"));   // while the first answer is on its way
-  const uyari = (yazi, alt, ...ek) => el("div", "sahne uyari", el("div", "eserbos", el("div", "", yazi)), alt && el("div", "soz", alt), ...ek);
+  const iskelet = el("div", "iskelet", el("i"), el("i"), el("i"), el("i"));   // grey lines while the first answer is on its way
+  const uyari = (resim, yazi, alt, ...ek) => el("div", "bos uyari", cizim(resim), el("b", "", yazi), alt && el("span", "", alt), ...ek);
 
   function ciz() {
     const odak = document.activeElement?.dataset?.k;
     let parca;
-    if (!ad) parca = [uyari("Panel seçilmedi", `?w=${Object.keys(PANELLER).join(", ")}`)];
-    else if (!k || !bagli) parca = [uyari("Bağlı değil", "Sunucuda: council notion panels on")];
+    if (!ad) parca = [uyari("takvim", "Panel seçilmedi", `?w=${Object.keys(PANELLER).join(", ")}`)];
+    else if (!k || !bagli) parca = [uyari("kopuk", "Bağlı değil", "Sunucuda: council notion panels on")];
     else if (!durum) {
-      const y = gec && dugme("", "Yenile");
+      const y = gec && dugme("dg", "Yenile");
       if (y) y.addEventListener("click", () => yenile());
-      parca = gec ? [uyari("Bekleniyor", "", y && el("div", "dizi orta", y))] : [iskelet];
+      parca = gec ? [uyari("tarihler", "Bekleniyor", "", y)] : [iskelet];
     } else parca = sahneCiz();
     if (parca.length !== ana.childNodes.length || parca.some((p, i) => p !== ana.childNodes[i])) ana.replaceChildren(...parca);
     if (mesgul) for (const e of tuslar()) e.disabled = true;
@@ -156,6 +163,7 @@ function baslat(ana) {
     kalem.hidden = !(acik && durum.edit);
     kalem.textContent = duzen ? "Bitti" : "Düzenle";
     geri.hidden = !(acik && durum.undo);
+    yan.hidden = !acik || Boolean(duzen);
     if (odak) ana.querySelector(`[data-k="${CSS.escape(odak)}"]`)?.focus({ preventScroll: true });
   }
 
