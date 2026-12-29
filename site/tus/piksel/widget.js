@@ -4,6 +4,7 @@
 import { TAU, dokular, el, gurultu, karma, sinirla, yakla } from "./sahne-kit.js";
 import { PAL, alev, ayCiz, bay, bulutSeridi, gokyuzu, kemer, mum, oda, piksel, rampa } from "./piksel.js";
 import { ay, sozler } from "./metin.js";
+import { hava, havaBak } from "../hava.js";
 
 const MOR = rampa(268, 52), SAPKA = rampa(268, 34);
 
@@ -88,7 +89,11 @@ function baslat(kok) {
   const ust = el("p", "ust"), resim = el("div", "resim"), alt = el("p", "alt"), satirlar = el("div", "satirlar");
   let dokunus = 0, k = null;
   kok.dataset.ad = w; kok.replaceChildren(ust, resim, alt, satirlar);
-  const soz = () => sozler(w, new Date(), { ...secim, ters: Date.now() - dokunus < 5000 });
+  const soz = () => {
+    const s = sozler(w, new Date(), { ...secim, ters: Date.now() - dokunus < 5000 });
+    if (hava.yazi && (w === "saat" || w === "telefon")) s.satirlar = [[hava.yuruyus || "Hava", hava.yazi], ...(s.satirlar || []).filter((x) => x[0] !== "Yılın geçen kısmı")];
+    return s;
+  };
   const S = SAHNE[w](() => k, soz);
   function yaz() {
     const s = soz(), koy = (e, y) => { y ||= ""; if (e.textContent !== y) e.textContent = y; e.hidden = !y; };
@@ -97,6 +102,7 @@ function baslat(kok) {
     kok.ariaLabel = w === "gezegen" ? "Yıldızların arasında dönen halkalı gezegen; dokununca yıldız kayar" : [s.ust, s.sayi, s.alt, ...(s.satirlar || []).flat()].filter(Boolean).join(" ");
   }
   yaz();
+  if (w === "saat" || w === "telefon") havaBak(() => { yaz(); k?.yenile(); });
   import("../tazele.js").then((m) => m.tazele());
   k = piksel(kok, { ...S, yer: () => ({ x: resim.offsetLeft, y: resim.offsetTop, en: resim.offsetWidth, boy: resim.offsetHeight }) });
   const dokun = (e) => { dokunus = Date.now(); const r = resim.getBoundingClientRect(); if (!k.durgun()) S.vur?.(sinirla((e.clientX || r.width / 2) - r.x, 0, r.width) / 2, sinirla((e.clientY || r.height / 2) - r.y, 0, r.height) / 2); yaz(); k.yenile(); };

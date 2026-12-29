@@ -1,12 +1,19 @@
 // Listening: a gramophone by the window. The arm stands where the episode was left, and the horn sends its waves out while
 // something plays; the sleeves under it are what comes next.
-import { TAU, ara, dugme, el, eserli, gurultu, kapat, karma, yakla } from "./sahne-kit.js";
+import { TAU, ara, dugme, el, eserli, gurultu, kapat, karma, kutu, yakla, yanDugme, yazmaSatiri } from "./sahne-kit.js";
 import { PAL, bulutSeridi, gokyuzu, kemer, mum, oda, piksel, sayac, ustu } from "./piksel.js";
 
-export function sahne({ bas }) {
+export function sahne({ bas, soyle }) {
   const kok = el("div", "sahne"), alt = el("div", "soz tek"), eser = eserli(kok, 286, alt), sira = el("div", "dizi"), ileri = dugme("", "+10 dk"), bitti = dugme("", "Dinledim"), sayi = sayac();
   const tuslar = el("div", "dizi", ileri, bitti);
-  kok.append(sayi.kutu, sira, tuslar);
+  const adi = kutu("Bölümün adı"), sure = kutu("dk", "numeric"), ekform = yazmaSatiri([adi, sure], "Ekle", (b) => {
+    const m = sure.value.trim();
+    return !adi.value.trim() ? soyle("Bölümün adını yaz.", true) : m && !/^\d{1,3}$/.test(m) ? soyle("Dakikayı sayı yaz.", true) : bas(b, "add", { name: adi.value.trim(), ...(Number(m) ? { minutes: Number(m) } : {}) });
+  });
+  let ekliyor = false;
+  const yan = yanDugme("Ekle", (v) => { ekliyor = v; ver(d); if (v) adi.focus(); });
+  adi.maxLength = 80; ekform.hidden = true; ekform.classList.add("bolum");
+  kok.append(sayi.kutu, sira, ekform, tuslar);
   let d = null, sec = "", don = 0, hiz = 0, kol = 1.1, kalk = 0, nota = [];
   const simdi = () => d?.now.find((x) => x.id === sec);
   ileri.addEventListener("click", () => { const s = simdi(), by = s.minutes ? Math.min(10, s.minutes - s.minute) : 10; if (by > 0) k.vur(() => bas(ileri, "forward", { episode: s.id, by }), { bekle: 240, oldu: () => { hiz = 16; for (let i = 0; i < 5; i++) notaAt(); } }); });
@@ -15,7 +22,7 @@ export function sahne({ bas }) {
   const notaAt = () => { const m = yer(); nota.push({ x: m.hx + 8, y: m.hy + (Math.random() - 0.5) * 14, t: 0, s: Math.random() * 9, c: Math.random() < 0.5 }); };
   const NOTA = [["  #", "  #", "  #", "###", "## "], [" ####", " #  #", " #  #", "## ##", "## ##"]];
   const k = piksel(kok, {
-    yer: eser.yer(ustu(kok, sira, tuslar)), fps: 15,
+    yer: eser.yer(ustu(kok, sira, ekform, tuslar)), fps: 15,
     hareketli: () => hiz > 5,
     dur() { const s = simdi(); kol = s ? ara(0.94, 0.4, s.minutes ? s.minute / s.minutes : 0) : 1.3; kalk = s ? 0 : 1; nota = s ? [{ x: yer().hx + 22, y: yer().hy - 8, t: 0.4, s: 1, c: true }] : []; },
     adim(dt) {
@@ -65,9 +72,9 @@ export function sahne({ bas }) {
     alt.textContent = s ? (s.minutes ? `${Math.max(0, s.minutes - s.minute)} dk kaldı` : "") : "";
     alt.hidden = !alt.textContent; tuslar.hidden = !s;
     kapat(ileri, !s || (s.minutes && s.minute >= s.minutes)); kapat(bitti, !s);
-    sira.hidden = !d.queue.length;
+    sira.hidden = ekliyor || !d.queue.length; ekform.hidden = !ekliyor;
     sira.replaceChildren(...d.queue.slice(0, 2).map((x) => { const b = dugme("cip tek", `› ${x.name}`, `${x.name}, başla`); b.title = x.name; b.addEventListener("click", () => k.vur(() => bas(b, "start", { episode: x.id }), { oldu: () => { hiz = 16; } })); return b; }));
   });
   eser.bagla(k);
-  return { kok: eser.dis, ver };
+  return { kok: eser.dis, yan, ver };
 }

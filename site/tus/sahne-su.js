@@ -11,7 +11,7 @@ export function sahne({ bas, soyle }) {
   let d = null, tur = "water", once = null;
   const cam = (EK.bardak || camBardak)(), bardak = cam.kok;   // what fills up as the day's water is drunk
   const n = buyuk(), hedef = el("div", "alt"), hafta = el("div", "sutunlar kisa");
-  const miktar = [200, 330, 500].map((ml) => { const b = dugme("dg", `${ml} ml`); b.addEventListener("click", () => ic(ml, b)); return b; });
+  const miktar = [200, 330, 500].map((ml, i) => { const b = dugme("dg", `${ml} ml`); b.addEventListener("click", () => ic(d?.amounts?.[i] || ml, b)); return b; });
   const turler = el("div", "secimler dar"), baska = kutu("ml", "numeric"), ekle = dugme("dg acik", "Ekle");
   const ic = (ml, b) => bas(b, "add", { ml, kind: tur });
   const elle = () => (/^\s*\d{1,4}\s*$/.test(baska.value) ? ic(Number(baska.value), ekle).then((o) => { if (o) baska.value = ""; }) : soyle("Kutuya bir sayı yaz.", true));
@@ -26,6 +26,7 @@ export function sahne({ bas, soyle }) {
       d = yeni;
       const oran = d.goal ? d.total / d.goal : sinirla(d.total / 2500), enc = Math.max(d.goal || 0, ...(d.week || []).map((g) => g.ml), 1);
       if (!d.kinds.includes(tur)) tur = d.kinds[0];
+      miktar.forEach((b, i) => { if (d.amounts?.[i]) b.textContent = `${d.amounts[i]} ml`; });
       cam.ver(sinirla(oran), !d.total);
       if (once !== null && d.total > once) { bardak.classList.remove("salla"); void bardak.offsetWidth; bardak.classList.add("salla"); }
       once = d.total;

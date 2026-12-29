@@ -1,6 +1,6 @@
 // Playing: a fire in the ruins of a nave, a sword standing in it, and somebody resting beside it. It smoulders while nobody
 // plays, burns high while the clock runs; every half hour written down is a log thrown on it.
-import { dugme, el, eserli, gurultu, karma, kutu, sinirla, yakla } from "./sahne-kit.js";
+import { dugme, el, eserli, gurultu, karma, kutu, secenek, sinirla, yakla } from "./sahne-kit.js";
 import { Ates, PAL, bulutSeridi, doseme, isikli, kemer, piksel, sayac, tugla, ustu } from "./piksel.js";
 
 const iki = (x) => String(x).padStart(2, "0");
@@ -9,7 +9,12 @@ export function sahne({ bas, soyle }) {
   const kok = el("div", "sahne"), eser = eserli(kok, 34), ana = dugme("", "Başla"), dk = kutu("Kaç dakika", "numeric"), sayi = sayac();
   const ekler = [[30, "+30 dk"], [60, "+1 sa"], [120, "+2 sa"]].map(([n, y]) => { const b = dugme("cip", y); b.addEventListener("click", () => oyunla((g) => k.vur(() => bas(b, "add", { game: g, minutes: n }), { bekle: 300, oldu: () => at(n / 60 + 1) }))); return b; });
   const sira = [el("div", "dizi", dk, ana), el("div", "dizi", ...ekler)];
-  kok.append(sayi.kutu, ...sira);
+  // the week, and how much of it the owner wants to play; touched, it offers the hours
+  const hafta = dugme("haftasi", ""), sinir = el("div", "dizi sar sinir");
+  let seciyor = false;
+  hafta.addEventListener("click", () => { seciyor = !seciyor; ver(d); });
+  sinir.hidden = true;
+  kok.append(sayi.kutu, hafta, ...sira, sinir);
   let d = null, sec = "", ates = 0.4, alindi = 0, kor = 0, odun = [], koz = [];
   const yanan = new Ates(64, 84);
   const oyunla = (is) => (sec ? is(sec) : soyle("Önce oyunu seç.", true));
@@ -40,7 +45,7 @@ export function sahne({ bas, soyle }) {
     return { alb, gok, yer, cx, bulut: bulutSeridi(W, yer, 0.5, 2) };
   }
   const k = piksel(kok, {
-    yer: eser.yer(ustu(kok, ...sira)), fps: 14, isin: 26,
+    yer: eser.yer(ustu(kok, hafta, ...sira, sinir)), fps: 14, isin: 26,
     dur() { ates = d?.running ? 0.95 : 0.42; },
     adim(dt) {
       if (!d) return;
@@ -91,6 +96,14 @@ export function sahne({ bas, soyle }) {
     ana.hidden = !d.games.length && !d.running;
     dk.hidden = !unutuldu();
     for (const b of ekler) b.hidden = !d.games.length;
+    for (const s of sira) s.hidden = seciyor;
+    sinir.hidden = !seciyor; hafta.hidden = d.week === undefined; hafta.setAttribute("aria-expanded", String(seciyor));
+    if (d.week !== undefined) {
+      const sa = String(Math.round(d.week * 10) / 10).replace(".", ",");
+      hafta.textContent = d.limit ? `Hafta ${sa} / ${d.limit} sa` : `Bu hafta ${sa} sa`;
+      hafta.style.setProperty("--d", `${d.limit ? Math.min(100, d.week / d.limit * 100) : 0}%`); hafta.classList.toggle("asti", Boolean(d.limit) && d.week > d.limit); hafta.classList.toggle("sinirli", Boolean(d.limit));
+      sinir.replaceChildren(...[0, 5, 8, 12, 20].map((h) => secenek("cip", h ? `${h} sa` : "Sınırsız", (d.limit || 0) === h, (b) => bas(b, "limit", { hours: h }).then(() => { seciyor = false; ver(d); }))));
+    }
   });
   eser.dis.classList.add("oyunadi"); eser.bagla(k);
   return { kok: eser.dis, ver };

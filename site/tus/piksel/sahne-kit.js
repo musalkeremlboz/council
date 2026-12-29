@@ -1,6 +1,7 @@
 // What the drawn panels share besides their pictures (piksel.js): numbers, words, noise, elements, and how time is cut.
 export const TAU = Math.PI * 2;
 export const GUNLER = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
+export const KISA_GUN = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
 export const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 
 export const sinirla = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
@@ -10,12 +11,18 @@ export const ara = (a, b, t) => a + (b - a) * t;
 export const yakla = (v, hedef, hiz, dt) => hedef + (v - hedef) * Math.exp(-hiz * dt);
 
 const para = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 });
-export const tl = (n) => `${para.format(Math.round(n))} TL`;
+export const say = (n) => para.format(Math.round(n));
+export const tl = (n) => `${say(n)} TL`;
 export const gunYazi = (d) => (d === 0 ? "bugün" : d === 1 ? "yarın" : d > 0 ? `${d} gün` : `${-d} gün geçti`);
 export const kisalt = (yazi, n) => (yazi.length > n ? `${yazi.slice(0, Math.max(1, n - 1)).trimEnd()}…` : yazi);
 /** "2026-12-25" as [year, month 0-11, day]; only for words and grids, never to know what today is. */
 export const gunParca = (iso) => { const [y, a, g] = iso.split("-").map(Number); return [y, a - 1, g]; };
 export const gunAy = (iso) => { const [, a, g] = gunParca(iso); return `${g} ${AYLAR[a]}`; };
+
+/** Monday is 0. */
+export const haftaGunu = (iso) => (new Date(Date.UTC(...gunParca(iso))).getUTCDay() + 6) % 7;
+/** "1.250,50" as 1250.5, or null. */
+export const sayiOku = (yazi) => { const s = yazi.trim(); return /^(\d{1,3}(\.\d{3})+|\d+)([.,]\d{1,3})?$/.test(s) ? Number(s.replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")) : null; };
 
 // ---------------------------------------------------------------- noise
 
@@ -62,6 +69,35 @@ export function kutu(ipucu, tur = "text") {
   i.inputMode = tur;
   i.autocomplete = "off";
   return i;
+}
+
+/** A chip that says whether it is the chosen one. */
+export function secenek(sinif, yazi, acik, is, ad) {
+  const b = dugme(sinif, yazi, ad);
+  b.classList.toggle("secili", Boolean(acik));
+  b.setAttribute("aria-pressed", String(Boolean(acik)));
+  b.addEventListener("click", () => is(b));
+  return b;
+}
+/** What stands in the header beside the panel's name and turns something in it on and off; hand it to the page as `yan`. */
+export function yanDugme(yazi, is) {
+  const b = dugme("hayalet", yazi);
+  b.setAttribute("aria-pressed", "false");
+  b.addEventListener("click", () => { const acik = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", String(acik)); is(acik); });
+  return el("div", "", b);
+}
+/** Boxes and a button in one row; Enter in a box sends too, and the boxes are emptied once it was written. */
+export function yazmaSatiri(kutular, yazi, gonder) {
+  const b = dugme("dar", yazi), git = async () => { if (await gonder(b)) for (const k of kutular) if (k.localName === "input") k.value = ""; };
+  b.addEventListener("click", git);
+  for (const k of kutular) k.addEventListener("keydown", (e) => { if (e.key === "Enter" && !b.disabled) { e.preventDefault(); git(); } });
+  return el("div", "dizi yazmasatiri", ...kutular, b);
+}
+/** Brings what has just opened into the view of its list. */
+export function goster(liste, satir) {
+  if (!satir) return;
+  const l = liste.getBoundingClientRect(), s = satir.getBoundingClientRect();
+  if (s.top < l.top) liste.scrollTop += s.top - l.top; else if (s.bottom > l.bottom) liste.scrollTop += Math.min(s.top - l.top, s.bottom - l.bottom + 4);
 }
 
 /** A panel about one work: its own cover in a gilded frame beside the picture, its name large over it; and when there is none,

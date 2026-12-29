@@ -1,8 +1,9 @@
 // Small widgets for a Notion page (an embed): flat pastel tiles with the ink drawings of the button panels.
 // ?w=saat | gezegen | ay | yil | geri-sayim&tarih=YYYY-AA-GG&ad=... | telefon&tarih=...&ad=...
-// Everything is worked out in the visitor's browser; the page only asks which look it has (tema.js, by giris.js) and, now and
-// then, whether there is a newer version of itself (tazele.js).
+// Everything is worked out in the visitor's browser; the page only asks which look it has (tema.js, by giris.js), whether there
+// is a newer version of itself (tazele.js) and, for a clock that has a key, how the weather is (hava.js).
 import { bar, buyuk, cizim, el, on, svg } from "./sahne-kit.js";   // of the button panels; the site puts both in one folder
+import { hava, havaBak } from "./hava.js";
 import { ay, aydinlik, kalanGun, yil, yildizlar } from "./zaman.js";
 
 const iki = (x) => String(x).padStart(2, "0");
@@ -31,7 +32,7 @@ const CIZ = {
     kok.replaceChildren(s, kisi);
   },
   saat(kok, simdi) {
-    kok.replaceChildren(kare("sari", cizim("saat"), yazi("dev", saati(simdi)), yazi("alt guclu", simdi.toLocaleDateString("tr-TR", { day: "numeric", month: "long" })), yazi("alt", simdi.toLocaleDateString("tr-TR", { weekday: "long" }))));
+    kok.replaceChildren(kare("sari", cizim("saat"), yazi("dev", saati(simdi)), yazi("alt guclu", simdi.toLocaleDateString("tr-TR", { day: "numeric", month: "long", ...(hava.yazi ? { weekday: "short" } : {}) })), yazi("alt", hava.yazi || simdi.toLocaleDateString("tr-TR", { weekday: "long" })), hava.yuruyus && yazi("alt", hava.yuruyus)));
   },
   ay(kok, simdi) {   // the moon as it is tonight, and someone who looks at it
     const a = ay(simdi), s = svg("svg", { viewBox: "-54 -54 108 108", class: "aydede", "aria-hidden": "true" }, svg("defs", {}, svg("clipPath", { id: "isik" }, svg("path", { d: aydinlik(a.p, 48) }))), svg("circle", { r: 48, class: "karanlik" }),
@@ -52,7 +53,7 @@ const CIZ = {
   telefon(kok, simdi, secim) {   // clock, date, countdown, moon and year in one block, for a narrow page
     const n = kalanGun(simdi, secim.tarih), p = yil(simdi), a = ay(simdi), satir = (ad, deger) => el("div", "tsatir", el("span", "", ad), el("b", "", deger));
     kok.replaceChildren(kare("mavi", cizim("saat"), yazi("dev", saati(simdi)), yazi("alt guclu", uzun(simdi)),
-      el("div", "tsatirlar", n !== null && n >= 0 && satir((secim.ad || "Kalan").slice(0, 24), n ? `${n} gün` : "Bugün"), satir(a.ad, a.dolunay ? `Dolunaya ${a.dolunay} gün` : "Dolunay"), satir(String(simdi.getFullYear()), `%${Math.floor(p * 100)}`))));
+      el("div", "tsatirlar", hava.yazi && satir(hava.yuruyus || "Hava", hava.yazi), n !== null && n >= 0 && satir((secim.ad || "Kalan").slice(0, 24), n ? `${n} gün` : "Bugün"), satir(a.ad, a.dolunay ? `Dolunaya ${a.dolunay} gün` : "Dolunay"), !hava.yazi && satir(String(simdi.getFullYear()), `%${Math.floor(p * 100)}`))));
   },
 };
 
@@ -68,6 +69,7 @@ function baslat(kok) {
   }
   ciz();
   addEventListener("resize", ciz);
+  if (["saat", "telefon"].includes(w)) havaBak(() => { son = ""; ciz(); });
   import("./tazele.js").then((m) => m.tazele());
   document.addEventListener("visibilitychange", ciz);
   setInterval(() => { if (!document.hidden) ciz(); }, 1000);

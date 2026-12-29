@@ -1,6 +1,6 @@
 // What waits for the owner: a radar. Every waiting task is an echo; the beam lights it as it passes. Choosing one in the list
 // locks onto it, "bitti" takes it down. An empty screen is the reward.
-import { RAMPA, TAU, dokular, dugme, el, karma, kutu, sinirla, tohum, tuval, yakla } from "./sahne-kit.js";
+import { RAMPA, TAU, dokular, dugme, el, goster, karma, kutu, sinirla, tohum, tuval, yakla } from "./sahne-kit.js";
 
 const YESIL = 152;
 
@@ -82,10 +82,11 @@ export function sahne({ bas, soyle }) {
       eko.set(t.id, e);
     });
     liste.replaceChildren(...d.tasks.map((t) => {
-      const sec = dugme("yalin is", el("div", "ink tek", t.name), t.name + (t.next ? `: ${t.next}` : "")), b = dugme("cip dar", "bitti", `${t.name} bitti`), satir = el("div", "satir", sec, b);
+      const sec = dugme("yalin is", el("div", "ink tek", t.name), t.name + (t.next ? `: ${t.next}` : "")), b = dugme("cip dar", "bitti", `${t.name} bitti`), satir = el("div", `satir${kilit === t.id ? " acik" : ""}`, sec, b);
+      if (d.edit?.some((x) => x.id === t.id)) satir.append(el("div", "satirek", ...[["tomorrow", "Yarın"], ["weekend", "Hafta sonu"]].map(([to, ad_]) => { const e = dugme("cip", ad_, `${t.name}: ${ad_.toLocaleLowerCase("tr")} hatırlat`); e.addEventListener("click", () => bas(e, "later", { task: t.id, to })); return e; })));
       sec.append(el("div", "soz tek kucukyazi", t.next || t.area || ""));
       sec.title = [t.area, t.next].filter(Boolean).join(" · ");
-      sec.addEventListener("click", () => { kilit = kilit === t.id ? "" : t.id; liste.querySelectorAll(".satir").forEach((x) => x.classList.toggle("acik", x === satir && kilit)); soyle(kilit ? [t.area, t.next, t.days === null || t.days === undefined ? "" : `${t.days} gün`].filter(Boolean).join(" · ") : ""); k.calis(); });
+      sec.addEventListener("click", () => { kilit = kilit === t.id ? "" : t.id; liste.querySelectorAll(".satir").forEach((x) => x.classList.toggle("acik", x === satir && Boolean(kilit))); requestAnimationFrame(() => goster(liste, satir)); soyle(kilit ? [t.area, t.next, t.days === null || t.days === undefined ? "" : `${t.days} gün`].filter(Boolean).join(" · ") : ""); k.calis(); });
       b.addEventListener("click", () => bitir(t.id, b));
       return satir;
     }));

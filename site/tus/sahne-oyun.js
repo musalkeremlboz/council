@@ -1,5 +1,5 @@
 // Playing: the game with its cover, how long it was played today, and a clock that runs while it is played.
-import { buyuk, dugme, el, eserli, kutu, sinirla } from "./sahne-kit.js";
+import { bar, buyuk, dugme, el, eserli, kutu, secenek, sinirla } from "./sahne-kit.js";
 
 const iki = (x) => String(x).padStart(2, "0");
 /** A running clock, H:MM:SS. */
@@ -19,7 +19,11 @@ export function sahne({ bas, soyle }) {
     if (unutuldu() && !(Number.isInteger(m) && m >= 5 && m <= 720)) return soyle("Kaç dakika oynadın? (5-720)", true);
     return bas(ana, "stop", unutuldu() ? { minutes: m } : {}).then((o) => { if (o) dk.value = ""; });
   });
-  eser.tuslar.append(dk, ana, ...ekler); eser.durum.append(n.kok, alt);
+  // the week, and how much of it the owner wants to play; touched, it offers the hours
+  const hafta = dugme("haftasi", ""), sinir = el("div", "secimler sinir");
+  let seciyor = false;
+  hafta.addEventListener("click", () => { seciyor = !seciyor; ver(d); });
+  eser.tuslar.append(dk, ana, ...ekler); eser.durum.append(n.kok, alt, hafta); eser.kok.append(sinir);
   const goster = () => n.yaz(sayac(sinirla(saniye(), 0, 359999)));
   function ver(yeni) {
     d = yeni; alindi = performance.now();
@@ -30,6 +34,11 @@ export function sahne({ bas, soyle }) {
     eser.kok.classList.toggle("canli", Boolean(d.running)); n.kok.classList.toggle("saatli", Boolean(d.running));
     ana.textContent = d.running ? "Bitir" : "Başla"; ana.hidden = !d.games.length && !d.running; dk.hidden = !unutuldu();
     for (const b of ekler) b.hidden = Boolean(d.running) || !d.games.length;
+    eser.tuslar.hidden = seciyor; sinir.hidden = !seciyor; hafta.hidden = d.week === undefined;
+    if (d.week !== undefined) {
+      hafta.replaceChildren(el("span", "", d.limit ? `Hafta ${String(Math.round(d.week * 10) / 10).replace(".", ",")} / ${d.limit} sa` : `Bu hafta ${sureYazi(d.week)}`), ...(d.limit ? [bar(d.week / d.limit, d.week > d.limit ? "asti" : "")] : []));
+      sinir.replaceChildren(...[0, 5, 8, 12, 20].map((h) => secenek(h ? `${h} sa` : "Sınırsız", (d.limit || 0) === h, (b) => bas(b, "limit", { hours: h }).then(() => { seciyor = false; ver(d); }))));
+    }
     clearInterval(saat);
     if (d.running) { goster(); alt.textContent = `${d.running.since} başladı`; saat = setInterval(() => { if (!document.hidden) goster(); }, 1000); }
     else { const m = Math.round(d.today * 60); n.yaz(m >= 60 ? `${Math.floor(m / 60)}:${iki(m % 60)}` : m, m >= 60 ? "sa" : "dk"); alt.textContent = "Bugün"; }

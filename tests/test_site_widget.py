@@ -49,5 +49,5 @@ def test_widget_follows_the_embedding_pages_theme():
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
 def test_widget_js():
-    r = subprocess.run(["node", "--test", str(KOK / "tests/js/widget.test.mjs")], capture_output=True, text=True, encoding="utf-8")
+    r = subprocess.run(["node", "--test", str(KOK / "tests/js/widget.test.mjs"), str(KOK / "tests/js/hava.test.mjs")], capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0, r.stdout + r.stderr

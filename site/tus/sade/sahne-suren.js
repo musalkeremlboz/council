@@ -10,7 +10,7 @@ export function sahne({ bas }) {
       const kay = kartlar.scrollTop;
       say.textContent = d.tasks.length || "";
       kartlar.replaceChildren(...d.tasks.map((t) => {
-        const b = dugme("bitir", simge("tik"), `${t.name} bitti`), k = el("div", "iskart", el("div", "isad", t.name), t.next && el("div", "soluk", t.next), el("div", "isyan", t.area && etiket(t.area), kalan(t.days)), b);
+        const b = dugme("bitir", simge("tik"), `${t.name} bitti`), k = el("div", "iskart", el("div", "isad", t.name), t.next && el("div", "soluk", t.next), el("div", "isyan", t.area && etiket(t.area), kalan(t.days), t.still >= 7 && etiket(`${t.still} gündür duruyor`, 2)), b);
         b.title = "Bitti"; b.append("Bitti");
         b.addEventListener("click", () => bas(b, "done", { task: t.id }));
         return k;

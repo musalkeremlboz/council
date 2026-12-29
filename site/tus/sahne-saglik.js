@@ -1,6 +1,6 @@
 // Health: the last weight on the cover, the earlier ones as a line chart, the other measures beside it. The numbers get no goal,
 // praise or blame.
-import { bosKapak, buyuk, cizim, dugme, el, gunAy, gunParca, kutu, on, sinirla, svg } from "./sahne-kit.js";
+import { bosKapak, buyuk, cizim, dugme, el, gunAy, gunParca, kutu, on, sayiOku, sinirla, svg, yanDugme, yazmaSatiri } from "./sahne-kit.js";
 
 export const yaz1 = (v) => v.toFixed(1).replace(".", ",");
 const EN = 340, BOY = 120;
@@ -20,10 +20,16 @@ export function sahne({ bas, soyle }) {
   }
   yaz.addEventListener("click", yazdir);
   kilo.addEventListener("keydown", (e) => { if (e.key === "Enter") yazdir(); });
-  const kok = el("div", "sahne saglik", on("pembe", cizim("saglik"), n.kok, alt), graf, el("div", "tuslar", kilo, yaz));
+  // results of a laboratory: each beside the one before it
+  const liste = el("div", "satirlar tahliller"), neyi = kutu("Tahlil"), kac = kutu("Sonuç", "decimal"), birim = kutu("Birim"), kiloSatir = el("div", "tuslar", kilo, yaz);
+  const tahlil = yazmaSatiri([neyi, kac, birim], "Yaz", (b) => { const v = sayiOku(kac.value), ad = neyi.value.trim(); return !ad ? soyle("Tahlilin adını yaz.", true) : v === null ? soyle("Sonucu 12,5 gibi yaz.", true) : bas(b, "lab", { name: ad, value: v, ...(birim.value.trim() ? { unit: birim.value.trim() } : {}) }); });
+  const yan = el("div", "", yanDugme("Tahliller", (v) => { liste.hidden = tahlil.hidden = !v; graf.hidden = kiloSatir.hidden = v; kok.classList.toggle("tahlilde", v); }));
+  liste.hidden = tahlil.hidden = true; neyi.maxLength = 40; birim.maxLength = 12;
+  const kok = el("div", "sahne saglik", on("pembe", cizim("saglik"), n.kok, alt), graf, liste, kiloSatir, tahlil), ondalik = (v) => String(v).replace(".", ",");
   return {
-    kok,
+    kok, yan,
     ver(d) {
+      liste.replaceChildren(...(d.others.length ? d.others.map((x) => el("div", "satir", el("div", "isyazi", el("span", "isad", x.name), el("span", "soluk", x.before ? `${gunAy(x.before.date)}: ${ondalik(x.before.value)}` : gunAy(x.date))), el("div", "tutar", el("b", "", ondalik(x.value)), el("span", "soluk", x.unit || "")))) : [el("div", "bosyazi", "Henüz tahlil yok")]));
       const o = d.weight, son = o.at(-1);
       if (!bosKapak(kok, n, !son, "Henüz ölçüm yok")) n.yaz(yaz1(son.value), "kg");
       alt.replaceChildren(...[son && gunAy(son.date), ...d.others.slice(0, 2).map((x) => `${x.name} ${String(x.value).replace(".", ",")}${x.unit ? ` ${x.unit}` : ""}`)].filter(Boolean).map((x) => el("div", "tek", x)));

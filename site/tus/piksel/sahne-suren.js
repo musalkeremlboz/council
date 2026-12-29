@@ -61,7 +61,7 @@ export function sahne({ bas }) {
         gemiler.set(t.id, g);
         kok.append(g.kol);
       }
-      g.yazi.replaceChildren(el("div", "ink tek", t.name), el("div", "soz tek kucukyazi", [t.area, t.next].filter(Boolean).join(" · ")));
+      g.yazi.replaceChildren(el("div", "ink tek", t.name), el("div", "soz tek kucukyazi", [t.area, t.next].filter(Boolean).join(" · ")), ...(t.still >= 7 ? [el("div", "duran kucukyazi", `${t.still} gündür duruyor`)] : []));
       g.yazi.title = t.next || "";
     });
     bos.hidden = Boolean(d.tasks.length); kok.classList.toggle("dolu", Boolean(d.tasks.length));

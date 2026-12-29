@@ -36,9 +36,12 @@ export function sahne({ bas }) {
       for (const b of [kut, kapak]) b.setAttribute("aria-label", `${yeni_.name}, bugün: ${bugun ? "yapıldı" : "yapılmadı"}`);
       seri.textContent = soz(yeni_.streak > 1 ? `${yeni_.streak} gün üst üste` : yeni_.total ? `Toplam ${yeni_.total} gün` : "Yeni başlıyor");
       hafta.replaceChildren(...yeni_.week.map((v, j) => {
-        const b = dugme(`g7${v ? " on" : ""}${j === d.weekday ? " bugun" : ""}`, "", `${yeni_.name}, ${GUNLER[j]}: ${v ? "yapıldı" : "yapılmadı"}`);
-        b.title = GUNLER[j]; b.setAttribute("aria-pressed", String(Boolean(v)));
-        if (j > d.weekday) { b.disabled = true; b.dataset.kapali = "1"; } else b.addEventListener("click", () => bas(b, "tick", { habit: yeni_.id, done: !v, ...(j === d.weekday ? {} : { ago: d.weekday - j }) }));
+        const m = Boolean(yeni_.excused?.[j]), b = dugme(`g7${v ? " on" : ""}${m ? " mazeret" : ""}${j === d.weekday ? " bugun" : ""}`, "", `${yeni_.name}, ${GUNLER[j]}: ${v ? "yapıldı" : m ? "mazeret" : "yapılmadı"}`);
+        b.title = `${GUNLER[j]}${m ? ", mazeret" : ""}`; b.setAttribute("aria-pressed", String(Boolean(v)));
+        if (j > d.weekday) { b.disabled = true; b.dataset.kapali = "1"; } else b.addEventListener("click", () => {   // empty, done, excused (twice a month), and round again
+          const gun = { habit: yeni_.id, ...(j === d.weekday ? {} : { ago: d.weekday - j }) };
+          return m || (v && yeni_.excuses > 0) ? bas(b, "excuse", gun) : bas(b, "tick", { ...gun, done: !v });
+        });
         return b;
       }));
     };

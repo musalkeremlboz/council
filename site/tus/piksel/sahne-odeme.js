@@ -8,7 +8,9 @@ export function sahne({ bas }) {
   const kok = el("div", "sahne"), ad = el("div", "ink iri tek"), alt = el("div", "soz tek kucukyazi"), yazi = el("div", "", ad, alt);
   const once = dugme("dar", "‹", "önceki"), sonra = dugme("dar", "›", "sonraki"), tamam = dugme("", "Ödendi"), sayi = sayac();
   yazi.style.textAlign = "center";
-  kok.append(sayi.kutu, yazi, el("div", "dizi", once, tamam, sonra));
+  const herAy = dugme("dar", "Her ay");
+  herAy.addEventListener("click", () => { const p = d.pays[sec]; bas(herAy, "repeat", { pay: p.id, on: !p.repeat }); });
+  kok.append(sayi.kutu, yazi, el("div", "dizi", once, tamam, herAy, sonra));
   let d = null, sec = 0, kay = 0, acil = 0, dogus = 0;
 
   const agir = (p) => ara(0.5, 1, Math.sqrt(p.amount / Math.max(...d.pays.map((x) => x.amount), 1)));
@@ -19,6 +21,7 @@ export function sahne({ bas }) {
     kay = yon * 1; if (!yon) dogus = 0;
     if (p) { ad.textContent = p.name; alt.textContent = [p.days < 0 ? gunYazi(p.days) : p.days < 2 ? gunYazi(p.days) : `${gunYazi(p.days)} sonra`, gunAy(p.date), p.to].filter(Boolean).join(" · "); kok.style.setProperty("--ton", ton(p)); }
     else { ad.textContent = "Hepsi ödendi"; alt.textContent = ""; kok.style.setProperty("--ton", 150); }
+    herAy.hidden = !p; herAy.classList.toggle("secili", Boolean(p?.repeat)); herAy.setAttribute("aria-pressed", String(Boolean(p?.repeat))); if (p) herAy.setAttribute("aria-label", `${p.name}: her ay`);
     kapat(once, sec <= 0); kapat(sonra, sec >= d.pays.length - 1); kapat(tamam, !p);
     k.calis();
   }

@@ -1,5 +1,5 @@
 // Watching: the series with its cover; the season is a row of episodes, filled up to where it was left.
-import { bar, dugme, el, eserli, kapat } from "./sahne-kit.js";
+import { bar, dugme, el, eserli, gunAy, kapat } from "./sahne-kit.js";
 
 export function sahne({ bas }) {
   let d = null, sec = "";
@@ -20,7 +20,7 @@ export function sahne({ bas }) {
     kapat(ileri, !s); eser.tuslar.hidden = !s;
     if (!s) return eser.durum.replaceChildren();
     ileri.textContent = film(s) ? "İzledim" : "+1 bölüm";
-    eser.durum.replaceChildren(...(film(s) ? [el("div", "alt guclu", s.kind)] : [el("div", "alt guclu", `${s.season || 1}. sezon ${s.episode || 0}. bölüm`), el("div", "alt", s.left ? `${s.left} bölüm kaldı` : s.minutes ? `Bölümü ${s.minutes} dk` : "")]), ...[bolumler(s)].filter(Boolean));
+    eser.durum.replaceChildren(...(film(s) ? [el("div", "alt guclu", s.kind)] : [el("div", "alt guclu", `${s.season || 1}. sezon ${s.episode || 0}. bölüm`), el("div", "alt", s.next ? `Yeni bölüm ${gunAy(s.next.date)}` : s.left ? `${s.left} bölüm kaldı` : s.minutes ? `Bölümü ${s.minutes} dk` : "")]), ...[bolumler(s)].filter(Boolean));
   }
   return { kok: eser.kok, ver };
 }

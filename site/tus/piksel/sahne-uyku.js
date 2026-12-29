@@ -21,10 +21,11 @@ export function sahne({ bas }) {
   once.addEventListener("click", () => { const dk = Math.max(0, d[`${hangi()}_ago`] + Math.floor((performance.now() - alindi) / 60000)) + 15; if (dk <= 720) bas(once, hangi(), { minutes_ago: dk }); });
   sil.addEventListener("click", () => bas(sil, "clear", { what: hangi() }));
   const kose = el("div", "kose", once, sil), ana = el("div", "dizi", yat, kalk, kalk2), kalite = el("div", "dizi"), etken = el("div", "dizi sar");
-  kok.append(sayi.kutu, kose, kalite, etken, ana);
+  const neden = el("div", "soz tek kucukyazi");
+  kok.append(sayi.kutu, kose, neden, kalite, etken, ana);
 
   const k = piksel(kok, {
-    yer: ustu(kok, kalite, etken, ana), fps: 12,
+    yer: ustu(kok, neden, kalite, etken, ana), fps: 12,
     hareketli: () => Math.abs(gun - (evre === "sabah" ? 1 : 0)) > 0.02 || Math.abs(uyudu - (evre === "aksam" ? 0 : 1)) > 0.02,
     dur() { gun = evre === "sabah" ? 1 : 0; uyudu = evre === "aksam" ? 0 : 1; },
     adim(dt) {
@@ -84,6 +85,8 @@ export function sahne({ bas }) {
     yat.hidden = d.bed || d.wake || d.next === "wake"; kalk.hidden = Boolean(d.wake) || !yat.hidden; kalk2.hidden = yat.hidden;
     ana.hidden = Boolean(d.wake); kose.hidden = !d.bed && !d.wake;
     kalite.hidden = etken.hidden = !d.wake;
+    const why = !d.bed && !d.wake ? d.why?.[0] : null;
+    neden.hidden = !why; neden.textContent = why ? `${why.name}: −${-why.minutes} dk` : "";
     if (d.wake) {
       kalite.replaceChildren(...d.options.quality.map((q, i) => { const b = dugme("cip", q); b.style.setProperty("--ton", HAVA[i]); b.classList.add("tonlu"); b.classList.toggle("secili", d.quality === q); b.setAttribute("aria-pressed", String(d.quality === q));
         b.addEventListener("click", () => k.vur(() => bas(b, "quality", { value: q }), { bekle: 260, oldu: () => { if (i === 3) { simsek = 1; k.sars(6); } if (i === 0) k.patlat(k.W / 2, k.H * 0.35, { kac: 46, guc: 0.6, r: PAL.altin }); } })); return b; }));

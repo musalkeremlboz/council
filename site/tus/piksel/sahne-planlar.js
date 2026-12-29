@@ -7,7 +7,24 @@ import { PAL, bay, bulutSeridi, gezgin, gokyuzu, piksel, ustu } from "./piksel.j
 export function sahne() {
   const kok = el("div", "sahne"), ad = el("div", "ink iri tek"), alt = el("div", "soz tek kucukyazi"), yazi = el("div", "", ad, alt), secim = el("div", "dizi");
   yazi.style.textAlign = "center";
-  kok.append(yazi, secim);
+  // a stop that has words opens with them, over the road
+  const duraklar = el("div", "dizi duraklar"), durakyazi = el("div", "plist durakyazi");
+  let okunan = -1;
+  durakyazi.hidden = true;
+  function durak() {
+    const p = d.plans[sec], var_ = Boolean(p?.texts?.some(Boolean));
+    duraklar.hidden = !var_; durakyazi.hidden = !var_ || okunan < 0; kok.classList.toggle("okuyor", !durakyazi.hidden);
+    const kay = duraklar.scrollLeft;
+    duraklar.replaceChildren(...(var_ ? p.stops.map((s, i) => {
+      if (!p.texts[i]) return el("span", "soz", s);
+      const b = dugme("cip", s); b.classList.toggle("secili", i === okunan); b.setAttribute("aria-expanded", String(i === okunan));
+      b.addEventListener("click", () => { okunan = okunan === i ? -1 : i; durak(); k.yenile(); });
+      return b;
+    }) : []));
+    duraklar.scrollLeft = kay;
+    if (!durakyazi.hidden) { durakyazi.replaceChildren(el("div", "ink", p.stops[okunan]), ...p.texts[okunan].split("\n").map((x) => el("p", "", x))); durakyazi.scrollTop = 0; }
+  }
+  kok.append(durakyazi, yazi, duraklar, secim);
   let d = null, sec = 0, yol = 60, hiz = 1, T = 0, sicra = 0;
   const TON = [24, 204, 14, 212, 330], tabela = el("div", "levha tabela"), bos = el("div", "eserbos", el("div", "", "Yazılı plan yok"));
   tabela.setAttribute("aria-hidden", "true"); tabela.hidden = true;
@@ -15,16 +32,17 @@ export function sahne() {
   function secil(i) {
     const p = d.plans[i];
     if (!p) return;
-    if (i !== sec) { sicra = 1; hiz = 9; }
+    if (i !== sec) { sicra = 1; hiz = 9; okunan = -1; }
     sec = i; T = tohum(p.name);
     kok.style.setProperty("--ton", TON[i % TON.length]);
     ad.textContent = p.name;
     [...secim.children].forEach((b, j) => { b.classList.toggle("secili", j === i); b.setAttribute("aria-pressed", String(j === i)); });
+    durak();
     k.calis();
   }
   const DURAK = 104;   // pixels from one signpost to the next
   const k = piksel(kok, {
-    yer: ustu(kok, yazi, secim), fps: 15,
+    yer: ustu(kok, yazi, duraklar, secim), fps: 15,
     hareketli: () => sicra > 0.05,
     dur() { yol = 60; hiz = 1; sicra = 0; },
     tikla() { if (d?.plans.length) secil((sec + 1) % d.plans.length); },
@@ -46,7 +64,7 @@ export function sahne() {
         const u = Math.abs(x - W * 0.55); if (x > 26 && x < W - 26 && (!yakin || u < yakin.u)) yakin = { u, x, y, ad: D[((i % D.length) + D.length) % D.length] };
       }
       gezgin(p, gx, Math.round(gy) + 1, yol * 0.32, 1, isik, t);
-      tabela.hidden = !yakin;
+      tabela.hidden = !yakin || !durakyazi.hidden;
       if (yakin) { if (tabela.textContent !== yakin.ad) tabela.textContent = yakin.ad; const w = tabela.offsetWidth; tabela.style.transform = `translate(${Math.round(sinirla(yakin.x * 2 - w / 2, 2, W * 2 - w - 2) / 2) * 2}px, ${Math.max(2, Math.round((yakin.y - 28) * 2 - tabela.offsetHeight))}px)`; }
     },
   });

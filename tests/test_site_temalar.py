@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from test_site_sahneler import BOS, DOLU, ac, hatasiz  # noqa: F401  (a fixture and the made-up states)
+from test_site_sahneler import BAS, GONDER, YAZ, BOS, DOLU, ac, hatasiz  # noqa: F401  (a fixture and the made-up states)
 from test_site_tarayici import adres, chrome, cikti, tarayici  # noqa: F401  (fixtures)
 
 KOK = Path(__file__).resolve().parent.parent
@@ -114,7 +114,7 @@ def test_one_press_changes_every_frame_of_the_page(tarayici, adres):  # noqa: F8
         t.js("""(() => { localStorage.clear(); document.body.replaceChildren(...['tus/?w=tema#k=a', 'tus/?w=suren#k=a', 'widget/?w=saat', 'widget/?w=yil', 'tus/?w=suren&tema=sade#k=a'].map((y) => { const f = document.createElement('iframe'); f.src = `/hafiza/${y}`; f.style.cssText = 'width: 900px; height: 160px'; return f; })); })()""")
         hepsi = "[...document.querySelectorAll('iframe')].map((f) => f.contentDocument?.documentElement).map((d) => (d?.classList.contains('hazir') ? d.dataset.tema : ''))"
         t.bekle(f"JSON.stringify({hepsi}) === '[\"notion\",\"notion\",\"notion\",\"notion\",\"sade\"]'", 8)
-        t.bekle("document.querySelector('iframe').contentDocument.querySelectorAll('.temalar button').length === %d" % len(TEMALAR), 5)
+        t.bekle("document.querySelector('iframe').contentDocument.querySelectorAll('.temalar button').length === %d" % (len(TEMALAR) + 1), 5)   # and one for the night
         t.js("[...document.querySelector('iframe').contentDocument.querySelectorAll('.temalar button')].find((b) => b.textContent === 'Cult of the Lamb').click()")
         t.bekle(f"JSON.stringify({hepsi}) === '[\"kuzu\",\"kuzu\",\"kuzu\",\"kuzu\",\"sade\"]'", 8)
         t.bekle("document.querySelector('iframe').contentDocument.querySelector('.temalar button[aria-pressed=true]')?.textContent === 'Cult of the Lamb'", 5)
@@ -145,3 +145,35 @@ def test_what_is_being_typed_is_not_lost_to_a_new_look(ac):  # noqa: F811
     t.js("document.querySelector('main input').value = ''")
     t.bekle("document.documentElement.dataset.tema === 'sade' && !globalThis.__ayni", 6)
     t.js("localStorage.clear()")
+
+
+OZ = {   # where a look with scenes of its own has the thing to press somewhere else
+    ("sade", "tarihler"): 'bul(".secilitarih, [aria-expanded]").click(); await bekle(50); [...document.querySelectorAll(".adimlar button.ku")][1].click()',
+    ("sade", "aliskanlik"): 'bul("[aria-label$=yapıldı]").click()',
+    ("piksel", "bekleyen"): 'bul("button.is").click(); await bekle(50); bul("button", "Yarın").click()',
+    ("piksel", "tarihler"): 'bul(".adimac").click(); await bekle(50); bul("button[aria-label=Yol]").click()',
+    ("piksel", "odeme"): 'bul("button[aria-label=sonraki]").click(); await bekle(50); bul("button", "Her ay").click()',
+    ("piksel", "takvim"): 'bul("main .bugun").click(); await bekle(50); bul("button", "İzinliyim").click()',
+    ("piksel", "butce"): 'bul("header button", "Harcamalar").click(); await bekle(50); bul(".harcama").click(); await bekle(50); yaz(bul("main input"), "1.250,50"); bul("button", "Kaydet").click()',
+    ("piksel", "aliskanlik"): 'bul("[aria-label$=yapıldı]").click()',
+    ("ascii", "oyun"): 'bul("header button", "Hafta").click(); await bekle(50); bul("button", "12 sa").click()',
+    ("ascii", "bekleyen"): 'bul("button.is").click(); await bekle(50); bul("button", "Yarın").click()',
+    ("ascii", "tarihler"): 'bul("main [aria-pressed=true]").click(); await bekle(50); [...document.querySelectorAll("button.adim")][1].click()',
+    ("ascii", "odeme"): 'bul("button[aria-label=sonraki]").click(); await bekle(50); bul(".odemead").click(); await bekle(50); bul("button", "Her ay").click()',
+    ("ascii", "takvim"): 'bul("main .bugun").click(); await bekle(50); bul("button", "İzinliyim").click()',
+    ("ascii", "butce"): 'bul("header button", "Harcamalar").click(); await bekle(50); bul(".harcama").click(); await bekle(50); yaz(bul("main input"), "1.250,50"); bul("button", "Kaydet").click()',
+    ("ascii", "aliskanlik"): 'bul("[aria-label$=yapıldı]").click()',
+}
+
+
+@chrome
+@pytest.mark.parametrize("w", BAS)
+@pytest.mark.parametrize("tema", [t for t in TEMALAR if (TUS / t / "kabuk.js").exists()])
+def test_each_press_in_the_looks_with_scenes_of_their_own(ac, tema, w):  # noqa: F811
+    basis = OZ.get((tema, w), BAS[w][0])
+    t = ac(f"{w}&tema={tema}", None, en=GENIS.get(w, 417), sahte=GONDER % json.dumps(DOLU[w]), kok="main > :not(.iskelet)")
+    t.bekle("getComputedStyle(document.body).opacity === '1'", 5)
+    t.js("(async () => { %s await bekle(80); %s; })()" % (YAZ, basis))
+    t.bekle("__giden.length > 0", 5)
+    assert t.js("__giden[0]") == BAS[w][1]
+    assert hatasiz(t) == []

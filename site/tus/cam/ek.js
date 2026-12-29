@@ -17,7 +17,7 @@ const PAL = {
   gul: [["#ffe3ec", "#ffb3cd", "#ff7fa9", "#e36bc6", "#ffcf9e"], ["#2a0a1f", "#6a1546", "#c92d73", "#ff6f91", "#4b1a5e"]],
   leylak: [["#ede4ff", "#c8b2ff", "#a07cf7", "#7c6cf0", "#ffb8dd"], ["#160b33", "#3a1f7a", "#6a3fd0", "#b06bf0", "#23124f"]],
 };
-const YER = { water: "deniz", sleep: "gece", game: "leylak", book: "gunes", habit: "gun", wait: "gunes", doing: "deniz", dates: "leylak", month: "gun", people: "gul", budget: "cayir", pay: "gunes", market: "cayir", train: "gul", plans: "deniz", health: "gul", memory: "leylak", watch: "gece", podcast: "cayir",
+const YER = { water: "deniz", sleep: "gece", game: "leylak", book: "gunes", habit: "gun", wait: "gunes", doing: "deniz", dates: "leylak", month: "gun", people: "gul", budget: "cayir", pay: "gunes", market: "cayir", train: "gul", plans: "deniz", health: "gul", memory: "leylak", watch: "gece", podcast: "cayir", exam: "deniz", today: "gun", timer: "leylak", morning: "gunes", diary: "gece", week: "gunes", debt: "cayir",
   gezegen: "gece", saat: "gun", ay: "gece", yil: "cayir", "geri-sayim": "leylak", telefon: "deniz" };
 
 function duvar(w, h, k, P, koyu, tohum) {   // glossy ribbons folded over each other
@@ -60,7 +60,7 @@ function levha(c, B, V, x, y, w, h, r, k) {
 }
 
 /** What lies on the wallpaper as glass; what scrolls inside a slab is not glass of its own. */
-const CAM = ".dg, .sec, .alkart, .butsat, .kapsul, .camlevha, .satirlar, .liste, .duraklar, .hareketler, .projeler, .cizgigraf, main input, main select, .hafta, .bos, .kare .camtas, .siradaki";
+const CAM = ".dg, .sec, .alkart, .butsat, .kapsul, .camlevha, .satirlar, .liste, .duraklar, .hareketler, .projeler, .cizgigraf, main input, main select, .hafta, .bos, .kare .camtas, .siradaki, .cevaplar, .ders.on, .eskiler";
 const KAYAN = ".yeni, .satirlar, .liste, .duraklar, .hareketler, .alkart, .gecmis, .siradaki";
 export function kur() {
   const t = tuval(1, 1), c = t.getContext("2d", { willReadFrequently: false }), koyu = matchMedia("(prefers-color-scheme: dark)"), ana = document.querySelector("main");
@@ -85,7 +85,8 @@ export function kur() {
 // ---------------------------------------------------------------- the icons
 
 const HAT = { spor: "M6.500 8v8M4 10v4M17.500 8v8M20 10v4M6.500 12h11", meditasyon: "M12 5.500a2 2 0 1 0 0-.01M12 9c-2.600 0-3.600 1.600-4 4l-3 2.600M12 9c2.600 0 3.600 1.600 4 4l3 2.600M5.500 19c3 .2 4.600-1 6.500-3 1.900 2 3.500 3.200 6.500 3", planlama: "M5 7h2M5 12h2M5 17h2M10 7h9M10 12h9M10 17h6", gitar: "M9 18V6l10-2v11M9 18a2.600 2.600 0 1 1-.5-1.600M19 15a2.600 2.600 0 1 1-.5-1.600", kitap: "M12 7c-2-1.600-4.600-2-7-1.800v11.600c2.400-.2 5 .2 7 1.800 2-1.600 4.600-2 7-1.800V5.200c-2.400-.2-5 .2-7 1.800Zm0 0v11.600", is: "M5 12.500l4.500 4.500L19 7" };
-const DOLU = { antrenman: "halter", market: "sepet", butce: "pasta", odeme: "kart", takvim: "takvim", tarihler: "bayrak", kisiler: "pastaDogum", saglik: "kalp", planlar: "harita", suren: "oynat", hafiza: "beyin", bekleyen: "saat", oyun: "oyun", "bos-oyun": "oyun", izle: "film", podcast: "kulaklik", kitap: "kitapAcik", "bos-raf": "kitapAcik", uyku: "ay", uyanik: "ay", gecmis: "hedef", gezegen: "yildiz", saat: "saat", telefon: "saat", ay: "ay", yil: "takvim", "geri-sayim": "bayrak" };
+const DOLU = { antrenman: "halter", market: "sepet", butce: "pasta", odeme: "kart", takvim: "takvim", tarihler: "bayrak", kisiler: "pastaDogum", saglik: "kalp", planlar: "harita", suren: "oynat", hafiza: "beyin", bekleyen: "saat", oyun: "oyun", "bos-oyun": "oyun", izle: "film", podcast: "kulaklik", kitap: "kitapAcik", "bos-raf": "kitapAcik", uyku: "ay", uyanik: "ay", gecmis: "hedef", gezegen: "yildiz", saat: "saat", telefon: "saat", ay: "ay", yil: "takvim", "geri-sayim": "bayrak",
+  sinav: "kep", "sinav-dogru": "tik", "sinav-yanlis": "carpi", "sinav-bitti": "kep", bugun: "yapilacak", "bugun-bos": "tik", sayac: "kumsaati", sabah: "gunes", gunluk: "defterim", karne: "cubuk", borc: "zincir" };
 const halka = (ad, sinif) => el("span", `fig halkali ${sinif}`, svg("svg", { viewBox: "0 0 100 100", "aria-hidden": "true" }, svg("circle", { cx: 50, cy: 50, r: 42 }), svg("circle", { class: "dolu", pathLength: 1, cx: 50, cy: 50, r: 42 }), svg("g", { transform: "translate(27.500 27.500) scale(1.875)" }, svg("path", { d: HAT[ad] || HAT.is }))));
 function tas(ad, sinif) {
   const c = svg("path", { d: "M4.500 10.500 8.200 14.200 15.700 6" });

@@ -1,6 +1,6 @@
 // Health: a heart that beats in a golden shrine, a small fire on it. What is measured is written beside it as a line; the
 // numbers get no goal, praise or blame.
-import { dugme, el, gunAy, gurultu, kutu, yakla } from "./sahne-kit.js";
+import { dugme, el, gunAy, gurultu, kutu, sayiOku, yakla, yanDugme, yazmaSatiri } from "./sahne-kit.js";
 import { PAL, alev, kemer, mum, oda, piksel, sayac, ustu } from "./piksel.js";
 
 
@@ -12,7 +12,14 @@ export function sahne({ bas, soyle }) {
   kok.style.setProperty("--ton", 350);
   alt.style.textAlign = "center";
   const olcu = sayac(); olcu.kutu.classList.add("sagda");
-  kok.append(olcu.kutu, alt, giris);
+  // results of a laboratory: each beside the one before it
+  const liste = el("div", "plist tahliller"), neyi = kutu("Tahlil"), kac = kutu("Sonuç", "decimal"), birim = kutu("Birim"), ondalik = (v) => String(v).replace(".", ",");
+  const tahlil = yazmaSatiri([neyi, kac, birim], "Yaz", (b) => { const v = sayiOku(kac.value), ne = neyi.value.trim(); return !ne ? soyle("Tahlilin adını yaz.", true) : v === null ? soyle("Sonucu 12,5 gibi yaz.", true) : bas(b, "lab", { name: ne, value: v, ...(birim.value.trim() ? { unit: birim.value.trim() } : {}) }); });
+  let tahlilde = false;
+  const yan = yanDugme("Tahliller", (v) => { tahlilde = v; goster_(); });
+  function goster_() { liste.hidden = tahlil.hidden = !tahlilde; giris.hidden = olcu.kutu.hidden = tahlilde; alt.hidden = tahlilde || !alt.textContent; kok.classList.toggle("tahlilde", tahlilde); }
+  liste.hidden = tahlil.hidden = true; neyi.maxLength = 40; birim.maxLength = 12; tahlil.classList.add("tahlilyaz");
+  kok.append(olcu.kutu, alt, liste, giris, tahlil);
   let d = null, nabiz = 0, sayi = 0, heyecan = 0;
   const kaydet = async () => {
     const n = Number(kilo.value.trim().replace(",", "."));
@@ -54,7 +61,8 @@ export function sahne({ bas, soyle }) {
   });
   const ver = k.durum((yeni) => {
     d = yeni;
-    alt.textContent = d.others.map((o) => `${o.name} ${String(o.value).replace(".", ",")}${o.unit ? ` ${o.unit}` : ""}`).join(" · ") || ""; alt.hidden = !alt.textContent;
+    alt.textContent = d.others.map((o) => `${o.name} ${String(o.value).replace(".", ",")}${o.unit ? ` ${o.unit}` : ""}`).join(" · ") || ""; goster_();
+    liste.replaceChildren(...(d.others.length ? d.others.map((x) => el("div", "tahlil", el("div", "pyazi", el("div", "", x.name), el("div", "soz kucukyazi", x.before ? `${gunAy(x.before.date)}: ${ondalik(x.before.value)}` : x.date ? gunAy(x.date) : "")), el("div", "karnesayi", el("b", "", ondalik(x.value)), el("span", "soz kucukyazi", x.unit || "")))) : [el("div", "soz", "Henüz tahlil yok")]));
   });
-  return { kok, ver };
+  return { kok, yan, ver };
 }

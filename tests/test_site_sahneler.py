@@ -60,6 +60,47 @@ BOS = {
     "planlar": {"plans": []}, "saglik": {"today": g(0), "weight": [], "others": [], "undo": False},
     "hafiza": {"total": 0, "skills": 0, "rules": 0, "projects": [], "notes": []}, "izle": {"shows": [], "undo": False}, "podcast": {"now": [], "queue": [], "undo": False},
 }
+# The panels that came later, and what the first ones learned: the same shapes the server's own tests hold (test_panels_more.py).
+DERS = [{"id": "a", "name": "Bitkiler", "short": "Bitki", "ready": 0.4}, {"id": "b", "name": "Kuşlar", "short": "Kuş", "ready": 0.1}]
+SORU = {"id": "s1", "topic": "Ağaçlar", "text": "Hangisi kışın yaprağını döker?", "options": ["Ladin", "Çam", "Meşe", "Ardıç", "Sedir"]}
+BELIRTI = [{"name": "Halsizlik", "stop": False, "on": True}, {"name": "Göğüs ağrısı", "stop": True, "on": False}]
+DOLU |= {
+    "sinav": {"days": 17, "date": g(17), "lesson": "a", "goal": 20, "done": 6, "right": 5, "again": 3, "weak": [{"topic": "Ağaçlar", "wrong": 3}], "question": SORU, "answered": None, "lessons": DERS, "undo": False},
+    "bugun": {"items": [{"id": "e", "kind": "exam", "name": "Bitkiler", "note": "6 / 20 soru", "done": False}, {"id": "i", "kind": "task", "name": "Rafı as", "note": "", "done": False}, {"id": "o", "kind": "pay", "name": "İnternet", "note": "300 TL", "done": True}], "undo": True},
+    "sayac": {"habits": [{"id": "h1", "name": "Meditasyon", "breath": True, "done": False}, {"id": "h2", "name": "Gitar", "breath": False, "done": True}], "minutes": [5, 10, 25], "today": 15, "running": None, "undo": False},
+    "sabah": {"date": g(0), "level": 1, "levels": ["Çok iyi", "İyi", "Orta", "Kötü", "Çok kötü"], "signs": BELIRTI, "week": [{"date": g(i - 6), "level": i % 4 if i < 5 else None} for i in range(7)], "undo": False},
+    "gunluk": {"today": "", "old": [{"date": g(-1), "text": "Kıyıda bir şarkı duydum."}, {"date": g(-365), "label": "Geçen yıl bugün", "text": "Kar yağdı."}], "undo": False},
+    "karne": {"from": g(-6), "to": g(0), "rows": [{"name": "Su", "now": 1630, "before": 1210, "text": "1.630 ml", "old": "1.210 ml"}, {"name": "Spor", "now": 4, "before": 2, "text": "4 gün", "old": "2 gün"}]},
+    "borc": {"total": 9000, "gone": 1500, "debts": [{"id": "b1", "name": "Bisiklet", "left": 9000, "first": 18000, "next": 1500, "days": 12}, {"id": "b2", "name": "Ada", "left": 500, "first": 900, "next": None, "days": None}, {"id": "b3", "name": "Kurs", "left": 0, "first": 900, "next": None, "days": None}]},
+}
+BOS |= {
+    "sinav": {**DOLU["sinav"], "done": 0, "right": 0, "again": 0, "weak": [], "question": None},
+    "bugun": {"items": [], "undo": False}, "sayac": {"habits": [], "minutes": [5, 10, 25], "today": 0, "running": None, "undo": False},
+    "sabah": {**DOLU["sabah"], "level": None, "signs": [], "week": [{"date": g(i - 6), "level": None} for i in range(7)]}, "gunluk": {"today": "", "old": [], "undo": False},
+    "karne": {"from": g(-6), "to": g(0), "rows": []}, "borc": {"total": 0, "gone": 0, "debts": []},
+}
+DOLU["su"]["amounts"], DOLU["uyku"]["why"] = [250, 330, 450], [{"name": "Ekran", "minutes": -40}]
+DOLU["oyun"] |= {"week": 5.5, "limit": 8}
+DOLU["kitap"]["books"][0]["end"] = g(9)
+for h in ALIS:
+    h |= {"excused": [False] * 7, "excuses": 2}
+for w in ("bekleyen", "suren"):
+    DOLU[w]["edit"] = [{"id": x["id"], "name": x["name"], "next": x["next"]} for x in DOLU[w]["tasks"]]
+DOLU["suren"]["tasks"][0]["still"] = 9
+for x in DOLU["tarihler"]["dates"]:
+    x["steps"] = [{"text": "Bilet", "done": True}, {"text": "Yol", "done": False}]
+for x in DOLU["odeme"]["pays"]:
+    x["repeat"] = x["id"] == "y1"
+DOLU["takvim"] |= {"off": [g(2)], "undo": False}
+DOLU["butce"]["recent"] = [{"id": "s1", "name": "Pazar", "amount": 420, "category": "Hobi", "date": g(0)}, {"id": "s2", "name": "Dolmuş", "amount": 45, "category": "Hobi", "date": g(-1)}]
+DOLU["market"]["often"] = ["Muz", "Kahve"]
+DOLU["planlar"]["plans"][0]["texts"] = ["Bir metre yeter.", "", "Mart sonunda."]
+DOLU["saglik"]["others"][0]["before"] = {"value": 64, "date": g(-60)}
+DOLU["izle"]["shows"][0]["next"] = {"date": g(4), "season": 1, "episode": 5}
+YENILER = ("sinav", "bugun", "sayac", "sabah", "gunluk", "karne", "borc")
+BOY = {"sinav": 640, "sabah": 400, "karne": 380, "borc": 380}   # the others stand in 320
+
+
 @pytest.fixture
 def ac(tarayici, adres):  # noqa: F811
     """Opens a panel whose server always answers with the given state; `sahte` can say more about its answers."""
@@ -71,7 +112,7 @@ def ac(tarayici, adres):  # noqa: F811
         betik = sahte or f"globalThis.fetch = async () => new Response(JSON.stringify({{ state: {json.dumps(durum)} }}), {{ status: 200 }})"
         betikler.append(tarayici.komut("Page.addScriptToEvaluateOnNewDocument", source=betik)["identifier"])
         tarayici.hatalar.clear()
-        tarayici.olcu(en, 320, azalt=azalt)
+        tarayici.olcu(en, BOY.get(w.split("&")[0], 340 if w.split("&")[0] in YENILER else 320), azalt=azalt)
         tarayici.ac(f"{adres}hafiza/tus/?w={w}&n={time.monotonic()}#k=deneme")
         tarayici.bekle(f"!!document.querySelector({json.dumps(kok)})?.offsetHeight")
         return tarayici
@@ -86,9 +127,10 @@ def hatasiz(t):
 
 SOZ = {   # a word each full panel must show, and what an empty one says
     "aliskanlik": ("Gitar", "Henüz alışkanlık yok"), "su": ("900", "0"), "uyku": ("23:40", "Yatıyorum"), "oyun": ("Fener Yolu", "Oynadığın oyun yok"), "kitap": ("Cam Bahçe", "Okuduğun kitap yok"),
-    "bekleyen": ("Tatil gününü seç", "Seni bekleyen iş yok"), "suren": ("Fotoğraf arşivi", "Süren iş yok"), "tarihler": ("Konser", "Yaklaşan tarih yok"), "takvim": ("Mart 2026", "Mart 2026"),
+    "bekleyen": ("Tatil gününü seç", "Seni bekleyen iş yok"), "suren": ("Fotoğraf arşivi", "Süren iş yok"), "tarihler": ("Konser", "Yaklaşan tarih yok"), "takvim": ("Mart", "Mart"),
     "kisiler": ("Bora", "Yazılı doğum günü yok"), "butce": ("6.000", "0"), "odeme": ("1.500", "Bekleyen ödeme yok"), "market": ("süt", "Alınacak bir şey yok"), "antrenman": ("Yürüyüş", "Boş gün"),
-    "planlar": ("Toprak", "Yazılı plan yok"), "saglik": ("70,4", "Henüz ölçüm yok"), "hafiza": ("Toprak karışımı", "beceri"), "izle": ("Kuzey Feneri", "İzlediğin bir şey yok"), "podcast": ("Eski Saatler", "Kulaklıkta bir şey yok")}
+    "planlar": ("Toprak", "Yazılı plan yok"), "saglik": ("70,4", "Henüz ölçüm yok"), "hafiza": ("Toprak karışımı", "beceri"), "sinav": ("Hangisi kışın", "17"), "bugun": ("Rafı as", ""), "sayac": ("Meditasyon", ""), "sabah": ("Halsizlik", "İyi"), "gunluk": ("Kıyıda bir şarkı", ""), "karne": ("1.630 ml", ""), "borc": ("Bisiklet", "0"),
+    "izle": ("Kuzey Feneri", "İzlediğin bir şey yok"), "podcast": ("Eski Saatler", "Kulaklıkta bir şey yok")}
 TASAN = """[...document.querySelectorAll("header, main, main > *, #yan button, .tuslar > *, .dg, .yuzey, .alkart, .et")].filter((e) => e.offsetHeight).filter((e) => { const r = e.getBoundingClientRect();
   return r.left < -0.6 || r.right > innerWidth + 0.6 || r.top < -0.6; }).map((e) => e.className || e.localName)"""
 RESIMLER = "[...document.querySelectorAll('main img')].filter((i) => i.getAttribute('src'))"
@@ -325,7 +367,8 @@ def test_what_a_press_did_is_told_off_the_buttons(ac, w, en):
 
 @chrome
 def test_a_day_of_a_habit_is_ticked_where_it_stands(ac):
-    """Today by the drawing or its box, a past day by its square; a day that has not come stays shut, also after a press."""
+    """Today by the drawing or its box, a past day by its square (done, then excused, then empty); a day that has not come stays
+    shut, also after a press."""
     t = ac("aliskanlik", None, en=897, sahte=f"""globalThis.yazilan = []; globalThis.fetch = async (u, o) => {{ if (o?.method === "POST") {{ const {{ id, ...b }} = JSON.parse(o.body); yazilan.push(b); }}
       return new Response(JSON.stringify({{ state: {json.dumps(DOLU["aliskanlik"])} }}), {{ status: 200 }}); }}""")
     gun = "[...document.querySelectorAll('.hafta7')].map((s) => [...s.children])"
@@ -336,7 +379,7 @@ def test_a_day_of_a_habit_is_ticked_where_it_stands(ac):
     for n, dugme in enumerate((f"{gun}[0][1]", f"{gun}[2][0]", "document.querySelectorAll('.kapak')[0]", "document.querySelectorAll('.alad .ku')[1]"), 1):
         t.js(f"{dugme}.click()")
         t.bekle(f"yazilan.length === {n} && JSON.stringify({hal}) === {json.dumps(json.dumps(bekle, separators=(',', ':')))}", 6)
-    assert t.js("yazilan") == [{"action": "tick", "habit": "h0", "done": False, "ago": 1}, {"action": "tick", "habit": "h2", "done": False, "ago": 2}, {"action": "tick", "habit": "h0", "done": True}, {"action": "tick", "habit": "h1", "done": False}]
+    assert t.js("yazilan") == [{"action": "excuse", "habit": "h0", "ago": 1}, {"action": "excuse", "habit": "h2", "ago": 2}, {"action": "tick", "habit": "h0", "done": True}, {"action": "tick", "habit": "h1", "done": False}]
     assert hatasiz(t) == []
 
 
@@ -525,3 +568,39 @@ def test_the_past_of_four_habits_fits_the_frame_of_the_owners_page(ac, adres):  
     time.sleep(0.3)
     kutular = t.js("[...document.querySelectorAll('.gecmis .gecm')].map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), r.bottom <= innerHeight, r.right <= innerWidth]; })")
     assert len({k[0] for k in kutular}) == 1 and all(k[1] and k[2] for k in kutular), kutular
+
+
+GONDER = """globalThis.__giden = []; const durum = %s; globalThis.fetch = async (u, o) => { if (o?.method === "POST" && !String(u).endsWith("/theme")) { const { id, ...a } = JSON.parse(o.body); __giden.push(a); }
+  return new Response(JSON.stringify({ state: durum }), { status: 200 }); }"""
+YAZ = """const yaz = (e, v) => { e.value = v; e.dispatchEvent(new Event("input", { bubbles: true })); }, sade = (y) => y.toLocaleLowerCase("tr").replace(/^[\\[\\s]+/, ""), bul = (s, m) => [...document.querySelectorAll(s)].find((e) => e.offsetHeight && (!m || sade(e.textContent).startsWith(sade(m)))), bekle = (ms) => new Promise((r) => setTimeout(r, ms));"""
+BAS = {   # what is pressed, and what COUNCIL is sent for it: the same words panels.py and panels_more.py take
+    "sinav": ('bul("button.cevap", "").click()', {"action": "answer", "question": "s1", "choice": 0}),
+    "bugun": ('bul("button", "Yarın").click()', {"action": "later", "item": "i"}),
+    "sayac": ('bul("button", "Başla").click()', {"action": "start", "habit": "h1", "minutes": 10}),
+    "sabah": ('bul("button", "Göğüs").click()', {"action": "sign", "value": "Göğüs ağrısı"}),
+    "gunluk": ('yaz(bul("textarea, main input"), "Bugün güneş vardı."); bul("button", "Kaydet").click()', {"action": "write", "text": "Bugün güneş vardı."}),
+    "su": ('bul("button", "250").click()', {"action": "add", "kind": "water", "ml": 250}),
+    "oyun": ('bul(".haftasi").click(); await bekle(50); bul("button", "12 sa").click()', {"action": "limit", "hours": 12}),
+    "kitap": ('bul("header button", "Cümle").click(); await bekle(50); yaz(bul("main input"), "Deniz sakindi."); bul("button", "Yaz").click()', {"action": "quote", "book": "b", "text": "Deniz sakindi."}),
+    "bekleyen": ('bul(".isyazi").click(); await bekle(50); bul("button", "Yarın").click()', {"action": "later", "task": "t0", "to": "tomorrow"}),
+    "tarihler": ('bul("button.satir").click(); await bekle(50); [...document.querySelectorAll(".adimlar button.ku")][1].click()', {"action": "step", "item": "d1", "step": 1}),
+    "odeme": ('[...document.querySelectorAll(".acilir")][1].click(); await bekle(50); bul("button", "Her ay").click()', {"action": "repeat", "pay": "y2", "on": True}),
+    "takvim": ('bul(".gun.bugun").click(); await bekle(50); bul("button", "İzinliyim").click()', {"action": "off", "date": g(0), "on": True}),
+    "butce": ('bul("header button", "Harcamalar").click(); await bekle(50); bul(".acilir").click(); await bekle(50); yaz(bul("main input"), "1.250,50"); bul("button", "Kaydet").click()', {"action": "fix", "item": "s1", "amount": 1250.5}),
+    "market": ('bul("header button", "Fiş").click(); await bekle(50); yaz(bul("main input"), "385"); bul("button", "Bütçeden").click()', {"action": "receipt", "amount": 385}),
+    "saglik": ('bul("header button", "Tahliller").click(); await bekle(50); const k = [...document.querySelectorAll("main input")].filter((e) => e.offsetHeight); yaz(k[0], "Demir"); yaz(k[1], "81,5"); bul("button", "Yaz").click()', {"action": "lab", "name": "Demir", "value": 81.5}),
+    "podcast": ('bul("header button", "Ekle").click(); await bekle(50); yaz(bul("main input"), "Kum"); bul("main button", "Ekle").click()', {"action": "add", "name": "Kum"}),
+    "hafiza": ('yaz(bul("main input"), "toprak"); bul("main input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))', {"action": "search", "query": "toprak"}),
+    "aliskanlik": ('bul(".g7.on").click()', {"action": "excuse", "habit": "h0", "ago": 2}),
+}
+
+
+@chrome
+@pytest.mark.parametrize("w", BAS)
+def test_each_press_says_what_the_server_understands(ac, w):
+    basis, giden = BAS[w]
+    t = ac(w, None, en=880 if w in ("bekleyen", "takvim", "aliskanlik", "hafiza", "sinav") else 417, sahte=GONDER % json.dumps(DOLU[w]))
+    t.js("(async () => { %s %s; })()" % (YAZ, basis))
+    t.bekle("__giden.length > 0", 5)
+    assert t.js("__giden[0]") == giden
+    assert hatasiz(t) == []

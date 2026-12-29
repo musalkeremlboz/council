@@ -1,6 +1,6 @@
 // Watching: a projector in a dark room. The screen says where the series was left; the next episode comes with its leader.
 // With nothing to watch only the screen is there, dark.
-import { TAU, ara, dugme, el, eserli, kapat, karma, tuval, yakla, zemin } from "./sahne-kit.js";
+import { TAU, ara, dugme, el, eserli, gunAy, kapat, karma, tuval, yakla, zemin } from "./sahne-kit.js";
 
 export function sahne({ bas }) {
   const kok = el("div", "sahne"), alt = el("div", "soz tek kucukyazi"), eser = eserli(kok, 200, alt), secim = el("div", "dizi"), ileri = dugme("", "+1 bölüm"), geri = dugme("cip dar", "geri al");
@@ -53,7 +53,7 @@ export function sahne({ bas }) {
     const s = dizi();
     geri.hidden = !d.undo;
     eser.yaz(s?.name || "", "İzlediğin bir şey yok", s?.cover);
-    alt.textContent = s ? [s.kind, s.left ? `${s.left} bölüm kaldı` : "", s.minutes ? `${s.minutes} dk` : ""].filter(Boolean).join(" · ") : "";
+    alt.textContent = s ? [s.kind, s.next ? `Yeni bölüm ${gunAy(s.next.date)}` : s.left ? `${s.left} bölüm kaldı` : "", s.minutes ? `${s.minutes} dk` : ""].filter(Boolean).join(" · ") : "";
     alt.hidden = !alt.textContent;
     ileri.hidden = !s; ileri.textContent = s && !etiket(s) ? "İzledim" : "+1 bölüm"; kapat(ileri, !s);
     secim.hidden = d.shows.length < 2;

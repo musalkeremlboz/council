@@ -19,3 +19,4 @@ pre { margin: 0; flex: none; font: inherit; line-height: 1.05; white-space: pre;
 pre.buyuk { color: var(--guclu); }
 pre.satirlar { color: var(--soz); line-height: 1.4; }
 p { margin: 0; color: var(--soz); text-align: center; }
+p { white-space: pre-line; }

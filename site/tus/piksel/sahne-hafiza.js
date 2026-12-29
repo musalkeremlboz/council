@@ -1,13 +1,24 @@
 // The memory: a library, a case of shelves for each project and a book for each note. What changed lately glows; the librarian
 // walks to the one that is being told and lights it.
-import { TAU, dugme, el, gunAy, gurultu, karma, sinirla, tohum, yakla } from "./sahne-kit.js";
+import { TAU, dugme, el, gunAy, gurultu, karma, kutu, sinirla, tohum, yakla } from "./sahne-kit.js";
 import { PAL, bay, gezgin, isikli, mum, piksel, rampa, sayac, sicaklik } from "./piksel.js";
 
 
-export function sahne() {
+export function sahne({ bas }) {
   const kok = el("div", "sahne bekle hafizali"), ekran = el("div", "ekran"), liste = el("div", "liste"), sayi = sayac(), tabela = el("div", "levha tabela");
   kok.style.setProperty("--ton", 34); tabela.setAttribute("aria-hidden", "true"); tabela.hidden = true;
-  kok.append(ekran, sayi.kutu, tabela, el("div", "yanliste", liste));
+  const soru = kutu("Hafızada ara"), sil = dugme("dar", "✕", "aramayı kapat"), bulgu = el("div", "bulgular");
+  let ariyor = false;
+  soru.type = "search"; soru.maxLength = 80; sil.hidden = true; bulgu.hidden = true;
+  soru.addEventListener("keydown", async (e) => { if (e.key !== "Enter" || soru.value.trim().length < 2) return; ariyor = true; await bas(sil, "search", { query: soru.value.trim() }); });
+  sil.addEventListener("click", () => { ariyor = false; soru.value = ""; ara_(); });
+  /** What a search found, in place of the list. */
+  function ara_() {
+    sil.hidden = !ariyor; const var_ = ariyor && d?.hits;
+    liste.hidden = Boolean(var_); bulgu.hidden = !var_;
+    if (var_) bulgu.replaceChildren(...(d.hits.length ? d.hits.map((x) => el("div", "bulguk", el("div", "ink", x.name, x.project ? el("span", "soz kucukyazi", ` ${x.project}`) : null), el("div", "soz kucukyazi", x.text))) : [el("div", "soz", "Bulunamadı")]));
+  }
+  kok.append(ekran, sayi.kutu, tabela, el("div", "yanliste", el("div", "dizi arama", soru, sil), bulgu, liste));
   let d = null, sec = 0, sonraki = 5, tutuldu = false, kollar = [], notlar = [], hx = 20, yon = 1, varis = 0, adimSay = 0;
   const TON = [268, 200, 150, 28, 330, 48, 178, 2, 236, 95, 300, 16, 220, 60];
 
@@ -64,11 +75,13 @@ export function sahne() {
   /** Where a note's book stands. */
   function yer(n) { const { kac, en, raf, ust, sat, x0 } = dolap(), c = (n.c < 0 ? Math.floor(karma(n.s, 6) * kac) : n.c % kac), y = Math.floor((en - 3) / 3), no = Math.floor(karma(n.s, 5) * Math.min(sat * y, dolu_(c, sat * y, Math.max(...kollar.map((x) => x.count), 1)))), i = no % y, r = sat - 1 - Math.floor(no / y), sol = x0 + c * en + 2 + i * 3, alt = ust + (r + 1) * raf - 3; return { sol, alt, boy: 9, x: sol + 1, y: alt - 4 }; }
   const ver = k.durum((yeni) => {
+    if (yeni.hits && d) { d = { ...d, hits: yeni.hits }; return ara_(); }   // what was found: the library stays as it is
     d = yeni;
     kollar = d.projects;
     notlar = d.notes.map((n) => { const c = kollar.findIndex((p) => p.name === n.project), ton = c < 0 ? 42 : TON[c % TON.length]; return { ...n, c, s: Math.floor(tohum(n.name) * 13), ton, h: rampa(ton, 70) }; });
     liste.replaceChildren(...notlar.slice(0, 18).map((n, i) => { const b = dugme("yalin not", el("span", "tek", n.name)); b.append(el("span", "", gunAy(n.date))); b.style.setProperty("--ton", n.ton); b.classList.add("tonlu"); b.addEventListener("click", () => secil(i, true)); return b; }));
     secil(Math.min(sec, notlar.length - 1), tutuldu);
+    ara_();
   });
   return { kok, ver };
 }

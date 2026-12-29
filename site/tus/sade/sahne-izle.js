@@ -1,5 +1,5 @@
 // Watching: the series' page made small; the season is a row of episodes, filled up to where it was left.
-import { alan, bar, dugme, el, eserli, etiket, kapat } from "./sahne-kit.js";
+import { alan, bar, dugme, el, eserli, etiket, gunAy, kapat } from "./sahne-kit.js";
 
 export function sahne({ bas }) {
   let d = null, sec = "";
@@ -20,7 +20,7 @@ export function sahne({ bas }) {
     kapat(ileri, !s);
     if (!s) return;
     ileri.textContent = film(s) ? "İzledim" : "+1 bölüm";
-    eser.alanlar.replaceChildren(alan("secim", "Tür", etiket(s.kind || "Dizi"), s.minutes ? el("span", "soluk", `${s.minutes} dk`) : null),
+    eser.alanlar.replaceChildren(s.next ? alan("takvim", "Yeni bölüm", gunAy(s.next.date)) : alan("secim", "Tür", etiket(s.kind || "Dizi"), s.minutes ? el("span", "soluk", `${s.minutes} dk`) : null),
       ...(film(s) ? [] : [alan("cubuk", "Kaldığım", `${s.season || 1}. sezon ${s.episode || 0}. bölüm`, s.left ? el("span", "soluk", `${s.left} kaldı`) : null)]), bolumler(s) || "");
   }
   return { kok: eser.kok, ver };

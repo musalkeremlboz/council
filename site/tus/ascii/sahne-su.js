@@ -15,7 +15,7 @@ export function sahne({ bas, soyle }) {
 
   const geri = dugme("cip", "geri al");
   geri.addEventListener("click", () => k.vur(() => bas(geri, "undo"), { oldu: () => { dalgalan(k.en / 2, -26, 60); } }));
-  const miktarlar = [200, 330, 500].map((ml) => { const b = dugme("", `${ml} ml`); b.addEventListener("click", () => ic(ml, b)); return b; });
+  const miktarlar = [200, 330, 500].map((ml, i) => { const b = dugme("", `${ml} ml`); b.addEventListener("click", () => ic(d?.amounts?.[i] || ml, b)); return b; });
   const turler = Object.keys(TURLER).map((t) => { const b = dugme("cip", TURLER[t][0]); b.addEventListener("click", () => { tur = t; sec(); }); return [t, b]; });
   const baska = kutu("ml", "numeric"), ekle = dugme("dar", "ekle");
   const elle = () => (/^\s*\d{1,4}\s*$/.test(baska.value) ? ic(Number(baska.value), ekle).then((o) => { if (o) baska.value = ""; }) : soyle("Kutuya bir sayı yaz.", true));
@@ -137,6 +137,7 @@ export function sahne({ bas, soyle }) {
     d = yeni;
     geri.hidden = !d.undo;
     kose.hidden = !d.undo;
+    miktarlar.forEach((b, i) => { if (d.amounts?.[i]) b.textContent = `${d.amounts[i]} ml`; });
     for (const [t, b] of turler) b.hidden = !d.kinds.includes(t);
     const s = d.goal ? Math.min(1.08, d.total / d.goal) : sinirla(d.total / 2500);
     if (ilk) { sayi = d.total; hedefSeviye = s; seviye = 0; dalgalan(0, 30, 90); }

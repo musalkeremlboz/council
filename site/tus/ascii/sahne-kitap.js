@@ -1,13 +1,21 @@
 // Reading: the book itself, open where it was left. Pages read lie on the left, the rest on the right; writing a new page number
 // leafs there.
-import { dugme, el, eserli, kapat, karma, kutu, tohum, tuval, yakla, yumusak, zemin } from "./sahne-kit.js";
+import { dugme, el, eserli, gunAy, kapat, karma, kutu, tohum, tuval, yakla, yanDugme, yumusak, zemin } from "./sahne-kit.js";
 
 export function sahne({ bas, soyle }) {
   const kok = el("div", "sahne"), eser = eserli(kok, 34), secim = el("div", "dizi"), sayfa = kutu("kaldığın sayfa", "numeric"), yaz = dugme("dar", "kaydet");
   const artilar = [5, 10, 25].map((n) => { const b = dugme("cip", `+${n}`, `${n} sayfa daha`); b.addEventListener("click", () => git(Math.min(kitap().pages, kitap().page + n), b)); return b; });
   for (const b of [sayfa, yaz, ...artilar]) b.dataset.delik = 1;
-  const sira = [secim, el("div", "dizi", ...artilar), el("div", "dizi", sayfa, yaz)];
+  const cumle = kutu("beğendiğin cümle"), sakla = dugme("dar", "yaz", "cümleyi yaz"), alinti = el("div", "dizi", cumle, sakla);
+  cumle.maxLength = 500; cumle.dataset.delik = sakla.dataset.delik = 1; alinti.hidden = true;
+  const artir = el("div", "dizi", ...artilar), gir = el("div", "dizi", sayfa, yaz), sira = [secim, artir, gir, alinti];
   kok.append(...sira);
+  let yaziyor = false;
+  const yan = el("div", "", yanDugme("Cümle", (v) => { yaziyor = v; goster(); k.yenile(); if (v) cumle.focus(); }));
+  const goster = () => { const x = kitap(); artir.hidden = gir.hidden = yaziyor; alinti.hidden = !x || !yaziyor; yan.hidden = !x; };
+  const alintila = async () => { const t = cumle.value.trim(); if (!t) return soyle("Cümleyi yaz.", true); if (await k.vur(() => bas(sakla, "quote", { book: kitap().id, text: t }), { h: 34, bekle: 240, oldu: () => k.patlat(k.en / 2, merkez().y - 20, { kac: 30, guc: 0.45, h: 44, harf: "\"'~" }) })) cumle.value = ""; };
+  sakla.addEventListener("click", alintila);
+  cumle.addEventListener("keydown", (e) => { if (e.key === "Enter" && !sakla.disabled) alintila(); });
   let d = null, sec = "", sayi = 0, pay = 0;
   const yaprak = [];   // leaves in the air: { t, yon, gec }
   const kitap = () => d?.books.find((b) => b.id === sec);
@@ -70,8 +78,10 @@ export function sahne({ bas, soyle }) {
         }
       }
       if (x.bos) return;
+      k.sil(0, 5 + 5.8 * k.hh, 156, (x.end ? 3.6 : 1.4) * k.hh);
       k.rakam(Math.round(sayi), 5, 5, k.renk(38, 1, 60), { bos: true });
       k.yaz(x.pages ? `/ ${x.pages} sayfa · %${Math.round(x.page / x.pages * 100)}` : "sayfa sayısı yazılı değil", 6, 5 + 6.5 * k.hh, 11, k.renk(38, 0.8, 25));
+      if (x.end) k.yaz(`Bu hızla ${gunAy(x.end)}`, 6, 5 + 8.6 * k.hh, 11, k.renk(38, 0.7, 25));
     },
   });
   const ver = k.durum((yeni) => {
@@ -85,6 +95,7 @@ export function sahne({ bas, soyle }) {
     secim.replaceChildren(...d.books.map((b) => { const t = dugme("cip tek", b.name); t.dataset.delik = 1; t.classList.toggle("secili", b.id === sec); t.setAttribute("aria-pressed", String(b.id === sec)); t.addEventListener("click", () => { sec = b.id; yaprak.length = 0; ver(d); }); return t; }));
     for (const b of [...artilar, sayfa, yaz]) b.hidden = !x?.pages;
     if (x) for (const b of artilar) kapat(b, x.page >= x.pages);
+    goster();
   });
-  return { kok: eser.dis, ver };
+  return { kok: eser.dis, yan, ver };
 }

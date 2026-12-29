@@ -1,14 +1,14 @@
 // Playing: a fire in the ruins. It smoulders while nobody plays, burns high while the clock runs, and every half hour written
 // down is a log thrown on it.
-import { RAMPA, dugme, el, eserli, karma, kutu, sinirla, tuval, yakla, zemin } from "./sahne-kit.js";
+import { RAMPA, dugme, el, eserli, karma, kutu, secenek, sinirla, tuval, yakla, zemin } from "./sahne-kit.js";
 
 const iki = (x) => String(x).padStart(2, "0");
 
 export function sahne({ bas, soyle }) {
-  const kok = el("div", "sahne"), eser = eserli(kok, 24), secim = el("div", "dizi"), ana = dugme("", "Başla"), dk = kutu("kaç dakika", "numeric"), geri = dugme("cip", "geri al"), kose = el("div", "kose", geri);
+  const kok = el("div", "sahne"), eser = eserli(kok, 24), secim = el("div", "dizi"), ana = dugme("", "Başla"), dk = kutu("kaç dakika", "numeric"), geri = dugme("cip", "geri al"), hafta = dugme("yanlik", ""), yan = el("div", "", hafta), kose = el("div", "kose", geri), sinir = el("div", "dizi sinir");
   const ekler = [[30, "+30 dk"], [60, "+1 sa"], [120, "+2 sa"]].map(([n, y]) => { const b = dugme("cip", y); b.addEventListener("click", () => oyunla((g) => k.vur(() => bas(b, "add", { game: g, minutes: n }), { h: 28, bekle: 300, oldu: () => at(n / 60 + 1) }))); return b; });
   for (const b of [ana, dk, geri, ...ekler]) b.dataset.delik = 1;
-  const sira = [secim, el("div", "dizi", dk, ana), el("div", "dizi", ...ekler)];
+  const artilar = el("div", "dizi", ...ekler), sira = [secim, el("div", "dizi", dk, ana), artilar, sinir];
   kok.append(kose, ...sira);
   let d = null, sec = "", ates = 0.4, alindi = 0, isi = new Float32Array(0), kor = 0, odun = [];
   const oyunla = (is) => (sec ? is(sec) : soyle("Önce oyunu seç.", true));
@@ -20,6 +20,10 @@ export function sahne({ bas, soyle }) {
     return k.vur(() => bas(ana, "stop", unutuldu() ? { minutes: n } : {}), { h: 28, oldu: () => { parla(60); dk.value = ""; } });
   });
   geri.addEventListener("click", () => k.vur(() => bas(geri, "undo"), { h: 24 }));
+  // the week, and how much of it the owner wants to play; touched, it offers the hours
+  let seciyor = false;
+  hafta.addEventListener("click", () => { seciyor = !seciyor; ver(d); });
+  const saatYazi = (s) => String(Math.round(s * 10) / 10).replace(".", ",");
   const parla = (n) => { kor = 1.3; k.sars(9); k.patlat(k.en / 2, taban() - 14, { kac: n, guc: 0.8, h: 30, harf: "*+.°'", yukari: 260, ag: 60 }); k.dalga(k.en / 2, taban(), { h: 30, guc: 1.4, basik: 0.2 }); };
   const saniye = () => (d?.running ? d.running.seconds + (performance.now() - alindi) / 1000 : 0);
   const unutuldu = () => d.running && (d.unutuldu || saniye() > 43200);
@@ -70,7 +74,15 @@ export function sahne({ bas, soyle }) {
   const ver = k.durum((yeni) => {
     d = yeni; alindi = performance.now();
     if (!d.games.some((g) => g.id === sec)) sec = d.games[0]?.id || "";
-    geri.hidden = kose.hidden = !d.undo;
+    geri.hidden = !d.undo; yan.hidden = d.week === undefined; kose.hidden = geri.hidden;
+    if (d.week === undefined) seciyor = false;
+    else {
+      hafta.textContent = d.limit ? `Hafta ${saatYazi(d.week)} / ${d.limit} sa` : `Bu hafta ${saatYazi(d.week)} sa`;
+      hafta.setAttribute("aria-expanded", String(seciyor));
+      hafta.classList.toggle("asti", Boolean(d.limit) && d.week > d.limit);
+    }
+    artilar.hidden = seciyor; sinir.hidden = !seciyor;
+    sinir.replaceChildren(...(seciyor ? [0, 5, 8, 12, 20].map((h) => { const b = secenek(h ? `${h} sa` : "yok", (d.limit || 0) === h, (t) => bas(t, "limit", { hours: h }).then(() => { seciyor = false; ver(d); }), h ? `haftada ${h} saat` : "sınır yok"); b.dataset.delik = 1; return b; }) : []));
     eser.yaz(d.running?.name || d.games.find((g) => g.id === sec)?.name || (d.games.length ? "Oyununu seç" : ""), "Oynadığın oyun yok", d.running && !d.running.id ? "" : d.games.find((g) => g.id === (d.running?.id || sec))?.cover);
     secim.hidden = d.games.length < 2 || Boolean(d.running);
     secim.replaceChildren(...d.games.map((g) => { const b = dugme("cip tek", g.name); b.dataset.delik = 1; b.classList.toggle("secili", g.id === sec); b.setAttribute("aria-pressed", String(g.id === sec)); b.addEventListener("click", () => { sec = g.id; ver(d); }); return b; }));
@@ -79,5 +91,5 @@ export function sahne({ bas, soyle }) {
     dk.hidden = !unutuldu();
     for (const b of ekler) b.hidden = !d.games.length;
   });
-  return { kok: eser.dis, ver };
+  return { kok: eser.dis, yan, ver };
 }

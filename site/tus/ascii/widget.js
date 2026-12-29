@@ -1,6 +1,8 @@
 // ASCII widgets for a Notion page (an embed). ?w=saat | gezegen | ay | yil | geri-sayim&tarih=YYYY-AA-GG&ad=... | telefon&tarih=...&ad=...
-// Everything is worked out in the visitor's browser: nothing is sent, nothing is stored. Now and then the page asks
-// whether there is a newer version of itself (tazele.js).
+// Everything is worked out in the visitor's browser: nothing is stored. Now and then the page asks whether there is a newer
+// version of itself (tazele.js) and, for a clock that has a key, how the weather is (hava.js).
+import { hava, havaBak } from "../hava.js";   // the site puts both folders of widgets in one
+
 const GUN = 86400000;
 const iki = (x) => String(x).padStart(2, "0");
 const gunBasi = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -143,6 +145,7 @@ export function parcalar(w, simdi, secim = {}) {
   const saat = [buyuk(rakamlar(`${iki(simdi.getHours())}:${iki(simdi.getMinutes())}`, s % 2 === 0)),
     cizgi(`${cubuk(s / 59, 14)} ${iki(s)}`),
     soz(ters ? `Yılın ${gun}. günü` : simdi.toLocaleDateString("tr-TR", uzun))];
+  if (secim.hava?.yazi) saat.push(soz([secim.hava.yazi, secim.hava.yuruyus].filter(Boolean).join("\n")));
   if (w !== "telefon") return saat;
   const n = kalanGun(simdi, secim.tarih), satirlar = [satir("Yılın geçen kısmı", `%${Math.floor(yil(simdi) * 100)}`)];
   if (n !== null && n >= 0) satirlar.unshift(satir(secim.ad || "Kalan", n ? `${n} gün` : "bugün"));
@@ -183,7 +186,7 @@ function baslat(kutu) {
       return yaz([["pre", cizim]]);
     }
     const gecen = t - dokunus, canli = !durgun.matches, oran = canli && gecen < SURE[w] ? 1 - (1 - gecen / SURE[w]) ** 2 : 1;
-    const liste = parcalar(w, new Date(), { ...secim, oran: ["saat", "telefon"].includes(w) ? 1 : oran, ters: gecen < 50, t: canli ? t : 0, n: Math.min(72, sutun() - 2) });
+    const liste = parcalar(w, new Date(), { ...secim, hava, oran: ["saat", "telefon"].includes(w) ? 1 : oran, ters: gecen < 50, t: canli ? t : 0, n: Math.min(72, sutun() - 2) });
     kutu.ariaLabel = liste.filter(([etiket, , sinif]) => etiket === "p" || sinif === "satirlar").map((p) => p[1]).join(" ") + (w === "geri-sayim" ? `: ${kalanGun(new Date(), secim.tarih)}` : "");
     for (const p of canli ? liste : []) {
       if (p[0] !== "pre" || p[2] === "satirlar") continue;
@@ -215,6 +218,7 @@ function baslat(kutu) {
   document.fonts.ready.then(sigdir);
   import("../tazele.js").then((m) => m.tazele());
   sigdir();
+  if (["saat", "telefon"].includes(w)) havaBak(sigdir);
   setInterval(() => {
     if (document.hidden) return;
     t++;

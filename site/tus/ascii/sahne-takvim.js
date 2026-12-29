@@ -1,18 +1,27 @@
 // The calendar: every day is that night's moon, as it will really stand. The chosen day's moon is the big one; what falls on a
 // day is written beside it.
-import { AYLAR, GUNLER, RAMPA, TAU, dokular, dugme, el, gunParca, kapat, sinirla, tuval, yakla } from "./sahne-kit.js";
+import { AYLAR, GUNLER, RAMPA, TAU, dokular, dugme, el, gunParca, kapat, kutu, sinirla, tuval, yakla } from "./sahne-kit.js";
 
-const TUR = { task: ["iş", 268], pay: ["ödeme", 4], workout: ["antrenman", 146], birthday: ["doğum günü", 336] };
+const TUR = { task: ["iş", 268], pay: ["ödeme", 4], workout: ["antrenman", 146], birthday: ["doğum günü", 336], show: ["yeni bölüm", 200] };
 const GUN = 86400000;
 /** The moon's age as a share of its month: 0 new, 0.5 full (mean month from the new moon of 6 January 2000, 18:14 UTC). */
 export const evre = (utc) => { const x = (utc + GUN / 2 - Date.UTC(2000, 0, 6, 18, 14)) / GUN / 29.530588853; return x - Math.floor(x); };
 export const evreAdi = (e) => ["yeni ay", "hilal", "ilk dördün", "şişkin ay", "dolunay", "şişkin ay", "son dördün", "hilal"][Math.floor(((e + 1 / 16) % 1) * 8)];
 
-export function sahne() {
+export function sahne({ bas }) {
   const kok = el("div", "sahne takvimli"), baslik = el("div", "ink iri tek"), alt = el("div", "soz kucukyazi tek"), olaylar = el("div"), ay = el("div", "ink iri tek"), once = dugme("cip", "‹", "önceki ay"), sonra = dugme("cip", "›", "sonraki ay"), izgara = el("div", "ayizgara");
   const sol = el("div", "aysol", baslik, alt, olaylar);
   for (const e of [baslik, alt, olaylar, once, sonra]) e.dataset.delik = 0;
-  kok.append(sol, el("div", "aysag", el("div", "aybas", once, ay, sonra), izgara));
+  // the day that was touched again: something new for it, and whether it is free of work
+  const yeni = kutu("yeni iş"), ekle = dugme("dar", "ekle"), izin = dugme("dar", "İzinliyim"), satir = el("div", "dizi gunsatir", yeni, ekle, izin);
+  let acik = false;
+  satir.hidden = true; yeni.maxLength = 80;
+  for (const e of [yeni, ekle, izin]) e.dataset.delik = 0;
+  const eklet = async () => { const name = yeni.value.trim(); if (name && await bas(ekle, "add", { name, date: sec })) yeni.value = ""; else yeni.focus(); };
+  ekle.addEventListener("click", eklet);
+  yeni.addEventListener("keydown", (e) => { if (e.key === "Enter" && !ekle.disabled) eklet(); });
+  izin.addEventListener("click", () => bas(izin, "off", { date: sec, on: !d.off.includes(sec) }));
+  kok.append(sol, el("div", "aysag", el("div", "aybas", once, ay, sonra), izgara, satir));
   let d = null, kay = 0, sec = "", E = 0, hedefE = 0, B = [2026, 0, 1], gunler = [], yer = 0;
   const iso = (u) => new Date(u).toISOString().slice(0, 10), utc = (s) => Date.UTC(...gunParca(s));
   once.addEventListener("click", () => { kay--; kurAy(); });
@@ -27,6 +36,13 @@ export function sahne() {
     const o = d.events.filter((x) => x.date === g);
     olaylar.replaceChildren(...o.slice(0, 4).map((x) => { const i = el("i", "", "@"), s = el("div", "olay", i, el("span", "tek", x.name)); i.style.color = `hsl(${TUR[x.kind]?.[1] ?? 268} 65% 58%)`; s.title = TUR[x.kind]?.[0] || ""; return s; }));
     if (o.length > 4) olaylar.append(el("div", "soz kucukyazi", `ve ${o.length - 4} tane daha`));
+    const izinli = Boolean(d.off?.includes(g));
+    if (izinli) olaylar.append(el("div", "soz kucukyazi", "İzinli"));
+    satir.hidden = !acik || !d.off; kok.classList.toggle("gunacik", !satir.hidden);
+   
+    izin.classList.toggle("secili", izinli); izin.setAttribute("aria-pressed", String(izinli));
+    const no = gunler.findIndex((x) => x.g === g), bos_ = gunler.length ? (new Date(utc(gunler[0].g)).getUTCDay() + 6) % 7 : 0;
+    gunler.forEach((x, i) => x.b.classList.toggle("buhafta", Math.floor((i + bos_) / 7) === Math.floor((no + bos_) / 7)));   // a narrow box keeps only this week while the day is open
     for (const b of gunler) { b.b.classList.toggle("secili", b.g === g); b.b.setAttribute("aria-pressed", String(b.g === g)); }
     k?.yenile();
   }
@@ -38,7 +54,8 @@ export function sahne() {
     gunler = Array.from({ length: son }, (_, i) => {
       const g = iso(ilk + i * GUN), o = d.events.filter((x) => x.date === g), b = dugme(`${g === d.today ? "bugun" : ""}${o.length ? " var" : ""}`, String(i + 1), `${i + 1} ${AYLAR[t.getUTCMonth()]}${o.length ? `: ${o.map((x) => x.name).join(", ")}` : ""}`);
       if (!i) b.style.gridColumn = bos + 1;
-      b.addEventListener("click", () => secil(g));
+      b.classList.toggle("izin", Boolean(d.off?.includes(g)));
+      b.addEventListener("click", () => { acik = g === sec ? !acik : true; secil(g); });
       return { g, b, e: evre(ilk + i * GUN), tur: [...new Set(o.map((x) => x.kind))].slice(0, 3) };
     });
     izgara.replaceChildren(...GUNLER.map((g) => el("span", "", g[0])), ...gunler.map((x) => x.b));

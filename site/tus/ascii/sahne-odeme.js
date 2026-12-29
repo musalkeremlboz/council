@@ -2,7 +2,11 @@
 import { ara, dugme, el, gunAy, gunYazi, kapat, karma, sinirla, tl, tuval, yakla, yumusak } from "./sahne-kit.js";
 
 export function sahne({ bas }) {
-  const kok = el("div", "sahne"), ad = el("div", "ink iri tek"), alt = el("div", "soz tek kucukyazi"), yazi = el("div", "", ad, alt);
+  const kok = el("div", "sahne"), ad = dugme("yalin ink iri tek odemead", ""), alt = el("div", "soz tek kucukyazi"), aylik = dugme("cip", "Her ay"), ek = el("div", "dizi orta", aylik), yazi = el("div", "", ad, alt, ek);
+  let acik = false;
+  ek.hidden = true; aylik.dataset.delik = 1;
+  ad.addEventListener("click", () => { acik = !acik; secil(sec, 0.001); });
+  aylik.addEventListener("click", () => { const p = d.pays[sec]; bas(aylik, "repeat", { pay: p.id, on: !p.repeat }); });
   const once = dugme("dar", "‹", "önceki"), sonra = dugme("dar", "›", "sonraki"), tamam = dugme("", "Ödendi"), geri = dugme("cip", "geri al"), kose = el("div", "kose", geri);
   yazi.style.textAlign = "center"; yazi.dataset.delik = 0;
   for (const b of [once, sonra, tamam, geri]) b.dataset.delik = 1;
@@ -14,8 +18,11 @@ export function sahne({ bas }) {
   function secil(i, yon = 0) {
     sec = sinirla(i, 0, Math.max(0, d.pays.length - 1));
     const p = d.pays[sec];
+    if (!yon || Math.abs(yon) === 1) acik = false;
+    ek.hidden = !acik || !p; ad.setAttribute("aria-expanded", String(acik)); ad.disabled = !p;
+    if (p) { aylik.classList.toggle("secili", Boolean(p.repeat)); aylik.setAttribute("aria-pressed", String(Boolean(p.repeat))); aylik.setAttribute("aria-label", `${p.name}: her ay`); }
     kay = yon * 1; if (!yon) dogus = 0;
-    if (p) { ad.textContent = p.name; alt.textContent = [p.days < 0 ? gunYazi(p.days) : p.days < 2 ? gunYazi(p.days) : `${gunYazi(p.days)} sonra`, gunAy(p.date), p.to].filter(Boolean).join(" · "); kok.style.setProperty("--ton", ton(p)); }
+    if (p) { ad.textContent = p.name; alt.textContent = [p.days < 0 ? gunYazi(p.days) : p.days < 2 ? gunYazi(p.days) : `${gunYazi(p.days)} sonra`, gunAy(p.date), p.to, p.repeat ? "her ay" : ""].filter(Boolean).join(" · "); kok.style.setProperty("--ton", ton(p)); }
     else { ad.textContent = "Bekleyen ödeme yok"; alt.textContent = ""; kok.style.setProperty("--ton", 150); }
     kapat(once, sec <= 0); kapat(sonra, sec >= d.pays.length - 1); kapat(tamam, !p);
     k.calis();

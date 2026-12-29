@@ -1,17 +1,31 @@
 // Listening: a record on the table. The arm stands where the episode was left; the sleeves beside it are what comes next.
-import { RAMPA, TAU, ara, dugme, el, eserli, kapat, sinirla, tuval, yakla, zemin } from "./sahne-kit.js";
+import { RAMPA, TAU, ara, dugme, el, eserli, kapat, kutu, sinirla, tuval, yakla, yanDugme, zemin } from "./sahne-kit.js";
 
-export function sahne({ bas }) {
+export function sahne({ bas, soyle }) {
   const kok = el("div", "sahne"), alt = el("div", "soz tek kucukyazi"), eser = eserli(kok, 288, alt), sira = el("div", "dizi"), ileri = dugme("", "+10 dk"), bitti = dugme("", "Dinledim"), geri = dugme("cip", "geri al"), kose = el("div", "kose", geri);
   for (const b of [ileri, bitti, geri]) b.dataset.delik = 1;
   const tuslar = el("div", "dizi", ileri, bitti);
-  kok.append(kose, sira, tuslar);
+  const ad = kutu("bölümün adı"), sure = kutu("dk", "numeric"), ekle = dugme("dar", "ekle"), yeni = el("div", "dizi sar ekleme", ad, sure, ekle);
+  ad.maxLength = 80; yeni.hidden = true;
+  for (const e of [ad, sure, ekle]) e.dataset.delik = 1;
+  kok.append(kose, sira, tuslar, yeni);
+  let ekliyor = false;
+  const yan = el("div", "", yanDugme("Ekle", (v) => { ekliyor = v; yerlesim(); k.yenile(); if (v) ad.focus(); }));
+  const yerlesim = () => { yeni.hidden = !ekliyor; sira.hidden = ekliyor || !d?.queue.length; tuslar.hidden = ekliyor || !d?.now[0]; };
+  const ekleme = async () => {
+    const m = sure.value.trim(), isim = ad.value.trim();
+    if (!isim) return soyle("Bölümün adını yaz.", true);
+    if (m && !/^\d{1,3}$/.test(m)) return soyle("Dakikayı sayı yaz.", true);
+    if (await k.vur(() => bas(ekle, "add", { name: isim, ...(Number(m) ? { minutes: Number(m) } : {}) }), { h: 288, bekle: 240 })) ad.value = sure.value = "";
+  };
+  ekle.addEventListener("click", ekleme);
+  for (const i of [ad, sure]) i.addEventListener("keydown", (e) => { if (e.key === "Enter" && !ekle.disabled) ekleme(); });
   let d = null, don = 0, hiz = 0, kol = 1.1, kalk = 0;
   const simdi = () => d?.now[0];
   ileri.addEventListener("click", () => { const s = simdi(), by = s.minutes ? Math.min(10, s.minutes - s.minute) : 10; if (by > 0) k.vur(() => bas(ileri, "forward", { episode: s.id, by }), { h: 288, bekle: 240, oldu: () => { hiz = 14; k.dalga(yer().x, yer().y, { h: 288, guc: 0.8 }); } }); });
   bitti.addEventListener("click", () => { const s = simdi(); k.vur(() => bas(bitti, "heard", { episode: s.id }), { h: 288, bekle: 500, oldu: () => { const m = yer(); k.patlat(m.x, m.y, { kac: 90, guc: 0.95, h: 288, harf: "♪~*+@°", r: 30 }); k.dalga(m.x, m.y, { h: 320, guc: 1.3 }); k.sars(8); } }); });
   geri.addEventListener("click", () => k.vur(() => bas(geri, "undo"), { h: 288 }));
-  const yer = () => { const Y = zemin(kok, sira, tuslar); return !simdi() ? { x: k.en / 2, y: Y / 2, r: Math.min(k.en * 0.37, Y * 0.86) } : { x: k.en * 0.42, y: Y * 0.53, r: Math.min(k.en * 0.29, Y * 0.86) }; };
+  const yer = () => { const Y = zemin(kok, sira, tuslar, yeni); return !simdi() ? { x: k.en / 2, y: Y / 2, r: Math.min(k.en * 0.37, Y * 0.86) } : { x: k.en * 0.42, y: Y * 0.53, r: Math.min(k.en * 0.29, Y * 0.86) }; };
   const k = tuval(kok, {
     hucre: 6.8, fps: 26,
     hareketli: () => hiz > 4,
@@ -46,10 +60,10 @@ export function sahne({ bas }) {
     geri.hidden = kose.hidden = !d.undo;
     eser.yaz(s?.name || "", "Kulaklıkta bir şey yok", s?.cover);
     alt.textContent = s ? (s.minutes ? `${Math.max(0, s.minutes - s.minute)} dk kaldı` : "") : "";
-    alt.hidden = !alt.textContent; tuslar.hidden = !s;
+    alt.hidden = !alt.textContent;
     kapat(ileri, !s || (s.minutes && s.minute >= s.minutes)); kapat(bitti, !s);
-    sira.hidden = !d.queue.length;
+    yerlesim();
     sira.replaceChildren(...d.queue.slice(0, 2).map((x) => { const b = dugme("cip tek", `› ${x.name}`, `${x.name}, başla`); b.title = x.name; b.dataset.delik = 1; b.addEventListener("click", () => k.vur(() => bas(b, "start", { episode: x.id }), { h: 288, oldu: () => { hiz = 16; } })); return b; }));
   });
-  return { kok: eser.dis, ver };
+  return { kok: eser.dis, yan, ver };
 }

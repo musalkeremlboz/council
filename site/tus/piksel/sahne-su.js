@@ -12,7 +12,7 @@ export function sahne({ bas, soyle }) {
   let d = null, tur = "water", seviye = 0, hizS = 0, hedef = 0, say = 0, damla = null, calka = 0;
   const boya = [], kabarcik = [], baliklar = [];
 
-  const miktarlar = [200, 330, 500].map((ml) => { const b = dugme("", `${ml} ml`); b.addEventListener("click", () => ic(ml, b)); return b; });
+  const miktarlar = [200, 330, 500].map((ml, i) => { const b = dugme("", `${ml} ml`); b.addEventListener("click", () => ic(d?.amounts?.[i] || ml, b)); return b; });
   const turler = Object.keys(TURLER).map((t) => { const b = dugme("cip", TURLER[t][0]); b.addEventListener("click", () => { tur = t; sec(); }); return [t, b]; });
   const baska = kutu("ml", "numeric"), ekle = dugme("dar", "Ekle");
   const elle = () => (/^\s*\d{1,4}\s*$/.test(baska.value) ? ic(Number(baska.value), ekle).then((o) => { if (o) baska.value = ""; }) : soyle("Kutuya bir sayı yaz.", true));
@@ -89,6 +89,7 @@ export function sahne({ bas, soyle }) {
   const ver = k.durum((yeni) => {
     const ilk = !d, once = d; d = yeni;
     for (const [t, b] of turler) b.hidden = !d.kinds.includes(t);
+    miktarlar.forEach((b, i) => { if (d.amounts?.[i]) b.textContent = `${d.amounts[i]} ml`; });
     if (ilk) { say = d.total; hedef = pay(d); seviye = hedef * 0.6; calka = 0.8; }
     else if (!damla) { hedef = pay(d); if (once.total !== d.total) calka = 1; }
   });

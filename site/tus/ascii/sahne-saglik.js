@@ -1,6 +1,6 @@
 // Health: a heart that beats, turned slowly so all of it is seen. What is measured is written under it; the numbers get no
 // goal, praise or blame.
-import { RAMPA, ara, dugme, el, gunAy, kutu, sinirla, tuval, yakla } from "./sahne-kit.js";
+import { RAMPA, ara, dugme, el, gunAy, kutu, sayiOku, sinirla, tuval, yakla, yanDugme } from "./sahne-kit.js";
 
 const yaz1 = (v) => v.toFixed(1).replace(".", ",");
 const f = (x, y, z) => { const a = x * x + 2.25 * y * y + z * z - 1, z3 = z * z * z; return a * a * a - x * x * z3 - 0.1125 * y * y * z3; };
@@ -10,7 +10,20 @@ export function sahne({ bas, soyle }) {
   kok.style.setProperty("--ton", 350);
   alt.style.textAlign = "center"; alt.dataset.delik = 0;
   for (const e of [kilo, yaz, geri]) e.dataset.delik = 1;
-  kok.append(alt, giris);
+  // results of a laboratory: each beside the one before it
+  const liste = el("div", "sirali"), neyi = kutu("tahlil"), kac = kutu("sonuç", "decimal"), birim = kutu("birim"), ekle = dugme("dar", "yaz", "tahlili yaz"), tahlil = el("div", "dizi sar ekleme", neyi, kac, birim, ekle);
+  liste.hidden = tahlil.hidden = true; neyi.maxLength = 40; birim.maxLength = 12;
+  kok.append(liste, alt, giris, tahlil);
+  let tahlilde = false;
+  const yan = el("div", "", yanDugme("Tahliller", (v) => { tahlilde = v; liste.hidden = tahlil.hidden = !v; alt.hidden = giris.hidden = v; kok.classList.toggle("sonda", v); k.yenile(); }));
+  const yazdir = async () => {
+    const v = sayiOku(kac.value), ad = neyi.value.trim();
+    if (!ad) return soyle("Tahlilin adını yaz.", true);
+    if (v === null) return soyle("Sonucu 12,5 gibi yaz.", true);
+    if (await bas(ekle, "lab", { name: ad, value: v, ...(birim.value.trim() ? { unit: birim.value.trim() } : {}) })) neyi.value = kac.value = birim.value = "";
+  };
+  ekle.addEventListener("click", yazdir);
+  for (const i of [neyi, kac, birim]) i.addEventListener("keydown", (e) => { if (e.key === "Enter" && !ekle.disabled) yazdir(); });
   let d = null, a = 0.4, nabiz = 0, sayi = 0, heyecan = 0;
   const kaydet = async () => {
     const n = Number(kilo.value.trim().replace(",", "."));
@@ -35,7 +48,7 @@ export function sahne({ bas, soyle }) {
       if (v) sayi = yakla(sayi || v, v, 5, dt);
     },
     ciz() {
-      if (!d) return;
+      if (!d || tahlilde) return;
       const { x: mx, y: my, r } = yer(), b = vurus(nabiz), s = r * (1 + b * 0.13), don = Math.sin(a) * 0.75 + (k.imlec.var ? (k.imlec.x - mx) / k.en : 0), c = Math.cos(don), q = Math.sin(don), R = 1.3;
       for (let y = -R * s; y <= R * s; y += k.hh * 0.99) for (let x = -R * s; x <= R * s; x += k.hw * 0.99) {
         const u = x / s, w = -y / s + 0.12;
@@ -62,7 +75,9 @@ export function sahne({ bas, soyle }) {
   const ver = k.durum((yeni) => {
     d = yeni;
     geri.hidden = !d.undo;
+    const ondalik = (v) => String(v).replace(".", ",");
+    liste.replaceChildren(...(d.others.length ? d.others.map((x) => el("div", "tahlil", el("span", "ink tek", x.name), el("b", "ink", `${ondalik(x.value)}${x.unit ? ` ${x.unit}` : ""}`), el("span", "soz kucukyazi", x.before ? `önce ${ondalik(x.before.value)}, ${gunAy(x.before.date)}` : gunAy(x.date)))) : [el("div", "soz", "Henüz tahlil yok.")]));
     alt.textContent = d.others.map((o) => `${o.name} ${String(o.value).replace(".", ",")}${o.unit ? ` ${o.unit}` : ""}`).join(" · ") || "";
   });
-  return { kok, ver };
+  return { kok, yan, ver };
 }

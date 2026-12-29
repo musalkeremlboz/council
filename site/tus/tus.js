@@ -9,13 +9,15 @@ import { tazele } from "./tazele.js";
 
 const PANELLER = { su: "water", uyku: "sleep", oyun: "game", kitap: "book", aliskanlik: "habit", bekleyen: "wait", suren: "doing",
   tarihler: "dates", takvim: "month", kisiler: "people", butce: "budget", odeme: "pay", market: "market", antrenman: "train",
-  planlar: "plans", saglik: "health", hafiza: "memory", izle: "watch", podcast: "podcast", tema: "theme" };
+  planlar: "plans", saglik: "health", hafiza: "memory", izle: "watch", podcast: "podcast", tema: "theme",
+  sinav: "exam", bugun: "today", sayac: "timer", sabah: "morning", gunluk: "diary", karne: "week", borc: "debt" };
 const SIK = ["habit", "wait", "doing", "dates", "budget", "pay", "train", "health"];   // COUNCIL's own records: a look costs no time
 const BASLIK = { water: ["Su", "damla"], sleep: ["Uyku", "ay"], game: ["Oyunlar", "oyun"], book: ["Kitaplık", "kitapAcik"], habit: ["Alışkanlıklar", "hedef"],
   wait: ["Beni bekleyenler", "saat"], doing: ["Devam edenler", "oynat"], dates: ["Yaklaşan tarihler", "bayrak"], month: ["Takvim", "takvim"],
   people: ["Doğum günleri", "pastaDogum"], budget: ["Bütçe", "pasta"], pay: ["Yaklaşan ödemeler", "kart"], market: ["Market", "sepet"],
   train: ["Antrenman", "halter"], plans: ["Planlarım", "harita"], health: ["Sağlık", "kalp"], memory: ["Hafızada son değişenler", "beyin"],
-  watch: ["İzleme", "film"], podcast: ["Podcast", "kulaklik"], theme: ["Tema", "firca"] };
+  watch: ["İzleme", "film"], podcast: ["Podcast", "kulaklik"], theme: ["Tema", "firca"],
+  exam: ["Sınava hazırlık", "kep"], today: ["Bugün", "yapilacak"], timer: ["Sayaç", "kumsaati"], morning: ["Sabah yoklaması", "gunes"], diary: ["Günün cümlesi", "defterim"], week: ["Haftanın karnesi", "cubuk"], debt: ["Borçlarım", "zincir"] };
 
 export const panelAdi = (arama) => PANELLER[new URLSearchParams(arama).get("w")] || null;
 
@@ -103,7 +105,7 @@ function baslat(ana, { kendi = "./" }, { cizim, dugme, el, simge, uyari, yerles 
       if (c.state) { durum = c.state; yeniDurum = true; }
       oldu = kod === 200;
       bagli = !kopuk(kod, c);
-      soyle(oldu ? c.note || "Tamam." : c.error || "Yazılamadı.", !oldu);
+      soyle(oldu ? c.note ?? "Tamam." : c.error || "Yazılamadı.", !oldu);
       if (c.code === "forgotten") durum.unutuldu = true;
     } catch {
       bekleyen[imza] = no;   // the same id again: if it did arrive, it is not written twice
@@ -166,7 +168,7 @@ function baslat(ana, { kendi = "./" }, { cizim, dugme, el, simge, uyari, yerles 
 
   ciz();
   addEventListener("hashchange", () => location.reload());   // Notion may add the key to a frame that is already open
-  const rahat = () => !mesgul && !duzen && ![...ana.querySelectorAll("input")].some((i) => i.value || i === document.activeElement);
+  const rahat = () => !mesgul && !duzen && ![...ana.querySelectorAll("input")].some((i) => i.value || i === document.activeElement) && !ana.querySelector("textarea:focus, .suruyor");
   bosken(rahat);
   tazele(rahat);
   if (!ad || !k) return;

@@ -1,10 +1,10 @@
 // Dates on their way: comets over a sleeping town. How near a comet is says how few days are left; the glass on the tower
 // follows the chosen one.
-import { ara, dugme, el, gunAy, gunYazi, gurultu, karma, sinirla, yakla } from "./sahne-kit.js";
+import { ara, dugme, el, gunAy, gunYazi, gurultu, karma, kutu, sinirla, yakla, yazmaSatiri } from "./sahne-kit.js";
 import { PAL, bay, bulutSeridi, gokyuzu, piksel, rampa, sayac, ustu } from "./piksel.js";
 
 
-export function sahne() {
+export function sahne({ bas }) {
   const kok = el("div", "sahne"), ad = el("div", "ink iri tek"), alt = el("div", "soz tek kucukyazi"), secim = el("div", "dizi"), yazi = el("div", "", ad, alt);
   kok.style.setProperty("--ton", 204);
   yazi.style.textAlign = "center";
@@ -12,15 +12,36 @@ export function sahne() {
   let d = null, sec = 0, sayi = 0, titrek = 0;
   const sayac_ = sayac(), bos = el("div", "eserbos", el("div", "", "Yaklaşan tarih yok"));
   kok.prepend(sayac_.kutu, bos);
+  // touched again, the chosen date opens what has to be ready until then
+  const adimlar = el("div", "plist adimlar"), adb = dugme("yalin adimac", "");
+  let acik = false;
+  adimlar.hidden = true; ad.replaceChildren(adb);
+  kok.insertBefore(adimlar, secim);
+  adb.addEventListener("click", () => { acik = !acik; secil(sec); });
+  function hazirlik(t) {
+    adimlar.hidden = !(acik && t?.steps); sayac_.kutu.classList.toggle("gizli", !adimlar.hidden); kok.classList.toggle("acikadim", !adimlar.hidden); adb.setAttribute("aria-expanded", String(!adimlar.hidden));
+    if (adimlar.hidden) return;
+    const kay = adimlar.scrollTop, ne = kutu("Hazırlık ekle"), ekle = yazmaSatiri([ne], "Ekle", (b) => (ne.value.trim() ? bas(b, "plan", { item: t.id, text: ne.value.trim() }) : ne.focus()));
+    ne.maxLength = 80;
+    adimlar.replaceChildren(...t.steps.map((a, i) => {
+      const tik = dugme("tik", a.done ? "✓" : "", a.text), sil = dugme("tik", "✕", `${a.text}: sil`);
+      tik.setAttribute("aria-pressed", String(Boolean(a.done)));
+      tik.addEventListener("click", () => bas(tik, "step", { item: t.id, step: i }));
+      sil.addEventListener("click", () => bas(sil, "unplan", { item: t.id, step: i }));
+      return el("div", `psatir${a.done ? " bitti" : ""}`, tik, el("div", "pyazi", el("div", "", a.text)), sil);
+    }), ekle);
+    adimlar.scrollTop = kay;
+  }
   const kuyruk = new Map();
   const uzak = (gun) => sinirla(Math.log(1 + Math.max(0, gun)) / Math.log(400));   // 0 here, 1 more than a year away
 
   function secil(i) {
-    if (!d.dates[i]) return;
+    if (!d.dates[i]) return hazirlik(null);
     sec = i; titrek = 0.5;
     const t = d.dates[i], c = kuyruk.get(t.id);
-    ad.textContent = t.name;
-    alt.textContent = [gunAy(t.date), t.area, t.note].filter(Boolean).join(" · ");
+    adb.textContent = t.name;
+    alt.textContent = [gunAy(t.date), t.area, t.note, t.steps?.length ? `Hazırlık ${t.steps.filter((a) => a.done).length}/${t.steps.length}` : ""].filter(Boolean).join(" · ");
+    hazirlik(t);
     [...secim.children].forEach((b, j) => { b.classList.toggle("secili", j === i); b.setAttribute("aria-pressed", String(j === i)); });
     if (c?.x) k.dalga(c.x, c.y, { r: rampa(c.h, 74), guc: 0.3, basik: 1 });
     k.calis();
@@ -69,7 +90,7 @@ export function sahne() {
     const once = d?.dates[sec]?.id;
     d = yeni;
     d.dates.forEach((t, i) => { if (!kuyruk.has(t.id)) kuyruk.set(t.id, {}); kuyruk.get(t.id).h = [28, 186, 268, 330, 140][i % 5]; });
-    secim.replaceChildren(...d.dates.slice(0, 5).map((t, i) => { const b = dugme("cip", t.days < 0 ? "geçti" : gunYazi(t.days), `${t.name}, ${gunYazi(t.days)}`); b.addEventListener("click", () => secil(i)); return b; }));
+    secim.replaceChildren(...d.dates.slice(0, 5).map((t, i) => { const b = dugme("cip", t.days < 0 ? "geçti" : gunYazi(t.days), `${t.name}, ${gunYazi(t.days)}`); b.addEventListener("click", () => { acik = i === sec ? !acik : acik; secil(i); }); return b; }));
     secim.hidden = d.dates.length < 2; yazi.hidden = !d.dates.length; bos.hidden = Boolean(d.dates.length);
     secil(Math.max(0, d.dates.findIndex((t) => t.id === once)));
   });

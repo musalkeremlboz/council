@@ -1,18 +1,24 @@
 // The shopping list: what is to be bought are words; a touch turns one into a thing that falls into the basket.
-import { RAMPA, dugme, el, karma, kutu, sinirla, tohum, tuval } from "./sahne-kit.js";
+import { RAMPA, dugme, el, karma, kutu, sayiOku, sinirla, tohum, tuval, yanDugme } from "./sahne-kit.js";
 
 const TON = { ekmek: 30, süt: 210, elma: 2, domates: 4, limon: 52, muz: 50, yumurta: 38, peynir: 48, su: 200, çay: 20, kahve: 24, salatalık: 130, biber: 120, patates: 34, portakal: 28, üzüm: 280, tavuk: 32, et: 356, balık: 205 };
 
 export function sahne({ bas, soyle }) {
   const kok = el("div", "sahne market"), raf = el("div", "raf"), ad = kutu("ne alınacak"), ekle = dugme("dar", "ekle"), geri = dugme("cip dar", "geri al"), giris = el("div", "dizi", ad, ekle, geri), bosluk = el("div");
   kok.style.setProperty("--ton", 128);
+  const sik = el("div", "dizi orta sarar"), tutar = kutu("fişin toplamı", "decimal"), dus = dugme("dar", "bütçeden düş"), fis = el("div", "dizi", tutar, dus);
+  fis.hidden = true; tutar.dataset.delik = dus.dataset.delik = 1;
+  const yan = el("div", "", yanDugme("Fiş", (v) => { fis.hidden = !v; giris.hidden = v; k.yenile(); if (v) tutar.focus(); }));
+  const fisle = async () => { const v = sayiOku(tutar.value); if (!v) return soyle("Tutarı yaz.", true); if (await k.vur(() => bas(dus, "receipt", { amount: v }), { h: 128, bekle: 260, oldu: () => k.sars(6) })) tutar.value = ""; };
+  dus.addEventListener("click", fisle);
+  tutar.addEventListener("keydown", (e) => { if (e.key === "Enter" && !dus.disabled) fisle(); });
   bosluk.style.flex = "1 1 90px";
   for (const e of [ad, ekle, geri]) e.dataset.delik = 1;
-  kok.append(raf, bosluk, giris);
+  kok.append(raf, bosluk, sik, giris, fis);
   let d = null, salla = 0;
   const top = [];   // the things in the basket: { id, x, y, vx, vy, r, h, don }
 
-  const sepet = () => { const x = k.en / 2, y1 = giris.offsetTop - 8, boy = Math.min(92, Math.max(56, (y1 - raf.offsetTop - raf.offsetHeight) * 0.72)); return { x: x + Math.sin(k.saat * 16) * salla * 5, y0: y1 - boy, y1, ust: Math.min(k.en * 0.3, 92), alt: Math.min(k.en * 0.23, 68) }; };
+  const sepet = () => { const x = k.en / 2, y1 = (sik.hidden ? giris.offsetHeight ? giris : fis : sik).offsetTop - 8, boy = Math.min(92, Math.max(56, (y1 - raf.offsetTop - raf.offsetHeight) * 0.72)); return { x: x + Math.sin(k.saat * 16) * salla * 5, y0: y1 - boy, y1, ust: Math.min(k.en * 0.3, 92), alt: Math.min(k.en * 0.23, 68) }; };
   const ton = (ad_) => { const n = ad_.toLocaleLowerCase("tr"), v = Object.keys(TON).find((a) => n.split(/\s+/).some((x) => x.startsWith(a))); return v ? TON[v] : Math.floor(tohum(n) * 13) % 360; };
   const koyTop = (i, x, y, vy = 0) => top.push({ id: i.id, x, y, vx: (karma(top.length, 3) - 0.5) * 40, vy, r: 10 + karma(top.length, 5) * 4, h: ton(i.name), don: 0 });
 
@@ -74,9 +80,11 @@ export function sahne({ bas, soyle }) {
     geri.hidden = !d.undo;
     raf.replaceChildren(...d.items.map((i) => { const b = dugme("cip", i.count > 1 ? `${i.count} ${i.name}` : i.name, `${i.name} alındı`); b.dataset.delik = 1; b.addEventListener("click", () => al(i, b)); return b; }));
     if (!d.items.length) raf.append(el("div", "soz", d.basket.length ? "Liste bitti." : "Alınacak bir şey yok."));
+    sik.hidden = !d.often?.length || d.items.length + d.basket.length > 2;   // a long list needs the room itself
+    sik.replaceChildren(...(d.often || []).slice(0, 4).map((n) => { const b = dugme("cip", `+ ${n}`, `${n} ekle`); b.dataset.delik = 1; b.addEventListener("click", () => bas(b, "add", { name: n })); return b; }));
     const var_ = new Set(d.basket.map((i) => i.id));
     for (let i = top.length - 1; i >= 0; i--) if (!var_.has(top[i].id)) top.splice(i, 1);
     d.basket.slice(0, 26).forEach((i, n) => { if (!top.some((t) => t.id === i.id)) koyTop(i, (k.en || 300) / 2 + (n % 5 - 2) * 16, ilk ? -20 - n * 26 : 40); });
   });
-  return { kok, ver };
+  return { kok, yan, ver };
 }

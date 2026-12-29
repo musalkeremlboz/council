@@ -19,8 +19,9 @@ export function sahne({ bas }) {
   const hangi = () => (d.wake ? "wake" : "bed");
   once.addEventListener("click", () => { const dk = Math.max(0, d[`${hangi()}_ago`] + Math.floor((performance.now() - alindi) / 60000)) + 15; if (dk <= 720) bas(once, hangi(), { minutes_ago: dk }); });
   sil.addEventListener("click", () => bas(sil, "clear", { what: hangi() }));
-  const kose = el("div", "kose", once, sil), ana = el("div", "dizi", yat, kalk, kalk2), kalite = el("div", "dizi"), etken = el("div", "dizi sar");
-  kok.append(kose, kalite, etken, ana);
+  const kose = el("div", "kose", once, sil), ana = el("div", "dizi", yat, kalk, kalk2), kalite = el("div", "dizi"), etken = el("div", "dizi sar"), neden = el("div", "soz kucukyazi tek");
+  neden.dataset.delik = 0;
+  kok.append(kose, neden, kalite, etken, ana);
   for (const e of [yat, kalk, kalk2, once, sil]) e.dataset.delik = 1;
 
   const alt = () => (ana.hidden ? kalite : ana);
@@ -114,6 +115,8 @@ export function sahne({ bas }) {
     yat.hidden = d.bed || d.wake || d.next === "wake"; kalk.hidden = Boolean(d.wake) || !yat.hidden; kalk2.hidden = yat.hidden;
     ana.hidden = Boolean(d.wake); kose.hidden = !d.bed && !d.wake;
     kalite.hidden = etken.hidden = !d.wake;
+    const az = !d.bed && !d.wake ? d.why?.[0] : null;
+    neden.hidden = !az; neden.textContent = az ? `${az.name}: −${-az.minutes} dk` : "";
     if (d.wake) {
       kalite.replaceChildren(...d.options.quality.map((q, i) => { const b = dugme("cip", q); b.style.setProperty("--ton", HAVA[i]); b.style.setProperty("--hat", `hsl(${HAVA[i]} 50% 52%)`); b.classList.toggle("secili", d.quality === q); b.setAttribute("aria-pressed", String(d.quality === q)); b.dataset.delik = 1;
         b.addEventListener("click", () => k.vur(() => bas(b, "quality", { value: q }), { h: HAVA[i], bekle: 260, oldu: () => { const r = b.getBoundingClientRect(), o = kok.getBoundingClientRect(); k.dalga(r.x - o.x + r.width / 2, r.y - o.y, { h: HAVA[i], guc: 0.9 }); if (i === 3) { simsek = 1; k.sars(9); } if (i === 0) k.patlat(k.en / 2, ufuk() * 0.6, { kac: 46, guc: 0.7, h: 48, harf: "*+.°" }); } })); return b; }));

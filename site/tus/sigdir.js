@@ -49,7 +49,7 @@ function yazilar(yuzey) {
   const bak = document.createTreeWalker(yuzey, NodeFilter.SHOW_TEXT), aralik = document.createRange(), hepsi = [];
   const al = (n, pay = 0.14) => { aralik.selectNodeContents(n); for (const r of aralik.getClientRects()) if (r.width > 1) hepsi.push({ sol: r.left, sag: r.right, ust: r.top + r.height * pay, alt: r.bottom - r.height * pay }); };
   while (bak.nextNode()) if (bak.currentNode.data.trim() && !bak.currentNode.parentElement.closest(".fig, .tuslar, .sutunlar, .hale, svg, button")) al(bak.currentNode);
-  for (const id of ["baslik", "duzenle"]) { const e = document.getElementById(id); if (e?.offsetWidth && !e.hidden) al(e, 0.02); }
+  for (const e of document.querySelectorAll("#baslik, #duzenle, #yan button, #yan .ayad, #geri")) if (e.offsetWidth && !e.hidden) { if (e.matches("#geri, .simgeli")) { const r = e.getBoundingClientRect(); hepsi.push({ sol: r.left, sag: r.right, ust: r.top + 6, alt: r.bottom - 6 }); } else al(e, e.matches("#yan *") ? 0.14 : 0.02); }
   return hepsi;
 }
 
@@ -57,8 +57,9 @@ function yazilar(yuzey) {
 const degiyor = (murekkepler, sozler, k = 1, x = 0, y = 0, it = 0, pay = PAY) => murekkepler.some((m) => {
   const sol = x + (m.sol - x) * k + it, ust = y + (m.ust - y) * k, en = m.en * k, boy = m.boy * k;
   return sozler.some((s) => {
-    if (s.alt < ust || s.ust > ust + boy || s.sol > sol + en) return false;
-    for (let i = 0; i <= 6; i++) { const h = (s.ust + (s.alt - s.ust) * i / 6 - ust) / boy; if (h >= 0 && h < 1) { const b = m.bas(h); if (b < 1 && sol + b * en < s.sag + pay) return true; } }
+    const yp = pay ? 2 : 0, a = s.ust - yp, b_ = s.alt + yp;   // a little air above and below as well, so that a rounded pixel does not count
+    if (b_ < ust || a > ust + boy || s.sol > sol + en) return false;
+    for (let i = 0; i <= 6; i++) { const h = (a + (b_ - a) * i / 6 - ust) / boy; if (h >= 0 && h < 1) { const b = m.bas(h); if (b < 1 && sol + b * en < s.sag + pay) return true; } }
     return false;
   });
 });

@@ -22,7 +22,12 @@ export function sahne({ bas }) {
       govde.style.setProperty("--n", d.habits.length);
       govde.replaceChildren(el("div", "tsat tbas", el("span", "", "Ad"), ...GUNLER.map((g, i) => { const s = el("span", `tgun${gunSinif(i)}`, g[0]); s.title = g; return s; }), el("span", "tseri", "Seri"), el("span", "ttop", "Toplam")),
         ...d.habits.map((h) => el("div", "tsat", el("span", "tad tek", h.name),
-          ...h.week.map((v, i) => el("span", `tgun${gunSinif(i)}`, tik(v, `${h.name}, ${GUNLER[i]}: ${v ? "yapıldı" : "yapılmadı"}`, i > d.weekday ? null : (b) => bas(b, "tick", { habit: h.id, done: !v, ...(i === d.weekday ? {} : { ago: d.weekday - i }) })))),
+          ...h.week.map((v, i) => {   // empty, done, excused (twice a month), and round again
+            const m = Boolean(h.excused?.[i]), gun = { habit: h.id, ...(i === d.weekday ? {} : { ago: d.weekday - i }) };
+            const k = tik(v, `${h.name}, ${GUNLER[i]}: ${v ? "yapıldı" : m ? "mazeret" : "yapılmadı"}`, i > d.weekday ? null : (b) => (m || (v && h.excuses > 0) ? bas(b, "excuse", gun) : bas(b, "tick", { ...gun, done: !v })));
+            if (m) { k.classList.add("mazeret"); k.title = `${GUNLER[i]}, mazeret`; }
+            return el("span", `tgun${gunSinif(i)}`, k);
+          }),
           el("span", "tseri", h.streak ? `${h.streak} gün` : ""), el("span", "ttop", bar(h.total / d.goal), el("span", "", `${h.total}`)))));
       if (!d.habits.length) govde.append(bos("hedef", "Henüz alışkanlık yok"));
       govde.scrollTop = kay;

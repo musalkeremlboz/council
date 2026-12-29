@@ -69,11 +69,15 @@ def test_no_tool_names_outside_assistants_block(cikti):
     assert bulunan == []
 
 
+def _kisisel(p: Path) -> list[str]:
+    """Personal words in a file. Two of them are also the names of button panels, so the panels' own files may say those."""
+    panel = {"sınav", "borç"} if p.name in {x.name for x in (SITE / "tus").rglob("*.*")} else set()
+    return [ad for ad in icerik.kisisel_bul(p.read_text(encoding="utf-8")) if ad not in panel]
+
+
 def test_no_personal_words(cikti):
-    bulunan = [f"{p.relative_to(SITE)}: {ad}" for p in _kaynaklar()
-               for ad in icerik.kisisel_bul(p.read_text(encoding="utf-8"))]
-    bulunan += [f"cikti/{p.relative_to(cikti)}: {ad}" for p in _metinler(cikti)
-                for ad in icerik.kisisel_bul(p.read_text(encoding="utf-8"))]
+    bulunan = [f"{p.relative_to(SITE)}: {ad}" for p in _kaynaklar() for ad in _kisisel(p)]
+    bulunan += [f"cikti/{p.relative_to(cikti)}: {ad}" for p in _metinler(cikti) for ad in _kisisel(p)]
     assert bulunan == []
 
 

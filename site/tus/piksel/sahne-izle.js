@@ -1,6 +1,6 @@
 // Watching: an old theatre turned picture house. The screen says where the series was left; the next episode comes with its
 // leader. With nothing to watch the curtain is shut.
-import { TAU, ara, dugme, el, eserli, gurultu, kapat, karma, yakla, yumusak } from "./sahne-kit.js";
+import { TAU, ara, dugme, el, eserli, gunAy, gurultu, kapat, karma, yakla, yumusak } from "./sahne-kit.js";
 import { PAL, alev, bay, piksel, ustu } from "./piksel.js";
 
 export function sahne({ bas }) {
@@ -57,7 +57,7 @@ export function sahne({ bas }) {
     if (!dizi()) sec = d.shows[0]?.id || "";
     const s = dizi();
     eser.yaz(s?.name || "", "İzlediğin bir şey yok", s?.cover); eser.secenek(d.shows.map((x) => x.id), sec, (id) => { sec = id; serit = 0.3; ver(d); });
-    alt.textContent = s ? [s.kind, s.left ? `${s.left} bölüm kaldı` : "", s.minutes ? `${s.minutes} dk` : ""].filter(Boolean).join(" · ") : "";
+    alt.textContent = s ? [s.kind, s.next ? `Yeni bölüm ${gunAy(s.next.date)}` : s.left ? `${s.left} bölüm kaldı` : "", s.minutes ? `${s.minutes} dk` : ""].filter(Boolean).join(" · ") : "";
     alt.hidden = !alt.textContent;
     ileri.hidden = !s; ileri.textContent = s && !etiket(s) ? "İzledim" : "+1 bölüm"; kapat(ileri, !s);
   });

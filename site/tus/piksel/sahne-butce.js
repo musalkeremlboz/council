@@ -1,6 +1,6 @@
 // The budget: a gilded hourglass in the treasury. The sand above is what is left of the month's money, what was spent lies
 // below; every spending runs through the neck. When nothing is left the glass glows red.
-import { dugme, el, gurultu, karma, kutu, sinirla, tl, yakla } from "./sahne-kit.js";
+import { dugme, el, goster, gunAy, gurultu, karma, kutu, say, sayiOku, sinirla, tl, yakla, yanDugme } from "./sahne-kit.js";
 import { PAL, bay, mum, oda, piksel } from "./piksel.js";
 
 
@@ -10,7 +10,29 @@ export function sahne({ bas, soyle }) {
   tur.setAttribute("aria-label", "kategori");
   const giris = el("div", "dizi", tutar, tur, yaz), buyuk = el("b", "buyuksayi"), sag = el("div", "sagyazi", rakamlar);
  
-  kok.append(sag, giris);
+  const sonlar = el("div", "plist harcamalar");
+  let sonda = false, acik = "";
+  const yan = yanDugme("Harcamalar", (v) => { sonda = v; acik = ""; if (d) listele(); });
+  /** One of the last spendings; touched, it opens with its amount and kind to put right. */
+  function son(x) {
+    const y = dugme("yalin harcama", "", `${x.name}, ${say(x.amount)}: düzelt`);
+    y.append(el("div", "pyazi", el("div", "", x.name), el("div", "soz kucukyazi", [gunAy(x.date), x.category !== x.name && x.category].filter(Boolean).join(", "))), el("b", "", say(x.amount)));
+    y.setAttribute("aria-expanded", String(acik === x.id));
+    y.addEventListener("click", () => { acik = acik === x.id ? "" : x.id; listele(); });
+    if (acik !== x.id) return y;
+    const kac = kutu("Tutar", "decimal"), ne = el("select"), tamam = dugme("dar", "Kaydet"), sil = dugme("dar sil", "Sil", `${x.name}: sil`);
+    kac.value = String(x.amount).replace(".", ","); ne.setAttribute("aria-label", "Harcamanın türü");
+    ne.append(...[...new Set([x.category, ...d.categories])].filter(Boolean).map((c) => { const o = el("option", "", c); o.value = c; return o; })); ne.value = x.category;
+    tamam.addEventListener("click", async () => { const v = sayiOku(kac.value); if (!v) return soyle("Tutarı yaz.", true); if (await bas(tamam, "fix", { item: x.id, amount: v, ...(ne.value !== x.category ? { category: ne.value } : {}) })) { acik = ""; listele(); } });
+    sil.addEventListener("click", () => bas(sil, "drop", { item: x.id }));
+    return el("div", "harcamaacik", y, el("div", "dizi", kac, ne), el("div", "dizi", tamam, sil));
+  }
+  function listele() {
+    sag.hidden = giris.hidden = sonda; sonlar.hidden = !sonda; kok.classList.toggle("sonda", sonda);
+    if (sonda) { const liste = (d.recent || []).map(son); sonlar.replaceChildren(...(liste.length ? liste : [el("div", "soz", "Henüz harcama yok")])); if (acik) goster(sonlar, sonlar.querySelector(".harcamaacik")); }
+  }
+  sonlar.hidden = true;
+  kok.append(sag, sonlar, giris);
   let d = null, kalan = 0, G = null, gecis = 0, adimSay = 0, akis = 0, sakin = false;
 
   // ---------- the glass and its sand, a cell of the canvas each ----------
@@ -99,10 +121,11 @@ export function sahne({ bas, soyle }) {
     if (d.categories.includes(once)) tur.value = once;
     kapali(!d.categories.length);
     const gun = Math.max(1, d.days - d.day + 1);
+    listele();
     rakamlar.replaceChildren(buyuk, el("div", "soz tek kucukyazi", `${Math.abs(d.left) >= 100000 ? "bin " : ""}TL ${d.left < 0 ? "aşıldı" : "kaldı"} · ${gun} gün`),
       el("div", "soz tek kucukyazi", d.left > 0 ? `günde ${tl(d.left / gun)}` : `harcanan ${tl(d.spent)}`),
       ...d.rows.slice(0, 4).map((r) => { const p = r.limit ? r.spent / r.limit : 0, s = el("div", `cubuk${p > 1 ? " asti" : ""}`, el("span", "tek", r.name), el("i"), el("b", "", `%${Math.round(p * 100)}`)); s.style.setProperty("--dolu", `${Math.min(100, Math.round(p * 8) * 12.5)}%`); s.title = `${tl(r.spent)} / ${tl(r.limit)}`; return s; }));
   });
   const kapali = (x) => { yaz.dataset.kapali = x ? "1" : ""; yaz.disabled = x; };
-  return { kok, ver };
+  return { kok, yan, ver };
 }

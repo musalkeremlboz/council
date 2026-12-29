@@ -85,7 +85,17 @@ const DOLU = {
   kulaklik: "M10 2.500a8 8 0 0 0-8 8v4c0 1.400 1.100 2.500 2.500 2.500h.700c.8 0 1.400-.6 1.400-1.400v-3.500c0-.8-.6-1.400-1.400-1.400H3.900v-.2a6.100 6.100 0 1 1 12.200 0v.2h-1.300c-.8 0-1.400.6-1.400 1.400v3.500c0 .8.6 1.400 1.400 1.400h.7c1.400 0 2.500-1.100 2.500-2.500v-4a8 8 0 0 0-8-8Z",
   beyin: "M10 1.700 17.200 5.600c.8.400.8 1.500 0 1.900L10 11.400 2.800 7.500c-.8-.4-.8-1.500 0-1.900L10 1.700ZM2.900 9.700 10 13.500l7.100-3.800.5.300c.6.300.6 1.200 0 1.500L10 15.600l-7.600-4.100c-.6-.3-.6-1.200 0-1.500l.5-.3ZM2.900 13.100 10 16.900l7.100-3.800.3.200c.6.300.6 1.200 0 1.500L10 18.800l-7.400-4c-.6-.3-.6-1.200 0-1.500l.3-.2Z",
 };
+Object.assign(DOLU, {
+  kep: "M10 2.600 1 6.900l9 4.300 9-4.300-9-4.300ZM4.300 10.300v3.500c0 1.500 2.600 2.700 5.700 2.700s5.700-1.200 5.700-2.700v-3.500L10 13 4.300 10.300ZM17.200 8.800v4.600a.8.8 0 0 0 1.600 0V8Z",
+  yapilacak: "M4.500 2h11A2.500 2.500 0 0 1 18 4.500v11a2.500 2.500 0 0 1-2.500 2.500h-11A2.500 2.500 0 0 1 2 15.500v-11A2.500 2.500 0 0 1 4.500 2ZM4.300 7l1-1 1.200 1.200 2.400-2.400 1 1-3.400 3.400L4.300 7ZM11 6.400h4.600v1.600H11ZM4.600 12.300h11v1.600h-11Z",
+  kumsaati: "M4.500 1.500h11v1.900h-1.100v2.200c0 1.700-1 3.100-2.500 4.400 1.500 1.300 2.500 2.700 2.500 4.400v2.200h1.100v1.900h-11v-1.900h1.100v-2.200c0-1.700 1-3.100 2.500-4.400-1.500-1.300-2.500-2.700-2.500-4.400V3.400H4.500V1.500Z",
+  gunes: "M10 6a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM9.100 1.500h1.800v2.600H9.100ZM9.100 15.900h1.800v2.600H9.100ZM1.500 9.100h2.600v1.800H1.500ZM15.900 9.100h2.600v1.800h-2.600ZM4.600 3.300l1.900 1.900-1.300 1.300-1.900-1.900ZM14.800 13.500l1.900 1.900-1.300 1.300-1.900-1.900ZM15.400 3.300l1.300 1.300-1.900 1.900-1.300-1.300ZM5.200 13.500l1.300 1.300-1.900 1.900-1.300-1.300Z",
+  defterim: "M5 1.800h9.500A2.500 2.500 0 0 1 17 4.300v11.400a2.500 2.500 0 0 1-2.500 2.500H5ZM2.600 4h1.500v2H2.600ZM2.600 9h1.500v2H2.600ZM2.600 14h1.500v2H2.600ZM7.500 6h6.500v1.600H7.500ZM7.500 9.400h4.500v1.600H7.500Z",
+  cubuk: "M3 11h3.600v7H3ZM8.200 6h3.600v12H8.200ZM13.400 2H17v16h-3.600Z" });
 const CIZGI = {
+  ara: "M8.800 3.500a5.300 5.300 0 1 0 0 10.600a5.300 5.300 0 0 0 0-10.600M12.700 12.700 16.500 16.500",
+  tekrar: "M4 8.500a6.200 6.200 0 0 1 10.800-2.800L16.500 7.500M16.500 3.500v4h-4M16 11.500a6.200 6.200 0 0 1-10.800 2.800L3.500 12.500M3.500 16.500v-4h4",
+  zincir: "M8.300 11.700l3.400-3.400M7.300 8.700 4.600 11.400a2.840 2.840 0 0 0 4 4l2.700-2.700M12.700 11.300l2.700-2.700a2.840 2.840 0 0 0-4-4L8.700 7.300",
   firca: "M16.500 3.500 9 11M8.500 11.500c-2-.3-3.600 1-3.800 2.800-.1 1.200-.8 1.900-1.700 2.200 3 1 6.600.300 7.100-2.500.2-1.200-.5-2.300-1.600-2.500Z",
   tik: "M4.500 10.500 8.200 14.200 15.700 6", arti: "M10 4v12M4 10h12", carpi: "M5 5l10 10M15 5 5 15", geri: "M7.500 4 3.500 8l4 4M3.500 8h8a5 5 0 0 1 0 10H8", sol: "M12 4.500 6.500 10l5.500 5.500", sag: "M8 4.500 13.500 10 8 15.500", ok: "M7 4.500 12.500 10 7 15.500",
   kalem: "M12.500 4.200l3.300 3.300L7 16.300l-4 .700.7-4 8.800-8.800Z", yazi: "M3.500 5.500h13M3.500 10h13M3.500 14.500h8", sayi: "M8 3 6 17M14 3l-2 14M3.500 7.500h13.500M3 12.500h13.500", secim: "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM7 9l3 3 3-3", gun: "M3 4.500h14v12H3zM3 8.500h14M6.500 2.500v3.500M13.500 2.500v3.500", saatc: "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM10 6v4.200l2.800 1.800", topla: "M15 5V3.500H5l5.500 6.500L5 16.500h10V15", cubuk: "M4 16V9M10 16V4M16 16v-5", kisi: "M10 10.500a3.300 3.300 0 1 0 0-6.600 3.300 3.300 0 0 0 0 6.600ZM3.500 17c.6-3 3.200-4.500 6.500-4.500s5.900 1.500 6.500 4.500", liste: "M7.500 5h9M7.500 10h9M7.500 15h9M3.500 5h.01M3.500 10h.01M3.500 15h.01",
@@ -169,6 +179,29 @@ export function yeniSatir(ipucu, ekle) {
   bak();
   return s;
 }
+
+/** Brings the row that has just been opened, and what opened under it, into the view of its list. */
+export function goster(liste, satir) {
+  if (!satir) return;
+  const l = liste.getBoundingClientRect(), s = satir.getBoundingClientRect();
+  if (s.top < l.top) liste.scrollTop += s.top - l.top; else if (s.bottom > l.bottom) liste.scrollTop += Math.min(s.top - l.top, s.bottom - l.bottom + 4);
+}
+/** What stands in the header beside the panel's name and turns something in it on and off. */
+export function yanDugme(yazi, is) {
+  const b = dugme("hayalet", yazi);
+  b.setAttribute("aria-pressed", "false");
+  b.addEventListener("click", () => { const acik = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", String(acik)); b.classList.toggle("on", acik); is(acik); });
+  return b;
+}
+/** A box and a button in one row; `oku` turns what was typed into what is sent, or says what is wrong with it. */
+export function yazmaSatiri(kutular, yazi, gonder) {
+  const b = dugme("dg", yazi), git = async () => { if (await gonder(b)) for (const k of kutular) if (k.localName === "input") k.value = ""; };
+  b.addEventListener("click", git);
+  for (const k of kutular) k.addEventListener("keydown", (e) => { if (e.key === "Enter" && !b.disabled) { e.preventDefault(); git(); } });
+  return el("div", "tuslar yazmasatiri", ...kutular, b);
+}
+/** "1.250,50" as 1250.5, or null. */
+export const sayiOku = (yazi) => { const s = yazi.trim(); return /^(\d{1,3}(\.\d{3})+|\d+)([.,]\d{1,3})?$/.test(s) ? Number(s.replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")) : null; };
 
 /** An arc from a to b, in turns, clockwise from the top. */
 export function yay(r, a, b) {

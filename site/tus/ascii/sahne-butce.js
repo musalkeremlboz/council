@@ -1,6 +1,6 @@
 // The budget: an hourglass. The sand above is what is left of the month's money, what was spent lies below; every spending
 // runs through the neck. When nothing is left the glass is red.
-import { dugme, el, karma, kutu, sinirla, tl, tuval, yakla } from "./sahne-kit.js";
+import { dugme, el, goster, gunAy, karma, kutu, say, sayiOku, sinirla, tl, tuval, yakla, yanDugme } from "./sahne-kit.js";
 
 export function sahne({ bas, soyle }) {
   const kok = el("div", "sahne butce"), rakamlar = el("div", "cubuklar"), tutar = kutu("tutar", "decimal"), tur = el("select"), yaz = dugme("dar", "yaz"), geri = dugme("cip", "geri al"), kose = el("div", "kose", geri);
@@ -9,11 +9,41 @@ export function sahne({ bas, soyle }) {
   const giris = el("div", "dizi", tutar, tur, yaz), sag = el("div", "sagyazi", rakamlar);
   for (const e of [tutar, tur, yaz, geri]) e.dataset.delik = 1;
   sag.dataset.delik = 0;
-  kok.append(kose, sag, giris);
+  const son = el("div", "sirali harcamalar");
+  son.hidden = true;
+  kok.append(kose, sag, son, giris);
+  // the last spendings; one touched opens with its amount and kind to put right
+  let sonlar = false, acik = "", form = null;   // form: the open one, kept so a look in between leaves what was typed
+  const yan = el("div", "", yanDugme("Harcamalar", (v) => { sonlar = v; acik = ""; listele(); k.yenile(); }));
+  function harcama(x) {
+    const b = dugme("yalin harcama", el("span", "tek ink", x.name), `${x.name}, ${tl(x.amount)}: düzelt`);
+    b.append(el("b", "ink", say(x.amount)), el("span", "soz kucukyazi tek", [gunAy(x.date), x.category !== x.name && x.category].filter(Boolean).join(", ")));
+    b.setAttribute("aria-expanded", String(acik === x.id));
+    b.addEventListener("click", () => { acik = acik === x.id ? "" : x.id; form = null; listele(); });
+    if (acik !== x.id) return b;
+    if (form?.id === x.id) return el("div", "harcamaacik", b, ...form.sira);
+    const kac = kutu("tutar", "decimal"), ne = el("select"), tamam = dugme("", "Kaydet"), sil = dugme("sil", "Sil", `${x.name}: sil`);
+    kac.value = String(x.amount).replace(".", ","); ne.setAttribute("aria-label", "kategori");
+    ne.append(...[...new Set([x.category, ...d.categories])].filter(Boolean).map((c) => { const o = el("option", "", c); o.value = c; return o; })); ne.value = x.category;
+    tamam.addEventListener("click", async () => { const v = sayiOku(kac.value); if (!v) return soyle("Tutarı yaz.", true); if (await bas(tamam, "fix", { item: x.id, amount: v, ...(ne.value !== x.category ? { category: ne.value } : {}) })) { acik = ""; form = null; G = null; listele(); } });
+    sil.addEventListener("click", () => bas(sil, "drop", { item: x.id }));
+    form = { id: x.id, sira: [el("div", "dizi", kac, ne), el("div", "dizi", tamam, sil)] };
+    return el("div", "harcamaacik", b, ...form.sira);
+  }
+  function listele() {
+    kok.classList.toggle("sonda", sonlar);
+    son.hidden = !sonlar; sag.hidden = giris.hidden = sonlar;
+    if (!sonlar || !d) return;
+    const kay = son.scrollTop;
+    son.replaceChildren(...((d.recent || []).length ? d.recent.map(harcama) : [el("div", "soz", "Henüz harcama yok.")]));
+    son.scrollTop = kay;
+    if (acik) goster(son, son.querySelector(".harcamaacik"));
+  }
   let d = null, kalan = 0, G = null, gecis = 0, ustSay = 0, adimSay = 0, akis = 0;
 
   // ---------- the glass and its sand, a cell of the canvas each ----------
   function kur() {
+    if (!giris.offsetTop) return;
     const boy = Math.max(12, Math.floor((giris.offsetTop - 14) / k.hh) - 2), yari = Math.floor(boy / 2), en = Math.max(8, Math.min(Math.floor(k.en * 0.36 / k.hw), Math.round(yari * 2.05))), orta = Math.floor(en / 2);
     if (G && G.boy === boy && G.en === en) return;
     const gen = (j) => { const u = Math.abs(j + 0.5 - yari) / yari; return u < 0.07 ? 0.6 : Math.max(0.6, orta * Math.min(1, 0.1 + 1.05 * Math.pow(u, 0.78)) * (u > 0.93 ? 0.94 : 1)); };
@@ -71,7 +101,7 @@ export function sahne({ bas, soyle }) {
       dus(); if (gecis > 0) dus();
     },
     ciz() {
-      if (!d || !G) return;
+      if (!d || !G || sonlar) return;
       const S = k.saat, { boy, yari, en, orta, gen, kum } = G, kirmizi = d.left < 0, h = kirmizi ? 4 : 42;
       for (let j = 0; j < boy; j++) {
         const w = gen(j), c = j < yari ? ["\\", "/"] : ["/", "\\"], duz = Math.abs(gen(Math.max(0, j - 1)) - w) < 0.35;
@@ -93,11 +123,12 @@ export function sahne({ bas, soyle }) {
     tur.replaceChildren(...d.categories.map((c) => { const o = el("option", "", c); o.value = c; return o; }));
     if (d.categories.includes(once)) tur.value = once;
     kapali(!d.categories.length);
+    listele();
     const gun = Math.max(1, d.days - d.day + 1);
     rakamlar.replaceChildren(el("div", "soz tek kucukyazi", `${Math.abs(d.left) >= 100000 ? "bin " : ""}TL ${d.left < 0 ? "aşıldı" : "kaldı"} · ${gun} gün`),
       el("div", "soz tek kucukyazi", d.left > 0 ? `günde ${tl(d.left / gun)}` : `harcanan ${tl(d.spent)}`),
       ...d.rows.slice(0, 4).map((r) => { const p = r.limit ? r.spent / r.limit : 0, n = 8, dolu = Math.min(n, Math.round(p * n)), s = el("div", `cubuk${p > 1 ? " asti" : ""}`, el("span", "tek", r.name), el("i", "", "#".repeat(dolu) + "·".repeat(n - dolu)), el("b", "", `%${Math.round(p * 100)}`)); s.title = `${tl(r.spent)} / ${tl(r.limit)}`; return s; }));
   });
   const kapali = (x) => { yaz.dataset.kapali = x ? "1" : ""; yaz.disabled = x; };
-  return { kok, ver };
+  return { kok, yan, ver };
 }

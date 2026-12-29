@@ -4,7 +4,7 @@
 html, body { background: transparent; } html:has(#widget) { overflow: hidden; }
 html:not(.hazir) body { opacity: 0; } html body { transition: opacity .17s; } html.gidiyor-tema body { opacity: 0; }
 
-#tus .temalar { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; font: 600 14px/1.25 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; letter-spacing: 0; }
+#tus .temalar { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 12px; font: 600 14px/1.25 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; letter-spacing: 0; }
 #tus .temalar button { all: unset; box-sizing: border-box; cursor: pointer; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; color: light-dark(#262420, #ebeae7); -webkit-tap-highlight-color: transparent; }
 #tus .temalar button::before, #tus .temalar button::after { content: none; }
 #tus .temalar .temaresim { position: relative; flex: 1 1 0; min-height: 44px; border-radius: 12px; overflow: hidden; background: center / cover no-repeat light-dark(#eceae6, #2b2a28); box-shadow: 0 0 0 1px light-dark(rgba(55, 53, 47, .14), rgba(255, 255, 255, .15)); transition: transform .18s cubic-bezier(.3, 1.4, .5, 1); }
@@ -14,6 +14,10 @@ html:not(.hazir) body { opacity: 0; } html body { transition: opacity .17s; } ht
 #tus .temalar button.basili .temaresim { opacity: .55; } #tus .temalar button:disabled { cursor: default; }
 #tus .temalar button:focus-visible .temaresim { outline: 2px solid light-dark(#2383e2, #6cb1f5); outline-offset: 5px; }
 #tus .temalar { padding: 5px 5px 2px; }
+#tus .temalar svg { position: absolute; width: 22px; height: 22px; right: 5px; bottom: 5px; padding: 4px; box-sizing: border-box; border-radius: 50%; background: #1d2047; fill: #ffdc7c; display: none; } #tus .temalar .gecelik svg { display: block; }
+#tus .temalar .gecetus .temaresim { background: linear-gradient(#1b1e46, #3a3d7c); } #tus .temalar .gecetus svg { display: block; background: none; padding: 0; width: 34px; height: 34px; right: calc(50% - 17px); bottom: calc(50% - 17px); }
+#tus .temalar.gecede button:not(.gecetus) .temaresim { filter: brightness(.72) saturate(.85); } #tus .temalar.gecede button.gecelik .temaresim { filter: none; }
 @media (max-width: 620px) { #tus .temalar { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 10px; font-size: 12.5px; } #tus .temalar .temaad { white-space: normal; line-height: 1.12; min-height: 2.24em; } }
-@media (max-width: 620px) and (max-height: 225px) { #tus .temalar { grid-template-columns: 1fr 1fr 1fr 1.3fr; gap: 5px 8px; padding: 4px 4px 0; font-size: 10.8px; } #tus .temalar .temaresim { min-height: 34px; border-radius: 10px; } #tus .temalar button { gap: 5px; } #tus .temalar .temaad { white-space: nowrap; min-height: 0; line-height: 1.2; letter-spacing: -.02em; margin: 0 -6px; } }
+@media (max-width: 620px) and (max-height: 225px) { #tus .temalar { grid-template-columns: 1fr 1fr 1fr 1.15fr; gap: 5px 8px; padding: 4px 4px 0; font-size: 10.8px; } #tus .temalar .temaresim { min-height: 34px; border-radius: 10px; } #tus .temalar button { gap: 5px; } #tus .temalar .temaad { white-space: nowrap; min-height: 0; line-height: 1.2; letter-spacing: -.02em; margin: 0 -6px; } }
+@media (max-width: 300px) and (max-height: 225px) { #tus .temalar { font-size: 9.6px; } #tus .temalar .temaad { margin: 0 -4px; } }
 @media (prefers-reduced-motion: reduce) { html body, #tus .temalar .temaresim { transition: none; } }

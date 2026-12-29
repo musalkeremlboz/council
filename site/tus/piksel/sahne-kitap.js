@@ -1,13 +1,17 @@
 // Reading: a great book open on its stand between candles. Pages read lie on the left, the rest on the right; writing a new
 // page number leafs there. With no book the pages are blank.
-import { dugme, el, eserli, gurultu, kapat, karma, kutu, tohum, yakla, yumusak } from "./sahne-kit.js";
+import { dugme, el, eserli, gunAy, gurultu, kapat, karma, kutu, tohum, yakla, yanDugme, yazmaSatiri, yumusak } from "./sahne-kit.js";
 import { PAL, mum, oda, piksel, sayac, ustu } from "./piksel.js";
 
 export function sahne({ bas, soyle }) {
   const kok = el("div", "sahne"), eser = eserli(kok, 34), sayfa = kutu("Kaldığın sayfa", "numeric"), yaz = dugme("dar", "Kaydet"), sayac_ = sayac();
   const artilar = [5, 10, 25].map((n) => { const b = dugme("cip", `+${n}`, `${n} sayfa daha`); b.addEventListener("click", () => git(Math.min(kitap().pages, kitap().page + n), b)); return b; });
   const sira = [el("div", "dizi", ...artilar), el("div", "dizi", sayfa, yaz)];
-  kok.append(sayac_.kutu, ...sira);
+  const bitis = el("div", "soz tek kucukyazi"), cumle = kutu("Beğendiğin cümle"), alinti = yazmaSatiri([cumle], "Yaz", (b) => (cumle.value.trim() ? bas(b, "quote", { book: kitap().id, text: cumle.value.trim() }) : soyle("Cümleyi yaz.", true)));
+  let yaziyor = false;
+  const yan = yanDugme("Cümle", (v) => { yaziyor = v; ver(d); if (v) cumle.focus(); });
+  cumle.maxLength = 500;
+  kok.append(sayac_.kutu, bitis, ...sira, alinti);
   let d = null, sec = "", sayi = 0, pay = 0;
   const yaprak = [];   // leaves in the air: { t, yon, hiz }
   const kitap = () => d?.books.find((b) => b.id === sec);
@@ -40,7 +44,7 @@ export function sahne({ bas, soyle }) {
     }
   }
   const k = piksel(kok, {
-    yer: eser.yer(ustu(kok, ...sira)), fps: 14,
+    yer: eser.yer(ustu(kok, bitis, ...sira, alinti)), fps: 14,
     hareketli: () => yaprak.length,
     dur() { yaprak.length = 0; const x = kitap(); if (x) { sayi = x.page; pay = x.pages ? x.page / x.pages : 0; } },
     tikla(x) { const b = kitap(); if (b && !yaprak.length) yaprak.push({ t: 0, yon: x > k.W / 2 ? 1 : -1, hiz: 1, bak: true }); },
@@ -85,7 +89,10 @@ export function sahne({ bas, soyle }) {
     eser.yaz(x?.name || "", "Okuduğun kitap yok", x?.cover); eser.secenek(d.books.map((b) => b.id), sec, (id) => { sec = id; yaprak.length = 0; ver(d); }); sayac_.kutu.hidden = !x;
     for (const b of [...artilar, sayfa, yaz]) b.hidden = !x?.pages;
     if (x) for (const b of artilar) kapat(b, x.page >= x.pages);
+    for (const s of sira) s.hidden = yaziyor || !x?.pages;
+    alinti.hidden = !x || !yaziyor; yan.hidden = !x;
+    bitis.hidden = !x?.end; bitis.textContent = x?.end ? `Bu hızla ${gunAy(x.end)}` : "";
   });
   eser.bagla(k);
-  return { kok: eser.dis, ver };
+  return { kok: eser.dis, yan, ver };
 }

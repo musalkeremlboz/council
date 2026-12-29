@@ -3,6 +3,7 @@
 // Everything is worked out in the visitor's browser: nothing is sent, nothing is stored. Now and then the page asks
 // whether there is a newer version of itself (tazele.js).
 import { alan, bar, el, simge, svg } from "./sahne-kit.js";   // of the button panels; the site puts both in one folder
+import { hava, havaBak } from "../hava.js";
 import { ay, aydinlik, kalanGun, yil, yildizlar } from "./zaman.js";
 
 const iki = (x) => String(x).padStart(2, "0");
@@ -26,7 +27,8 @@ const CIZ = {
     kok.replaceChildren(s);
   },
   saat(kok, simdi) {
-    kok.replaceChildren(yazi("dev", `${iki(simdi.getHours())}:${iki(simdi.getMinutes())}`), yazi("soluk", uzun(simdi)));
+    kok.classList.toggle("havali", Boolean(hava.yazi));
+    kok.replaceChildren(yazi("dev", `${iki(simdi.getHours())}:${iki(simdi.getMinutes())}`), yazi("soluk", uzun(simdi)), ...(hava.yazi ? [yazi("hava", el("span", "", hava.yazi), hava.yuruyus ? el("span", "soluk", hava.yuruyus) : "")] : []));
   },
   ay(kok, simdi) {
     const a = ay(simdi), s = svg("svg", { viewBox: "-52 -52 104 104", class: "ay", "aria-hidden": "true" }, svg("defs", {}, svg("clipPath", { id: "isik" }, svg("path", { d: aydinlik(a.p, 48) }))), svg("circle", { r: 48, class: "karanlik" }),
@@ -46,7 +48,7 @@ const CIZ = {
   telefon(kok, simdi, secim) {   // clock, date, countdown, moon and year in one block, for a narrow page
     const n = kalanGun(simdi, secim.tarih), p = yil(simdi), a = ay(simdi);
     kok.replaceChildren(yazi("ikiuc", el("span", "dev", `${iki(simdi.getHours())}:${iki(simdi.getMinutes())}`), el("span", "soluk", uzun(simdi))),
-      el("div", "alanlar", n !== null && n >= 0 && alan("bayrak", (secim.ad || "Kalan").slice(0, 24), n ? `${n} gün` : "Bugün"), alan("ay", "Ay", a.ad, el("span", "soluk", a.dolunay ? `dolunaya ${a.dolunay} gün` : "")), alan("takvim", String(simdi.getFullYear()), bar(p), el("span", "", `%${Math.floor(p * 100)}`))));
+      el("div", "alanlar", n !== null && n >= 0 && alan("bayrak", (secim.ad || "Kalan").slice(0, 24), n ? `${n} gün` : "Bugün"), hava.yazi ? alan("gunes", hava.yuruyus || "Hava", hava.yazi) : null, alan("ay", "Ay", a.ad, el("span", "soluk", a.dolunay ? `dolunaya ${a.dolunay} gün` : "")), hava.yazi ? null : alan("takvim", String(simdi.getFullYear()), bar(p), el("span", "", `%${Math.floor(p * 100)}`))));
   },
 };
 
@@ -62,6 +64,7 @@ function baslat(kok) {
   }
   ciz();
   addEventListener("resize", ciz);
+  if (["saat", "telefon"].includes(w)) havaBak(() => { son = ""; ciz(); });
   import("../tazele.js").then((m) => m.tazele());
   document.addEventListener("visibilitychange", ciz);
   setInterval(() => { if (!document.hidden) ciz(); }, 1000);

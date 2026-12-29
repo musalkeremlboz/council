@@ -3,6 +3,7 @@
 export const TAU = Math.PI * 2;
 export const RAMPA = " .:-=+*#%@";
 export const GUNLER = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
+export const KISA_GUN = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
 export const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 const RAKAM = { 0: "75557", 1: "26227", 2: "71747", 3: "71717", 4: "55711", 5: "74717", 6: "74757", 7: "71222", 8: "75757", 9: "75717", ":": "02020", "-": "00700", ",": "00024", S: "74717", B: "65656", " ": "00000" };
 const AILE = '"DM Mono", ui-monospace, Menlo, monospace';
@@ -19,12 +20,20 @@ export function bloklar(n) {
 }
 
 const para = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 });
-export const tl = (n) => `${para.format(Math.round(n))} TL`;
+export const say = (n) => para.format(Math.round(n));
+export const tl = (n) => `${say(n)} TL`;
 export const gunYazi = (d) => (d === 0 ? "bugün" : d === 1 ? "yarın" : d > 0 ? `${d} gün` : `${-d} gün geçti`);
 export const kisalt = (yazi, n) => (yazi.length > n ? `${yazi.slice(0, Math.max(1, n - 1)).trimEnd()}…` : yazi);
 /** "2026-12-25" as [year, month 0-11, day]; only for words and grids, never to know what today is. */
 export const gunParca = (iso) => { const [y, a, g] = iso.split("-").map(Number); return [y, a - 1, g]; };
 export const gunAy = (iso) => { const [, a, g] = gunParca(iso); return `${g} ${AYLAR[a]}`; };
+export const haftaGunu = (iso) => (new Date(Date.UTC(...gunParca(iso))).getUTCDay() + 6) % 7;
+/** Seconds or minutes as 7:40. */
+export const saatDk = (dk) => `${Math.floor(dk / 60)}:${String(Math.floor(dk) % 60).padStart(2, "0")}`;
+/** "1.250,50" as 1250.5, or null. */
+export const sayiOku = (yazi) => { const s = yazi.trim(); return /^(\d{1,3}(\.\d{3})+|\d+)([.,]\d{1,3})?$/.test(s) ? Number(s.replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")) : null; };
+/** A share as a bar of characters. */
+export const cubukYazi = (pay, n = 10, c = "#") => { const dolu = Math.round(sinirla(pay) * n); return c.repeat(dolu) + "·".repeat(n - dolu); };
 
 // ---------------------------------------------------------------- noise
 
@@ -101,6 +110,47 @@ export function eserli(kok, ton, ...ust) {
 }
 /** Where the picture ends: at the first of the rows under it that is shown. */
 export const zemin = (kok, ...sira) => (sira.find((e) => e.offsetHeight)?.offsetTop ?? kok.clientHeight);
+
+/** A chip that is on or off. */
+export function secenek(yazi, acik, is, ad) {
+  const b = dugme("cip", yazi, ad);
+  b.classList.toggle("secili", Boolean(acik));
+  b.setAttribute("aria-pressed", String(Boolean(acik)));
+  b.addEventListener("click", () => is(b));
+  return b;
+}
+/** What stands in the header beside the panel's name and turns something in it on and off. */
+export function yanDugme(yazi, is) {
+  const b = secenek(yazi, false, () => { const acik = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", String(acik)); b.classList.toggle("secili", acik); is(acik); });
+  b.className = "yanlik";
+  return b;
+}
+/** Brings what has just been opened into the view of its list. */
+export function goster(liste, satir) {
+  if (!satir) return;
+  const l = liste.getBoundingClientRect(), s = satir.getBoundingClientRect();
+  if (s.top < l.top) liste.scrollTop += s.top - l.top; else if (s.bottom > l.bottom) liste.scrollTop += Math.min(s.top - l.top, s.bottom - l.bottom + 4);
+}
+
+/** A panel's own small drawing, in the room `yer` keeps for it. `ciz(k, x, y, an)` draws it from its top left corner, `an` seconds
+    after it was last set going (by a touch on it, or by `oyna`); `boyut` is its [columns, rows]. It rests after `sure` seconds. */
+export function sahnecik(kok, yer, boyut, ciz, { sure = 1.6, fps = 20 } = {}) {
+  let an = 9;
+  const kose = () => { const r = yer.getBoundingClientRect(), o = kok.getBoundingClientRect(); return { x: r.x - o.x, y: r.y - o.y, en: r.width, boy: r.height }; };
+  const k = tuval(kok, {
+    hucre: 8.6, fps,
+    hareketli: () => an < sure,
+    adim(dt) { an += dt; },
+    dur() { an = sure; },
+    tikla(x, y) { const r = kose(); if (x >= r.x && x <= r.x + r.en && y >= r.y && y <= r.y + r.boy) k.oyna(); },
+    ciz() {
+      const r = kose();
+      if (r.en) ciz(k, r.x + Math.max(0, (r.en - boyut[0] * k.hw) / 2), r.y + Math.max(0, (r.boy - boyut[1] * k.hh) / 2), an);
+    },
+  });
+  k.oyna = () => { an = 0; k.calis(); };
+  return k;
+}
 
 // ---------------------------------------------------------------- the canvas
 

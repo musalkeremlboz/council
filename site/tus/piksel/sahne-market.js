@@ -1,5 +1,5 @@
 // The shopping list: what is to be bought are words; a touch turns one into a thing that falls into the basket on the stall.
-import { dugme, el, gurultu, karma, kutu, sinirla, tohum } from "./sahne-kit.js";
+import { dugme, el, gurultu, karma, kutu, sayiOku, sinirla, tohum, yanDugme, yazmaSatiri } from "./sahne-kit.js";
 import { PAL, bay, gokyuzu, piksel, rampa } from "./piksel.js";
 
 
@@ -10,7 +10,10 @@ export function sahne({ bas, soyle }) {
   const kok = el("div", "sahne market"), raf = el("div", "raf"), ad = kutu("Ne alınacak"), ekle = dugme("dar", "Ekle"), giris = el("div", "dizi", ad, ekle), bosluk = el("div");
   kok.style.setProperty("--ton", 128);
   bosluk.style.flex = "1 1 90px";
-  kok.append(raf, bosluk, giris);
+  const sik = el("div", "dizi sar sik"), tutar = kutu("Fişin toplamı", "decimal"), fis = yazmaSatiri([tutar], "Bütçeden düş", (b) => { const v = sayiOku(tutar.value); return v ? bas(b, "receipt", { amount: v }) : soyle("Tutarı yaz.", true); });
+  const yan = yanDugme("Fiş", (v) => { fis.hidden = !v; giris.hidden = v; k.yenile(); if (v) tutar.focus(); });
+  fis.hidden = true;
+  kok.append(raf, bosluk, sik, giris, fis);
   let d = null, salla = 0;
   const top = [];   // the things in the basket: { id, x, y, vx, vy, r, h, don }
 
@@ -30,7 +33,7 @@ export function sahne({ bas, soyle }) {
     } });
   }
   const k = piksel(kok, {
-    yer: () => { const y = raf.offsetTop + raf.offsetHeight + 6; return { x: 0, y, en: kok.clientWidth, boy: giris.offsetTop - 8 - y }; }, fps: 15,
+    yer: () => { const y = raf.offsetTop + raf.offsetHeight + 6; return { x: 0, y, en: kok.clientWidth, boy: ([sik, giris, fis].find((e) => e.offsetHeight)?.offsetTop ?? 0) - 8 - y }; }, fps: 15,
     hareketli: () => top.some((t) => Math.abs(t.vx) + Math.abs(t.vy) > 8) || salla > 0.05,
     dur() { const s = sepet(); top.forEach((t, i) => { t.x = s.x + (i % 5 - 2) * 10; t.y = s.dip - 8 - Math.floor(i / 5) * 12; }); },
     tikla(x, y) { const s = sepet(); if (y > s.y0 - 16 && Math.abs(x - s.x) < s.ust + 10) { salla = 1; for (const t of top) { t.vy -= 80 + Math.random() * 60; t.vx += (Math.random() - 0.5) * 80; } } },
@@ -87,9 +90,11 @@ export function sahne({ bas, soyle }) {
     d = yeni;
     raf.replaceChildren(...d.items.map((i) => { const b = dugme("cip", i.count > 1 ? `${i.count} ${i.name}` : i.name, `${i.name} alındı`); b.addEventListener("click", () => al(i, b)); return b; }));
     if (!d.items.length) raf.append(el("div", "soz", d.basket.length ? "Liste bitti" : "Alınacak bir şey yok"));
+    sik.hidden = !d.often?.length || d.items.length + d.basket.length > 2;   // a long list needs the room itself
+    sik.replaceChildren(...(d.often || []).slice(0, 5).map((n) => { const b = dugme("cip", `+ ${n}`, `${n} ekle`); b.addEventListener("click", () => bas(b, "add", { name: n })); return b; }));
     const var_ = new Set(d.basket.map((i) => i.id));
     for (let i = top.length - 1; i >= 0; i--) if (!var_.has(top[i].id)) top.splice(i, 1);
     d.basket.slice(0, 26).forEach((i, n) => { if (!top.some((t) => t.id === i.id)) koyTop(i, (k.W || 150) / 2 + (n % 5 - 2) * 8, ilk ? -10 - n * 13 : 10); });
   });
-  return { kok, ver };
+  return { kok, yan, ver };
 }

@@ -63,6 +63,7 @@ export function sahne({ bas }) {
         kok.append(g.kol);
       }
       g.yazi.replaceChildren(el("div", "ink tek", t.name), el("div", "soz tek kucukyazi", [t.area, t.next].filter(Boolean).join(" · ")));
+      if (t.still >= 7) g.yazi.append(el("div", "duruyor tek kucukyazi", `${t.still} gündür duruyor`));
       g.yazi.title = t.next || "";
     });
   });

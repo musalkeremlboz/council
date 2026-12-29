@@ -87,8 +87,10 @@ export function sahne({ bas, soyle }) {
   async function gunBas(g, i, b) {
     const once = durum.weekday - i, simdi = g.son.week[i];
     if (once < 0) return;
+    const gun = { habit: g.id, ...(once ? { ago: once } : {}) };   // empty, done, excused (twice a month), and round again
+    if (g.son.excused?.[i] || (simdi && g.son.excuses > 0)) return bas(b, "excuse", gun);
     if (once === 0 && !simdi) return bugun(g, b);
-    await bas(b, "tick", { habit: g.id, done: !simdi, ago: once });
+    await bas(b, "tick", { ...gun, done: !simdi });
   }
 
   /** Words and numbers of a habit, as the server last said; while its planet is charging they wait for the blast. */
@@ -102,9 +104,12 @@ export function sahne({ bas, soyle }) {
     g.alan.setAttribute("aria-label", h.done ? `${h.name}: bugün tamam, ${h.streak} gün seri` : `${h.name}: bugün yaptım`);
     g.gunler.forEach((b, i) => {
       const gelecek = i > durum.weekday;
+      const m = Boolean(h.excused?.[i]);
       b.classList.toggle("dolu", h.week[i]);
+      b.classList.toggle("mazeret", m);
       b.classList.toggle("bugun", i === durum.weekday);
-      b.setAttribute("aria-label", `${h.name}, ${GUNLER[i]}: ${gelecek ? "daha gelmedi" : h.week[i] ? "yapıldı" : "yapılmadı"}`);
+      b.setAttribute("aria-label", `${h.name}, ${GUNLER[i]}: ${gelecek ? "daha gelmedi" : h.week[i] ? "yapıldı" : m ? "mazeret" : "yapılmadı"}`);
+      b.title = `${GUNLER[i]}${m ? ", mazeret" : ""}`;
       b.setAttribute("aria-pressed", String(h.week[i]));
     });
   }

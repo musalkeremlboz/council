@@ -13,7 +13,7 @@ export function sahne({ bas }) {
         const b = dugme("bitir", simge("tik"), `${t.name} bitti`);
         b.append("Bitti");
         b.addEventListener("click", () => bas(b, "done", { task: t.id }));
-        return el("li", "satir", el("div", "isyazi", el("div", "adet", el("span", "isad tek", t.name), t.area && etiket(t.area), kalan(t.days)), t.next && el("span", "soluk", t.next)), b);
+        return el("li", "satir", el("div", "isyazi", el("div", "adet", el("span", "isad tek", t.name), t.area && etiket(t.area), kalan(t.days)), (t.still >= 7 || t.next) && el("span", "soluk", t.still >= 7 && el("b", "durdu", `${t.still} gündür duruyor`), t.still >= 7 && t.next ? ", " : "", t.next)), b);
       }));
       liste.scrollTop = kay;
     },

@@ -22,7 +22,7 @@ export function sahne({ bas }) {
     }));
     kok.classList.toggle("gecesiz", !dolu.length && !d.bed && !d.wake);
     if (uyuyor !== null) n.yaz(saatDk(uyuyor), "sa"); else if (d.minutes || son) n.yaz(saatDk(d.minutes || son.minutes), "sa"); else n.yaz("", "");
-    alt.replaceChildren(...(d.bed || d.wake ? [el("div", "", `${d.bed || "?"} yattın`), d.wake && el("div", "", `${d.wake} kalktın`)] : son ? [el("div", "", son === d.week.at(-2) ? "Dün gece" : "Son gece")] : [el("div", "", "Henüz gece yok")]).filter(Boolean));
+    alt.replaceChildren(...(d.bed || d.wake ? [el("div", "", `${d.bed || "?"} yattın`), d.wake && el("div", "", `${d.wake} kalktın`)] : son ? [el("div", "", son === d.week.at(-2) ? "Dün gece" : "Son gece")] : [el("div", "", "Henüz gece yok")]).filter(Boolean), ...(!d.bed && !d.wake ? (d.why || []).slice(0, 1).map((x) => el("div", "", `${x.name}: −${-x.minutes} dk`)) : []));
   }
   return {
     kok,
