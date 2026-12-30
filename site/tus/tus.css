@@ -182,3 +182,4 @@ button.gun { position: relative; display: flex; flex-direction: column; gap: 1px
 .isyazi > .adet { flex-wrap: wrap; row-gap: 8px; max-height: 25px; } .durdu { font-weight: 600; color: light-dark(#a2510f, #f0a35e); }
 @media (max-width: 380px) { .ayad .yilno { display: none; } .secili .adimsayi { display: none; } }
 @media (max-width: 340px) { .harcamaacik .tuslar, .tahlilde > .yazmasatiri { flex-wrap: wrap; } .harcamaacik .tuslar > :is(input, select) { flex: 1 1 40%; } .harcamaacik .tuslar > .dg { flex: 1 1 30%; } .tahlilde > .yazmasatiri > input[aria-label="Tahlil"] { flex: 1 1 100%; } .tahlilde > .yazmasatiri > input:not([aria-label="Tahlil"]) { flex: 1 1 60px; } .yazmasatiri > input[inputmode="numeric"] { flex-basis: 50px; } }
+:root[data-tema="notion"] .dortlu .bitti { translate: 0 var(--dip, 10px); } @media (max-width: 620px) { :root[data-tema="notion"] .dortlu .bitti { --dip: 5px; } }   /* cut at the waist: it stands on the edge of the cover */
