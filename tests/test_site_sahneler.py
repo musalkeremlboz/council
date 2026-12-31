@@ -609,6 +609,7 @@ def test_the_name_leads_to_the_page_named_in_the_address(ac, adres):  # noqa: F8
     t = ac("suren", DOLU["suren"])
     assert t.js("document.getElementById('baslik').getAttribute('href')") is None
     t.ac(f"{adres}hafiza/tus/?w=suren&sayfa={'ab' * 16}&n={time.monotonic()}#k=deneme")
+    t.bekle("!!document.getElementById('baslik')?.href", 10)
     assert t.js("(() => { const a = document.getElementById('baslik'); return [a.href, a.target]; })()") == [f"https://app.notion.com/p/{'ab' * 16}", "_top"]
 
 
