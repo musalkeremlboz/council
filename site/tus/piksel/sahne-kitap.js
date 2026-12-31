@@ -1,20 +1,30 @@
-// Reading: a great book open on its stand between candles. Pages read lie on the left, the rest on the right; writing a new
-// page number leafs there. With no book the pages are blank.
-import { dugme, el, eserli, gunAy, gurultu, kapat, karma, kutu, tohum, yakla, yanDugme, yazmaSatiri, yumusak } from "./sahne-kit.js";
-import { PAL, mum, oda, piksel, sayac, ustu } from "./piksel.js";
+// Reading. Now: a great book open on its stand between candles, pages read on the left and the rest on the right; a new page
+// number leafs there, and a clock runs while one reads. Waiting: the books in the owner's order. The year: a shelf that fills
+// towards its goal, and the pages of the week.
+import { KISA_GUN, bolme, bosSatir, degistiyse, dugme, el, eserli, gunAy, gurultu, haftaGunu, kapakResmi, kapat, karma, kutu, puanSor, satir, say, secenek, sekmeler, tohum, yakla, yazmaSatiri, yumusak } from "./sahne-kit.js";
+import { PAL, mum, oda, piksel, rampa, sayac, ustu } from "./piksel.js";
+
+const iki = (x) => String(x).padStart(2, "0"), saatli = (sn) => (sn >= 3600 ? `${Math.floor(sn / 3600)}:${iki(Math.floor(sn / 60) % 60)}:${iki(Math.floor(sn) % 60)}` : `${Math.floor(sn / 60)}:${iki(Math.floor(sn) % 60)}`);
+const sure = (dk) => { const d = dk < 60 ? Math.max(5, Math.round(dk / 5) * 5) : Math.round(dk / 10) * 10, s = Math.floor(d / 60); return s ? `${s} sa${d % 60 && s < 10 ? ` ${d % 60} dk` : ""}` : `${d} dk`; };
+const CILT = [8, 205, 140, 275, 35, 178, 330];
 
 export function sahne({ bas, soyle }) {
-  const kok = el("div", "sahne"), eser = eserli(kok, 34), sayfa = kutu("Kaldığın sayfa", "numeric"), yaz = dugme("dar", "Kaydet"), sayac_ = sayac();
-  const artilar = [5, 10, 25].map((n) => { const b = dugme("cip", `+${n}`, `${n} sayfa daha`); b.addEventListener("click", () => git(Math.min(kitap().pages, kitap().page + n), b)); return b; });
-  const sira = [el("div", "dizi", ...artilar), el("div", "dizi", sayfa, yaz)];
-  const bitis = el("div", "soz tek kucukyazi"), cumle = kutu("Beğendiğin cümle"), alinti = yazmaSatiri([cumle], "Yaz", (b) => (cumle.value.trim() ? bas(b, "quote", { book: kitap().id, text: cumle.value.trim() }) : soyle("Cümleyi yaz.", true)));
-  let yaziyor = false;
-  const yan = yanDugme("Cümle", (v) => { yaziyor = v; ver(d); if (v) cumle.focus(); });
-  cumle.maxLength = 500;
-  kok.append(sayac_.kutu, bitis, ...sira, alinti);
-  let d = null, sec = "", sayi = 0, pay = 0;
+  let d = null, sec = "", sekme = "simdi", yaziyor = false, kalkiyor = false, hedefte = false, sayi = 0, pay = 0, alindi = 0, saat = 0;
   const yaprak = [];   // leaves in the air: { t, yon, hiz }
-  const kitap = () => d?.books.find((b) => b.id === sec);
+  const kitap = () => d?.books.find((b) => b.id === sec), okunan = () => d.sitting && d.books.find((b) => b.id === d.sitting.id);
+  const ust = sekmeler([["simdi", "Şimdi"], ["sira", "Sırada"], ["yil", "Bu yıl"]], (x) => { sekme = x; ver(d); });
+
+  // the book of now
+  const kok = el("div", "sahne"), yazar = el("div", "soz tek"), eser = eserli(kok, 34, yazar), sayac_ = sayac(), kalan = el("div", "soz kucukyazi");
+  const basla = dugme("", "Okumaya başla"), oku = dugme("", "Oku"), bitir = dugme("", "Bitir"), bitti = dugme("", "Bitirdim"), arti = dugme("", "+10", "10 sayfa okudum");
+  const sayfa = kutu("Sayfa", "numeric"), yaz = dugme("dar", "Kaydet"), cumleac = dugme("dar", "Cümle", "Beğendiğin cümleyi yaz"), tuslar = el("div", "dizi akan", basla, oku, bitir, bitti, arti, sayfa, yaz, cumleac);
+  const cumle = kutu("Beğendiğin cümle"), alinti = yazmaSatiri([cumle], "Yaz", async (b) => {
+    if (!cumle.value.trim()) return soyle("Cümleyi yaz.", true);
+    const o = await bas(b, "quote", { book: kitap().id, text: cumle.value.trim() }); if (o) { yaziyor = false; cumle.value = ""; ver(d); } return o;
+  });
+  const vazgec = dugme("dar", "×", "Vazgeç"); alinti.append(vazgec);
+  cumle.maxLength = 500;
+  kok.append(sayac_.kutu, kalan, tuslar, alinti);
 
   function git(n, b) {
     const x = kitap(), once = x.page;
@@ -25,10 +35,25 @@ export function sahne({ bas, soyle }) {
       if (n === x.pages) setTimeout(() => { k.patlat(k.W / 2, k.H * 0.45, { kac: 130, guc: 1, yukari: 60, ag: 70 }); k.dalga(k.W / 2, k.H * 0.5, { guc: 1.2 }); k.sars(6); }, kac * 110 + 400);
     } });
   }
-  const elle = () => (/^\s*\d{1,5}\s*$/.test(sayfa.value) ? git(Number(sayfa.value), yaz).then((o) => { if (o) sayfa.value = ""; }) : soyle("Kutuya sayfa numarasını yaz.", true));
-  yaz.addEventListener("click", elle);
-  sayfa.addEventListener("keydown", (e) => { if (e.key === "Enter") elle(); });
+  async function kaydet() {
+    const m = /^\s*\d{1,5}\s*$/.test(sayfa.value) ? Number(sayfa.value) : null, x = okunan() || kitap();
+    if (m === null) return soyle("Kutuya sayfa numarasını yaz.", true);
+    if (!kalkiyor) { if (await git(m, yaz)) sayfa.value = ""; return; }
+    if (m > x.pages) return soyle(`0 ile ${x.pages} arasında yaz.`, true);
+    if (await bas(yaz, "rise", { page: m })) { sayfa.value = ""; kalkiyor = false; ver(d); }
+  }
+  oku.addEventListener("click", () => bas(oku, "sit", { book: kitap().id }));
+  basla.addEventListener("click", () => bas(basla, "start", { book: d.queue[0].id }));
+  arti.addEventListener("click", () => git(Math.min(kitap().pages, kitap().page + 10), arti));
+  bitir.addEventListener("click", () => { kalkiyor = true; ver(d); sayfa.focus({ preventScroll: true }); });
+  bitti.addEventListener("click", () => bas(bitti, "finish", { book: kitap().id }));
+  yaz.addEventListener("click", kaydet);
+  sayfa.addEventListener("keydown", (e) => { if (e.key === "Enter") kaydet(); });
+  sayfa.addEventListener("input", () => tusla());
+  cumleac.addEventListener("click", () => { yaziyor = true; ver(d); cumle.focus(); });
+  vazgec.addEventListener("click", () => { yaziyor = false; ver(d); });
 
+  const yuzde = (x) => `/ ${x.pages}${k.H && k.H < 56 ? "" : `\n%${Math.floor(x.page / x.pages * 100)}`}`;   // a low picture has room for two lines
   const olcu = () => { const { W, H } = k, h = Math.round(Math.min(H * 0.6, W * 0.3)), w = Math.round(h * 1.02); return { cx: Math.round(W * (kitap() && W < 240 ? 0.57 : 0.5)), ust: Math.round((H - h) * 0.42), h, w }; };
   /** One page: paper bent towards the spine, lines of words, a red letter where it begins. `en` narrows a leaf in the air. */
   function sayfaCiz(p, cx, ust, w, h, yon, no, bos, isik, en = 1, kalk = 0) {
@@ -38,13 +63,13 @@ export function sahne({ bas, soyle }) {
       for (let j = 0; j < h; j++) {
         const v = j / h, y = ust + j - bel, x = yon > 0 ? cx + i : cx - 1 - i, X = yon > 0 ? u : 1 - u, sut = X > 0.12 && X < 0.88 && v > 0.1 && v < 0.9, s = Math.floor((v - 0.1) * h / 4), ic = Math.floor((v - 0.1) * h) % 4;
         let m = 0.86 * golge * isik + gurultu(x * 0.2, j * 0.2) * 0.06;
-        if (!bos && sut && no >= 0) { const bas = no % 5 === 0 && X < 0.32 && s < 2 && v < 0.1 + 9 / h; if (bas) { p.t(x, y, PAL.kan, 0.62 * isik + (karma(i, j) > 0.7 ? 0.2 : 0)); continue; } if (ic < 2 && !(no % 5 === 0 && X < 0.36 && s < 3) && karma(Math.floor(X * w / 2.4), s, no) > 0.24 && !(s % 6 === 5 && X > 0.5)) m = 0.3 * isik + ic * 0.08; }
+        if (!bos && sut && no >= 0) { const bas_ = no % 5 === 0 && X < 0.32 && s < 2 && v < 0.1 + 9 / h; if (bas_) { p.t(x, y, PAL.kan, 0.62 * isik + (karma(i, j) > 0.7 ? 0.2 : 0)); continue; } if (ic < 2 && !(no % 5 === 0 && X < 0.36 && s < 3) && karma(Math.floor(X * w / 2.4), s, no) > 0.24 && !(s % 6 === 5 && X > 0.5)) m = 0.3 * isik + ic * 0.08; }
         p.t(x, y, PAL.kagit, m);
       }
     }
   }
   const k = piksel(kok, {
-    yer: eser.yer(ustu(kok, bitis, ...sira, alinti)), fps: 14,
+    yer: eser.yer(ustu(kok, kalan, tuslar, alinti)), fps: 14,
     hareketli: () => yaprak.length,
     dur() { yaprak.length = 0; const x = kitap(); if (x) { sayi = x.page; pay = x.pages ? x.page / x.pages : 0; } },
     tikla(x) { const b = kitap(); if (b && !yaprak.length) yaprak.push({ t: 0, yon: x > k.W / 2 ? 1 : -1, hiz: 1, bak: true }); },
@@ -52,7 +77,7 @@ export function sahne({ bas, soyle }) {
       const x = kitap(); if (!x) return;
       sayi = Math.abs(sayi - x.page) < 0.5 ? x.page : yakla(sayi, x.page, 4, dt); pay = yakla(pay, x.pages ? x.page / x.pages : 0, 3, dt);
       for (let i = yaprak.length - 1; i >= 0; i--) if ((yaprak[i].t += dt * yaprak[i].hiz) >= 1) yaprak.splice(i, 1);
-      if (!yaprak.length && Math.random() < dt * 0.09) yaprak.push({ t: 0, yon: 1, hiz: 0.8, bak: true });   // a breath of wind
+      if (!yaprak.length && Math.random() < dt * (d.sitting ? 0.25 : 0.09)) yaprak.push({ t: 0, yon: 1, hiz: 0.8, bak: true });   // a breath of wind
     },
     ciz(p, t) {
       if (!d) return;
@@ -78,21 +103,93 @@ export function sahne({ bas, soyle }) {
         const a = (y.bak ? Math.sin(y.t * Math.PI) * 0.3 : yumusak(y.t)) * Math.PI, c = Math.cos(a) * y.yon; sayfaCiz(p, cx, ust, w, h, c > 0 ? 1 : -1, y.bak ? no + 1 : T + 3 + Math.round(y.hiz * 90), bos, isik * (0.72 + 0.28 * Math.abs(c)), Math.max(0.04, Math.abs(c)), Math.sin(a) * h * 0.2);
       }
       for (let i = 0; i < 9; i++) { const u = (t * (0.03 + karma(i, 1) * 0.04) + karma(i, 2)) % 1; p.t(cx + (karma(i, 3) - 0.5) * w * 3 + Math.sin(t * 0.7 + i) * 5, alt - u * (alt + 4), PAL.sicak, 0.55 + 0.4 * Math.sin(t + i * 2)); }   // dust in the light
-      if (x) sayac_.yaz(Math.round(sayi), x.pages ? `/ ${x.pages}${W < 200 ? "\n" : " · "}%${Math.round(x.page / x.pages * 100)}` : "sayfa");
+      if (x && !d.sitting && x.pages) sayac_.yaz(Math.round(sayi), yuzde(x));
     },
   });
+
+  // the ones that wait
+  const sira = el("ul", "plist rliste"), siraBol = bolme("", 34, sira);
+  function siradaki(x, i) {
+    const ilk = i > 0 && dugme("", "Öne al", `${x.name}: ilk sıraya al`), al = dugme("", "Başla", `${x.name}: okumaya başla`);
+    if (ilk) ilk.addEventListener("click", () => bas(ilk, "first", { book: x.id }));
+    al.addEventListener("click", () => bas(al, "start", { book: x.id }).then((o) => { if (o) { sec = x.id; sekme = "simdi"; ver(d); } }));
+    return satir(kapakResmi(x.name, x.cover), x.name, [x.author, x.pages && `${say(x.pages)} sayfa`].filter(Boolean).join(", "), el("div", "ryan", ilk, al));
+  }
+
+  // the year: a shelf with a place for every book of the goal
+  const hafta = el("div", "hsut"), seri = el("div", "dizi arasi soz"), hedefac = dugme("", ""), secim = el("div", "dizi akan"), sayi2 = sayac(), yil = bolme("yilsahne", 34, sayi2.kutu, hafta, seri, hedefac, secim);
+  hedefac.addEventListener("click", () => { hedefte = !hedefte; ver(d); if (hedefte) secim.querySelector("[aria-pressed=true]")?.focus(); });
+  const raf = piksel(yil, {
+    yer: ustu(yil, hafta, seri, hedefac, secim), fps: 10,
+    ciz(p, t) {
+      if (!d) return;
+      const { W, H } = raf, biten = d.finished || 0, yer = H - 8, q = Math.floor(t * 6) % 3, sol = 50, gen = W - sol - 6, kac = Math.max(1, d.goal || Math.max(12, biten)), en = Math.max(2, Math.min(11, Math.floor(gen / kac))), x0 = sol + Math.max(0, (gen - kac * en) >> 1), buyuk = Math.max(12, Math.min(48, H - 16));
+      raf.arka(`duvar ${q}`, (r) => oda(r, yer, [[W - 4, H * 0.4, 0.6 + q * 0.05, 700], [sol, yer - 10, 0.35, 500]], raf.acik() ? 0.78 : 0.4));
+      for (let x = sol - 4; x < W - 2; x++) for (let j = 0; j < 5; j++) p.t(x, yer + j, PAL.tahta, 0.75 - j * 0.13);
+      for (let i = 0; i < kac; i++) {
+        const X = x0 + i * en, boy = Math.round(buyuk * (0.72 + karma(i, 4) * 0.28)), w = Math.max(1, en - 1);
+        if (X + w > W) break;
+        if (i < biten) { const r = rampa(CILT[i % CILT.length], 52); for (let j = 0; j < boy; j++) for (let a = 0; a < w; a++) p.t(X + a, yer - boy + j, r, j === 2 || j === boy - 3 ? 0.86 : 0.56 - a / w * 0.22); }
+        else for (let j = 0; j < boy; j++) for (let a = 0; a < w; a++) if ((j === 0 || a === 0 || a === w - 1) && (X + a + j) % 2 === 0) p.t(X + a, yer - boy + j, PAL.kagit, 0.5);   // still empty
+      }
+    },
+  });
+
+  const soru = bolme("puansor", 34), kokler = el("div", "rafkok", eser.dis, siraBol, yil, soru);
+
+  function tusla() {
+    const x = kitap(), okur = okunan(), yazili = Boolean(sayfa.value.trim()), yeni = Boolean(d.queue);   // an older server has no clock and no queue
+    basla.hidden = Boolean(x) || !d.queue?.length; oku.hidden = !x || !yeni || Boolean(okur) || yazili; bitir.hidden = !okur || kalkiyor;
+    bitti.hidden = !x || !yeni || Boolean(okur) || yazili || !x.pages || x.page < x.pages * 0.9; arti.hidden = !x?.pages || Boolean(okur) || yazili || !bitti.hidden;
+    sayfa.hidden = !x?.pages || (Boolean(okur) && !kalkiyor); sayfa.placeholder = kalkiyor ? "Kaçıncı sayfadasın?" : "Sayfa"; yaz.hidden = sayfa.hidden || !(yazili || kalkiyor); cumleac.hidden = !x || yazili || kalkiyor;
+    kapat(arti, x && x.page >= x.pages);
+    tuslar.hidden = yaziyor || (!x && basla.hidden);
+  }
+  function simdiCiz() {
+    let x = kitap();
+    const okur = okunan(), bekler = !x && d.queue?.[0];
+    if (okur && sec !== okur.id) { sec = okur.id; x = okur; }
+    if (!okur) kalkiyor = false;
+    eser.yaz((x || bekler)?.name || "", "Okuduğun kitap yok", (x || bekler)?.cover);
+    eser.secenek(okur ? [] : d.books.map((b) => b.id), sec, (id) => { sec = id; yaziyor = false; yaprak.length = 0; ver(d); });
+    yazar.textContent = bekler ? [bekler.author, bekler.pages && `${say(bekler.pages)} sayfa`].filter(Boolean).join(", ") : x?.author || ""; yazar.hidden = !yazar.textContent;
+    kalan.textContent = bekler ? "Sırada ilk" : !x ? "" : okur ? `${say(x.page)}. sayfadan başladın` : !x.pages ? "Sayfa sayısı yazılı değil" : [x.left && `${sure(x.left)} kaldı`, x.end && `${gunAy(x.end)} biter`].filter(Boolean).join(", ");
+    kalan.hidden = !kalan.textContent; alinti.hidden = !x || !yaziyor;
+    sayac_.kutu.hidden = !x || (!okur && !x.pages);
+    clearInterval(saat);
+    if (okur) {
+      const goster = () => sayac_.yaz(saatli(d.sitting.seconds + (performance.now() - alindi) / 1000));
+      goster(); saat = setInterval(() => { if (!document.hidden && d.sitting) goster(); }, 1000);
+    } else if (x?.pages) sayac_.yaz(x.page, yuzde(x));
+    tusla();
+  }
+  function yilCiz() {
+    const biten = d.finished || 0, enc = Math.max(20, ...(d.week || []).map((g) => g.pages));
+    sayi2.yaz(biten, d.goal ? `/ ${d.goal}\nkitap` : "kitap");
+    hafta.replaceChildren(...(d.week || []).map((g, i, l) => {
+      const s = el("span", i === l.length - 1 ? "on" : "", el("b", "", g.pages ? say(g.pages) : ""), el("u", "", el("i")), el("em", "", KISA_GUN[haftaGunu(g.date)]));
+      s.querySelector("i").style.height = `${(g.pages / enc * 100).toFixed(0)}%`; s.title = `${gunAy(g.date)}: ${say(g.pages)} sayfa`; return s;
+    }));
+    seri.replaceChildren(el("span", "", d.today ? `Bugün ${say(d.today)} sayfa` : "Bugün henüz yok"), ...(d.streak > 1 ? [el("span", "", `${d.streak} gün üst üste`)] : []));
+    hedefac.textContent = d.goal ? `Hedef ${d.goal} kitap` : "Hedef seç"; hedefac.setAttribute("aria-expanded", String(hedefte));
+    secim.replaceChildren(...[0, 6, 12, 24, 36, 52].map((h) => secenek("", h ? `${h}` : "Yok", (d.goal || 0) === h, (b) => bas(b, "goal", { books: h }).then(() => { hedefte = false; ver(d); }), h ? `Hedef ${h} kitap` : "Hedef yok")));
+    hafta.hidden = seri.hidden = hedefte; secim.hidden = !hedefte;
+  }
   const ver = k.durum((yeni) => {
-    const ilk = !d; d = yeni;
+    const ilk = !d; d = yeni; alindi = performance.now();
     if (!kitap()) sec = d.books[0]?.id || "";
     const x = kitap();
     if (ilk && x) { sayi = x.page; pay = x.pages ? x.page / x.pages : 0; }
-    eser.yaz(x?.name || "", "Okuduğun kitap yok", x?.cover); eser.secenek(d.books.map((b) => b.id), sec, (id) => { sec = id; yaprak.length = 0; ver(d); }); sayac_.kutu.hidden = !x;
-    for (const b of [...artilar, sayfa, yaz]) b.hidden = !x?.pages;
-    if (x) for (const b of artilar) kapat(b, x.page >= x.pages);
-    for (const s of sira) s.hidden = yaziyor || !x?.pages;
-    alinti.hidden = !x || !yaziyor; yan.hidden = !x;
-    bitis.hidden = !x?.end; bitis.textContent = x?.end ? `Bu hızla ${gunAy(x.end)}` : "";
+    ust.kok.hidden = !d.queue; if (!d.queue) sekme = "simdi";
+    ust.ver(sekme, { sira: d.waiting });
+    eser.dis.hidden = sekme !== "simdi"; siraBol.hidden = sekme !== "sira"; yil.hidden = sekme !== "yil";
+    simdiCiz();
+    if (d.queue) {
+      degistiyse(sira, d.queue, () => (d.queue.length ? d.queue.map(siradaki) : [bosSatir("Sırada kitap yok")]));
+      yilCiz(); raf.calis();
+    }
+    puanSor(soru, d, bas);
   });
   eser.bagla(k);
-  return { kok: eser.dis, yan, ver };
+  return { kok: kokler, yan: ust.kok, ver };
 }

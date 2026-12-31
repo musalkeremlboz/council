@@ -1,5 +1,5 @@
 // Button panels for a Notion page (an embed): ?w= one of PANELLER, each drawn by a file of its own (sahneDosyasi) in the look
-// the owner has chosen (tema.js): most looks share the scenes beside this file, three have their own in a folder.
+// the owner has chosen (tema.js): most looks share the scenes beside this file, two have their own in a folder.
 // The panel key comes from the part of the address after "#", goes out in one request header and is never shown.
 // Every number, date and time on screen comes from the server's answer. The panel's name stands above it; &sayfa=<id of a
 // Notion page> makes it a link there.
@@ -10,14 +10,16 @@ import { tazele } from "./tazele.js";
 const PANELLER = { su: "water", uyku: "sleep", oyun: "game", kitap: "book", aliskanlik: "habit", bekleyen: "wait", suren: "doing",
   tarihler: "dates", takvim: "month", kisiler: "people", butce: "budget", odeme: "pay", market: "market", antrenman: "train",
   planlar: "plans", saglik: "health", hafiza: "memory", izle: "watch", podcast: "podcast", tema: "theme",
-  sinav: "exam", bugun: "today", sayac: "timer", sabah: "morning", gunluk: "diary", karne: "week", borc: "debt" };
+  sinav: "exam", bugun: "today", sayac: "timer", sabah: "morning", gunluk: "diary", karne: "week", borc: "debt",
+  raf: "bring", sor: "ask", medya: "library" };
 const SIK = ["habit", "wait", "doing", "dates", "budget", "pay", "train", "health"];   // COUNCIL's own records: a look costs no time
 const BASLIK = { water: ["Su", "damla"], sleep: ["Uyku", "ay"], game: ["Oyunlar", "oyun"], book: ["Kitaplık", "kitapAcik"], habit: ["Alışkanlıklar", "hedef"],
   wait: ["Beni bekleyenler", "saat"], doing: ["Devam edenler", "oynat"], dates: ["Yaklaşan tarihler", "bayrak"], month: ["Takvim", "takvim"],
   people: ["Doğum günleri", "pastaDogum"], budget: ["Bütçe", "pasta"], pay: ["Yaklaşan ödemeler", "kart"], market: ["Market", "sepet"],
   train: ["Antrenman", "halter"], plans: ["Planlarım", "harita"], health: ["Sağlık", "kalp"], memory: ["Hafızada son değişenler", "beyin"],
   watch: ["İzleme", "film"], podcast: ["Podcast", "kulaklik"], theme: ["Tema", "firca"],
-  exam: ["Sınava hazırlık", "kep"], today: ["Bugün", "yapilacak"], timer: ["Sayaç", "kumsaati"], morning: ["Sabah yoklaması", "gunes"], diary: ["Günün cümlesi", "defterim"], week: ["Haftanın karnesi", "cubuk"], debt: ["Borçlarım", "zincir"] };
+  exam: ["Sınava hazırlık", "kep"], today: ["Bugün", "yapilacak"], timer: ["Sayaç", "kumsaati"], morning: ["Sabah yoklaması", "gunes"], diary: ["Günün cümlesi", "defterim"], week: ["Haftanın karnesi", "cubuk"], debt: ["Borçlarım", "zincir"],
+  bring: ["Rafa ekle", "raf"], ask: ["Ajana sor", "sohbet"], library: ["Medya", "film"] };
 
 export const panelAdi = (arama) => PANELLER[new URLSearchParams(arama).get("w")] || null;
 
@@ -48,7 +50,7 @@ function baslat(ana, { kendi = "./" }, { cizim, dugme, el, simge, uyari, yerles 
   const yan = document.getElementById("yan"), kalem = document.getElementById("duzenle"), geri = document.getElementById("geri");
   const eskiler = new URLSearchParams(location.search).get("gorunum") === "gecmis";   // the past half year: only to look at
   let duzen = null, duzenle = null;   // the open form for its rows (duzenle.js), and the file that makes one
-  let durum = null, gec = false, mesgul = false, bagli = true, sira = 0, sus = 0;
+  let durum = null, gec = false, mesgul = false, bagli = true, sira = 0, sus = 0, cevap = 0;
   document.body.dataset.w = ad || "";
   const bas_ = baslik(location.search), ust = document.getElementById("baslik");
   ust.append(...[bas_.simge && simge(bas_.simge), el("span", "tek", bas_.yazi || "COUNCIL")].filter(Boolean));
@@ -73,6 +75,16 @@ function baslat(ana, { kendi = "./" }, { cizim, dugme, el, simge, uyari, yerles 
   }
   const kopuk = (kod, c) => kod === 401 || (kod === 404 && c.code === "off");
 
+  /** A look that changes nothing: the other buttons stay on meanwhile, and the state is left as it is. */
+  async function bak(action, args = {}) {
+    try {
+      const [kod, c] = await iste({ action, id: yeniNo(), ...args });
+      if (kod === 200) return c.state;
+      soyle(c.error || "Bulunamadı.", true);
+    } catch { soyle("Yanıt gelmedi. Biraz sonra yeniden dene.", true); }
+    return null;
+  }
+
   async function yenile(sozKalsin = false, kacinci = 0) {
     if (mesgul || !bagli) return;
     const no = ++sira;
@@ -86,6 +98,8 @@ function baslat(ana, { kendi = "./" }, { cizim, dugme, el, simge, uyari, yerles 
       if (no === sira) soyle("Sunucuya ulaşılamıyor.", true);
     }
     ciz();
+    clearTimeout(cevap);
+    if (durum?.busy && bagli) cevap = setTimeout(() => { if (!document.hidden) yenile(true); }, 4000);   // an agent is writing
   }
 
   const sigdir = kurSigdir(ana);
@@ -116,6 +130,7 @@ function baslat(ana, { kendi = "./" }, { cizim, dugme, el, simge, uyari, yerles 
     for (const e of tuslar()) { e.disabled = e.dataset.kapali === "1"; e.classList.remove("basili"); }
     b.classList.remove("basili");
     duy(gorunum);
+    if (durum?.busy) { clearTimeout(cevap); cevap = setTimeout(() => yenile(true), 2500); }
     if (bagli && (durum === null || !(oldu || yeniDurum))) yenile(true);   // a press was turned down: it may have been changed elsewhere
     return oldu;
   }
@@ -123,7 +138,7 @@ function baslat(ana, { kendi = "./" }, { cizim, dugme, el, simge, uyari, yerles 
   function sahneCiz() {
     if (!yol) return [iskelet];
     if (yol.gecmis && eskiler) return [yol.gecmis(durum)];
-    if (!sahne) { sahne = yol.sahne({ bas, soyle }); if (sahne.yan) yan.append(sahne.yan); }
+    if (!sahne) { sahne = yol.sahne({ bas, bak, soyle }); if (sahne.yan) yan.append(sahne.yan); }
     if (duzen) { duzen.ver(durum); return [duzen.kok]; }
     sahne.ver(durum);
     return [sahne.kok];
@@ -162,6 +177,7 @@ function baslat(ana, { kendi = "./" }, { cizim, dugme, el, simge, uyari, yerles 
     kalem.textContent = duzen ? "Bitti" : "Düzenle";
     geri.hidden = !(acik && durum.undo);
     yan.hidden = !acik || Boolean(duzen);
+    if (durum && !ana.classList.contains("duruldu")) setTimeout(() => ana.classList.add("duruldu"), 1500);   // what grows in does it once
     if (odak) ana.querySelector(`[data-k="${CSS.escape(odak)}"]`)?.focus({ preventScroll: true });
     sigdir();
   }

@@ -1,8 +1,8 @@
-// What the panels share. They speak Notion's visual language: its type sizes, tags, checkboxes and charts under a flat pastel
-// cover, on which one number stands large beside an ink drawing of the same person (../resim, drawn for this).
+// What the panels share. They speak Notion's visual language: its type sizes, tags, checkboxes and charts under a flat
+// cover, on which one number stands large beside a drawing (notion/ek.js, or the files of a look in ../resim).
 import { TEMALAR, tema } from "./tema.js";
 
-/** What the chosen look draws in its own way (its ek.js, see kabuk.js): cizim, simge, on, bardak, kalem, soz. */
+/** What the chosen look draws in its own way (its ek.js, see kabuk.js): cizim, simge, on, bardak, gece, kalem, soz. */
 export const EK = {};
 export const TAU = Math.PI * 2;
 export const GUNLER = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
@@ -91,13 +91,20 @@ Object.assign(DOLU, {
   kumsaati: "M4.500 1.500h11v1.900h-1.100v2.200c0 1.700-1 3.100-2.500 4.400 1.500 1.300 2.500 2.700 2.500 4.400v2.200h1.100v1.900h-11v-1.900h1.100v-2.200c0-1.700 1-3.100 2.500-4.400-1.500-1.300-2.500-2.700-2.500-4.400V3.400H4.500V1.500Z",
   gunes: "M10 6a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM9.100 1.500h1.800v2.600H9.100ZM9.100 15.900h1.800v2.600H9.100ZM1.500 9.100h2.600v1.800H1.500ZM15.900 9.100h2.600v1.800h-2.600ZM4.600 3.300l1.900 1.900-1.300 1.300-1.900-1.900ZM14.800 13.500l1.900 1.900-1.300 1.300-1.900-1.900ZM15.400 3.300l1.300 1.300-1.900 1.900-1.300-1.300ZM5.200 13.500l1.300 1.300-1.900 1.900-1.300-1.300Z",
   defterim: "M5 1.800h9.500A2.500 2.500 0 0 1 17 4.300v11.400a2.500 2.500 0 0 1-2.500 2.500H5ZM2.600 4h1.500v2H2.600ZM2.600 9h1.500v2H2.600ZM2.600 14h1.500v2H2.600ZM7.500 6h6.500v1.600H7.500ZM7.500 9.400h4.500v1.600H7.500Z",
-  cubuk: "M3 11h3.600v7H3ZM8.200 6h3.600v12H8.200ZM13.400 2H17v16h-3.600Z" });
+  cubuk: "M3 11h3.600v7H3ZM8.200 6h3.600v12H8.200ZM13.400 2H17v16h-3.600Z",
+  yildiz: "M10 1.600 12.500 7l5.900.700-4.400 4 1.200 5.800L10 14.600l-5.200 2.900L6 11.700l-4.400-4L7.500 7 10 1.600Z",
+  bardak: "M4 2h12l-1.300 14.200a2 2 0 0 1-2 1.800H7.300a2 2 0 0 1-2-1.800L4 2ZM6 3.900l.3 3.600c1.200-.6 2.400-.5 3.700.1 1.300.6 2.500.700 3.700.1l.3-3.800H6Z",
+  cay: "M5 3h10c0 3-1.300 4-1.300 6.200 0 2.200 1 2.800 1 4.800a2.500 2.500 0 0 1-2.500 2.500H7.800A2.500 2.500 0 0 1 5.300 14c0-2 1-2.600 1-4.800C6.300 7 5 6 5 3ZM4 17.300h12v1.500H4Z",
+  kahve: "M3 6h11v1.200h1.200a2.900 2.900 0 0 1 0 5.800h-1.500A4.500 4.500 0 0 1 9.500 16h-2A4.500 4.500 0 0 1 3 11.500V6ZM14 8.800v2.600h1.200a1.300 1.300 0 0 0 0-2.600H14ZM3 17.200h11v1.500H3ZM6 1.500h1.500v3H6ZM9.500 1.500H11v3H9.500Z",
+  sohbet: "M4.500 2.500h11A2.500 2.500 0 0 1 18 5v7a2.500 2.500 0 0 1-2.500 2.500H10l-4 3.300c-.500.400-1.200 0-1.200-.600v-2.700h-.3A2.500 2.500 0 0 1 2 12V5a2.500 2.500 0 0 1 2.500-2.500Z",
+  not: "M4.500 2h11A2.500 2.500 0 0 1 18 4.500V12l-6 6H4.500A2.500 2.500 0 0 1 2 15.500v-11A2.500 2.500 0 0 1 4.500 2ZM5.500 6v1.600h9V6ZM5.500 9.500v1.600h5V9.500Z",
+  raf: "M2.500 3H6v11H2.500ZM7.200 3h3.300v11H7.200ZM12 3.700l3-.8 2.800 10.600-3 .800ZM1.500 15.500h17v1.800h-17Z" });
 const CIZGI = {
   ara: "M8.800 3.500a5.300 5.300 0 1 0 0 10.600a5.300 5.300 0 0 0 0-10.600M12.700 12.700 16.500 16.500",
   tekrar: "M4 8.500a6.200 6.200 0 0 1 10.800-2.800L16.500 7.500M16.500 3.500v4h-4M16 11.500a6.200 6.200 0 0 1-10.800 2.800L3.500 12.500M3.500 16.500v-4h4",
   zincir: "M8.300 11.700l3.400-3.400M7.300 8.700 4.600 11.400a2.840 2.840 0 0 0 4 4l2.700-2.700M12.700 11.300l2.700-2.700a2.840 2.840 0 0 0-4-4L8.700 7.300",
   firca: "M16.500 3.500 9 11M8.500 11.500c-2-.3-3.600 1-3.800 2.800-.1 1.200-.8 1.900-1.700 2.200 3 1 6.600.300 7.100-2.500.2-1.200-.5-2.300-1.600-2.500Z",
-  tik: "M4.500 10.500 8.200 14.200 15.700 6", arti: "M10 4v12M4 10h12", carpi: "M5 5l10 10M15 5 5 15", geri: "M7.500 4 3.500 8l4 4M3.500 8h8a5 5 0 0 1 0 10H8", sol: "M12 4.500 6.500 10l5.500 5.500", sag: "M8 4.500 13.500 10 8 15.500", ok: "M7 4.500 12.500 10 7 15.500",
+  gonder: "M10 16V4.500M5 9.200l5-5 5 5", tik: "M4.500 10.500 8.200 14.200 15.700 6", arti: "M10 4v12M4 10h12", carpi: "M5 5l10 10M15 5 5 15", geri: "M7.500 4 3.500 8l4 4M3.500 8h8a5 5 0 0 1 0 10H8", sol: "M12 4.500 6.500 10l5.500 5.500", sag: "M8 4.500 13.500 10 8 15.500", ok: "M7 4.500 12.500 10 7 15.500",
   kalem: "M12.500 4.200l3.300 3.300L7 16.300l-4 .700.7-4 8.800-8.800Z", yazi: "M3.500 5.500h13M3.500 10h13M3.500 14.500h8", sayi: "M8 3 6 17M14 3l-2 14M3.500 7.500h13.500M3 12.500h13.500", secim: "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM7 9l3 3 3-3", gun: "M3 4.500h14v12H3zM3 8.500h14M6.500 2.500v3.500M13.500 2.500v3.500", saatc: "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM10 6v4.200l2.800 1.800", topla: "M15 5V3.500H5l5.500 6.500L5 16.500h10V15", cubuk: "M4 16V9M10 16V4M16 16v-5", kisi: "M10 10.500a3.300 3.300 0 1 0 0-6.600 3.300 3.300 0 0 0 0 6.600ZM3.500 17c.6-3 3.200-4.500 6.500-4.500s5.900 1.500 6.500 4.500", liste: "M7.500 5h9M7.500 10h9M7.500 15h9M3.500 5h.01M3.500 10h.01M3.500 15h.01",
 };
 export const bilinenSimge = (ad) => Object.hasOwn(DOLU, ad) || Object.hasOwn(CIZGI, ad);
@@ -156,6 +163,40 @@ export function bar(pay, sinif = "") {
 }
 /** A field of a page: its icon and name, then what it says. */
 export const alan = (sim, ad, ...deger) => el("div", "alan", el("span", "alanad", simge(sim), ad), el("div", "deger", ...deger));
+/** Views of one panel, in its header: `ver(which, how many each has)`; `is(which)` when another is touched. */
+export function sekmeler(adlar, is) {
+  const tuslar = adlar.map(([no, yazi]) => { const b = dugme("sekme", ""); b.dataset.no = no; b.addEventListener("click", () => is(no)); return [no, yazi, b]; }), kok = el("div", "sekmeler", ...tuslar.map((t) => t[2]));
+  return { kok, ver(simdi, sayi = {}) { for (const [no, yazi, b] of tuslar) { b.replaceChildren(yazi, ...(sayi[no] ? [el("i", "", String(sayi[no]))] : [])); b.setAttribute("aria-pressed", String(no === simdi)); } } };
+}
+/** Five stars to touch; `is(n, b)`. */
+export function puan(deger, is, ad = "") {
+  const kok = el("div", "puan");
+  kok.append(...[1, 2, 3, 4, 5].map((n) => { const b = dugme(n <= deger ? "on" : "", simge("yildiz"), `${ad} ${n} yıldız`.trim()); b.addEventListener("click", () => is(n === deger ? 0 : n, b)); return b; }));
+  return kok;
+}
+/** What has just been finished asks for its stars, once. */
+export function puanSor(kok, d, bas) {
+  kok.hidden = !d.rate;
+  if (!d.rate) return kok.replaceChildren();
+  const git = (n, b) => bas(b, "rate", { item: d.rate.id, stars: n }), yok = dugme("puanyok", simge("carpi"), "Puan verme");
+  yok.addEventListener("click", () => git(0, yok));
+  kok.replaceChildren(el("span", "tek", el("b", "", d.rate.name), " nasıldı?"), puan(0, git, d.rate.name), yok);
+}
+/** A cover: its picture, or its name on a plain one. */
+export function kapakResmi(ad, adres, sinif = "") {
+  const k = el("span", `kapakr ${sinif}`, el("span", "kapakad", ad));
+  let u = null; try { u = new URL(adres); } catch { /* it has none */ }
+  if (u && (u.protocol === "https:" || u.origin === location.origin)) {
+    const i = el("img"); i.alt = ""; i.decoding = "async"; i.referrerPolicy = "no-referrer"; i.addEventListener("error", () => i.remove()); i.src = adres; k.append(i);
+  }
+  return k;
+}
+/** Rows and covers are drawn again only when what they show has changed: a picture's address changes with every answer. */
+export function degistiyse(kok, veri, ciz) {
+  const no = JSON.stringify(veri, (k, v) => (k === "cover" && typeof v === "string" ? v.split("?")[0] : v));
+  if (kok.dataset.no === no) return;
+  const kay = kok.scrollTop; kok.dataset.no = no; kok.replaceChildren(...ciz()); kok.scrollTop = kay;
+}
 /** A row of choices of which one is on. */
 export function secenek(yazi, acik, is, renk = null) {
   const b = dugme(renk === null ? "sec" : `sec et e${renk}`, yazi);

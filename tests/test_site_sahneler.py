@@ -97,6 +97,22 @@ DOLU["market"]["often"] = ["Muz", "Kahve"]
 DOLU["planlar"]["plans"][0]["texts"] = ["Bir metre yeter.", "", "Mart sonunda."]
 DOLU["saglik"]["others"][0]["before"] = {"value": 64, "date": g(-60)}
 DOLU["izle"]["shows"][0]["next"] = {"date": g(4), "season": 1, "episode": 5}
+DOLU["kitap"] |= {"queue": [{"id": "q1", "name": "Uzak Kıyı", "author": "Nil Dağ", "pages": 288}, {"id": "q2", "name": "Gece Treni", "author": "Mert Su", "pages": 0}], "waiting": 2, "today": 24, "streak": 3,
+                  "week": [{"date": g(i - 6), "pages": 5 * i} for i in range(7)], "goal": 12, "year": 2030, "finished": 5}
+DOLU["kitap"]["books"][0] |= {"author": "Ayla Tan", "left": 390}
+DOLU["oyun"] |= {"shelf": [{"id": "r1", "name": "Mavi Orman", "is": "done", "stars": 4}, {"id": "r2", "name": "Kum Şehri", "is": "wish", "stars": 0}], "counts": {"playing": 2, "paused": 0, "wish": 1, "done": 1, "dropped": 0}}
+DOLU["izle"] |= {"soon": [{"id": "s1", "name": "Uzun Yol", "kind": "Film", "minutes": 132}], "waiting": 1, "year": 2030, "finished": 14}
+DOLU["podcast"]["casts"] = [{"id": "k1", "name": "Balon", "follow": True, "stars": 4}, {"id": "k2", "name": "Kısa Tarih", "follow": False, "stars": 0}]
+SOHBET = {"agent": "Nara", "ready": True, "busy": False, "today": g(0), "talk": [{"id": "x", "text": "Dune kitabını ekle", "about": "", "status": "done", "answer": "Sıraya ekledim.", "date": g(0), "time": "19:40"}]}
+DOLU["podcast"]["fresh"] = [{"id": "k1", "episode": "e1", "name": "Kumun sesi", "cast": "Balon", "minutes": 38, "date": g(-1)}]
+MEDYA = {"today": g(0), "undo": False, "soon": [{"id": "d", "date": g(4), "season": 1, "episode": 6}], "fresh": [{"id": "p", "episode": "e1", "name": "Kumun sesi", "date": g(-1), "minutes": 38}],
+         "stands": {"watch": ["now", "next", "wish", "paused", "done", "dropped"], "game": ["now", "wish", "paused", "done", "dropped"], "book": ["now", "next", "wish", "paused", "done", "dropped"], "podcast": ["now", "done"]},
+         "works": [{"id": "d", "kind": "series", "name": "Kuzey Feneri", "is": "now", "season": 1, "episode": 4, "counts": [9, 10], "called": "Eşik", "year": 2024}, {"id": "f", "kind": "film", "name": "Uzun Yol", "is": "next", "year": 2023, "by": "Can Umut"},
+                   {"id": "o", "kind": "game", "name": "Mavi Orman", "is": "now", "hours": 12.5, "won": 1, "prizes": 2}, {"id": "b", "kind": "book", "name": "Cam Bahçe", "is": "now", "page": 84, "pages": 312, "by": "Ayla Tan"},
+                   {"id": "b2", "kind": "book", "name": "Uzak Kıyı", "is": "done", "page": 90, "pages": 90, "stars": 4, "finished": g(-9)}, {"id": "p", "kind": "podcast", "name": "Balon", "is": "now", "stars": 5}]}
+DOLU |= {"medya": MEDYA, "raf": SOHBET, "sor": {**SOHBET, "tasks": [{"id": "t1", "name": "Rafın rengini seç"}, {"id": "t2", "name": "Tatil günü"}]}}
+BOS |= {"medya": {**MEDYA, "soon": [], "fresh": [], "works": []}, "raf": {**SOHBET, "talk": []}, "sor": {**SOHBET, "ready": False, "talk": [], "tasks": []}}
+CIZIMSIZ = ("medya", "raf", "sor")   # covers, and writing
 YENILER = ("sinav", "bugun", "sayac", "sabah", "gunluk", "karne", "borc")
 BOY = {"sinav": 640, "sabah": 400, "karne": 380, "borc": 380}   # the others stand in 320
 
@@ -106,7 +122,7 @@ def ac(tarayici, adres):  # noqa: F811
     """Opens a panel whose server always answers with the given state; `sahte` can say more about its answers."""
     betikler = []
 
-    def _ac(w, durum, en=420, azalt=False, sahte=None, gizli=False, kok=".sahne"):
+    def _ac(w, durum, en=420, azalt=False, sahte=None, gizli=False, kok=".sahne, .med"):
         if gizli:   # a tab in the background still gets one picture
             betikler.append(tarayici.komut("Page.addScriptToEvaluateOnNewDocument", source="Object.defineProperty(document, 'hidden', { get: () => true })")["identifier"])
         betik = sahte or f"globalThis.fetch = async () => new Response(JSON.stringify({{ state: {json.dumps(durum)} }}), {{ status: 200 }})"
@@ -130,20 +146,21 @@ SOZ = {   # a word each full panel must show, and what an empty one says
     "bekleyen": ("Tatil gününü seç", "Seni bekleyen iş yok"), "suren": ("Fotoğraf arşivi", "Süren iş yok"), "tarihler": ("Konser", "Yaklaşan tarih yok"), "takvim": ("Mart", "Mart"),
     "kisiler": ("Bora", "Yazılı doğum günü yok"), "butce": ("6.000", "0"), "odeme": ("1.500", "Bekleyen ödeme yok"), "market": ("süt", "Alınacak bir şey yok"), "antrenman": ("Yürüyüş", "Boş gün"),
     "planlar": ("Toprak", "Yazılı plan yok"), "saglik": ("70,4", "Henüz ölçüm yok"), "hafiza": ("Toprak karışımı", "beceri"), "sinav": ("Hangisi kışın", "17"), "bugun": ("Rafı as", ""), "sayac": ("Meditasyon", ""), "sabah": ("Halsizlik", "İyi"), "gunluk": ("Kıyıda bir şarkı", ""), "karne": ("1.630 ml", ""), "borc": ("Bisiklet", "0"),
-    "izle": ("Kuzey Feneri", "İzlediğin bir şey yok"), "podcast": ("Eski Saatler", "Kulaklıkta bir şey yok")}
+    "izle": ("Kuzey Feneri", "İzlediğin bir şey yok"), "podcast": ("Eski Saatler", "Kulaklıkta bir şey yok"),
+    "medya": ("Uzun Yol", "Podcastler"), "raf": ("Sıraya ekledim.", "Severance"), "sor": ("Rafın rengini seç", "şu an mesaj almıyor")}
 TASAN = """[...document.querySelectorAll("header, main, main > *, #yan button, .tuslar > *, .dg, .yuzey, .alkart, .et")].filter((e) => e.offsetHeight).filter((e) => { const r = e.getBoundingClientRect();
   return r.left < -0.6 || r.right > innerWidth + 0.6 || r.top < -0.6; }).map((e) => e.className || e.localName)"""
-RESIMLER = "[...document.querySelectorAll('main img')].filter((i) => i.getAttribute('src'))"
+CIZIMLER = "[...document.querySelectorAll('main svg.fig, main .fig svg')]"
 
 
 @chrome
 @pytest.mark.parametrize("w", DOLU)
 @pytest.mark.parametrize("hal", ("full", "empty", "still", "hidden"))
 def test_every_panel_shows_its_state_inside_its_frame(ac, w, hal):
-    genis = {"bekleyen": 880, "aliskanlik": 880, "takvim": 880, "hafiza": 1080}.get(w, 310)
+    genis = {"bekleyen": 880, "aliskanlik": 880, "takvim": 880, "hafiza": 1080, "medya": 1080, "raf": 880, "sor": 880}.get(w, 310)
     t = ac(w, (BOS if hal == "empty" else DOLU)[w], en=342 if hal == "still" else genis, azalt=hal == "still", gizli=hal == "hidden")
     t.bekle(f"document.body.innerText.includes({json.dumps(SOZ[w][hal == 'empty'])})", 5)
-    t.bekle(f"{RESIMLER}.length > 0 && {RESIMLER}.every((i) => i.complete && i.naturalWidth > 100)", 5)   # each has its drawing
+    assert w in CIZIMSIZ or t.js(f"{CIZIMLER}.length > 0 && {CIZIMLER}.every((s) => s.childElementCount > 0)")   # each has its drawing
     assert t.js("[document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]") == [0, 0]
     assert t.js(TASAN) == []
     assert t.js("[...document.querySelectorAll('.dg, main input, main select')].filter((e) => e.offsetHeight && e.getBoundingClientRect().bottom > innerHeight + 1).length") == 0
@@ -151,15 +168,14 @@ def test_every_panel_shows_its_state_inside_its_frame(ac, w, hal):
 
 
 @chrome
-@pytest.mark.parametrize("w", [w for w in DOLU if w != "aliskanlik"])
+@pytest.mark.parametrize("w", [w for w in DOLU if w not in ("aliskanlik", *CIZIMSIZ)])
 @pytest.mark.parametrize("en", (354, 897))
 def test_a_drawing_stays_off_the_words(ac, w, en):
     """The figure stands beside the name, the number and the lines under it, never behind them."""
     t = ac(w, {**DOLU[w], "undo": True, **({"edit": []} if w in ("bekleyen", "suren", "tarihler", "kisiler", "odeme", "market") else {})}, en=en)
-    t.bekle(f"{RESIMLER}.every((i) => i.complete)", 5)
-    time.sleep(0.3)
-    assert t.js("""(() => { const kare = (i) => { const r = i.getBoundingClientRect(), o = i.naturalWidth / i.naturalHeight, en = Math.min(r.width, r.height * o), boy = en / o; return { l: r.right - en, r: r.right, t: r.bottom - boy, b: r.bottom }; };
-      const sek = [...document.querySelectorAll('.yuzey img')].filter((i) => i.offsetHeight && getComputedStyle(i).opacity !== '0' && !i.closest('.eserkapak')).map(kare), yazi = [...document.querySelectorAll('.yuzey .buyuk > *, .yuzey .alt, .yuzey .eserad, #baslik span')].filter((e) => e.offsetHeight && e.textContent);
+    time.sleep(0.5)
+    assert t.js("""(() => { const kare = (i) => { const r = i.getBoundingClientRect(), o = i.viewBox.baseVal.width / i.viewBox.baseVal.height, en = Math.min(r.width, r.height * o), boy = en / o; return { l: r.right - en, r: r.right, t: r.bottom - boy, b: r.bottom }; };
+      const sek = [...document.querySelectorAll('.yuzey svg.fig, .yuzey .fig svg')].filter((i) => i.getBoundingClientRect().height && i.viewBox.baseVal && getComputedStyle(i).opacity !== '0' && !i.closest('.eserkapak')).map(kare), yazi = [...document.querySelectorAll('.yuzey .buyuk > *, .yuzey .alt, .yuzey .eserad, #baslik span')].filter((e) => e.offsetHeight && e.textContent);
       return yazi.filter((e) => { const m = document.createRange(); m.selectNodeContents(e.firstElementChild || e); const q = m.getBoundingClientRect(); return !e.firstElementChild && sek.some((s) => q.right > s.l + 8 && q.left < s.r - 8 && q.bottom > s.t + 8 && q.top < s.b - 8); }).map((e) => e.textContent); })()""") == []
 
 
@@ -195,18 +211,18 @@ def resimler(tarayici):  # noqa: F811
 
 def kapakli(w, *adresler):
     """The full state of a panel with one work for every address."""
-    ad = {"oyun": "games", "kitap": "books", "izle": "shows", "podcast": "now"}[w]
+    ad = {"oyun": "games", "kitap": "books", "podcast": "now"}[w]
     ilk = DOLU[w][ad][0]
     return {**DOLU[w], ad: [{**ilk, "id": f"k{i}", "name": f"{ilk['name']} {i + 1}", **({"cover": a} if a else {})} for i, a in enumerate(adresler)]}
 
 
 KUTULAR = """(() => { const y = (e) => e.getBoundingClientRect(), k = document.querySelector('.eserkapak'); if (!k.offsetHeight) return null; const r = y(k);
-  return { en: r.width, boy: r.height, icerde: r.left >= 4 && r.top >= 30 && r.bottom <= innerHeight, ayri: [...document.querySelectorAll('.eserad, .eserdurum, .sahne button, .sahne input, .eserorta > .fig')].filter((e) => e.offsetHeight).every((e) => { const q = y(e); return q.left >= r.right + 4 || q.top >= r.bottom + 4; }),
+  return { en: r.width, boy: r.height, icerde: r.left >= 4 && r.top >= 30 && r.bottom <= innerHeight, ayri: [...document.querySelectorAll('.eserad, .eserdurum, .sahne button, .sahne input, .eserorta > .fig')].filter((e) => y(e).height).every((e) => { const q = y(e); return q.left >= r.right + 4 || q.top >= r.bottom + 4; }),
     tasma: [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight] }; })()"""
 
 
 @chrome
-@pytest.mark.parametrize("w,boy", (("oyun", 306), ("kitap", 291), ("izle", 320), ("podcast", 331)))
+@pytest.mark.parametrize("w,boy", (("oyun", 306), ("kitap", 291), ("podcast", 331)))
 @pytest.mark.parametrize("en", (354, 417, 700))
 def test_a_work_shows_its_cover_beside_its_name(ac, resimler, w, boy, en):
     t = ac(w, kapakli(w, "https://a.example.com/bir.jpg?imza=1", "https://a.example.com/iki.jpg?imza=1"), en=en)
@@ -242,7 +258,7 @@ def test_the_same_cover_is_not_loaded_again_when_only_its_signature_changed(ac, 
 def test_without_a_cover_that_can_be_shown_the_drawing_has_the_room(ac, resimler, kapak):
     t = ac("kitap", kapakli("kitap", kapak), en=417)
     time.sleep(0.6)
-    assert t.js(KUTULAR) is None and t.js("document.querySelector('.eserorta > .fig').offsetHeight") > 120
+    assert t.js(KUTULAR) is None and t.js("document.querySelector('.eserorta > .fig').getBoundingClientRect().height") > 120
     assert (t.js("__istenen.length") == 0) == (not kapak.startswith("https:"))
 
 
@@ -263,11 +279,11 @@ ESERLER = {"oyun": ("Fener Yolu", "Oynadığın oyun yok"), "izle": ("Kuzey Fene
 
 
 @chrome
-@pytest.mark.parametrize("w", ESERLER)
+@pytest.mark.parametrize("w", [w for w in ESERLER if w != "izle"])
 @pytest.mark.parametrize("en", (342, 760))
 def test_that_there_is_no_work_is_said_beside_a_drawing_of_its_own(ac, w, en):
     t = ac(w, BOS[w], en=en)
-    assert t.js("""[document.querySelector('.eserad').textContent, [...document.querySelectorAll('.eserorta > .fig')].filter((e) => e.offsetHeight > 100).length, [...document.querySelectorAll('.sahne button, .sahne input')].filter((e) => e.offsetHeight).length]""") == [ESERLER[w][1], 1, 0]
+    assert t.js("""[document.querySelector('.eserad').textContent, [...document.querySelectorAll('.eserorta > .fig')].filter((e) => e.getBoundingClientRect().height > 100).length, [...document.querySelectorAll('.sahne button, .sahne input')].filter((e) => e.offsetHeight).length]""") == [ESERLER[w][1], 1, 0]
 
 
 @chrome
@@ -277,7 +293,7 @@ def test_the_small_widgets_show_their_drawing(tarayici, adres, w, boy, azalt):  
     t = tarayici
     t.hatalar.clear(); t.olcu(320, boy, azalt=azalt)
     t.ac(f"{adres}hafiza/widget/?w={w}&tarih=2099-01-16&ad=Tatil&n={time.monotonic()}")
-    t.bekle("document.querySelector('img')?.naturalWidth > 100", 5)
+    t.bekle("document.querySelector('#widget svg')?.childElementCount > 0", 5)
     assert t.js("[document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]") == [0, 0]
     assert hatasiz(t) == []
 
@@ -295,11 +311,59 @@ def test_panels_keep_the_panel_pages_promises():
     assert adlar - {"tema"} == set(DOLU) == set(BOS) == set(SOZ)
 
 
-def test_every_drawing_is_used_and_small():
-    kod = "".join(y.read_text(encoding="utf-8") for y in [*TUS.glob("*.js"), TUS / "tus.css", *(TUS.parent / "widget").glob("*.js")])
-    for y in (TUS / "resim").glob("*.*"):
-        ad = y.stem.removesuffix("-once")
-        assert y.suffix == ".webp" and y.stat().st_size < 60_000 and re.search(rf'["/]{ad}[".]', kod), y.name
+def test_every_drawing_a_scene_names_is_there():
+    kod = "".join(y.read_text(encoding="utf-8") for y in [*TUS.glob("*.js"), *(TUS.parent / "widget").glob("*.js")])
+    adlar = set(re.findall(r'cizim\("([\w-]+)"', kod)) | {a for x in re.findall(r'eserli\(([^)]*)\)', kod) for a in re.findall(r'"([\w-]+)"', x)[1:]}
+    ek = (TUS / "notion" / "ek.js").read_text(encoding="utf-8")
+    assert len(adlar) > 20 and not [a for a in adlar - {"gezegen"} if not re.search(rf'(?:^|[\s"]){a}"?: ', ek)]
+    kuzu = {p.stem for p in (TUS / "kuzu" / "resim").glob("*.webp")}
+    assert not adlar - kuzu and all(p.stat().st_size < 90_000 for p in (TUS / "kuzu" / "resim").glob("*.webp"))
+    assert not list((TUS / "resim").glob("*.*"))   # the first look draws in code
+
+
+@chrome
+@pytest.mark.parametrize("w,no,yazi,basis,giden", (
+    ("kitap", 1, "Nil Dağ", 'bul("main button", "Öne al").click()', {"action": "first", "book": "q2"}),
+    ("kitap", 1, "Nil Dağ", 'bul("main button", "Başla").click()', {"action": "start", "book": "q1"}),
+    ("kitap", 2, "/ 12 kitap", 'bul(".halkayazi").click(); await bekle(50); bul("main button", "24 kitap").click()', {"action": "goal", "books": 24}),
+    ("oyun", 1, "Kum Şehri", 'bul("[aria-label^=Kum]").click(); await bekle(50); bul(".rafayr button", "Bitirdim").click()', {"action": "status", "game": "r2", "to": "done"}),
+    ("izle", 1, "Uzun Yol", 'bul("main button", "Başla").click()', {"action": "start", "show": "s1"}),
+    ("podcast", 2, "Kısa Tarih", 'bul("main button", "Takip et").click()', {"action": "follow", "cast": "k2"}),
+    ("podcast", 2, "Balon", 'bul("[aria-label=\'Balon 5 yıldız\']").click()', {"action": "rate", "item": "k1", "stars": 5})))
+def test_the_views_of_a_shelf(ac, w, no, yazi, basis, giden):
+    t = ac(w, None, en=354, sahte=GONDER % json.dumps(DOLU[w]))
+    t.js(f"document.querySelectorAll('.sekme')[{no}].click()")
+    t.bekle(f"document.body.innerText.includes({json.dumps(yazi)})", 5)
+    assert t.js("[document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]") == [0, 0] and t.js(TASAN) == []
+    t.js("(async () => { %s %s; })()" % (YAZ, basis))
+    t.bekle("__giden.length > 0", 5)
+    assert t.js("__giden[0]") == giden and hatasiz(t) == []
+
+
+@chrome
+def test_a_shelf_of_an_older_server_has_no_views(ac):
+    for w, eksik in (("kitap", "queue"), ("oyun", "shelf"), ("izle", "soon"), ("podcast", "casts")):
+        t = ac(w, {k: v for k, v in DOLU[w].items() if k != eksik}, en=354)
+        assert t.js("[...document.querySelectorAll('.sekme')].filter((e) => e.offsetHeight).length") == (2 if w == "podcast" else 0) and hatasiz(t) == []
+
+
+@chrome
+def test_what_was_finished_asks_for_stars_once(ac):
+    t = ac("kitap", None, en=354, sahte=GONDER % json.dumps({**DOLU["kitap"], "books": [], "rate": {"id": "b9", "name": "Cam Bahçe"}}))
+    t.bekle("document.querySelector('.puansor')?.offsetHeight > 20", 5)
+    t.js("document.querySelectorAll('.puansor .puan button')[3].click()")
+    t.bekle("__giden.length > 0", 5)
+    assert t.js("__giden[0]") == {"action": "rate", "item": "b9", "stars": 4}
+
+
+@chrome
+def test_an_answer_of_an_agent_is_only_words(ac):
+    """What an agent writes never becomes a part of the page, and a task touched beside the list is chosen here."""
+    kotu = "<img src=x onerror=alert(1)> [aç](javascript:alert(1))"
+    t = ac("sor", {**DOLU["sor"], "talk": [{**SOHBET["talk"][0], "answer": kotu}]}, en=880)
+    assert t.js("[document.querySelector('.cevap_').textContent, document.querySelectorAll('.cevap_ *, main a, main img').length]") == [kotu, 0]
+    t.js("new BroadcastChannel('council-sor').postMessage('t2')")
+    t.bekle("document.querySelector('.sorulan [aria-pressed=true]')?.textContent === 'Tatil günü'", 5)
 
 
 @chrome
@@ -360,7 +424,8 @@ def test_what_a_press_did_is_told_off_the_buttons(ac, w, en):
     for soz in ("Yazıldı.", "Bu kayıt başka bir yerde değiştirilmiş, sayfayı yenileyip tekrar dene."):
         t.js(f"soz = {json.dumps(soz)}; document.getElementById('geri').click()")
         t.bekle(f"document.getElementById('haber').textContent === {json.dumps(soz)}", 5)
-        assert t.js("""(() => { const h = document.getElementById('haber').getBoundingClientRect(), k = [...document.querySelectorAll('header button, main button:not(.kapak), main input, main select')].filter((e) => e.offsetHeight).map((e) => e.getBoundingClientRect());
+        assert t.js("""(() => { const h = document.getElementById('haber').getBoundingClientRect(), k = [...document.querySelectorAll('header button, main button:not(.kapak), main input, main select')].filter((e) => e.offsetHeight).map((e) => { const r = e.getBoundingClientRect(), g = e.closest('.medgovde')?.getBoundingClientRect() || r;   // what is scrolled away is not covered
+            return { left: r.left, right: r.right, top: Math.max(r.top, g.top), bottom: Math.min(r.bottom, g.bottom) }; });
           return [h.height > 12 && h.left >= 0 && h.right <= innerWidth && h.top >= 30 && h.bottom <= innerHeight, k.filter((r) => r.left < h.right && r.right > h.left && r.top < h.bottom && r.bottom > h.top).length]; })()""") == [True, 0], soz
         t.bekle("!document.getElementById('geri').disabled")
 
@@ -581,7 +646,7 @@ BAS = {   # what is pressed, and what COUNCIL is sent for it: the same words pan
     "gunluk": ('yaz(bul("textarea, main input"), "Bugün güneş vardı."); bul("button", "Kaydet").click()', {"action": "write", "text": "Bugün güneş vardı."}),
     "su": ('bul("button", "250").click()', {"action": "add", "kind": "water", "ml": 250}),
     "oyun": ('bul(".haftasi").click(); await bekle(50); bul("button", "12 sa").click()', {"action": "limit", "hours": 12}),
-    "kitap": ('bul("header button", "Cümle").click(); await bekle(50); yaz(bul("main input"), "Deniz sakindi."); bul("button", "Yaz").click()', {"action": "quote", "book": "b", "text": "Deniz sakindi."}),
+    "kitap": ('bul("[aria-label^=Beğendiğin]").click(); await bekle(50); yaz(bul("main input[aria-label^=Beğendiğin], main input"), "Deniz sakindi."); bul("button", "Yaz").click()', {"action": "quote", "book": "b", "text": "Deniz sakindi."}),
     "bekleyen": ('bul(".isyazi").click(); await bekle(50); bul("button", "Yarın").click()', {"action": "later", "task": "t0", "to": "tomorrow"}),
     "tarihler": ('bul("button.satir").click(); await bekle(50); [...document.querySelectorAll(".adimlar button.ku")][1].click()', {"action": "step", "item": "d1", "step": 1}),
     "odeme": ('[...document.querySelectorAll(".acilir")][1].click(); await bekle(50); bul("button", "Her ay").click()', {"action": "repeat", "pay": "y2", "on": True}),
@@ -589,9 +654,12 @@ BAS = {   # what is pressed, and what COUNCIL is sent for it: the same words pan
     "butce": ('bul("header button", "Harcamalar").click(); await bekle(50); bul(".acilir").click(); await bekle(50); yaz(bul("main input"), "1.250,50"); bul("button", "Kaydet").click()', {"action": "fix", "item": "s1", "amount": 1250.5}),
     "market": ('bul("header button", "Fiş").click(); await bekle(50); yaz(bul("main input"), "385"); bul("button", "Bütçeden").click()', {"action": "receipt", "amount": 385}),
     "saglik": ('bul("header button", "Tahliller").click(); await bekle(50); const k = [...document.querySelectorAll("main input")].filter((e) => e.offsetHeight); yaz(k[0], "Demir"); yaz(k[1], "81,5"); bul("button", "Yaz").click()', {"action": "lab", "name": "Demir", "value": 81.5}),
-    "podcast": ('bul("header button", "Ekle").click(); await bekle(50); yaz(bul("main input"), "Kum"); bul("main button", "Ekle").click()', {"action": "add", "name": "Kum"}),
+    "podcast": ('bul("header button", "Sırada").click(); await bekle(50); bul("main button", "Sıraya").click()', {"action": "queue", "item": "k1", "episode": "e1"}),
     "hafiza": ('yaz(bul("main input"), "toprak"); bul("main input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))', {"action": "search", "query": "toprak"}),
     "aliskanlik": ('bul(".g7.on").click()', {"action": "excuse", "habit": "h0", "ago": 2}),
+    "medya": ('bul("[aria-label^=\'Kuzey Feneri: 1. sezon 5\']").click()', {"action": "seen", "item": "d", "season": 1, "number": 5}),
+    "raf": ('yaz(bul("main input"), "Kum Şehri oyununu ekle"); (bul("[aria-label=Gönder]") || bul("main button", "Gönder")).click()', {"action": "send", "text": "Kum Şehri oyununu ekle"}),
+    "sor": ('bul("main button", "Tatil").click(); await bekle(50); yaz(bul("main input"), "Nasıl yapacağım?"); (bul("[aria-label=Gönder]") || bul("main button", "Gönder")).click()', {"action": "send", "text": "Nasıl yapacağım?", "task": "t2"}),
 }
 
 
@@ -599,7 +667,7 @@ BAS = {   # what is pressed, and what COUNCIL is sent for it: the same words pan
 @pytest.mark.parametrize("w", BAS)
 def test_each_press_says_what_the_server_understands(ac, w):
     basis, giden = BAS[w]
-    t = ac(w, None, en=880 if w in ("bekleyen", "takvim", "aliskanlik", "hafiza", "sinav") else 417, sahte=GONDER % json.dumps(DOLU[w]))
+    t = ac(w, None, en=880 if w in ("bekleyen", "takvim", "aliskanlik", "hafiza", "sinav", "medya", "raf", "sor") else 417, sahte=GONDER % json.dumps(DOLU[w]))
     t.js("(async () => { %s %s; })()" % (YAZ, basis))
     t.bekle("__giden.length > 0", 5)
     assert t.js("__giden[0]") == giden

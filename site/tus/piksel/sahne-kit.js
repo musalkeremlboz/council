@@ -1,4 +1,6 @@
 // What the drawn panels share besides their pictures (piksel.js): numbers, words, noise, elements, and how time is cut.
+import { simge } from "./simge.js";
+
 export const TAU = Math.PI * 2;
 export const GUNLER = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
 export const KISA_GUN = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
@@ -145,6 +147,46 @@ export function eserli(kok, ton, ...ust) {
     },
   };
 }
+
+// ---------------------------------------------------------------- shelves
+
+/** Views of one panel, in its header: `ver(which, how many each has)`; `is(which)` when another is touched. */
+export function sekmeler(adlar, is) {
+  const tuslar = adlar.map(([no, yazi]) => { const b = dugme("sekme", ""); b.dataset.no = no; b.addEventListener("click", () => is(no)); return [no, yazi, b]; }), kok = el("div", "sekmeler", ...tuslar.map((t) => t[2]));
+  return { kok, tus: (no) => tuslar.find((t) => t[0] === no)[2], ver(simdi, sayi = {}) { for (const [no, yazi, b] of tuslar) { b.replaceChildren(yazi, ...(sayi[no] ? [el("i", "", String(sayi[no]))] : [])); b.setAttribute("aria-pressed", String(no === simdi)); } } };
+}
+/** Five stars to touch; `is(n, b)`. */
+export function puan(deger, is, ad = "") {
+  return el("div", "puan", ...[1, 2, 3, 4, 5].map((n) => { const b = dugme(n <= deger ? "yildiz on" : "yildiz", simge("yildiz"), `${ad} ${n} yıldız`.trim()); b.addEventListener("click", () => is(n === deger ? 0 : n, b)); return b; }));
+}
+/** What has just been finished asks for its stars, once. */
+export function puanSor(kok, d, bas) {
+  kok.hidden = !d.rate;
+  if (!d.rate) return kok.replaceChildren();
+  const git = (n, b) => bas(b, "rate", { item: d.rate.id, stars: n }), yok = dugme("yildiz", simge("carpi"), "Puan verme");
+  yok.addEventListener("click", () => git(0, yok));
+  kok.replaceChildren(el("span", "tek", `${d.rate.name} nasıldı?`), puan(0, git, d.rate.name), yok);
+}
+/** A small framed cover: its picture, or its name on a plain one. */
+export function kapakResmi(ad, adres, sinif = "") {
+  const k = el("span", `kapakr ${sinif}`, el("span", "kapakad", ad));
+  let u = null; try { u = new URL(adres); } catch { /* it has none */ }
+  if (u && (u.protocol === "https:" || u.origin === location.origin)) {
+    const i = el("img"); i.alt = ""; i.decoding = "async"; i.referrerPolicy = "no-referrer"; i.addEventListener("error", () => i.remove()); i.src = adres; k.append(i);
+  }
+  return k;
+}
+/** Rows are drawn again only when what they show has changed: a picture's address changes with every answer. */
+export function degistiyse(kok, veri, ciz) {
+  const no = JSON.stringify(veri, (k, v) => (k === "cover" && typeof v === "string" ? v.split("?")[0] : v));
+  if (kok.dataset.no === no) return;
+  const kay = kok.scrollTop; kok.dataset.no = no; kok.replaceChildren(...ciz()); kok.scrollTop = kay;
+}
+/** A part of a panel with its own buttons and no picture: a list, a form. */
+export function bolme(sinif, ton, ...ic) { const e = el("div", `sahne bolme ${sinif}`, ...ic); e.style.setProperty("--ton", ton); return e; }
+/** A row of a list: a cover, a name with what is under it, and what can be done. */
+export const satir = (kapak, ad, alt, ...yan) => el("li", "rsat", kapak, el("div", "ryazi", el("span", "rad", ad), ...(Array.isArray(alt) ? alt : [alt && el("span", "soz", alt)])), ...yan);
+export const bosSatir = (yazi) => el("li", "soz rbos", yazi);
 
 // ---------------------------------------------------------------- time
 

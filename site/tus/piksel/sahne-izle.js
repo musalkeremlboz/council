@@ -1,32 +1,36 @@
-// Watching: an old theatre turned picture house. The screen says where the series was left; the next episode comes with its
-// leader. With nothing to watch the curtain is shut.
-import { TAU, ara, dugme, el, eserli, gunAy, gurultu, kapat, karma, yakla, yumusak } from "./sahne-kit.js";
-import { PAL, alev, bay, piksel, ustu } from "./piksel.js";
+// Watching. What goes on: an old theatre turned picture house over a row for each series, with one tick for the next episode,
+// which comes with its leader; with nothing to watch the curtain is shut. What waits to be begun is a list of its own.
+import { TAU, ara, bolme, bosSatir, degistiyse, dugme, el, gunAy, gurultu, kapakResmi, karma, puanSor, satir, sekmeler, yakla, yumusak } from "./sahne-kit.js";
+import { PAL, alev, bay, piksel } from "./piksel.js";
+import { simge } from "./simge.js";
+
+const filmMi = (s) => !s.counts?.length && /film/i.test(s.kind);
 
 export function sahne({ bas }) {
-  const kok = el("div", "sahne"), alt = el("div", "soz tek"), eser = eserli(kok, 354, alt), ileri = dugme("", "+1 bölüm");
-  const sira = [el("div", "dizi", ileri)];
-  kok.append(...sira);
-  let d = null, sec = "", serit = 0, yaz_ = "", acik = 0;
+  const kok = el("div", "sahne perde"), bosYazi = el("div", "eserbos", el("div", "", "İzlediğin bir şey yok"));
+  kok.style.setProperty("--ton", 354); kok.append(bosYazi);
+  let d = null, sec = "", sekme = "simdi", serit = 0, yaz_ = "", acik = 0;
+  const ust = sekmeler([["simdi", "Devam"], ["sira", "Sırada"]], (x) => { sekme = x; ver(d); });
+  const diziler = el("ul", "plist rliste"), sira = el("ul", "plist rliste"), yil = el("div", "soz");
+  const devam = bolme("devamlist", 354, diziler), siraBol = bolme("", 354, sira, yil), soru = bolme("puansor", 354);
   const dizi = () => d?.shows.find((s) => s.id === sec);
-  const etiket = (s) => (!s ? "" : s.counts.length || !/film/i.test(s.kind) ? `S${s.season || 1} B${s.episode || 0}` : "");
-  ileri.addEventListener("click", () => { const s = dizi(); k.vur(() => bas(ileri, "next", { show: s.id }), { bekle: 350, oldu: () => { serit = 1.05; k.sars(4); } }); });
+  const etiket = (s) => (!s || filmMi(s) ? "" : `S${s.season || 1} B${s.episode || 0}`);
   const GRI = PAL.duman, KOLTUK = PAL.kan;
   const k = piksel(kok, {
-    yer: eser.yer(ustu(kok, ...sira)), fps: 14,
+    yer: () => ({ x: 0, y: 0, en: kok.clientWidth, boy: kok.clientHeight }), fps: 14,
     hareketli: () => serit > 0 || Math.abs(acik - (d?.shows.length ? 1 : 0)) > 0.02,
     adim(dt) { serit = Math.max(0, serit - dt); acik = yakla(acik, d?.shows.length ? 1 : 0, 2.2, dt); },
     dur() { serit = 0; acik = d?.shows.length ? 1 : 0; },
     ciz(p, t) {
       if (!d) return;
-      const { W, H } = k, s = dizi(), cx = W >> 1, kol = H * 0.22, ph = Math.round(H * 0.6), pw = Math.round(Math.min(W * 0.62, ph * 2)), x0 = cx - (pw >> 1), y0 = Math.round(H * 0.13), y1 = y0 + ph, yer = Math.min(H - 8, y1 + 7), titre = s ? 0.88 + 0.12 * karma(Math.floor(t * 9), 3) : 0.1, sayan = serit > 0.3 ? Math.ceil((serit - 0.3) / 0.25) : 0;
+      const { W, H } = k, s = dizi(), cx = W >> 1, kisa = H < 70, ph = Math.round(H * (kisa ? 0.68 : 0.6)), pw = Math.round(Math.min(W * 0.62, ph * (kisa ? 2.8 : 2))), x0 = cx - (pw >> 1), y0 = Math.round(H * (kisa ? 0.2 : 0.13)), y1 = y0 + ph, yer = Math.min(H - 8, y1 + 7), titre = s ? 0.88 + 0.12 * karma(Math.floor(t * 9), 3) : 0.1, sayan = serit > 0.3 ? Math.ceil((serit - 0.3) / 0.25) : 0;
       k.arka(`salon ${s ? 1 : 0}`, (r) => {
         for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
           const u = Math.hypot((x - cx) / (pw * 0.8), (y - (y0 + ph / 2)) / (ph * 0.95)), isik = s ? Math.exp(-Math.max(0, u - 0.6) * 2.2) : 0.2, sut = ((x - cx + W * 4) % 34);
           if (y >= yer) { r.t(x, y, PAL.tahta, 0.12 + 0.34 * isik + (y === yer ? 0.3 : 0) + (x % 9 === 0 ? -0.08 : 0)); continue; }
           r.t(x, y, PAL.tas, (0.18 + (sut < 7 ? 0.22 * Math.sin((sut + 0.5) / 7 * Math.PI) : 0.06 * gurultu(x * 0.2, y * 0.2))) * (0.45 + 0.75 * isik) + (y < 5 ? 0.16 : 0));
         }
-        for (let x = 0; x < W; x++) for (let y = 0; y < 13; y++) { const e = 9 + 3.4 * Math.abs(Math.sin((x - cx) * 0.105)); if (y < e) r.t(x, y, KOLTUK, 0.36 + 0.24 * Math.sin((x - cx) * 0.42) - y * 0.016); else if (y < e + 1.6) r.t(x, y, PAL.altin, 0.72); }   // the valance
+        for (let x = 0; x < W; x++) for (let y = 0; y < 13; y++) { const e = (9 + 3.4 * Math.abs(Math.sin((x - cx) * 0.105))) * Math.min(1, H / 80); if (y < e) r.t(x, y, KOLTUK, 0.36 + 0.24 * Math.sin((x - cx) * 0.42) - y * 0.016); else if (y < e + 1.6) r.t(x, y, PAL.altin, 0.72); }   // the valance
         for (let y = y0 - 3; y < y1 + 3; y++) for (let x = x0 - 3; x < x0 + pw + 3; x++) r.t(x, y, PAL.altin, (y < y0 || x < x0 ? 0.62 : 0.36) + (karma(x >> 2, y >> 2) - 0.5) * 0.14);
       });
       for (let y = y0; y < y1; y++) for (let x = x0; x < x0 + pw; x++) {   // the screen
@@ -35,7 +39,7 @@ export function sahne({ bas }) {
         p.t(x, y, PAL.kagit, s ? 0.2 + 0.5 * par + (n - 0.5) * 0.1 + 0.07 * gurultu(x * 0.05 + t * 0.6, y * 0.07) : 0.05);
         if (s && karma(x, 1, Math.floor(t * 5)) > 0.994) p.t(x, y, PAL.kagit, 0.95);
       }
-      const yazi = sayan ? String(sayan) : s ? (serit > 0 && serit < 0.3 ? yaz_ : etiket(s)) : "", b = Math.max(2, Math.floor(Math.min(ph / 9, pw / (yazi.length * 4 + 3))));
+      const yazi = sayan ? String(sayan) : s ? (serit > 0 && serit < 0.3 ? yaz_ : etiket(s)) : "", b = Math.max(1, Math.floor(Math.min(ph / 9, pw / (yazi.length * 4 + 3))));
       if (yazi) { const w = yazi.length * 4 * b - b, X = cx - (w >> 1), Y = y0 + ((ph - 5 * b) >> 1); p.rakam(yazi, X + 1, Y + 1, b, PAL.kagit, 0.95); p.rakam(yazi, X, Y, b, PAL.kagit, 0.02); }
       else if (s) for (let i = 0; i < 3; i++) p.kare(cx - 9 + i * 7, y0 + ph / 2 - 2, 4, 4, PAL.kagit, 0.05);
       const ara_ = pw / 2 * yumusak(acik) + 2;   // the curtain
@@ -52,15 +56,33 @@ export function sahne({ bas }) {
       }
     },
   });
+  function diziSatiri(s) {
+    const film = filmMi(s), n = s.counts[(s.season || 1) - 1] || 0, i = s.episode || 0, toplam = s.counts.reduce((a, b) => a + b, 0), izlenen = toplam && toplam - (s.left ?? 0);
+    const sonraki = n && i >= n ? `S${(s.season || 1) + 1} B1` : `S${s.season || 1} B${i + 1}`, son = s.left === 0 && toplam > 0;
+    const b = dugme("tik", simge("tik"), `${s.name}: ${film ? "izledim" : son ? "bitti" : `${sonraki} izlendi`}`);
+    b.addEventListener("click", () => { sec = s.id; yaz_ = etiket(s); k.vur(() => bas(b, "next", { show: s.id }), { bekle: 350, oldu: () => { serit = 1.05; k.sars(4); } }); });
+    const alt = film ? [s.kind, s.minutes && `${s.minutes} dk`] : son ? ["Hepsi izlendi"] : [sonraki, s.called || (s.minutes && `${s.minutes} dk`)];
+    const bar = !film && toplam ? el("i", "pbar") : null; bar?.style.setProperty("--d", `${(izlenen / toplam * 100).toFixed(1)}%`);
+    const kalan = !film && (s.next || s.left) ? el("span", s.next ? "soz yenib" : "soz", s.next ? `Yeni bölüm ${gunAy(s.next.date)}` : `${s.left} bölüm kaldı`) : null;
+    return satir(kapakResmi(s.name, s.cover), s.name, [el("span", "soz", alt.filter(Boolean).join(", ")), bar, kalan], b);
+  }
+  function siradaki(x) {
+    const b = dugme("", "Başla", `${x.name}: izlemeye başla`);
+    b.addEventListener("click", () => bas(b, "start", { show: x.id }).then((o) => { if (o) { sec = x.id; sekme = "simdi"; ver(d); } }));
+    return satir(kapakResmi(x.name, x.cover), x.name, [x.kind, x.minutes && `${x.minutes} dk`].filter(Boolean).join(", "), b);
+  }
   const ver = k.durum((yeni) => {
-    yaz_ = etiket(dizi()); d = yeni;
+    if (!d) acik = yeni.shows.length ? 1 : 0;
+    d = yeni;
     if (!dizi()) sec = d.shows[0]?.id || "";
-    const s = dizi();
-    eser.yaz(s?.name || "", "İzlediğin bir şey yok", s?.cover); eser.secenek(d.shows.map((x) => x.id), sec, (id) => { sec = id; serit = 0.3; ver(d); });
-    alt.textContent = s ? [s.kind, s.next ? `Yeni bölüm ${gunAy(s.next.date)}` : s.left ? `${s.left} bölüm kaldı` : "", s.minutes ? `${s.minutes} dk` : ""].filter(Boolean).join(" · ") : "";
-    alt.hidden = !alt.textContent;
-    ileri.hidden = !s; ileri.textContent = s && !etiket(s) ? "İzledim" : "+1 bölüm"; kapat(ileri, !s);
+    ust.kok.hidden = !d.soon; if (!d.soon) sekme = "simdi";
+    ust.ver(sekme, { sira: d.waiting });
+    const simdi = sekme === "simdi", bos = !d.shows.length;
+    kok.hidden = !simdi; devam.hidden = !simdi || bos; siraBol.hidden = simdi; bosYazi.hidden = !bos;
+    degistiyse(diziler, d.shows, () => d.shows.map(diziSatiri));
+    if (d.soon) degistiyse(sira, d.soon, () => (d.soon.length ? d.soon.map(siradaki) : [bosSatir("Sırada bir şey yok")]));
+    yil.hidden = !d.finished; yil.textContent = d.finished ? `Bu yıl ${d.finished} tane bitirdin` : "";
+    puanSor(soru, d, bas);
   });
-  eser.bagla(k);
-  return { kok: eser.dis, ver };
+  return { kok: el("div", "rafkok", kok, devam, siraBol, soru), yan: ust.kok, ver };
 }

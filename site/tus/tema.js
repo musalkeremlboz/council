@@ -4,15 +4,13 @@
 
 const YER = "council-tema", KANAL = "council-tema";
 /** kabuk: the file with what the page itself needs from a look; css: its sheets, for the panels and for the small widgets;
-    resim: the folder of its drawings; ek: what it changes in the shared scenes; kendi: a look with scenes of its own. */
+    resim: the folder of its drawings, when they are files; ek: what it changes in the shared scenes; kendi: a look with scenes of its own. */
 export const TEMALAR = {
-  notion: { ad: "Notion", css: ["tus"], wcss: ["widget"] },
-  cam: { ad: "Apple camı", css: ["tus", "cam"], wcss: ["widget", "cam-widget"], ek: "./cam/ek.js" },
-  defter: { ad: "Seyir defteri", css: ["tus", "defter"], wcss: ["widget", "defter-widget"], ek: "./defter/ek.js", resim: "defter/" },
+  notion: { ad: "Notion", css: ["tus", "cizim", "mor"], wcss: ["widget", "cizim", "mor-widget"], ek: "./notion/ek.js" },
+  renkli: { ad: "Notion renkli", css: ["tus", "cizim"], wcss: ["widget", "cizim"], ek: "./notion/ek.js" },
   kuzu: { ad: "Cult of the Lamb", css: ["tus", "kuzu"], wcss: ["widget", "kuzu-widget"], ek: "./kuzu/ek.js", resim: "kuzu/" },
   piksel: { ad: "Piksel", css: ["piksel"], wcss: ["piksel-widget"], kendi: "./piksel/" },
   ascii: { ad: "ASCII", css: ["ascii"], wcss: ["ascii-widget"], kendi: "./ascii/" },
-  sade: { ad: "Sade", css: ["sade"], wcss: ["sade-widget"], kendi: "./sade/" },
 };
 export const ILK = "notion";
 export const bilinen = (ad) => typeof ad === "string" && Object.hasOwn(TEMALAR, ad);
@@ -48,7 +46,8 @@ export const duy = (yeni) => { if (bilinen(yeni) && yeni !== simdi) gec(yeni); }
 /** `f` says whether nothing would be lost by loading again now. */
 export const bosken = (f) => { bos = f; };
 
-const stil = (ad) => new Promise((tamam) => {
+/** Brings a sheet in; a scene with a sheet of its own (medya.js) asks for it here. */
+export const stil = (ad) => new Promise((tamam) => {
   const l = document.createElement("link");
   l.rel = "stylesheet"; l.href = new URL(`../css/${ad}.css`, import.meta.url).href; l.onload = l.onerror = tamam;
   document.head.append(l);

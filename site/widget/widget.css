@@ -1,4 +1,4 @@
-/* Small widgets shown inside a Notion page: flat pastel tiles with an ink drawing, like the covers of the button panels (tus.css). */
+/* Small widgets shown inside a Notion page: flat tiles with a drawing, like the covers of the button panels (tus.css). */
 /* The two schemes must match the embedding page's for the frame to stay see-through. */
 :root { color-scheme: light dark; --murekkep: #191711; }
 .r-sari { --p: #ffdc7c; } .r-yesil { --p: #a8dcb5; } .r-mavi { --p: #b5d8f7; } .r-mor { --p: #cbbbf6; } .r-gece { --p: #34376f; } [data-ad="gezegen"] { --p: #cbbbf6; }
@@ -20,4 +20,8 @@ main { height: 100%; padding: 2px 3px 3px; } i { font-style: normal; } b { font-
 .kure { fill: #8a63d2; } .acik { fill: #a585e8; } .koyu { fill: #7350bb; } .halka, .kenar { fill: none; } .halka { stroke: #ffdc7c; stroke-linecap: square; } .kenar { stroke: #191711; } [data-ad="gezegen"] .cevre { stroke: #191711; }
 .donen { animation: don 60s linear infinite; } @keyframes don { to { transform: translateX(calc(var(--r) * 2)); } }
 .yildiz { fill: #fff; animation: parla 5s ease-in-out infinite; } .y1 { fill: #ffe49a; } .y2 { fill: #191711; } @keyframes parla { 0%, 100% { opacity: 1; } 50% { opacity: .2; } }
+/* the small moon: one drawing behind the planet and one before it, each seen for its half of the way */
+.uydu { animation: ux 14s linear infinite, gorun 14s step-end infinite; } .uydu.onde { --g: 1; --h: 0; } .uydu.geride { --g: 0; --h: 1; } .uydu .kure { fill: #ffdc7c; }
+@keyframes ux { 0% { transform: translate(var(--ux), 0); } 12.5% { transform: translate(calc(var(--ux) * .707), calc(var(--uy) * .707)); } 25% { transform: translate(0, var(--uy)); } 37.5% { transform: translate(calc(var(--ux) * -.707), calc(var(--uy) * .707)); } 50% { transform: translate(calc(var(--ux) * -1), 0); } 62.5% { transform: translate(calc(var(--ux) * -.707), calc(var(--uy) * -.707)); } 75% { transform: translate(0, calc(var(--uy) * -1)); } 87.5% { transform: translate(calc(var(--ux) * .707), calc(var(--uy) * -.707)); } 100% { transform: translate(var(--ux), 0); } }
+@keyframes gorun { 0% { opacity: var(--g); } 50% { opacity: var(--h); } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; } }

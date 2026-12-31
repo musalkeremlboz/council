@@ -2,7 +2,7 @@
 // higher it burns. Choosing one in the list makes its candle glow, "Bitti" puts it out. When none is left it is morning.
 import { TAU, dugme, el, karma, kutu, yakla } from "./sahne-kit.js";
 import { PAL, bay, mum, oda, piksel, rampa, sayac } from "./piksel.js";
-
+import { KANAL } from "../sohbet.js";
 
 const CAM = [rampa(212, 62), rampa(276, 50)];
 
@@ -74,10 +74,14 @@ export function sahne({ bas, soyle }) {
     });
     liste.replaceChildren(...d.tasks.map((t) => {
       const sec = dugme("yalin is", el("div", "ink tek", t.name), t.name + (t.next ? `: ${t.next}` : "")), b = dugme("cip dar", "Bitti", `${t.name} bitti`), satir = el("div", `satir${kilit === t.id ? " acik" : ""}`, sec, b);
-      if (d.edit?.some((x) => x.id === t.id)) satir.append(el("div", "satirek", ...[["tomorrow", "Yarın"], ["weekend", "Hafta sonu"]].map(([to, ne]) => { const e = dugme("cip", ne, `${t.name}: ${ne.toLocaleLowerCase("tr")} hatırlat`); e.addEventListener("click", () => bas(e, "later", { task: t.id, to })); return e; })));
+      if (d.edit?.some((x) => x.id === t.id)) {
+        const sor = dugme("cip", "Ajana sor", `${t.name}: ajana sor`);
+        sor.addEventListener("click", () => { try { new BroadcastChannel(KANAL).postMessage(t.id); } catch { /* its panel has the same list */ } });
+        satir.append(el("div", "satirek", ...[["tomorrow", "Yarın"], ["weekend", "Hafta sonu"]].map(([to, ne]) => { const e = dugme("cip", ne, `${t.name}: ${ne.toLocaleLowerCase("tr")} hatırlat`); e.addEventListener("click", () => bas(e, "later", { task: t.id, to })); return e; }), sor));
+      }
       sec.append(el("div", "soz tek kucukyazi", t.next || t.area || ""));
-      sec.title = [t.area, t.next].filter(Boolean).join(" · ");
-      sec.addEventListener("click", () => { kilit = kilit === t.id ? "" : t.id; liste.querySelectorAll(".satir").forEach((x) => x.classList.toggle("acik", x === satir && kilit)); soyle(kilit ? [t.area, t.next, t.days === null || t.days === undefined ? "" : `${t.days} gün`].filter(Boolean).join(" · ") : ""); k.calis(); });
+      sec.title = [t.area, t.next].filter(Boolean).join(", ");
+      sec.addEventListener("click", () => { kilit = kilit === t.id ? "" : t.id; liste.querySelectorAll(".satir").forEach((x) => x.classList.toggle("acik", x === satir && kilit)); soyle(kilit ? [t.area, t.next, t.days === null || t.days === undefined ? "" : `${t.days} gün`].filter(Boolean).join(", ") : ""); k.calis(); });
       b.addEventListener("click", () => bitir(t.id, b));
       return satir;
     }));

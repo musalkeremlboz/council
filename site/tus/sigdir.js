@@ -27,14 +27,12 @@ function murekkep(fig) {
   if (fig.matches(".ikili")) return [...fig.children].filter((f) => getComputedStyle(f).opacity !== "0").flatMap(murekkep);   // of two drawings the one that is seen
   const z = getComputedStyle(fig);
   if (!fig.matches("img") && (z.backgroundImage !== "none" || !/^rgba\(.*, 0\)$|^transparent$/.test(z.backgroundColor))) { const r = fig.getBoundingClientRect(); return [{ sol: r.left, ust: r.top, en: r.width, boy: r.height, bas: () => 0 }]; }   // a plate with something on it
-  const parca = fig.matches("img") ? [fig] : [...fig.querySelectorAll("img, svg")].filter((e) => !e.parentElement.closest("svg") && getComputedStyle(e).opacity !== "0" && getComputedStyle(e.parentElement).opacity !== "0");
-  return parca.map((e) => {
+  const parca = fig.matches("img, svg") ? [fig] : [...fig.querySelectorAll("img, svg")].filter((e) => !e.parentElement.closest("svg") && getComputedStyle(e).opacity !== "0" && getComputedStyle(e.parentElement).opacity !== "0");
+  return parca.flatMap((e) => {
     const r = e.getBoundingClientRect();
     if (e.matches("svg")) {
       const k = [...e.children].filter((x) => x.getBoundingClientRect && !x.matches("defs")).map((x) => x.getBoundingClientRect()).filter((x) => x.width && x.height);
-      if (!k.length) return null;
-      const sol = Math.max(r.left, Math.min(...k.map((x) => x.left))), ust = Math.max(r.top, Math.min(...k.map((x) => x.top)));
-      return { sol, ust, en: Math.min(r.right, Math.max(...k.map((x) => x.right))) - sol, boy: Math.min(r.bottom, Math.max(...k.map((x) => x.bottom))) - ust, bas: () => 0 };
+      return k.map((x) => { const sol = Math.max(r.left, x.left), ust = Math.max(r.top, x.top); return { sol, ust, en: Math.min(r.right, x.right) - sol, boy: Math.min(r.bottom, x.bottom) - ust, bas: () => 0 }; }).filter((x) => x.en > 0 && x.boy > 0);
     }
     const s = iz(e);
     if (!s || !r.width) return null;

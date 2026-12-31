@@ -1,9 +1,13 @@
-// Playing: a fire in the ruins of a nave, a sword standing in it, and somebody resting beside it. It smoulders while nobody
-// plays, burns high while the clock runs; every half hour written down is a log thrown on it.
-import { dugme, el, eserli, gurultu, karma, kutu, secenek, sinirla, yakla } from "./sahne-kit.js";
+// Playing. Now: a fire in the ruins of a nave, a sword standing in it, and somebody resting beside it; it smoulders while
+// nobody plays, burns high while the clock runs, and every half hour written down is a log thrown on it. The shelf: every game
+// as a cover with what became of it and its stars; a cover touched there opens what can be done with it.
+import { bolme, degistiyse, dugme, el, eserli, gurultu, kapakResmi, karma, kutu, puan, puanSor, secenek, sekmeler, sinirla, yakla } from "./sahne-kit.js";
+import { simge } from "./simge.js";
 import { Ates, PAL, bulutSeridi, doseme, isikli, kemer, piksel, sayac, tugla, ustu } from "./piksel.js";
 
-const iki = (x) => String(x).padStart(2, "0");
+const iki = (x) => String(x).padStart(2, "0"), sayiYaz = (x) => String(Math.round(x * 10) / 10).replace(".", ",");
+/** What can become of a game: its name in a list, its sign on a cover. */
+const HAL = { playing: ["Oynuyorum", "oynat"], paused: ["Ara verdim", "saat"], wish: ["İstek", "kalp"], done: ["Bitirdim", "tik"], dropped: ["Bıraktım", "carpi"] };
 
 export function sahne({ bas, soyle }) {
   const kok = el("div", "sahne"), eser = eserli(kok, 34), ana = dugme("", "Başla"), dk = kutu("Kaç dakika", "numeric"), sayi = sayac();
@@ -15,6 +19,26 @@ export function sahne({ bas, soyle }) {
   hafta.addEventListener("click", () => { seciyor = !seciyor; ver(d); });
   sinir.hidden = true;
   kok.append(sayi.kutu, hafta, ...sira, sinir);
+  let sekme = "simdi", suzgec = "", acik = "", saatci = 0;
+  const ust = sekmeler([["simdi", "Şimdi"], ["raf", "Raf"]], (x) => { sekme = x; ver(d); });
+  const suz = el("div", "dizi akan suz"), izgara = el("div", "kapaklar"), ayrinti = el("div", "rafayr"), rafBol = bolme("", 34, suz, izgara, ayrinti), soru = bolme("puansor", 34);
+  const hepsi = () => [...d.games.map((g) => ({ ...g, is: "playing", stars: 0 })), ...(d.shelf || [])];
+  function rafCiz() {
+    const l = hepsi().filter((g) => !suzgec || g.is === suzgec), x = l.find((g) => g.id === acik);
+    if (!x) acik = "";
+    suz.replaceChildren(...[["", "Hepsi", hepsi().length], ...Object.entries(HAL).map(([h, [ad]]) => [h, ad, h === "playing" ? d.games.length : d.counts?.[h] || 0])].filter(([h, , c]) => !h || c).map(([h, ad, c]) => secenek("cip", `${ad} ${c}`, suzgec === h, () => { suzgec = h; ver(d); })));
+    suz.hidden = Boolean(acik);
+    degistiyse(izgara, [l, acik], () => (l.length ? l.map((g) => {
+      const b = dugme(`rafkap${g.id === acik ? " secili" : ""}`, "", `${g.name}: ${HAL[g.is][0]}`);
+      b.title = g.name; b.setAttribute("aria-pressed", String(g.id === acik));
+      b.append(kapakResmi(g.name, g.cover), el("span", "rozet", simge(HAL[g.is][1])), ...(g.stars ? [el("span", "kacyildiz", simge("yildiz"), String(g.stars))] : []));
+      b.addEventListener("click", () => { acik = acik === g.id ? "" : g.id; ver(d); });
+      return b;
+    }) : [el("div", "soz", "Rafta oyun yok")]));
+    ayrinti.hidden = !acik;
+    if (x) ayrinti.replaceChildren(el("div", "ayrust", el("span", "ink tek iri", x.name), ...(x.is === "playing" ? [] : [puan(x.stars, (n, b) => bas(b, "rate", { item: x.id, stars: n }), x.name)])),
+      el("div", "dizi akan", ...Object.entries(HAL).map(([h, [ad]]) => secenek("cip", ad, x.is === h, (b) => (x.is === h ? null : bas(b, "status", { game: x.id, to: h }))))));
+  }
   let d = null, sec = "", ates = 0.4, alindi = 0, kor = 0, odun = [], koz = [];
   const yanan = new Ates(64, 84);
   const oyunla = (is) => (sec ? is(sec) : soyle("Önce oyunu seç.", true));
@@ -75,10 +99,13 @@ export function sahne({ bas, soyle }) {
       for (const o of odun) p.kare(o.x - 6, o.y, 12, 3, PAL.tahta, (i, j) => 0.6 - j * 0.15);
       dinlenen(p, cx + 40, Math.min(H - 1, yer + 13), F, Math.sin(t * 1.3) > 0.2 ? 1 : 0, acik);
       for (const q2 of koz) p.n(q2.x, q2.y, PAL.ates[q2.t < 0.8 ? 6 : q2.t < 1.6 ? 4 : 3]);
-      if (d.running) { const s = Math.floor(saniye()); sayi.yaz(`${Math.floor(s / 3600)}:${iki(Math.floor(s / 60) % 60)}`, `${iki(s % 60)} sn · ${d.running.since} başladı`); }
-      else { const n = Math.round(d.today * 60); sayi.yaz(n >= 60 ? `${Math.floor(n / 60)}:${iki(n % 60)}` : n, n >= 60 ? "saat bugün" : "dakika bugün"); }
+      yazi();
     },
   });
+  function yazi() {
+    if (d.running) { const s = Math.floor(saniye()); sayi.yaz(`${Math.floor(s / 3600)}:${iki(Math.floor(s / 60) % 60)}`, `${iki(s % 60)} sn\n${d.running.since} başladı`); }
+    else { const n = Math.round(d.today * 60), o = d.games.find((g) => g.id === sec); sayi.yaz(n >= 60 ? `${Math.floor(n / 60)}:${iki(n % 60)}` : n, `${n >= 60 ? "saat" : "dakika"} bugün${o?.hours && k.H >= 62 ? `\ntoplam ${sayiYaz(o.hours)} sa` : ""}`); }
+  }
   const PROF = [[0, 0.6, -1], [5, 3, -1], [9, 5.4, -2], [15, 6, -2], [19, 9.5, 0], [30, 12, 1], [40, 16, 1], [47, 21, 1]];
   function dinlenen(p, ox, oy, F, nefes, acik) {   // a hooded cloak, lit from the fire's side
     for (let y = 0; y < 47; y++) {
@@ -95,16 +122,23 @@ export function sahne({ bas, soyle }) {
     ana.textContent = d.running ? "Bitir" : "Başla";
     ana.hidden = !d.games.length && !d.running;
     dk.hidden = !unutuldu();
-    for (const b of ekler) b.hidden = !d.games.length;
-    for (const s of sira) s.hidden = seciyor;
+    for (const b of ekler) b.hidden = Boolean(d.running) || !d.games.length;
+    sira[0].hidden = seciyor || (ana.hidden && dk.hidden); sira[1].hidden = seciyor || ekler[0].hidden;
     sinir.hidden = !seciyor; hafta.hidden = d.week === undefined; hafta.setAttribute("aria-expanded", String(seciyor));
     if (d.week !== undefined) {
-      const sa = String(Math.round(d.week * 10) / 10).replace(".", ",");
+      const sa = sayiYaz(d.week);
       hafta.textContent = d.limit ? `Hafta ${sa} / ${d.limit} sa` : `Bu hafta ${sa} sa`;
       hafta.style.setProperty("--d", `${d.limit ? Math.min(100, d.week / d.limit * 100) : 0}%`); hafta.classList.toggle("asti", Boolean(d.limit) && d.week > d.limit); hafta.classList.toggle("sinirli", Boolean(d.limit));
       sinir.replaceChildren(...[0, 5, 8, 12, 20].map((h) => secenek("cip", h ? `${h} sa` : "Sınırsız", (d.limit || 0) === h, (b) => bas(b, "limit", { hours: h }).then(() => { seciyor = false; ver(d); }))));
     }
+    ust.kok.hidden = !d.shelf; if (!d.shelf) sekme = "simdi";
+    ust.ver(sekme, { raf: hepsi().length });
+    eser.dis.hidden = sekme !== "simdi"; rafBol.hidden = sekme !== "raf";
+    if (sekme === "raf") rafCiz();
+    puanSor(soru, d, bas);
+    yazi(); clearInterval(saatci);
+    if (d.running) saatci = setInterval(() => { if (!document.hidden && d.running) yazi(); }, 1000);
   });
   eser.dis.classList.add("oyunadi"); eser.bagla(k);
-  return { kok: eser.dis, ver };
+  return { kok: el("div", "rafkok", eser.dis, rafBol, soru), yan: ust.kok, ver };
 }

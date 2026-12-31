@@ -1,28 +1,39 @@
-// Listening: a gramophone by the window. The arm stands where the episode was left, and the horn sends its waves out while
-// something plays; the sleeves under it are what comes next.
-import { TAU, ara, dugme, el, eserli, gurultu, kapat, karma, kutu, yakla, yanDugme, yazmaSatiri } from "./sahne-kit.js";
+// Listening. Now: a gramophone by the window, the arm where the episode was left, the horn sending its waves out while
+// something plays. The queue, with what the followed podcasts have put out since under it; and the podcasts with their stars.
+import { TAU, ara, bolme, bosSatir, degistiyse, dugme, el, eserli, gurultu, kapakResmi, kapat, karma, puan, satir, sekmeler, yakla } from "./sahne-kit.js";
 import { PAL, bulutSeridi, gokyuzu, kemer, mum, oda, piksel, sayac, ustu } from "./piksel.js";
 
-export function sahne({ bas, soyle }) {
-  const kok = el("div", "sahne"), alt = el("div", "soz tek"), eser = eserli(kok, 286, alt), sira = el("div", "dizi"), ileri = dugme("", "+10 dk"), bitti = dugme("", "Dinledim"), sayi = sayac();
+export function sahne({ bas }) {
+  const kok = el("div", "sahne"), alt = el("div", "soz tek"), eser = eserli(kok, 286, alt), ileri = dugme("", "+10 dk"), bitti = dugme("", "Dinledim"), sayi = sayac();
   const tuslar = el("div", "dizi", ileri, bitti);
-  const adi = kutu("Bölümün adı"), sure = kutu("dk", "numeric"), ekform = yazmaSatiri([adi, sure], "Ekle", (b) => {
-    const m = sure.value.trim();
-    return !adi.value.trim() ? soyle("Bölümün adını yaz.", true) : m && !/^\d{1,3}$/.test(m) ? soyle("Dakikayı sayı yaz.", true) : bas(b, "add", { name: adi.value.trim(), ...(Number(m) ? { minutes: Number(m) } : {}) });
-  });
-  let ekliyor = false;
-  const yan = yanDugme("Ekle", (v) => { ekliyor = v; ver(d); if (v) adi.focus(); });
-  adi.maxLength = 80; ekform.hidden = true; ekform.classList.add("bolum");
-  kok.append(sayi.kutu, sira, ekform, tuslar);
-  let d = null, sec = "", don = 0, hiz = 0, kol = 1.1, kalk = 0, nota = [];
-  const simdi = () => d?.now.find((x) => x.id === sec);
+  let sekme = "simdi";
+  const ust = sekmeler([["simdi", "Şimdi"], ["sira", "Sırada"], ["takip", "Takip"]], (x) => { sekme = x; ver(d); });
+  const sira = el("ul", "plist rliste"), takip = el("ul", "plist rliste"), siraBol = bolme("", 286, sira), takipBol = bolme("", 286, takip);
+  kok.append(sayi.kutu, tuslar);
+  let d = null, don = 0, hiz = 0, kol = 1.1, kalk = 0, nota = [];
+  const simdi = () => d?.now[0];
   ileri.addEventListener("click", () => { const s = simdi(), by = s.minutes ? Math.min(10, s.minutes - s.minute) : 10; if (by > 0) k.vur(() => bas(ileri, "forward", { episode: s.id, by }), { bekle: 240, oldu: () => { hiz = 16; for (let i = 0; i < 5; i++) notaAt(); } }); });
   bitti.addEventListener("click", () => { const s = simdi(); k.vur(() => bas(bitti, "heard", { episode: s.id }), { bekle: 500, oldu: () => { const m = yer(); k.patlat(m.hx, m.hy, { kac: 90, guc: 0.9, r: PAL.altin }); k.dalga(m.hx, m.hy, { r: PAL.altin, guc: 1.1, basik: 0.8 }); k.sars(5); for (let i = 0; i < 9; i++) notaAt(); } }); });
+  function bolum(x) {
+    const b = dugme("", "Dinle", `${x.name}: dinlemeye başla`);
+    b.addEventListener("click", () => bas(b, "start", { episode: x.id }).then((o) => { if (o) { sekme = "simdi"; ver(d); } }));
+    return satir(kapakResmi(x.name, x.cover, "kare"), x.name, x.minutes && `${x.minutes} dk`, b);
+  }
+  function taze(x) {
+    const b = dugme("", "Sıraya", `${x.name}: sıraya ekle`);
+    b.addEventListener("click", () => bas(b, "queue", { item: x.id, episode: x.episode }));
+    return satir(kapakResmi(x.name, x.cover, "kare"), x.name, [x.cast, x.minutes && `${x.minutes} dk`].filter(Boolean).join(" · "), b);
+  }
+  function yayin(x) {
+    const b = dugme(x.follow ? "secili" : "", x.follow ? "Takipte" : "Takip et", `${x.name}: ${x.follow ? "takibi bırak" : "takip et"}`);
+    b.addEventListener("click", () => bas(b, "follow", { cast: x.id }));
+    return satir(kapakResmi(x.name, x.cover, "kare"), x.name, [puan(x.stars, (n, y) => bas(y, "rate", { item: x.id, stars: n }), x.name)], b);
+  }
   const yer = () => { const { W, H } = k, u = Math.min(1, H / 96), masa = Math.round(H * 0.84), mx = Math.round(W / 2 - 8 * u); return { u, masa, mx, my: masa - Math.round(19 * u), r: Math.round(30 * u), hx: mx + Math.round(42 * u), hy: Math.round(masa - 55 * u) }; };
   const notaAt = () => { const m = yer(); nota.push({ x: m.hx + 8, y: m.hy + (Math.random() - 0.5) * 14, t: 0, s: Math.random() * 9, c: Math.random() < 0.5 }); };
   const NOTA = [["  #", "  #", "  #", "###", "## "], [" ####", " #  #", " #  #", "## ##", "## ##"]];
   const k = piksel(kok, {
-    yer: eser.yer(ustu(kok, sira, ekform, tuslar)), fps: 15,
+    yer: eser.yer(ustu(kok, tuslar)), fps: 15,
     hareketli: () => hiz > 5,
     dur() { const s = simdi(); kol = s ? ara(0.94, 0.4, s.minutes ? s.minute / s.minutes : 0) : 1.3; kalk = s ? 0 : 1; nota = s ? [{ x: yer().hx + 22, y: yer().hy - 8, t: 0.4, s: 1, c: true }] : []; },
     adim(dt) {
@@ -66,15 +77,17 @@ export function sahne({ bas, soyle }) {
     },
   });
   const ver = k.durum((yeni) => {
-    d = yeni; if (!simdi()) sec = d.now[0]?.id || "";
+    d = yeni;
     const s = simdi();
-    eser.yaz(s?.name || "", "Kulaklıkta bir şey yok", s?.cover); eser.secenek(d.now.map((x) => x.id), sec, (id) => { sec = id; ver(d); }); sayi.kutu.hidden = !s;
-    alt.textContent = s ? (s.minutes ? `${Math.max(0, s.minutes - s.minute)} dk kaldı` : "") : "";
-    alt.hidden = !alt.textContent; tuslar.hidden = !s;
+    ust.kok.hidden = !d.queue; ust.tus("takip").hidden = !d.casts; if (!d.queue || (sekme === "takip" && !d.casts)) sekme = "simdi";
+    ust.ver(sekme, { sira: d.queue?.length });
+    eser.dis.hidden = sekme !== "simdi"; siraBol.hidden = sekme !== "sira"; takipBol.hidden = sekme !== "takip";
+    eser.yaz(s?.name || "", "Kulaklıkta bir şey yok", s?.cover); eser.secenek([], "", null); sayi.kutu.hidden = !s;
+    alt.textContent = s?.minutes > s?.minute ? `${s.minutes - s.minute} dk kaldı` : ""; alt.hidden = !alt.textContent; tuslar.hidden = !s;
     kapat(ileri, !s || (s.minutes && s.minute >= s.minutes)); kapat(bitti, !s);
-    sira.hidden = ekliyor || !d.queue.length; ekform.hidden = !ekliyor;
-    sira.replaceChildren(...d.queue.slice(0, 2).map((x) => { const b = dugme("cip tek", `› ${x.name}`, `${x.name}, başla`); b.title = x.name; b.addEventListener("click", () => k.vur(() => bas(b, "start", { episode: x.id }), { oldu: () => { hiz = 16; } })); return b; }));
+    if (d.queue) degistiyse(sira, [d.queue, d.fresh], () => [...(d.queue.length ? d.queue.map(bolum) : d.fresh?.length ? [] : [bosSatir("Sırada bölüm yok")]), ...(d.fresh?.length ? [el("li", "rafara", "Yeni bölümler"), ...d.fresh.map(taze)] : [])]);
+    if (d.casts) degistiyse(takip, d.casts, () => (d.casts.length ? d.casts.map(yayin) : [bosSatir("Podcast listesi boş")]));
   });
   eser.bagla(k);
-  return { kok: eser.dis, yan, ver };
+  return { kok: el("div", "rafkok", eser.dis, siraBol, takipBol), yan: ust.kok, ver };
 }

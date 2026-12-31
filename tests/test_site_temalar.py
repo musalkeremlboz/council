@@ -19,7 +19,7 @@ _spec.loader.exec_module(build)
 TEMALAR = build.TEMALAR
 YENI = [t for t in TEMALAR if t != "notion"]   # the first look has its own tests in test_site_sahneler.py
 KUCUK = {"gezegen": 260, "saat": 150, "ay": 171, "yil": 100, "geri-sayim": 170, "telefon": 195}
-GENIS = {"bekleyen": 880, "aliskanlik": 880, "takvim": 880, "hafiza": 1080}
+GENIS = {"bekleyen": 880, "aliskanlik": 880, "takvim": 880, "hafiza": 1080, "medya": 1080, "raf": 880, "sor": 880}
 TASAN = """[...document.querySelectorAll("header, main, main > *, .tuslar > *, .dizi > *, .dg")].filter((e) => e.offsetHeight).filter((e) => { const r = e.getBoundingClientRect();
   return r.left < -1 || r.right > innerWidth + 1; }).map((e) => e.className || e.localName)"""
 
@@ -111,16 +111,16 @@ def test_one_press_changes_every_frame_of_the_page(tarayici, adres):  # noqa: F8
     try:
         t.olcu(1200, 900)
         t.ac(f"{adres}hafiza/widget/?w=saat&tema=notion&n={time.monotonic()}")
-        t.js("""(() => { localStorage.clear(); document.body.replaceChildren(...['tus/?w=tema#k=a', 'tus/?w=suren#k=a', 'widget/?w=saat', 'widget/?w=yil', 'tus/?w=suren&tema=sade#k=a'].map((y) => { const f = document.createElement('iframe'); f.src = `/hafiza/${y}`; f.style.cssText = 'width: 900px; height: 160px'; return f; })); })()""")
+        t.js("""(() => { localStorage.clear(); document.body.replaceChildren(...['tus/?w=tema#k=a', 'tus/?w=suren#k=a', 'widget/?w=saat', 'widget/?w=yil', 'tus/?w=suren&tema=renkli#k=a'].map((y) => { const f = document.createElement('iframe'); f.src = `/hafiza/${y}`; f.style.cssText = 'width: 900px; height: 160px'; return f; })); })()""")
         hepsi = "[...document.querySelectorAll('iframe')].map((f) => f.contentDocument?.documentElement).map((d) => (d?.classList.contains('hazir') ? d.dataset.tema : ''))"
-        t.bekle(f"JSON.stringify({hepsi}) === '[\"notion\",\"notion\",\"notion\",\"notion\",\"sade\"]'", 8)
-        t.bekle("document.querySelector('iframe').contentDocument.querySelectorAll('.temalar button').length === %d" % (len(TEMALAR) + 1), 5)   # and one for the night
+        t.bekle(f"JSON.stringify({hepsi}) === '[\"notion\",\"notion\",\"notion\",\"notion\",\"renkli\"]'", 8)
+        t.bekle("document.querySelector('iframe').contentDocument.querySelectorAll('.temalar button').length === %d" % len(TEMALAR), 5)
         t.js("[...document.querySelector('iframe').contentDocument.querySelectorAll('.temalar button')].find((b) => b.textContent === 'Cult of the Lamb').click()")
-        t.bekle(f"JSON.stringify({hepsi}) === '[\"kuzu\",\"kuzu\",\"kuzu\",\"kuzu\",\"sade\"]'", 8)
+        t.bekle(f"JSON.stringify({hepsi}) === '[\"kuzu\",\"kuzu\",\"kuzu\",\"kuzu\",\"renkli\"]'", 8)
         t.bekle("document.querySelector('iframe').contentDocument.querySelector('.temalar button[aria-pressed=true]')?.textContent === 'Cult of the Lamb'", 5)
-        t.js("localStorage.setItem('sunucu', 'cam')")   # chosen on another device: the next look at the server finds out
+        t.js("localStorage.setItem('sunucu', 'ascii')")   # chosen on another device: the next look at the server finds out
         t.ac(f"{adres}hafiza/widget/?w=ay&n={time.monotonic()}")
-        t.bekle("document.documentElement.dataset.tema === 'cam'", 8)
+        t.bekle("document.documentElement?.dataset.tema === 'ascii'", 8)
     finally:
         t.komut("Page.removeScriptToEvaluateOnNewDocument", identifier=no)
         t.js("localStorage.clear()")
@@ -139,24 +139,23 @@ def test_a_look_that_is_not_known_is_shown_as_the_first(tarayici, adres):  # noq
 @chrome
 def test_what_is_being_typed_is_not_lost_to_a_new_look(ac):  # noqa: F811
     t = ac("bekleyen", {**DOLU["bekleyen"], "edit": []}, en=880)
-    t.js("(() => { const i = document.querySelector('main input'); i.value = 'yarım kalan'; globalThis.__ayni = true; new BroadcastChannel('council-tema').postMessage('sade'); })()")
+    t.js("(() => { const i = document.querySelector('main input'); i.value = 'yarım kalan'; globalThis.__ayni = true; new BroadcastChannel('council-tema').postMessage('renkli'); })()")
     time.sleep(0.6)
     assert t.js("[globalThis.__ayni, document.querySelector('main input').value]") == [True, "yarım kalan"]
     t.js("document.querySelector('main input').value = ''")
-    t.bekle("document.documentElement.dataset.tema === 'sade' && !globalThis.__ayni", 6)
+    t.bekle("document.documentElement?.dataset.tema === 'renkli' && !globalThis.__ayni", 6)
     t.js("localStorage.clear()")
 
 
 OZ = {   # where a look with scenes of its own has the thing to press somewhere else
-    ("sade", "tarihler"): 'bul(".secilitarih, [aria-expanded]").click(); await bekle(50); [...document.querySelectorAll(".adimlar button.ku")][1].click()',
-    ("sade", "aliskanlik"): 'bul("[aria-label$=yapıldı]").click()',
     ("piksel", "bekleyen"): 'bul("button.is").click(); await bekle(50); bul("button", "Yarın").click()',
     ("piksel", "tarihler"): 'bul(".adimac").click(); await bekle(50); bul("button[aria-label=Yol]").click()',
     ("piksel", "odeme"): 'bul("button[aria-label=sonraki]").click(); await bekle(50); bul("button", "Her ay").click()',
     ("piksel", "takvim"): 'bul("main .bugun").click(); await bekle(50); bul("button", "İzinliyim").click()',
     ("piksel", "butce"): 'bul("header button", "Harcamalar").click(); await bekle(50); bul(".harcama").click(); await bekle(50); yaz(bul("main input"), "1.250,50"); bul("button", "Kaydet").click()',
     ("piksel", "aliskanlik"): 'bul("[aria-label$=yapıldı]").click()',
-    ("ascii", "oyun"): 'bul("header button", "Hafta").click(); await bekle(50); bul("button", "12 sa").click()',
+    ("ascii", "kitap"): 'bul("button", "Cümle").click(); await bekle(50); yaz([...document.querySelectorAll("main input")].find((e) => e.offsetHeight && e.getAttribute("aria-label").startsWith("Beğen")), "Deniz sakindi."); bul("button", "Yaz").click()',
+    ("piksel", "kitap"): 'bul("button", "Cümle").click(); await bekle(50); yaz([...document.querySelectorAll("main input")].find((e) => e.offsetHeight && e.getAttribute("aria-label").startsWith("Beğen")), "Deniz sakindi."); bul("button", "Yaz").click()',
     ("ascii", "bekleyen"): 'bul("button.is").click(); await bekle(50); bul("button", "Yarın").click()',
     ("ascii", "tarihler"): 'bul("main [aria-pressed=true]").click(); await bekle(50); [...document.querySelectorAll("button.adim")][1].click()',
     ("ascii", "odeme"): 'bul("button[aria-label=sonraki]").click(); await bekle(50); bul(".odemead").click(); await bekle(50); bul("button", "Her ay").click()',

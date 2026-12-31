@@ -1,7 +1,7 @@
 // Water: a great flask in a niche between candles. What was drunk today is its level; a press lets a drop fall through its
 // neck, tea and coffee bleed into it for a while, and small fish come as the day fills up.
-import { TAU, dugme, el, gurultu, karma, kutu, sinirla, yakla, yumusak } from "./sahne-kit.js";
-import { PAL, bay, kemer, mum, oda, piksel, rampa, sayac, tugla, ustu } from "./piksel.js";
+import { KISA_GUN, TAU, degistiyse, dugme, el, gurultu, haftaGunu, karma, kutu, say as sayYaz, sinirla, yakla, yumusak } from "./sahne-kit.js";
+import { PAL, bay, kemer, mum, oda, piksel, rampa, sayac, tugla } from "./piksel.js";
 
 const TURLER = { water: ["Su", null], tea: ["Çay", 16], coffee: ["Kahve", 28] };
 const BALIK = [["  ##  ", "#####o", "  ##  "], [" ##  #", "o#####", " ##  #"]];
@@ -12,14 +12,16 @@ export function sahne({ bas, soyle }) {
   let d = null, tur = "water", seviye = 0, hizS = 0, hedef = 0, say = 0, damla = null, calka = 0;
   const boya = [], kabarcik = [], baliklar = [];
 
-  const miktarlar = [200, 330, 500].map((ml, i) => { const b = dugme("", `${ml} ml`); b.addEventListener("click", () => ic(d?.amounts?.[i] || ml, b)); return b; });
+  const miktarlar = [200, 330, 500].map((ml, i) => { const b = dugme("", `${ml} ml`, `${ml} ml iç`); b.addEventListener("click", () => ic(d?.amounts?.[i] || ml, b)); return b; });
   const turler = Object.keys(TURLER).map((t) => { const b = dugme("cip", TURLER[t][0]); b.addEventListener("click", () => { tur = t; sec(); }); return [t, b]; });
-  const baska = kutu("ml", "numeric"), ekle = dugme("dar", "Ekle");
-  const elle = () => (/^\s*\d{1,4}\s*$/.test(baska.value) ? ic(Number(baska.value), ekle).then((o) => { if (o) baska.value = ""; }) : soyle("Kutuya bir sayı yaz.", true));
+  const baskaTus = dugme("dar", "ml", "Başka miktar"), baska = kutu("Kaç ml?", "numeric"), ekle = dugme("dar", "Ekle"), vazgec = dugme("dar", "×", "Vazgeç");
+  const cevir = (v) => { for (const b of [...miktarlar, baskaTus]) b.hidden = v; for (const b of [baska, ekle, vazgec]) b.hidden = !v; if (v) baska.focus({ preventScroll: true }); };
+  const elle = () => (/^\s*\d{1,4}\s*$/.test(baska.value) ? ic(Number(baska.value), ekle).then((o) => { if (o) { baska.value = ""; cevir(false); } }) : soyle("Kutuya bir sayı yaz.", true));
+  baskaTus.addEventListener("click", () => cevir(true)); vazgec.addEventListener("click", () => cevir(false));
   ekle.addEventListener("click", elle);
   baska.addEventListener("keydown", (e) => { if (e.key === "Enter") elle(); });
-  const alt1 = el("div", "dizi", ...miktarlar), alt2 = el("div", "dizi", ...turler.map((x) => x[1]), baska, ekle);
-  kok.append(sayi.kutu, alt1, alt2);
+  const alt1 = el("div", "dizi", ...miktarlar, baskaTus, baska, ekle, vazgec), alt2 = el("div", "dizi ustte", ...turler.map((x) => x[1])), hafta = el("div", "bardaklar");
+  kok.append(alt2, sayi.kutu, hafta, alt1); cevir(false);
   const sec = () => turler.forEach(([t, b]) => { b.classList.toggle("secili", t === tur); b.setAttribute("aria-pressed", String(t === tur)); });
   sec();
   const pay = (x) => (x.goal ? Math.min(1, x.total / x.goal) : x.total ? 0.4 : 0);
@@ -27,7 +29,7 @@ export function sahne({ bas, soyle }) {
     damla = { y: 3, vy: 0, r: 0, tam: 2 + Math.sqrt(ml) * 0.13, h: TURLER[tur][1], t: 0, dusuyor: false };
     return k.vur(() => bas(b, "add", { ml, kind: tur }), { oldu: () => { damla.dusuyor = true; } }).then((o) => { if (!o) damla = null; return o; });
   }
-  const sise = () => { const { W, H } = k, r = Math.min(H * 0.365, W * 0.24); return { cx: W >> 1, cy: Math.round(H * 0.565), r, tas: Math.round(H * 0.565 + r + 1) }; };
+  const sise = () => { const { W, H } = k, r = Math.min(H * 0.365, W * 0.24); return { cx: W < 170 ? Math.round(W * 0.64) : W >> 1, cy: Math.round(H * 0.565), r, tas: Math.round(H * 0.565 + r + 1) }; };
   const yuzey = (x) => { const { cy, r } = sise(), t = k.saat; return cy + r - 3 - sinirla(seviye, 0, 1.02) * (2 * r - 9) + Math.sin(x * 0.33 + t * 4) * (0.7 + calka * 2.8) + Math.sin(x * 0.17 - t * 2.7) * (0.6 + calka * 2.4); };
   function vur() {
     const { cx } = sise(), y = yuzey(cx), g = damla.tam;
@@ -38,7 +40,7 @@ export function sahne({ bas, soyle }) {
     hedef = pay(d); damla = null;
   }
   const k = piksel(kok, {
-    yer: ustu(kok, alt1, alt2), fps: 14,
+    yer: () => { const y = alt2.hidden ? 0 : alt2.offsetTop + alt2.offsetHeight + 4, asagi = hafta.offsetHeight ? hafta : alt1; sayi.kutu.style.top = `${y + 8}px`; return { x: 0, y, en: kok.clientWidth, boy: asagi.offsetTop - 6 - y }; }, fps: 14,
     hareketli: () => damla || boya.length || calka > 0.12 || Math.abs(hizS) > 0.004,
     dur() { seviye = hedef = d ? pay(d) : 0; say = d?.total || 0; damla = null; calka = 0; boya.length = 0; },
     tikla() { calka = Math.max(calka, 0.7); },
@@ -83,13 +85,16 @@ export function sahne({ bas, soyle }) {
       for (const b of kabarcik) { p.n(b.x, b.y, S[6]); if (b.b) { p.n(b.x + 1, b.y, S[4]); p.n(b.x, b.y + 1, S[4]); p.n(b.x + 1, b.y + 1, S[5]); } }
       if (damla && damla.r > 0.5) { const m = damla.h === null ? S : rampa(damla.h, 62), g = damla.r; for (let j = -Math.ceil(g * 2); j <= g; j++) { const w = j < 0 ? g * (1 + j / (g * 2)) : Math.sqrt(Math.max(0, g * g - j * j)); for (let i = Math.ceil(-w); i <= w; i++) p.t(cx + i, damla.y + j, m, 0.72 - i / g * 0.22); } }
       if (d.goal && d.total >= d.goal) for (let i = 0; i < 10; i++) { const a = i / 10 * TAU + t * 0.3, u = r * (1.12 + 0.07 * Math.sin(t * 2 + i * 2)); if (Math.sin(t * 3 + i * 1.7) > -0.2) p.t(cx + Math.cos(a) * u, cy + Math.sin(a) * u, PAL.altin, 0.95); }
-      sayi.yaz(Math.round(say).toLocaleString("tr-TR"), d.goal ? `/ ${d.goal.toLocaleString("tr-TR")} ml` : "ml");
+      sayi.yaz(sayYaz(say), !d.goal ? "ml" : `/ ${sayYaz(d.goal)} ml\n${d.total < d.goal ? `${sayYaz(d.goal - d.total)} ml kaldı` : "Bugünlük tamam"}`);
     },
   });
   const ver = k.durum((yeni) => {
     const ilk = !d, once = d; d = yeni;
     for (const [t, b] of turler) b.hidden = !d.kinds.includes(t);
-    miktarlar.forEach((b, i) => { if (d.amounts?.[i]) b.textContent = `${d.amounts[i]} ml`; });
+    miktarlar.forEach((b, i) => { if (d.amounts?.[i]) { b.textContent = `${d.amounts[i]} ml`; b.setAttribute("aria-label", `${d.amounts[i]} ml iç`); } });
+    alt2.hidden = d.kinds.length < 2; hafta.hidden = !d.week;
+    const enc = d.goal || Math.max(...(d.week || []).map((g) => g.ml), 1);
+    degistiyse(hafta, [d.week, enc], () => (d.week || []).map((g, i, l) => { const c = el("span", i === l.length - 1 ? "on" : "", el("i"), el("em", "", KISA_GUN[haftaGunu(g.date)])); c.style.setProperty("--d", `${(sinirla(g.ml / enc) * 100).toFixed(0)}%`); c.title = `${g.date.slice(8)}.${g.date.slice(5, 7)}: ${sayYaz(g.ml)} ml`; return c; }));
     if (ilk) { say = d.total; hedef = pay(d); seviye = hedef * 0.6; calka = 0.8; }
     else if (!damla) { hedef = pay(d); if (once.total !== d.total) calka = 1; }
   });

@@ -1,6 +1,6 @@
 // Water: the panel is the tank. What was drunk today is its level; a press hangs a drop from the ceiling, its fall lifts the
 // surface, tea and coffee bleed into it for a while, fish come as the day fills up and a whale when it is full.
-import { RAMPA, TAU, ara, dokular, dugme, el, karma, kutu, sinirla, tuval, yakla, yumusak } from "./sahne-kit.js";
+import { KISA_GUN, RAMPA, TAU, ara, dokular, dugme, el, haftaGunu, karma, kutu, say, sinirla, tuval, yakla, yumusak } from "./sahne-kit.js";
 
 const TURLER = { water: ["Su", 204], tea: ["Çay", 22], coffee: ["Kahve", 30] };
 const BALINA = [
@@ -8,22 +8,25 @@ const BALINA = [
   [" __      .--''''--.      ", "<  `  .'            '-.  ", " >  `              o   ) ", "  ~'-.__.--._______.-'   ", "              /_/        "]];
 
 export function sahne({ bas, soyle }) {
-  const kok = el("div", "sahne");
+  const kok = el("div", "sahne sulu");
   kok.style.setProperty("--ton", 204);
   let d = null, tur = "water", seviye = 0, seviyeHiz = 0, hedefSeviye = 0, sayi = 0, damla = null, Y = [], V = [];
   const boya = [], kabarcik = [], baliklar = [];
 
-  const geri = dugme("cip", "geri al");
+  const geri = dugme("cip dar", "geri al");
   geri.addEventListener("click", () => k.vur(() => bas(geri, "undo"), { oldu: () => { dalgalan(k.en / 2, -26, 60); } }));
   const miktarlar = [200, 330, 500].map((ml, i) => { const b = dugme("", `${ml} ml`); b.addEventListener("click", () => ic(d?.amounts?.[i] || ml, b)); return b; });
   const turler = Object.keys(TURLER).map((t) => { const b = dugme("cip", TURLER[t][0]); b.addEventListener("click", () => { tur = t; sec(); }); return [t, b]; });
-  const baska = kutu("ml", "numeric"), ekle = dugme("dar", "ekle");
-  const elle = () => (/^\s*\d{1,4}\s*$/.test(baska.value) ? ic(Number(baska.value), ekle).then((o) => { if (o) baska.value = ""; }) : soyle("Kutuya bir sayı yaz.", true));
+  const baska = kutu("Kaç ml?", "numeric"), ekle = dugme("dar", "Ekle"), baskaTus = dugme("dar", "ml", "Başka miktar"), vazgec = dugme("cip dar", "×", "Vazgeç");
+  const cevir = (v) => { for (const b of [...miktarlar, baskaTus]) b.hidden = v; alt2.hidden = !v; if (v) baska.focus({ preventScroll: true }); };
+  const elle = () => (/^\s*\d{1,4}\s*$/.test(baska.value) ? ic(Number(baska.value), ekle).then((o) => { if (o) { baska.value = ""; cevir(false); } }) : soyle("Kutuya bir sayı yaz.", true));
+  baskaTus.addEventListener("click", () => cevir(true)); vazgec.addEventListener("click", () => cevir(false));
   ekle.addEventListener("click", elle);
   baska.addEventListener("keydown", (e) => { if (e.key === "Enter") elle(); });
-  const kose = el("div", "kose", geri), alt1 = el("div", "dizi", ...miktarlar), alt2 = el("div", "dizi", ...turler.map((x) => x[1]), baska, ekle);
-  for (const e of [...miktarlar, ...turler.map((x) => x[1]), baska, ekle, geri]) e.dataset.delik = 1;
-  kok.append(kose, alt1, alt2);
+  const ust = el("div", "dizi", ...turler.map((x) => x[1]), geri), alt1 = el("div", "dizi sudipi", ...miktarlar, baskaTus), alt2 = el("div", "dizi sudipi", baska, ekle, vazgec);
+  for (const e of [...miktarlar, ...turler.map((x) => x[1]), baska, ekle, baskaTus, vazgec, geri]) e.dataset.delik = 1;
+  alt2.hidden = true;
+  kok.append(ust, alt1, alt2);
   const sec = () => turler.forEach(([t, b]) => { b.classList.toggle("secili", t === tur); b.setAttribute("aria-pressed", String(t === tur)); });
   sec();
 
@@ -121,14 +124,23 @@ export function sahne({ bas, soyle }) {
         }
         if (!damla.dusuyor) for (let i = -3; i <= 3; i++) k.koy("=", damla.x + i * k.hw, 2, k.renk(damla.h, 0.7));
       }
-      k.rakam(Math.round(sayi), 6, 8, k.renk(196, 1, 70), { bos: yuzey(40) < 60 });
-      k.sil(0, k.hh * 6.6, 11 * 7, k.hh);
-      k.yaz(d.goal ? `/ ${d.goal} ml` : "ml", 5, k.hh * 7.2, 11.5, k.renk(204, 0.85, 40));
-      const hafta = d.week || [], x0 = k.en - 7 * 3 * k.hw - 2, enCok = Math.max(d.goal || 0, ...hafta.map((g) => g.ml), 1), us = kose.offsetHeight ? 38 : 4;
-      if (yuzey(k.en) < us + 5 * k.hh) k.sil(x0 - k.hw, us, k.en, 5 * k.hh);
-      hafta.forEach((g, i) => {   // the last seven days, today last
-        const dolu = g.ml / enCok * 5, bugun = i === hafta.length - 1;
-        for (let j = 0; j < 5; j++) for (let n = 0; n < 2; n++) k.koy(j < dolu ? (dolu - j < 0.5 ? "-" : "#") : ".", x0 + (i * 3 + n) * k.hw, us + (4 - j) * k.hh + 4, k.renk(204, j < dolu ? (bugun ? 1 : 0.6) : 0.22, bugun ? 80 : 45));
+      const tepe = ust.offsetHeight + 12;   // under the drinks
+      k.rakam(Math.round(sayi), 6, tepe, k.renk(196, 1, 70), { bos: true });
+      const kalan = d.goal ? d.goal - d.total : 0;
+      const yazilar = [d.goal ? `/ ${d.goal} ml` : "ml", ...(d.goal ? [kalan > 0 ? `${say(kalan)} ml kaldı` : "Bugünlük tamam"] : [])];
+      yazilar.forEach((y, i) => { const Y = tepe + k.hh * (6.4 + i * 2); k.sil(0, Y - k.hh / 2, y.length * 7 + 6, k.hh); k.yaz(y, 5, Y, 11.5, k.renk(204, i ? 1 : 0.85, 40)); });
+      // the last seven days, a small glass each, today last
+      const hafta = d.week || [], adim = k.en >= 340 ? 5 : 4, x0 = k.en - hafta.length * adim * k.hw - 2, enCok = Math.max(d.goal || 0, ...hafta.map((g) => g.ml), 1);
+      if (hafta.length) k.sil(x0 - k.hw, tepe - 2, k.en, 7.6 * k.hh);
+      hafta.forEach((g, i) => {
+        const dolu = g.ml / enCok * 5, bugun = i === hafta.length - 1, x = x0 + i * adim * k.hw, cizgi = k.renk(204, bugun ? 1 : 0.5, 30);
+        for (let j = 0; j < 5; j++) {
+          const y = tepe + (4 - j) * k.hh;
+          k.koy("|", x, y, cizgi); k.koy("|", x + 3 * k.hw, y, cizgi);
+          if (j < dolu) for (let n = 1; n < 3; n++) k.koy(dolu - j < 0.5 ? "_" : "#", x + n * k.hw, y, k.renk(204, bugun ? 1 : 0.65, bugun ? 85 : 55));
+        }
+        k.satir("'--'", x, tepe + 5 * k.hh, cizgi);
+        k.yaz(KISA_GUN[haftaGunu(g.date)], x + 2 * k.hw, tepe + 6.7 * k.hh, 8.5, k.renk(204, bugun ? 1 : 0.7, 30), "center");
       });
     },
   });
@@ -136,9 +148,11 @@ export function sahne({ bas, soyle }) {
     const ilk = !d, once = d;
     d = yeni;
     geri.hidden = !d.undo;
-    kose.hidden = !d.undo;
     miktarlar.forEach((b, i) => { if (d.amounts?.[i]) b.textContent = `${d.amounts[i]} ml`; });
-    for (const [t, b] of turler) b.hidden = !d.kinds.includes(t);
+    if (!d.kinds.includes(tur)) { tur = d.kinds[0]; sec(); }
+    for (const [t, b] of turler) b.hidden = d.kinds.length < 2 || !d.kinds.includes(t);
+    kok.setAttribute("aria-label", [`${say(d.total)} ml`, d.goal ? (d.goal > d.total ? `${say(d.goal - d.total)} ml kaldı` : "Bugünlük tamam") : "", ...(d.week || []).map((g) => `${KISA_GUN[haftaGunu(g.date)]} ${say(g.ml)} ml`)].filter(Boolean).join(", "));
+    kok.setAttribute("role", "group");
     const s = d.goal ? Math.min(1.08, d.total / d.goal) : sinirla(d.total / 2500);
     if (ilk) { sayi = d.total; hedefSeviye = s; seviye = 0; dalgalan(0, 30, 90); }
     else if (!damla) { hedefSeviye = s; if (once.total !== d.total) dalgalan(k.en / 2, 14, 50); }
