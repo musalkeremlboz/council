@@ -353,6 +353,48 @@ sudo systemctl disable --now council-panel.service
 
 If you protect a page of your own under `/panel/`, run `council door` in its place. The old address of the sign-in check, `/panel/api/settings`, still works, so the proxy needs no change. Open sessions end once and you sign in again.
 
+<a id="notion"></a>
+## Seeing it in Notion
+
+Optional. Without it nothing changes; after `council notion no` you are not asked again.
+
+| Choice | What Notion shows | Where it is changed |
+|---|---|---|
+| `--show memory` | Notes, skills, rules | In COUNCIL. The pages in Notion are locked |
+| `--show personal` | Those, and tasks, plans, habits, health, money (with accounts and budgets), training | Plans in COUNCIL, the others on both sides |
+
+1. Make a new, empty page in Notion and call it COUNCIL.
+2. At https://app.notion.com/developers/connections choose New connection > API token, and allow it to read, update and insert content.
+3. On the page, choose ••• at the top right > Connections > Add connection, and pick that connection.
+4. Run this on the computer where the memory lives. It asks for the key on a line that shows nothing:
+
+   ```sh
+   council notion setup --show personal
+   ```
+
+   On your own server: `sudo COUNCIL_DATA=/var/lib/council /opt/council/.venv/bin/council notion setup --show personal`
+5. The command lists what would go, project by project, and writes nothing to Notion. If it looks right: `council notion start`
+
+On your own server every `council notion` command takes the same prefix: `sudo COUNCIL_DATA=/var/lib/council /opt/council/.venv/bin/council notion start`
+
+Good to know:
+
+- Everything shown in Notion is also stored on Notion's servers. Leave out a list with `--without health`, a folder with `--exclude projects/work/`; both stay out when `setup` runs again. Bring them back with `--with health` and `--include projects/work/`. A page already copied is only marked "Removed"; if you do not want its content there, delete it in Notion.
+- A note that looks like it holds a password or key is not sent; `council notion preview` names it.
+- The service looks once a minute. If both sides changed the same field, Notion's value stays; for "Next step" alone, COUNCIL's does.
+- COUNCIL deletes nothing in Notion. The row of a note that goes is marked "Removed". A record you delete in Notion stays in COUNCIL under "Removed" and is not written back.
+- You may move the lists to other pages, rename columns, and delete columns you do not want.
+- Free Notion workspaces may have a lifetime block limit; `preview` says how large the first copy is.
+- A training or study plan goes in a note `personal/plans/<name>.md` and opens from the Plans list.
+- Each habit is one row in the Habits list. Tick "Today" on a day you did it; the box opens again at midnight. COUNCIL fills in "This week" (Monday to Sunday, `#` for a day done) and "Streak".
+- In the Health list a type and a value are enough ("Sleep", 7.5): COUNCIL writes the name and the day. A number typed as the name is taken as the value.
+- In the Money list a name and an amount are enough: COUNCIL writes today's date and "Expense". A "Payment" is money still to be paid and counts once "Paid" is ticked. With "To account" filled in, the money was not spent but moved between your accounts (paying off a card, for example).
+- In the Accounts list "Balance" is what the bank showed you and "Checked on" the day it did; a debt is below zero. COUNCIL works out "Now" by adding the money records after that day. A record of the same day is taken to be in the balance.
+- In the Budgets list the name is a category of your money records; to count several together, write them in "Categories" with commas. "First day" is the day of the month the budget begins on. COUNCIL fills in what is spent, left and used. The Totals list is worked out as a whole.
+- In the Exercises list you write the kilos of your sets; COUNCIL fills in "Best" and "Course". In the Workouts list the rows with a day and no date are your weekly routine: tick one and a record with today's date is added, while the row opens again for next week.
+- When COUNCIL has learnt a new list, run `council notion setup` once more; leave out what you do not want, e.g. `--without budgets`.
+- `council notion stop` stops the updates and leaves the pages as they are. `council notion status` shows how it goes and any problem.
+
 ## 5. Commands
 
 | Command | What it does |
@@ -375,6 +417,7 @@ If you protect a page of your own under `/panel/`, run `council door` in its pla
 | `council door` | Runs a sign-in with the owner password for a page of your own (`--host`, `--port`, `--base-path`, `--open`) |
 | `council sessions sync` | Sends the records of your new sessions (`--dry-run` only says what it would send); `list`, `show ID`, `off` and `on` are the other parts ([details](#sessions)) |
 | `council connect codex` | Connects Codex to this memory (`--force`, `--replace`) ([details](#codex)) |
+| `council notion setup` | Shows the memory in Notion; `preview`, `start`, `stop`, `status`, `no` are the other parts ([details](#notion)) |
 | `council duet [PROJECT]` | Prints the plain text to paste into a Claude Duet channel's instructions (`--lang tr` for Turkish); needs no memory folder |
 
 The data folder is `~/.council` by default. For another folder use `--data FOLDER` or `COUNCIL_DATA`.

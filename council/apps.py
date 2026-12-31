@@ -23,7 +23,7 @@ APPS: dict[str, App] = {
 
 _COMMON = """[App] You run in {name}, an app without hooks: nothing loads the memory, stamps the session or reminds you.
 - Pass your session id to every COUNCIL tool that takes one.
-- When a meaningful piece of work ends: council_session (your card), update the matching thread in threads.md, then council_log last with agent="{name}"."""
+- When a meaningful piece of work ends: council_session (your card), update its topic with council_thread, then council_log last with agent="{name}"."""
 _DUET = """- Channel instructions, routines and reminder times stay in the app. What the owner states, decides or corrects goes to COUNCIL.
 - A reminder reads what it says from the note every time it runs, never from an earlier chat; when the note cannot be read, say so instead of reminding from memory.
 - Specialist work stays with the agent that owns it: pass on what its note says, add no advice of your own."""

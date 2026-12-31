@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from ._process import run_hidden
-from .index import Index, note_files
+from .index import Index, note_paths
 from .shelf import EMPTY as EMPTY_SHELF, SHELF
 
 try:
@@ -78,6 +78,11 @@ class Note:
 
 def sha_of(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _plain_name(part: str) -> bool:
+    """Whether a path part names the same file on every system (Windows drops a final dot or space)."""
+    return ":" not in part and not part.endswith((" ", "."))
 
 
 def now_local() -> dt.datetime:
@@ -139,7 +144,7 @@ class Store:
         full = (self.vault / p).resolve()
         if self.vault not in full.parents:
             raise StoreError(f"path escapes the vault: {path!r}")
-        if full != self.vault / p or any(":" in part or part.endswith((" ", ".")) for part in p.parts):
+        if full != self.vault / p or not all(_plain_name(part) for part in p.parts):
             raise StoreError("use the original note path without aliases")
         return str(p), full
 
@@ -479,15 +484,32 @@ class Store:
 
     def list(self, prefix: str = "") -> list[str]:
         prefix = prefix.strip().lstrip("/")
-        paths = (f.relative_to(self.vault).as_posix() for f in note_files(self.vault))
-        return sorted(rel for rel in paths if rel.startswith(prefix))
+        return sorted(rel for rel in note_paths(self.vault) if rel.startswith(prefix))
 
     def skill_paths(self):
-        for pattern in ("skills/*.md", "projects/*/skills/*.md"):
-            for f in sorted(self.vault.glob(pattern)):
-                rel = f.relative_to(self.vault)
-                if not any(part.startswith(".") for part in rel.parts) and not f.is_symlink() and f.is_file():
-                    yield rel.as_posix()
+        """The notes directly in a skills folder, general ones first. A linked folder or file, a hidden one and a
+        name ``resolve`` refuses are left out, so what is listed here can be opened with ``read_listed``."""
+        def entries(folder, folders):
+            try:
+                with os.scandir(self.vault / folder) as listing:
+                    return sorted(e.name for e in listing if not e.name.startswith(".") and _plain_name(e.name)
+                                  and (e.is_dir(follow_symlinks=False) if folders else
+                                       e.name.endswith(".md") and e.is_file(follow_symlinks=False)))
+            except (FileNotFoundError, NotADirectoryError):
+                return []
+
+        shelves = ["skills"] if "skills" in entries("", True) else []
+        if "projects" in entries("", True):
+            shelves += [f"projects/{p}/skills" for p in entries("projects", True)
+                        if "skills" in entries(f"projects/{p}", True)]
+        for shelf in shelves:
+            for name in entries(shelf, False):
+                yield f"{shelf}/{name}"
+
+    def read_listed(self, rel: str) -> str:
+        """The text of a note this store has just listed. ``read`` works out the real path of whatever it is
+        given; for a hundred skills with every message that took longer than reading them."""
+        return (self.vault / rel).read_text(encoding="utf-8")
 
     # ---------- writes ----------
     def write(self, path: str, content: str, expected_sha: str = "", reason: str = "", *, validate=None) -> Note:

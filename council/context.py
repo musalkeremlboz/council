@@ -5,12 +5,13 @@ from __future__ import annotations
 import logging
 import re
 
-from . import history
+from . import history, notion
 from .flags import flag_lines
 from .learn import INDEX_BUDGET, LESSON_BUDGET, POINTER_WHEN_CHARS, Learning, current_request, is_retired, more_line, more_skills, parse_skill
 from .librarian import Librarian
 from .local import update_notice
 from .shelf import SHELF, start_line
+from .shorten import KEPT_DIR, Shortener
 from .similar import weekly_line
 from .store import CORE, RULES, SESSIONS, THREADS, Store, StoreError
 
@@ -105,7 +106,8 @@ def _ordinary(store: Store):
     from .recall import RECALL, Recall  # not at the top: recall imports learn, which this module also imports
     shown = Recall(store).filter()  # never raises: a broken registry withdraws nothing
     # The registry repeats the reasons for closing topics, including in its history.
-    return lambda p: p != RECALL and p not in skills and not is_retired(p) and not history.is_history(p) and shown(p)
+    return lambda p: (p != RECALL and p not in skills and not is_retired(p) and not history.is_history(p)
+                      and not p.startswith(KEPT_DIR + "/") and shown(p))
 
 
 def _automatic_hits(store, query, limit):
@@ -283,8 +285,8 @@ def skills_start(learning: Learning, query: str = "") -> str:
 
 
 # Share of the start budget each fixed note is meant to stay within. A note over its target is still
-# shown whole while the budget lasts (room the others leave unused is not wasted). The agent is told
-# only when the three together pass their combined share and start to crowd out the session cards.
+# shown whole while the budget lasts (room the others leave unused is not wasted). The agent is asked to
+# shorten them (council.shorten) only when the three together pass their combined share and crowd out the cards.
 TARGETS = {CORE: 0.30, RULES: 0.20, THREADS: 0.20}
 
 
@@ -327,15 +329,10 @@ def start_plan(store: Store, budget: int = START_BUDGET, cards: int = START_CARD
         ("Latest sessions", SESSIONS, session_cards, "\n\n"),
     ]
     sizes = {path: len(sep.join(units)) for _, path, units, sep in fixed if path in TARGETS}
-    over = []
-    if sum(sizes.values()) > budget * sum(TARGETS.values()):
-        over = [f"{path} is {size} chars (target {int(budget * TARGETS[path])})"
-                for path, size in sizes.items() if size > budget * TARGETS[path]]
+    over = sum(sizes.values()) > budget * sum(TARGETS.values())
     notices = []
-    if over:
-        notices.append("; ".join(over) + ". Memory loaded at every session start is outgrowing its budget: "
-                       "tell the user once and offer to shorten these notes (merge entries, move detail into "
-                       "project notes, close finished threads).")
+    if over and announce and (long := Shortener(store).notice()):
+        notices.append(long)
     if problem := store.backup_problem():
         notices.append(problem + " Tell the user once.")
     if announce and (news := update_notice(store.data)):
@@ -347,7 +344,7 @@ def start_plan(store: Store, budget: int = START_BUDGET, cards: int = START_CARD
     used = len(HEADER) + 1 + 1  # the header line and the blank line after it
     if notices:
         used += len("[COUNCIL maintenance] " + " ".join(notices)) + 1
-    shelf = start_line(store)
+    shelf = "\n".join(x for x in (start_line(store), notion.start_lines(store)) if x)
     if shelf:
         used += len(shelf) + 1
     start, sections = used, []
@@ -355,12 +352,12 @@ def start_plan(store: Store, budget: int = START_BUDGET, cards: int = START_CARD
         # Under pressure leave space for a whole recent card, without ever editing source notes.
         reserve = 0
         if over and session_cards and path != SESSIONS:
-            card = len(session_cards[0]) + 100
+            card = len(session_cards[0]) + 130
             if card <= budget * 0.25:
                 reserve = card
         # Even an omitted section needs a pointer. Under heavy pressure those pointers
-        # used to consume the room set aside for the first question.
-        if query:
+        # used to consume the room set aside for the first question, or for the recent card.
+        if query or over:
             reserve += sum(len(_section_block(t, p, u, sep2, 0)) + 1
                            for t, p, u, sep2 in fixed[i + 1:] if u and not (p == SESSIONS and reserve))
         room = budget - used - reserve

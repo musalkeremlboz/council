@@ -24,7 +24,7 @@ from pathlib import Path
 
 CONFIG = Path(os.environ.get("COUNCIL_CONFIG", "~/.config/council/config.json")).expanduser()
 STATE = Path("~/.council/state").expanduser()
-MUTATING = ("council_write", "council_edit", "council_session")
+MUTATING = ("council_write", "council_edit", "council_session", "council_thread")
 LEARNING = ("council_skill", "council_rule", "council_skill_feedback", "council_unlearn", "council_recall")
 REVIEW_EVERY = 15  # tool calls between review questions
 FILE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit", "edit_file", "write_file"}  # the last two: Antigravity
@@ -328,6 +328,65 @@ def start_piece(session_id: str, context: str) -> str:
                                       f"next message: {names}]")  # NOTE_ROOM holds this line
     return piece.rstrip("\n") + (f"\n\n[COUNCIL · {len(rest)} characters of this context had no room ({names}): "
                                   "call council_context for them]")
+
+
+# A session that is opened again still holds the start context it was given before, and the whole of it again only
+# makes every later message dearer. Measured on 2026-12-25: 47 of 262 session starts on the owner's computer in
+# 14 days were such returns, about 11,500 characters each. So the sections given at a start are remembered by their hash,
+# and a return is given those that changed. A compacted or cleared session has lost them: it gets everything.
+RESUMED = ("This conversation was opened again. Parts of the session-start context that have not changed since it was "
+           "given above are not repeated; what follows, if anything, is new.")
+
+
+def marks_file(session_id: str) -> Path | None:
+    return STATE / f"{session_id[:16]}.start" if session_id else None
+
+
+def given_before(session_id: str, transcript: object) -> set[str]:
+    """Hashes of the start sections this conversation holds. Empty when that is not certain: nothing was noted,
+    part of it is still waiting to be handed over, or the session's record does not show a start context."""
+    path = marks_file(session_id)
+    try:
+        if path is None or kept_rest(session_id) or not isinstance(transcript, str):
+            return set()
+        marks = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(marks, list) or not last_match(transcript, lambda line: (
+                b"SessionStart" in line and b"COUNCIL session=" in line) or None):
+            return set()
+        return {m for m in marks if isinstance(m, str)}
+    except (OSError, ValueError):
+        return set()
+
+
+def note_given(session_id: str, marks: list[str]) -> None:
+    """Remember what this start gave; an empty list forgets it. Never raises."""
+    path = marks_file(session_id)
+    try:
+        if path is None:
+            return
+        if not marks:
+            path.unlink(missing_ok=True)
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(marks), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def start_context(session_id: str, context: str, event: dict | None) -> str:
+    """The first piece of a start context; for a conversation that is opened again, only of what is new in it.
+    The first line holds the time and always goes."""
+    first, _, body = context.partition("\n")
+    parts = sections(body)
+    marks = [hash_of(p.strip()) for p in parts]
+    if event is not None and event.get("source") == "resume":
+        if known := given_before(session_id, event.get("transcript_path")):
+            fresh = "".join(p for p, m in zip(parts, marks) if m not in known)
+            context = first + "\n" + RESUMED + ("\n\n" + fresh if fresh.strip() else "")
+    piece = start_piece(session_id, context)
+    whole = size(context) <= CAP - NOTE_ROOM or bool(kept_rest(session_id))
+    note_given(session_id, marks if whole else [])
+    return piece
 
 
 def with_rest(session_id: str, context: str) -> str:
@@ -911,7 +970,7 @@ def stop_check(event: dict, session_info=server_session, reply=block_stop, histo
         what = "changed COUNCIL notes" if memory else "edited files"
         parts.append(
             f"This session {what} after its last council_log. If a meaningful piece of work is finished, "
-            f"record it now: council_session (session_id={sid}), update threads.md if a thread moved, then "
+            f"record it now: council_session (session_id={sid}), council_thread if a topic moved, then "
             "council_log with the changed notes as refs. If nothing worth remembering happened, just finish."
         )
     if review_due:
@@ -1064,7 +1123,7 @@ def context_for(name: str, sid: str, prompt: str, delegation: bool = True, host:
     ``event`` is Claude Code's own event: its session record is what the session-size note is measured from.
     The start request names the assistant that asks (``app``; else OpenBot inside an OpenBot agent, else Claude
     Code), so the memory can show it the sessions of the other assistants."""
-    start = name == "SessionStart"
+    start, reached = name == "SessionStart", True
     try:
         cfg = load_config()
         if start:
@@ -1078,6 +1137,8 @@ def context_for(name: str, sid: str, prompt: str, delegation: bool = True, host:
                         body.update(app="openbot", member=workspace.parts[0])
                 except (ValueError, OSError):
                     pass
+            if event is not None and event.get("source") == "resume":
+                body["resumed"] = True  # the notes sent with earlier messages are still in the conversation
             text = fetch(cfg, body)
         elif machine_sent(prompt):
             text = ""
@@ -1088,6 +1149,7 @@ def context_for(name: str, sid: str, prompt: str, delegation: bool = True, host:
     except (OSError, urllib.error.URLError, KeyError, ValueError) as e:
         context = (f"{stamp(sid)}\nCOUNCIL memory is unreachable ({cause_of(e)}); "
                    "tell the user once and continue without memory.")
+        reached = False
     if start and delegation and delegation_mode() != "off":
         context += "\n\n" + DELEGATION_BLOCK
     if start and (os.environ.get(HOST_ENV) if host is None else host):
@@ -1096,7 +1158,10 @@ def context_for(name: str, sid: str, prompt: str, delegation: bool = True, host:
         if note := session_note(event):
             context += "\n\n" + note
     try:
-        context = start_piece(sid, context) if start else with_rest(sid, context)
+        if start:
+            context = start_context(sid, context, event) if reached else start_piece(sid, context)
+        else:
+            context = with_rest(sid, context)
     except Exception:  # the context is still given, whole, as it always was
         pass
     return context

@@ -627,7 +627,7 @@ def test_a_codex_problem_does_not_fail_the_install(home, memory, monkeypatch):
     assert local.install(s) == 0
     assert [ln for ln in said if ln.startswith("    Codex         ") and "disk on fire" in ln]
     assert [ln for ln in said if ln.startswith("    sessions      ") and "disk on fire" in ln]
-    assert said[-3].startswith("Done.")
+    assert any(ln.startswith("Done.") for ln in said)
 
 
 def test_install_on_a_remotely_connected_computer_names_the_hook_command(home):

@@ -67,6 +67,7 @@ Oturum olaylarına bağlanabilen yardımcılarda bu üç an kendiliğinden gerç
 | **Çakışma koruması** | İki yardımcı aynı notu birbirinin üstüne yazamaz. Yazan, okuduğu sürümün özetini geri verir. Not o arada değiştiyse yazma reddedilir. |
 | **Güncelleme** | Günde bir kez yayınlanmış son sürüme bakar. Yenisi varsa kurar ve servisi yeniden başlatır. Notlara dokunmaz. |
 | **Yedek** | `council backup`, notları geçmişiyle birlikte kendi özel git depona gönderir. Yedek iki gün başarısız kalırsa yardımcı seni uyarır. |
+| **Notion (isteğe bağlı)** | İstersen notların, becerilerin ve kuralların Notion'da da görünür; istersen görevlerin, planların, alışkanlıkların, sağlık, para ve antrenman kayıtların da. Kurulumda sorulur, istemezsen hiçbir şey değişmez. [Ayrıntı](docs/kurulum.md#notion) |
 
 <details>
 <summary><b>Sekiz MCP aracı</b></summary>
@@ -75,7 +76,7 @@ Oturum olaylarına bağlanabilen yardımcılarda bu üç an kendiliğinden gerç
 |---|---|
 | `council_context` | Oturum başı bağlamını yükler |
 | `council_search` | Bütün notlarda ya da `path` ile tek bir notun ya da klasörün içinde tam metin arar; hiçbir notta geçmeyen sözcükleri ve eşleşmenin zayıf olduğunu da bildirir |
-| `council_read` | Bir notu ve sürüm özetini okur; büyük notta önce başlık dökümünü verir, `section` ile tek bölümü, `full` ile tamamını |
+| `council_read` | Bir notu ve sürüm özetini okur; büyük notta önce başlık dökümünü verir, `section` ile tek bölümü, `full` ile tamamını; çok uzun metni parça parça, `part` ile |
 | `council_list` | Not yollarını listeler |
 | `council_flag` | Yanlış ya da eskimiş bulunan bir notu (ya da bir bölümünü) işaretler; o metin yeniden verildiğinde ajan uyarıyı görür, metin değişince işaret düşer |
 | `council_work` | İş alanını ayırır, çakışmaları ve sahibin kararını izler |
@@ -83,7 +84,9 @@ Oturum olaylarına bağlanabilen yardımcılarda bu üç an kendiliğinden gerç
 | `council_write` | Yeni not yazar ya da bir notu bütünüyle değiştirir |
 | `council_edit` | Bir notun bir bölümünü değiştirir |
 | `council_session` | Oturumun kartını yazar |
+| `council_thread` | `threads.md` içinde tek bir konuyu gösterir, günceller, açar ya da kapatır; notun kalanı okunmaz, konu kısa kalır |
 | `council_log` | Biten işi, değişen notlarla birlikte günlüğe işler |
+| `council_item` | Yalnız Notion'da kişisel bölüm açıkken: görev, sağlık, para, bütçe, alışkanlık ve antrenman kayıtlarını tutar |
 
 </details>
 
@@ -96,6 +99,7 @@ Bu iki özellik 0.3.0 ile gelir ve ölçülmeye devam ediyor; halkada adları ya
 
 | Araç | Ne yapar |
 |---|---|
+| `council_shorten` | Uzayan kural, konu ve beceri notlarını sana sormadan kısaltır; eski satırları saklar, "geri al" deyince geri koyar |
 | `council_rule` | Bir düzeltmeni tarihli tek satır kural olarak kaydeder |
 | `council_skill` | [Tekrar kullanım ve fayda değerlendirmesinden](docs/workshop.md#yeni-beceri-kaydetme-kararı) geçen yöntemi aday beceri olarak kaydeder |
 | `council_skill_feedback` | Açılan tarifin işe yarayıp yaramadığını bildirir |

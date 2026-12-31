@@ -145,7 +145,7 @@ def test_what_is_not_a_link_to_a_note_is_not_checked(store):
 
 
 def test_history_notes_are_not_checked(store):
-    for path in ("log/2026-11.md", "sessions/2026-11.md", "sessions.md"):
+    for path in ("log/2026-11.md", "sessions/2026-11.md", "sessions.md", "shortened/2026-11.md"):
         put(store, path, "# Kayıt\n\n[[projects/havuz/eski-ad]]")
     put(store, "threads.md", "# Threads\n\n[[projects/havuz/eski-ad]]")
     assert broken(store) == {("threads.md", "projects/havuz/eski-ad")}

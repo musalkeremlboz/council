@@ -92,7 +92,7 @@ def test_a_call_without_a_connection_is_logged_without_a_session_and_identity_is
     assert events() == [("search", ""), ("read", "")]
     shown = {t.name: t.input_schema for t in asyncio.run(made.list_tools())}
     assert sorted(shown["council_search"]["properties"]) == ["limit", "path", "query", "session_id"]
-    assert sorted(shown["council_read"]["properties"]) == ["full", "path", "section", "session_id"]
+    assert sorted(shown["council_read"]["properties"]) == ["full", "part", "path", "section", "session_id"]
     assert sorted(shown["council_context"]["properties"]) == ["app", "member", "query", "role", "session_id"]
     assert not shown["council_context"].get("required")
     assert shown["council_search"]["required"] == ["query"] and shown["council_read"]["required"] == ["path"]

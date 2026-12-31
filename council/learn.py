@@ -9,6 +9,7 @@ operation reads it from disk and every change is saved under the store's write l
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import hashlib
 import json
 import math
@@ -47,6 +48,7 @@ STEM_PREFIX_MIN = 4  # a stem matches a longer one it prefixes only when it has 
 # Measured on the first two weeks of real use (2026-12-05): past MUTE_AFTER pointers in a row that nobody opened,
 # no skill was opened from a later pointer, and those pointers were 9% of all; with 3 instead, seven openings went.
 MUTE_AFTER = 4  # a skill pointed at this many times in a row without being opened is no longer offered with a message
+SKILLS_KEPT = 1024  # skill texts whose fields and stems are remembered; a library is far smaller
 KINDS = ("recipe", "lesson")  # a recipe helps when the same job comes again; a lesson carries over to other jobs
 LESSON_SOFT_MAX = 20  # past this many live lessons a new one is still written, with a note to merge
 LESSON_BUDGET = 900  # characters of the lessons section at session start (taken out of INDEX_BUDGET)
@@ -106,6 +108,7 @@ _SECRETS = [
     ("private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
     ("API token", re.compile(r"(?<![\w-])sk-[A-Za-z0-9_-]{20,}")),
     ("GitHub token", re.compile(r"(?<![\w-])gh[pousr]_[A-Za-z0-9]{20,}")),
+    ("Notion token", re.compile(r"(?<![\w-])ntn_[A-Za-z0-9]{30,}")),
     ("Slack token", re.compile(r"(?<![\w-])xox[baprs]-[A-Za-z0-9-]{10,}")),
     ("AWS key", re.compile(r"(?<![\w-])AKIA[0-9A-Z]{16}")),
     ("bearer token", re.compile(r"Bearer\s+[A-Za-z0-9._~+/=-]{20,}")),
@@ -228,6 +231,14 @@ def as_skill(path: str, text: str) -> dict | None:
     """
     if not is_skill(path):
         return None
+    fields = _checked_fields(text)
+    return dict(fields) if fields is not None else None
+
+
+@functools.lru_cache(maxsize=SKILLS_KEPT)
+def _checked_fields(text: str) -> dict | None:
+    """The part of ``as_skill`` that depends on the text alone. Every message asks it about every skill, and the
+    answer for a text never changes, so it is worked out once per text. Callers get a copy."""
     fields = parse_skill(text)
     if not all(fields[k] for k in ("title", "when", "steps", "learned_from")):
         return None
@@ -304,6 +315,25 @@ def _stem_hit(stem: str, stems: set[str]) -> bool:
     """Whether ``stem`` equals a stem in ``stems`` or is a prefix of one (or the other way round)."""
     return any(stem == o or (min(len(stem), len(o)) >= STEM_PREFIX_MIN and (o.startswith(stem) or stem.startswith(o)))
                for o in stems)
+
+
+class _Held:
+    """A set of stems that answers ``_stem_hit`` by lookup instead of comparing with every stem in it."""
+
+    def __init__(self, stems):
+        self.stems = frozenset(stems)
+        self.starts = frozenset(o[:n] for o in self.stems for n in range(STEM_PREFIX_MIN, len(o) + 1))
+
+    def hit(self, stem: str) -> bool:
+        return (stem in self.stems or stem in self.starts
+                or any(stem[:n] in self.stems for n in range(STEM_PREFIX_MIN, len(stem))))
+
+
+@functools.lru_cache(maxsize=SKILLS_KEPT)
+def _skill_stems(head: str, body: str) -> tuple[_Held, _Held]:
+    """The stems of a skill's title and When line, and those of the whole skill."""
+    first = _stems(head)
+    return _Held(first), _Held(first | _stems(body))
 
 
 def _words(stems: set[str]) -> list[list[str]]:
@@ -436,7 +466,7 @@ DISPLAY_WORDS = {
            "lesson_new": "Lesson learned", "lesson_edit": "Lesson sharpened",
            "skill_retired": "Skill moved to the depot", "skill_merged": "Skills merged",
            "skill_restored": "Skill brought back", "critical_on": "Marked critical",
-           "critical_off": "Critical mark removed"},
+           "critical_off": "Critical mark removed", "shortened": "Note shortened"},
     "tr": {"skill_new": "Beceri öğrenildi", "skill_edit": "Beceri güncellendi", "rule": "Kural eklendi",
            "undone": "Geri alındı", "candidate": "aday", "established": "yerleşik", "retired": "emekli",
            "undo": '"geri al" yazarsanız geri alınır', "recall_retract": "Geri çekildi",
@@ -444,7 +474,7 @@ DISPLAY_WORDS = {
            "recall_unkeep": "Kalıcılık kaldırıldı", "lesson_new": "Ders öğrenildi",
            "lesson_edit": "Ders keskinleştirildi", "skill_retired": "Beceri depoya kaldırıldı",
            "skill_merged": "Beceriler birleştirildi", "skill_restored": "Beceri geri getirildi",
-           "critical_on": "Kritik yapıldı", "critical_off": "Kritik işareti kaldırıldı"},
+           "critical_on": "Kritik yapıldı", "critical_off": "Kritik işareti kaldırıldı", "shortened": "Not kısaltıldı"},
 }
 _TURKISH_ONLY = frozenset("ığşİĞŞ")  # letters Turkish has and the languages it could be taken for do not
 
@@ -760,6 +790,11 @@ class Learning:
         path, kind = entry.get("path"), entry.get("kind")
         if kind == "skill_retired" and isinstance(entry.get("moved"), list):
             return self._undo_retired(entry)
+        if kind == "shortened" and isinstance(path, str) and isinstance(entry.get("pairs"), list):
+            from .shorten import Shortener
+            out = Shortener(self.store).undo(entry)
+            self._mark_undone(entry)
+            return out
         if not isinstance(path, str) or kind not in ("rule", "skill_edit", "skill_new"):
             raise StoreError("the latest ledger entry is damaged or of an unknown kind; not undoing anything")
 
@@ -786,16 +821,19 @@ class Learning:
                 if entry.get("retired_path"):  # a comeback: the retired note returns first, so nothing is ever lost
                     self.store.write(entry["retired_path"], entry["before"], "", f"undo comeback: {entry['retired_path']}")
                 self.store.remove(path, f"undo skill new: {path}")
+        self._mark_undone(entry, forget=path if kind == "skill_new" else "")
+        return {"undone": kind, "path": path, "display": display_line("undone", subject, lang),
+                "notice": f"Undone ({kind.replace('_', ' ')}) in {path}; {SHOW}"}
+
+    def _mark_undone(self, entry: dict, forget: str = "") -> None:
         with self.store._locked():
             state = self._load()
             for e in state.get("ledger", []):
                 if isinstance(e, dict) and e.get("id") == entry["id"]:
                     e["undone"] = True
-            if kind == "skill_new" and isinstance(state.get("skills"), dict):
-                state["skills"].pop(path, None)  # a new skill under the same name must not inherit these counters
+            if forget and isinstance(state.get("skills"), dict):
+                state["skills"].pop(forget, None)  # a new skill under the same name must not inherit these counters
             self._save(state)
-        return {"undone": kind, "path": path, "display": display_line("undone", subject, lang),
-                "notice": f"Undone ({kind.replace('_', ' ')}) in {path}; {SHOW}"}
 
     def _undo_retired(self, entry: dict) -> dict:
         from .librarian import Librarian
@@ -991,8 +1029,8 @@ class Learning:
             if not is_skill(path):
                 continue
             try:
-                text = self.store.read(path).text
-            except (StoreError, OSError, ValueError):  # gone since listing, unreadable, or not UTF-8
+                text = self.store.read_listed(path)
+            except (OSError, ValueError):  # gone since listing, unreadable, or not UTF-8
                 continue
             if (fields := as_skill(path, text)) is not None:
                 out[path] = (text, fields)
@@ -1086,25 +1124,25 @@ class Learning:
                 if v[1]["status"] in LIVE and (v[1]["kind"] == "lesson" or shown(p))}
         if not live:
             return []
-        head = {p: _stems(f"{f['title']} {f['when']}") for p, (_, f) in live.items()}
-        body = {p: _stems(f"{f['steps']} {f['pitfalls']} {f['learned_from']}") for p, (_, f) in live.items()}
-        whole = {p: head[p] | body[p] for p in live}
+        stems = {p: _skill_stems(f"{f['title']} {f['when']}", f"{f['steps']} {f['pitfalls']} {f['learned_from']}")
+                 for p, (_, f) in live.items()}
         n = max(len(live), RARITY_LIBRARY)  # floored: a small library must not shrink every score
         rarity = []  # of each word: that of its rarest form
         for word in words:
-            df = min(sum(1 for p in live if _stem_hit(s, whole[p])) for s in word)
+            df = min(sum(1 for _, whole in stems.values() if whole.hit(s)) for s in word)
             rarity.append(math.log(1 + n / max(df, 1)))
         out = []
         muted = self._muted()
         for path, (text, fields) in live.items():
             if path in muted:  # pointed at again and again, never opened: the index and a search still find it
                 continue
+            head, whole = stems[path]
             total, in_head = 0.0, 0
             for word, rare in zip(words, rarity):
-                if any(_stem_hit(s, head[path]) for s in word):
+                if any(head.hit(s) for s in word):
                     total += HEAD_WEIGHT * rare
                     in_head += 1
-                elif any(_stem_hit(s, body[path]) for s in word):
+                elif any(whole.hit(s) for s in word):
                     total += rare
             score = total / math.sqrt(length)
             if in_head >= MIN_HEAD_WORDS and score >= MIN_SCORE:

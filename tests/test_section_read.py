@@ -194,7 +194,7 @@ def test_a_filtered_search_finds_what_is_deep_in_the_ranking(tools):
 
 def test_the_tools_show_the_new_arguments_and_say_what_they_do(tools):
     shown = {t.name: t for t in asyncio.run(tools.mcp.list_tools())}
-    assert sorted(shown["council_read"].input_schema["properties"]) == ["full", "path", "section", "session_id"]
+    assert sorted(shown["council_read"].input_schema["properties"]) == ["full", "part", "path", "section", "session_id"]
     assert sorted(shown["council_search"].input_schema["properties"]) == ["limit", "path", "query", "session_id"]
     assert shown["council_read"].input_schema["required"] == ["path"]
     assert "section" in shown["council_read"].description and "outline" in shown["council_read"].description

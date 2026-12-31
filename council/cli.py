@@ -12,7 +12,7 @@ from pathlib import Path
 DEFAULT_DATA = os.environ.get("COUNCIL_DATA", "~/.council")
 # Commands that work on a memory that is already there: run against a folder without one (a mistyped --data),
 # they say so instead of starting an empty memory in it.
-NEEDS_MEMORY = {"context", "search", "check", "repair", "reindex", "usage", "backup", "watch-size", "door", "project"}
+NEEDS_MEMORY = {"context", "search", "check", "repair", "reindex", "usage", "backup", "watch-size", "door", "project", "notion"}
 # Commands that only read the notes: they seed nothing and commit nothing, so an edit made by hand stays
 # an uncommitted edit.
 READS_ONLY = {"context", "search", "check", "repair", "reindex", "usage"}
@@ -124,6 +124,10 @@ def main(argv: list[str] | None = None) -> int:
     du.add_argument("project", nargs="?", default="", metavar="PROJECT",
                     help="the project folder the channel belongs to; without it, the front-desk text")
     du.add_argument("--lang", choices=["en", "tr"], default="en")
+
+    from . import notion_cli
+
+    notion_cli.add_parser(sub)
 
     a = ap.parse_args(argv)
     data = Path(a.data).expanduser()
@@ -247,6 +251,9 @@ def main(argv: list[str] | None = None) -> int:
         finally:
             app.state.gate.close()
         return 0
+
+    if a.cmd == "notion":
+        return notion_cli.run(a, data)
 
     from .store import Store
 

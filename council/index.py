@@ -90,6 +90,80 @@ def outline(text: str) -> list[dict]:
     return [{"heading": s["heading"], "level": s["level"], "chars": len(s["text"])} for s in sections(text)]
 
 
+OUTLINE_CHARS = 5000  # an outline is there to spare the reader the note; one of 900 headings was 90,000 characters
+PART_CHARS = 12000  # aimed at for one part of a very long text
+_DATED = re.compile(r"^(?:#{1,4}|[-*]) (\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?)", re.M)
+
+
+def newest_last(text: str) -> bool:
+    """Whether a text of dated entries grows at its end, as the log does."""
+    dates = _DATED.findall(text)
+    return bool(dates) and dates[-1] > dates[0]
+
+
+def short_outline(text: str) -> tuple[list[dict], int]:
+    """``outline`` kept to ``OUTLINE_CHARS``, and how many headings it leaves out. The deepest levels go first, their
+    size counted with the heading above; then the older end of dated entries, or else the end of the note."""
+    rows = outline(text)
+    total, size = len(rows), lambda rs: sum(len(r["heading"]) + 40 for r in rs)
+    while size(rows) > OUTLINE_CHARS and (deepest := max(r["level"] for r in rows)) > 1:
+        kept: list[dict] = []
+        for r in rows:
+            if r["level"] < deepest:
+                kept.append(dict(r))
+            elif kept:
+                kept[-1]["chars"] += r["chars"]
+        if len(kept) < 5:  # nothing would be left to choose from
+            break
+        rows = kept
+    if size(rows) > OUTLINE_CHARS:
+        late, room, kept = newest_last(text), OUTLINE_CHARS, []
+        for r in reversed(rows) if late else rows:
+            room -= len(r["heading"]) + 40
+            if room < 0:
+                break
+            kept.append(r)
+        rows = kept[::-1] if late else kept
+    return rows, total - len(rows)
+
+
+def _atoms(text: str) -> list[str]:
+    """Pieces a part may be made of: whole sections, and of a long section its list items, paragraphs or lines."""
+    out: list[str] = []
+    most = PART_CHARS // 2
+    for s in sections(text):
+        if len(s["text"]) <= most:
+            out.append(s["text"])
+            continue
+        cur, in_fence, blank = "", False, False
+        for line in s["text"].splitlines(keepends=True):
+            starts = not in_fence and (blank or _ITEM.match(line))
+            if cur and (starts or len(cur) + len(line) > most):
+                out.append(cur)
+                cur = ""
+            if line.lstrip().startswith("```"):
+                in_fence = not in_fence
+            blank = not line.strip()
+            while len(line) > most:  # one line as long as a note
+                cut = line.rfind(" ", most // 2, most) + 1 or most
+                out.append(line[:cut])
+                line = line[cut:]
+            cur += line
+        if cur:
+            out.append(cur)
+    return out
+
+
+def parts(text: str) -> list[str]:
+    """A long text in parts of about ``PART_CHARS``, cut between sections or list items. Joined, they are the text."""
+    n = max(1, round(len(text) / PART_CHARS))
+    out, pos = [""] * n, 0
+    for atom in _atoms(text):
+        out[min(n - 1, int((pos + len(atom) / 2) / max(1, len(text)) * n))] += atom
+        pos += len(atom)
+    return [p for p in out if p] or [text]
+
+
 def _heading_key(heading: str) -> str:
     return " ".join(fold(heading).lstrip("#").split())
 
@@ -276,19 +350,26 @@ def _stem(w: str) -> str:
     return w if len(w) < 6 else w[: max(5, len(w) - 3)]
 
 
-def note_files(vault):
-    """Never descend into Git objects or hidden metadata when scanning a vault."""
-    def fail(exc):
-        if not isinstance(exc, FileNotFoundError):
-            raise exc
+def note_paths(vault):
+    """The vault path of every note. Never descends into Git objects, hidden metadata or a linked folder.
 
-    for root, dirs, names in os.walk(vault, onerror=fail):
-        dirs[:] = [name for name in dirs if not name.startswith(".")]
-        for name in names:
-            if not name.startswith(".") and name.endswith(".md"):
-                path = Path(root) / name
-                if not path.is_symlink() and path.is_file():
-                    yield path
+    The service asks for this every two seconds, so it takes what a directory listing already says about each
+    entry instead of asking the disk again file by file."""
+    folders = [("", os.fspath(vault))]
+    while folders:
+        prefix, folder = folders.pop()
+        try:
+            with os.scandir(folder) as listing:
+                entries = list(listing)
+        except FileNotFoundError:  # gone since its parent was listed
+            continue
+        for entry in entries:
+            if entry.name.startswith("."):
+                continue
+            if entry.is_dir(follow_symlinks=False):
+                folders.append((f"{prefix}{entry.name}/", entry.path))
+            elif entry.name.endswith(".md") and entry.is_file(follow_symlinks=False):
+                yield prefix + entry.name
 
 
 class Index:
@@ -343,15 +424,16 @@ class Index:
     def _scan(self, vault, incremental=False):
         known = dict(self.db.execute("SELECT path, sha FROM files"))
         stamps, changes = {}, {}
-        for f in note_files(vault):
-            rel = f.relative_to(vault).as_posix()
+        base = os.fspath(vault)
+        for rel in note_paths(vault):
+            f = os.path.join(base, rel)
             try:
-                stat = f.stat()
+                stat = os.stat(f)
                 stamp = (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size, stat.st_ino)
                 stamps[rel] = stamp
                 if incremental and rel in known and self._stamps.get(rel) == stamp:
                     continue
-                text = f.read_text(encoding="utf-8", errors="replace")
+                text = Path(f).read_text(encoding="utf-8", errors="replace")
             except FileNotFoundError:
                 stamps.pop(rel, None)
                 continue

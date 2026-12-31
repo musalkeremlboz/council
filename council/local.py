@@ -635,6 +635,8 @@ def install(s: Setup, auto_update: bool = True, do_import: bool = True, sources:
     say("Done. Open a new Claude Code session and say hello: it already knows what is in the memory.")
     say(f"Your notes are plain files in {store.vault}")
     say(f"The command, for later: {s.link_command()}")
+    if not (s.data / "notion" / "config.json").exists():
+        say("Optional: see the memory in Notion too, with `council notion setup`; `council notion no` if not wanted.")
     return 0
 
 

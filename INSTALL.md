@@ -1,6 +1,6 @@
 # Set up COUNCIL (instructions for an AI agent)
 
-You are an AI agent, and your user asked you to set up COUNCIL: a memory system that lets you and their other agents remember across sessions and devices. **Do the whole setup yourself.** Your user should not have to type a command. Ask them only the one question in step 6.
+You are an AI agent, and your user asked you to set up COUNCIL: a memory system that lets you and their other agents remember across sessions and devices. **Do the whole setup yourself.** Your user should not have to type a command. Ask them only the questions in steps 6 and 7. The one exception is the Notion key in step 7, which only they may handle.
 
 Talk to your user in their own language. As you go, keep them posted in one short line per step.
 
@@ -8,6 +8,7 @@ Talk to your user in their own language. As you go, keep them posted in one shor
 
 - Do not use `sudo` or administrator rights. Nothing here needs them.
 - Never show the access token in the chat. It is stored in `~/.council/token` and in `~/.claude.json`; do not print either file.
+- Never ask for the Notion key in the chat, and never read `~/.council/notion/token`.
 - Never delete the user's existing memory, and do not change it except as step 6 describes.
 - Never pass `--force`. If the installer stops because this computer is already connected to another COUNCIL memory, tell the user that and stop.
 - If a step fails, show the user the exact error and stop. Do not work around a failure by editing settings files by hand.
@@ -97,9 +98,33 @@ Sorting the imported notes into their final places happens in the next session. 
 
 Look at the instruction files you load every session (for example `~/.claude/CLAUDE.md`, `AGENTS.md`). If one of them tells agents to keep memory somewhere else ("read this notes file first", "write decisions into that folder"), those lines will keep sending new memories to the old place, and the user's memory will split in two.
 
-If you find such lines, this is the one thing to ask the user: show them the lines and ask whether you may remove them now that COUNCIL does that job. If they agree, save a copy of the file next to it (`<name>.before-council`), then remove only those lines. If they do not agree, or there are no such lines, change nothing.
+If you find such lines, ask the user: show them the lines and ask whether you may remove them now that COUNCIL does that job. If they agree, save a copy of the file next to it (`<name>.before-council`), then remove only those lines. If they do not agree, or there are no such lines, change nothing.
 
-## 7. Tell the user
+## 7. Ask about Notion
+
+COUNCIL works fully without this. Skip the question if `COUNCIL notion status` says `on` or `not wanted`, or if this computer uses a memory on a server (it is set up there). Otherwise ask, in their language: would you like to see your memory in Notion as well?
+
+1. **No.** Run `COUNCIL notion no`. Do not bring it up again.
+2. **The memory:** notes, skills and rules, to read.
+3. **The memory and my own life:** also tasks, plans, health and money. Tasks, health and money can be changed on both sides. Health and money can each be left out.
+
+Say before they choose: what is shown there is stored on Notion's servers too. A free Notion workspace may have a lifetime limit on its size.
+
+If they want it:
+
+1. They make a new, empty page in Notion and call it COUNCIL. If you have Notion tools of your own, make the page for them.
+2. They open https://app.notion.com/developers/connections, choose New connection and API token, and allow it to read, update and insert content.
+3. On the page: the ••• menu > Connections > Add connection > the connection they made.
+4. They run this in a terminal of their own, because it asks for the key and you must not see it (`--show memory` for the second choice; `--without health`, `--without money` for what they leave out; `--lang tr` for Turkish):
+
+   ```sh
+   COUNCIL notion setup --show personal
+   ```
+
+5. The command lists what would be copied, by project, and writes nothing. Go over the list with them (`COUNCIL notion preview` shows it again). To keep a project out, run setup again with `--exclude projects/<name>/`.
+6. When they agree, run `COUNCIL notion start`, and after a few minutes `COUNCIL notion status`.
+
+## 8. Tell the user
 
 In their language, in a few short lines:
 

@@ -34,7 +34,7 @@ BLOCK = [
     " user's first message as `query`.",
     "- Its answer lists recent sessions held in other assistants. To continue one, run the command its record names"
     " on this computer and read what it prints.",
-    "- When a meaningful piece of work ends: `council_session`, update the matching thread in `threads.md`, then"
+    "- When a meaningful piece of work ends: `council_session`, update its topic with `council_thread`, then"
     " `council_log` last with `agent=\"Codex\"`.",
     END,
 ]

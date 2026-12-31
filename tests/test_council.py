@@ -234,6 +234,8 @@ def test_api_does_not_repeat_notes_within_a_session(api):
     assert "projects/x/project.md" in ask()  # a hook that sends no session id keeps the old behaviour
     c.post("/api/context", json={"mode": "start", "session_id": "s1"})
     assert "projects/x/project.md" in ask(session_id="s1")  # session start (also after compaction) resets
+    c.post("/api/context", json={"mode": "start", "session_id": "s1", "resumed": True})
+    assert ask(session_id="s1") == ""  # opened again: what it was sent is still in the conversation
 
 
 @pytest.mark.parametrize("event", ["SessionStart", "UserPromptSubmit"])

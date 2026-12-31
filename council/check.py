@@ -14,6 +14,7 @@ import unicodedata
 from urllib.parse import unquote
 
 from .context import FIXED, relevant
+from .shorten import KEPT_DIR
 from .store import LOG_DIR, MIRROR_DIR, SESSION_ARCHIVE, SESSIONS, Store, StoreError, now_local
 
 QUESTIONS_FILE = "questions.json"
@@ -172,7 +173,8 @@ _SCHEME = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]*:|//)")
 # What a [[...]] may point at besides a note. Any other ending is part of a note's name ("Python 3.12").
 FILES = frozenset("""png jpg jpeg gif svg webp bmp ico heic pdf mp3 wav m4a ogg flac mp4 mov mkv webm avi zip gz tar
 csv tsv json yaml yml toml xml txt html htm css js ts py sh canvas base docx xlsx pptx""".split())
-HISTORY = (LOG_DIR + "/", SESSION_ARCHIVE + "/")  # records of the day they were written; never rewritten
+# Records of the day they were written, and lines kept as they were: never rewritten.
+HISTORY = (LOG_DIR + "/", SESSION_ARCHIVE + "/", KEPT_DIR + "/")
 
 
 def _prose(text: str) -> str:

@@ -67,6 +67,7 @@ In agents that can hook into session events, these three moments happen by thems
 | **Conflict protection** | Two agents cannot overwrite each other. The writer hands back the fingerprint of the version it read. If the note changed in between, the write is refused. |
 | **Updates** | Once a day it looks at the latest published release. If there is a newer one it installs it and restarts the service. Notes are not touched. |
 | **Backup** | `council backup` pushes the notes with their history to your own private git repository. If the backup fails for two days, your agent tells you. |
+| **Notion (optional)** | If you want, your notes, skills and rules also show up in Notion, and so can your tasks, plans, habits, health, money and training records. Asked at setup; without it nothing changes. [Details](docs/setup.md#notion) |
 
 <details>
 <summary><b>The eight MCP tools</b></summary>
@@ -75,7 +76,7 @@ In agents that can hook into session events, these three moments happen by thems
 |---|---|
 | `council_context` | Loads the session-start context |
 | `council_search` | Full-text search across all notes, or with `path` inside one note or folder; also reports the words no note contains and says when the match is weak |
-| `council_read` | Reads a note and its version fingerprint; a large note gives its outline of headings first, one section with `section`, all of it with `full` |
+| `council_read` | Reads a note and its version fingerprint; a large note gives its outline of headings first, one section with `section`, all of it with `full`; a very long text comes in parts, `part` picks one |
 | `council_list` | Lists note paths |
 | `council_flag` | Marks a note (or one section) found wrong or out of date; agents handed that text again see a warning, which drops once the text changes |
 | `council_work` | Reserves project areas, tracks collisions and asks the owner for decisions |
@@ -83,7 +84,9 @@ In agents that can hook into session events, these three moments happen by thems
 | `council_write` | Writes a new note or replaces a whole note |
 | `council_edit` | Changes part of a note |
 | `council_session` | Writes the session's card |
+| `council_thread` | Shows, updates, opens or closes one topic of `threads.md`; the rest of the note is not read and the topic stays short |
 | `council_log` | Records finished work with the notes it changed |
+| `council_item` | Only while the personal part is on in Notion: keeps task, health, money, budget, habit and training records |
 
 </details>
 
@@ -96,6 +99,7 @@ Both arrive with 0.3.0 and are still being measured; their names are on the ring
 
 | Tool | What it does |
 |---|---|
+| `council_shorten` | Shortens rules, topics and skills that have grown long, without asking; keeps the old lines and puts them back on "undo" |
 | `council_rule` | Saves a correction of yours as one dated rule line |
 | `council_skill` | Saves a candidate after [assessing future use and benefit](docs/workshop.md#english) |
 | `council_skill_feedback` | Says whether an opened recipe helped |

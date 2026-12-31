@@ -180,3 +180,74 @@ def test_leftover_board_entries_exit_quietly(monkeypatch, capsys, entry):
     assert hook.main() == 0
     out = capsys.readouterr()
     assert out.out == "" and out.err == ""
+
+
+# ---------- a conversation that is opened again ----------
+
+
+def again(monkeypatch, capsys, tmp_path, served, sid="s1", source="resume", held=True):
+    record = tmp_path / "record.jsonl"
+    line = {"attachment": {"hookEvent": "SessionStart", "stdout": f"COUNCIL session={sid} now="}} if held else {"type": "user"}
+    record.write_text(json.dumps(line) + "\n")
+    return run(monkeypatch, capsys, {"hook_event_name": "SessionStart", "session_id": sid, "source": source,
+                                     "transcript_path": str(record)}, served)
+
+
+SHORT = "Instructions.\n\n" + section("Core · core.md", 3) + section("Rules · rules.md", 3) + section("Latest sessions · sessions.md", 3)
+
+
+def test_a_return_is_given_only_what_changed(monkeypatch, capsys, tmp_path):
+    start(monkeypatch, capsys, SHORT)
+    text = again(monkeypatch, capsys, tmp_path, SHORT.replace("Rule 0001", "Rule 0009"))
+    assert "Rule 0009" in text and "Rule 0000" in text  # the changed section goes whole
+    assert "Core 0000" not in text and "Instructions." not in text and "Late 0000" not in text
+    assert text.startswith("COUNCIL session=s1 now=") and hook.RESUMED in text
+
+
+def test_a_return_with_nothing_new_is_short(monkeypatch, capsys, tmp_path):
+    start(monkeypatch, capsys, SHORT)
+    assert len(again(monkeypatch, capsys, tmp_path, SHORT)) < 400
+
+
+def test_a_section_that_changes_back_is_given_again(monkeypatch, capsys, tmp_path):
+    start(monkeypatch, capsys, SHORT)
+    again(monkeypatch, capsys, tmp_path, SHORT.replace("Rule 0001", "Rule 0009"))
+    assert "Rule 0001" in again(monkeypatch, capsys, tmp_path, SHORT)
+
+
+@pytest.mark.parametrize("source", ["compact", "clear", "startup"])
+def test_any_other_start_gets_everything(monkeypatch, capsys, tmp_path, source):
+    start(monkeypatch, capsys, SHORT)
+    assert body_lines(again(monkeypatch, capsys, tmp_path, SHORT, source=source)) == body_lines(SHORT)
+
+
+def test_a_return_gets_everything_when_it_is_not_certain_what_it_holds(monkeypatch, capsys, tmp_path):
+    assert body_lines(again(monkeypatch, capsys, tmp_path, SHORT, sid="unknown")) == body_lines(SHORT)
+    start(monkeypatch, capsys, SHORT)
+    assert body_lines(again(monkeypatch, capsys, tmp_path, SHORT, held=False)) == body_lines(SHORT)
+
+
+def test_what_was_still_waiting_is_not_taken_as_given(monkeypatch, capsys, tmp_path):
+    served = memory()
+    start(monkeypatch, capsys, served)  # its second piece goes with a message that never came
+    first = again(monkeypatch, capsys, tmp_path, served)
+    assert body_lines(first) | body_lines(message(monkeypatch, capsys)) == body_lines(served)
+
+
+def test_a_return_while_the_memory_is_away_forgets_nothing(monkeypatch, capsys, tmp_path):
+    start(monkeypatch, capsys, SHORT)
+    before = (hook.STATE / "s1.start").read_text()
+
+    def away(*a, **k):
+        raise OSError("refused")
+    with monkeypatch.context() as m:
+        m.setattr(hook, "fetch", away)
+        m.setattr(hook.sys, "stdin", io.TextIOWrapper(io.BytesIO(json.dumps(
+            {"hook_event_name": "SessionStart", "session_id": "s1", "source": "resume"}).encode()), encoding="utf-8"))
+        hook.main()
+    assert "unreachable" in capsys.readouterr().out
+    assert (hook.STATE / "s1.start").read_text() == before
+
+
+def test_a_topic_changed_with_council_thread_counts_as_a_changed_note():
+    assert "mcp__council__council_thread".endswith(hook.MUTATING)

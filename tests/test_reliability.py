@@ -133,6 +133,16 @@ def test_oversize_fixed_notes_leave_room_for_recent_card(tmp_path):
     assert s.read("rules.md").text == rules
 
 
+@pytest.mark.parametrize("line", [90, 101, 113, 124, 130, 137, 149, 160])
+def test_the_recent_card_has_its_room_whatever_the_length_of_the_lines(tmp_path, line):
+    s = Store(tmp_path)
+    s.upsert_session("abcd1234", "latest", "recent-card-marker" + "x" * 400)
+    s.write("rules.md", "\n".join(f"- {i} " + "a" * line for i in range(120)), expected_sha=s.read("rules.md").sha)
+    first, second = bootstrap(s), bootstrap(s)  # with the notice about long notes, and without it
+    assert "council_shorten" in first and "council_shorten" not in second
+    assert all("recent-card-marker" in t and len(t) <= 9000 for t in (first, second))
+
+
 def test_repair_retries_staged_deletion(tmp_path):
     s = Store(tmp_path)
     s.write("gone.md", "x")

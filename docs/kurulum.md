@@ -353,6 +353,48 @@ sudo systemctl disable --now council-panel.service
 
 `/panel/` yolunun altında kendi sayfanı koruyorsan panel servisinin yerine `council door` kur. Eski giriş denetimi adresi `/panel/api/settings` de çalışır; vekil sunucunun ayarını değiştirmen gerekmez. Açık oturumlar bir kez kapanır, yeniden giriş yaparsın.
 
+<a id="notion"></a>
+## Notion'da görmek
+
+İsteğe bağlıdır. İstemezsen hiçbir şey değişmez; `council notion no` dersen bir daha sorulmaz.
+
+| Seçenek | Notion'da ne görünür | Nerede değiştirilir |
+|---|---|---|
+| `--show memory` | Notlar, beceriler, kurallar | COUNCIL'de. Notion'daki sayfalar kilitlidir |
+| `--show personal` | Yukarıdakiler, ayrıca görevler, planlar, alışkanlıklar, sağlık, para (hesaplar ve bütçelerle), antrenman | Planlar COUNCIL'de, ötekiler iki tarafta da |
+
+1. Notion'da yeni ve boş bir sayfa aç, adını COUNCIL koy.
+2. https://app.notion.com/developers/connections adresinde New connection > API token ile bir bağlantı aç; okuma, güncelleme ve ekleme izni ver.
+3. Sayfada sağ üstteki ••• > Connections > Add connection ile bu bağlantıyı seç.
+4. Hafızanın durduğu bilgisayarda çalıştır. Anahtarı görünmeyen bir satırda sorar:
+
+   ```sh
+   council notion setup --show personal --lang tr
+   ```
+
+   Kendi sunucunda: `sudo COUNCIL_DATA=/var/lib/council /opt/council/.venv/bin/council notion setup --show personal --lang tr`
+5. Komut neyin gideceğini proje proje yazar, Notion'a bir şey yazmaz. Uygunsa: `council notion start`
+
+Kendi sunucunda bütün `council notion` komutları aynı ön ekle çalışır: `sudo COUNCIL_DATA=/var/lib/council /opt/council/.venv/bin/council notion start`
+
+Bilmen gerekenler:
+
+- Notion'da görünen her şey Notion'un sunucularında da durur. Bir listeyi `--without health`, bir klasörü `--exclude projects/is/` ile dışarıda bırakırsın; `setup` yeniden çalışınca da dışarıda kalır. Geri almak için `--with health` ve `--include projects/is/`. Önceden Notion'a gitmiş sayfa yalnız "Kaldırıldı" işaretini alır; içeriğini istemiyorsan Notion'da sen silersin.
+- Şifre ya da anahtar içeriyor gibi duran not gönderilmez; adını `council notion preview` söyler.
+- Servis dakikada bir bakar. Aynı alanı iki taraf da değiştirdiyse Notion'daki geçer; yalnız "Sıradaki adım" alanında COUNCIL'deki geçer.
+- COUNCIL Notion'da hiçbir şeyi silmez. Kalkan notun satırı "Kaldırıldı" olur. Senin Notion'da sildiğin kayıt COUNCIL'de "Kaldırılan" başlığında kalır ve geri yazılmaz.
+- Listeleri başka sayfaya taşıyabilir, sütunların adını değiştirebilir, istemediğin sütunu silebilirsin.
+- Ücretsiz Notion alanlarında ömür boyu parça sınırı olabilir; `preview` ilk aktarımın büyüklüğünü söyler.
+- Bir spor programı ya da ders planı `personal/plans/<ad>.md` notuna yazılır ve Planlar listesinde açılır.
+- Alışkanlıklar listesinde her alışkanlık tek satırdır. Yaptığın gün "Bugün" kutusunu işaretlersin; gece yarısı kutu kendiliğinden açılır. "Bu hafta" (pazartesiden pazara, `#` yapılan gün) ve "Seri" (üst üste gün) sütunlarını COUNCIL doldurur.
+- Sağlık listesinde tür ve değer yeter ("Uyku", 7,5): adı ve günü COUNCIL yazar. Sayıyı ad yerine yazsan da değer sayılır.
+- Para listesine ad ve tutar yeter: COUNCIL tarihi bugün, türü "Gider" yapar. "Ödeme" türü yapılacak ödemedir; "Ödendi" işaretlenince sayılır. "Hedef hesap" doluysa para harcanmamış, hesaptan hesaba geçmiştir (kart borcu ödemek gibi).
+- Hesaplar listesinde "Bakiye" bankada gördüğün, "Bakıldığı gün" gördüğün gündür; borç eksiyle yazılır. "Şimdi" sütununu COUNCIL, o günden sonraki para kayıtlarını ekleyerek bulur. Aynı günün kaydı bakiyenin içinde sayılır.
+- Bütçeler listesinde ad, para kayıtlarındaki kategoridir; birkaç kategoriyi birlikte saymak için "Kategoriler" sütununa virgülle yaz. "Başlangıç günü" bütçe ayının başladığı gündür. Harcananı, kalanı ve doluluğu COUNCIL yazar. Özet listesinin tamamı hesaplanır.
+- Egzersizler listesinde kaldırdığın kiloları setlere yazarsın; "En iyi" ve "Gidişat" sütunlarını COUNCIL doldurur. Antrenmanlar listesinde tarihsiz, günü yazılı satırlar haftalık düzendir: birini işaretlediğinde o günün tarihiyle yeni kayıt açılır, satır gelecek hafta için boşalır.
+- COUNCIL yeni bir liste öğrendiyse `council notion setup` komutunu bir kez daha çalıştır; istemediğini `--without budgets` gibi dışarıda bırak.
+- `council notion stop` eşitlemeyi durdurur, sayfalar olduğu gibi kalır. `council notion status` durumu ve sorunları yazar.
+
 ## 5. Komutlar
 
 | Komut | Ne yapar |
@@ -375,6 +417,7 @@ sudo systemctl disable --now council-panel.service
 | `council door` | Kendi sayfan için sahip şifresiyle giriş kapısı çalıştırır (`--host`, `--port`, `--base-path`, `--open`) |
 | `council sessions sync` | Yeni oturumlarının kayıtlarını gönderir (`--dry-run` yalnız ne göndereceğini söyler); `list`, `show NO`, `off` ve `on` öteki parçalarıdır ([ayrıntı](#oturumlar)) |
 | `council connect codex` | Codex'i bu hafızaya bağlar (`--force`, `--replace`) ([ayrıntı](#codex)) |
+| `council notion setup` | Hafızayı Notion'da gösterir; `preview`, `start`, `stop`, `status`, `no` öteki parçalarıdır ([ayrıntı](#notion)) |
 | `council duet [PROJE]` | Claude Duet kanalının yönergesine yapıştırılacak düz metni yazdırır (`--lang tr` Türkçe); hafıza klasörü istemez |
 
 Veri klasörü varsayılan olarak `~/.council` olur. Başka bir klasör için `--data KLASÖR` ya da `COUNCIL_DATA`.
