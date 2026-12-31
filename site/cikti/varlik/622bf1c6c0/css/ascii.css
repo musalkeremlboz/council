@@ -22,7 +22,7 @@ main { position: relative; display: flex; flex-direction: column; flex: 1 1 auto
 header, footer { flex: none; display: flex; align-items: flex-end; gap: 12px; min-height: 20px; line-height: 18px; } header { margin-bottom: 5px; }
 #baslik { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--guclu); font-size: 16px; line-height: 20px; white-space: nowrap; text-decoration: none; }
 #baslik[href]:hover { text-decoration: underline; text-underline-offset: 3px; }
-#duzenle { flex: none; margin-left: auto; min-height: 18px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--guclu); font-size: 13px; line-height: 18px; }
+#duzenle { flex: none; min-height: 18px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--guclu); font-size: 13px; line-height: 18px; }
 #duzenle::before { content: "[ "; } #duzenle::after { content: " ]"; } #duzenle::before, #duzenle::after { color: var(--cizgi); }
 #duzenle:hover:enabled, #duzenle:active:enabled { background: none; color: var(--guclu); text-decoration: underline; text-underline-offset: 3px; }
 #duzenle:hover:enabled::before, #duzenle:hover:enabled::after { color: var(--cizgi); }
@@ -225,8 +225,8 @@ pre.bekle { animation: bekle 1.6s ease-in-out infinite; }
 [data-w="theme"] main { justify-content: stretch; }
 
 /* The panels with a small drawing of their own in the room `.fig` keeps (sahnecik, sahne-kit.js). */
-#yan { flex: none; margin-left: auto; display: flex; gap: 8px; }
-#duzenle:not([hidden]) ~ #yan { margin-left: 0; }
+/* What can be pressed follows the name: over the right corner the page around lays its own buttons. */
+#yan { flex: none; display: flex; gap: 8px; } #yan:empty { display: none; }
 #yan button { min-height: 30px; margin: -6px 0; padding: 0; border: 0; background: none; color: var(--guclu); font-size: 13px; }
 #yan button:hover:enabled, #yan button.secili { background: none; color: var(--guclu); text-decoration: underline; text-underline-offset: 3px; }
 #yan button:hover:enabled::before, #yan button:hover:enabled::after { color: var(--cizgi); }

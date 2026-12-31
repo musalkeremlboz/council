@@ -83,6 +83,20 @@ def test_no_word_lies_on_a_drawing(ac, tema, en):  # noqa: F811
 
 
 @chrome
+@pytest.mark.parametrize("tema", TEMALAR)
+def test_what_can_be_pressed_follows_the_name(ac, tema):  # noqa: F811
+    """The page around lays its own buttons over the right corner of a frame; nothing of ours stands under them where there is room."""
+    for w in ("oyun", "izle", "market", "butce", "bekleyen", "takvim"):
+        en = GENIS.get(w, 417)
+        t = ac(f"{w}&tema={tema}", {**DOLU[w], "undo": True, "edit": []}, en=en, kok="main > :not(.iskelet)")
+        t.olcu(en, 320)
+        time.sleep(0.25)
+        sag, ilk = t.js("""(() => { const R = (e) => e.getBoundingClientRect(), l = [...document.querySelectorAll('header button')].filter((e) => e.offsetWidth).map(R), ad = R(document.getElementById('baslik'));
+          return [innerWidth - Math.max(...l.map((r) => r.right)), Math.min(...l.map((r) => r.left)) - ad.right]; })()""") if t.js("[...document.querySelectorAll('header button')].some((e) => e.offsetWidth)") else (999, 0)
+        assert sag >= 80 and ilk >= -1, (w, sag, ilk)   # the last one, undo, has 9 px of air of its own
+
+
+@chrome
 @pytest.mark.parametrize("tema", YENI)
 def test_every_small_widget_in_every_look(tarayici, adres, tema):  # noqa: F811
     t = tarayici
