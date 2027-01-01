@@ -219,3 +219,12 @@ def test_every_thing_of_the_carbon_look_is_printed(ac):  # noqa: F811
     t = ac("takvim&tema=karbon", DOLU["takvim"], en=880, kok="main .sahne")
     n, bos = t.komut("Runtime.evaluate", expression=HEPSI, awaitPromise=True, returnByValue=True)["result"]["value"]
     assert n > 35 and bos == []
+
+
+@chrome
+@pytest.mark.parametrize("en", (328, 420))
+def test_an_overspent_amount_is_read_to_its_last_digit(ac, en):  # noqa: F811
+    d = DOLU["butce"]
+    t = ac("butce&tema=karbon", {**d, "rows": [{**r, "limit": 9000, "spent": 9000 + 10230 * (i + 1)} for i, r in enumerate(d["rows"])]}, en=en, kok="main .sahne")
+    tasan = t.js("[...document.querySelectorAll('.butkat .sayi')].filter((e) => { const r = document.createRange(); r.selectNodeContents(e); const q = r.getBoundingClientRect(), k = e.closest('.butkat').getBoundingClientRect(); return q.right > k.right + 0.5 || q.left < e.previousElementSibling.getBoundingClientRect().right; }).map((e) => e.textContent)")
+    assert t.js("document.querySelectorAll('.butkat .sayi').length") > 0 and tasan == []
