@@ -23,7 +23,8 @@ input::placeholder { color: var(--soz); opacity: 1; }
 
 /* The name of the panel, and beside it what can be done with it. */
 header { flex: none; display: flex; align-items: center; gap: 12px; height: 32px; margin-bottom: 4px; }
-#baslik { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 9px; color: var(--guclu); font-size: 25px; line-height: 1; text-decoration: none; }
+/* What can be pressed follows the name: over the right corner the page around lays its own buttons. */
+#baslik { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 9px; color: var(--guclu); font-size: 25px; line-height: 1; text-decoration: none; }
 a#baslik[href]:hover span { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 #duzenle, #geri { flex: none; height: 30px; padding: 0 3px; color: var(--soz); font-size: 19px; }
 #duzenle:hover:enabled { color: var(--guclu); }
@@ -321,7 +322,7 @@ button.gun.mazeret, button.gun.mazeret:hover:enabled { background: repeating-lin
 
 /* Views of one panel, in its header. */
 #yan > .sekmeler { display: flex; gap: 2px; }
-.sekme { flex: none; min-height: 30px; padding: 0 6px; color: var(--soz); font-size: 19px; white-space: nowrap; }
+header:has(.sekmeler) { gap: 7px; } .sekme { flex: none; min-height: 30px; padding: 0 6px; color: var(--soz); font-size: 19px; white-space: nowrap; }
 .sekme i { font-style: normal; font-size: 15px; margin-left: 4px; opacity: .8; }
 .sekme[aria-pressed="true"] { color: var(--guclu); box-shadow: inset 0 -3px 0 0 var(--cizgi); }
 @media (max-width: 379px) { header:has(.sekmeler) { gap: 4px; } header:has(.sekmeler) #baslik { font-size: 20px; gap: 4px; } header:has(.sekmeler) #baslik .sim { width: 18px; height: 18px; } .sekme { font-size: 17px; padding: 0 3px; } .sekme i { display: none; } #yan > .sekmeler { gap: 0; } header:has(.sekmeler) #geri, header:has(.sekmeler) #duzenle { font-size: 16px; padding: 0; } }
@@ -386,19 +387,11 @@ button.gun.mazeret, button.gun.mazeret:hover:enabled { background: repeating-lin
 .bardaklar i { width: 18px; height: 24px; background: linear-gradient(to top, var(--hat) var(--d), transparent var(--d)); box-shadow: 0 2px 0 0 var(--hat), -2px 0 0 0 var(--hat), 2px 0 0 0 var(--hat); }
 .bardaklar em { font-style: normal; } .bardaklar .on em { color: var(--ink); }
 /* A line to an agent: a desk on the left where there is width for one. */
-.sahne.sohbetli { flex: 1 1 0; min-height: 0; flex-direction: row; gap: 12px; justify-content: flex-start; }
 .sahne > .masa { flex: 0 0 150px; min-width: 0; }
 .govde { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
 .govde > * { flex: none; }
 @media (max-width: 559px) { .sahne > .masa { display: none; } }
-.sorulan { max-height: 68px; overflow-y: auto; scrollbar-width: none; padding: 2px; } .dizi.sorulan > *, .dizi.ornekler > * { flex: 0 1 auto; }
-.sahne .sorulan button, .sahne .ornekler button { white-space: normal; line-height: 1.05; max-width: 100%; }
-.ornekler { padding: 0 1px; min-height: 0; }
-.govde > .konusma { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--hat) transparent; display: flex; flex-direction: column; gap: 8px; text-align: left; }
-.soylesi { flex: none; display: flex; flex-direction: column; gap: 2px; border-left: 2px solid var(--hat); padding-left: 8px; line-height: 1.1; overflow-wrap: anywhere; }
-.sorusu { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; color: var(--ink); } .sorusu small { color: var(--soz); font-size: 16px; }
-.cevabi { color: light-dark(#222, #e6e1ee); white-space: pre-line; } .cevabi.olmadi { color: var(--kirmizi); }
-.cevabi.yaziyor { display: flex; gap: 5px; padding: 8px 0 3px; } .yaziyor i { width: 6px; height: 6px; background: var(--hat); animation: zipla .9s steps(2, jump-none) infinite; } .yaziyor i:nth-child(2) { animation-delay: .15s; } .yaziyor i:nth-child(3) { animation-delay: .3s; }
+.yaziyor i { width: 6px; height: 6px; background: var(--hat); animation: zipla .9s steps(2, jump-none) infinite; } .yaziyor i:nth-child(2) { animation-delay: .15s; } .yaziyor i:nth-child(3) { animation-delay: .3s; }
 @keyframes zipla { 40% { transform: translateY(-5px); } }
 .notlar { flex: 1 1 0 !important; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); grid-auto-rows: max-content; gap: 8px 14px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--hat) transparent; padding-right: 2px; }
 @media (prefers-reduced-motion: reduce) { .yaziyor i { animation: none; } }

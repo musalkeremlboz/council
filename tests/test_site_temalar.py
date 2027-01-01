@@ -17,9 +17,9 @@ _spec = importlib.util.spec_from_file_location("site_build_tema", KOK / "site" /
 build = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(build)
 TEMALAR = build.TEMALAR
-YENI = [t for t in TEMALAR if t != "notion"]   # the first look has its own tests in test_site_sahneler.py
+YENI = list(TEMALAR)   # the first look has more of its own in test_site_sahneler.py
 KUCUK = {"gezegen": 260, "saat": 150, "ay": 171, "yil": 100, "geri-sayim": 170, "telefon": 195}
-GENIS = {"bekleyen": 880, "aliskanlik": 880, "takvim": 880, "hafiza": 1080, "medya": 1080, "raf": 880, "sor": 880}
+GENIS = {"bekleyen": 880, "aliskanlik": 880, "takvim": 880, "hafiza": 1080, "medya": 1080, "ajan": 880}
 TASAN = """[...document.querySelectorAll("header, main, main > *, .tuslar > *, .dizi > *, .dg")].filter((e) => e.offsetHeight).filter((e) => { const r = e.getBoundingClientRect();
   return r.left < -1 || r.right > innerWidth + 1; }).map((e) => e.className || e.localName)"""
 
@@ -83,6 +83,20 @@ def test_no_word_lies_on_a_drawing(ac, tema, en):  # noqa: F811
 
 
 @chrome
+@pytest.mark.parametrize("tema", TEMALAR)
+def test_what_can_be_pressed_follows_the_name(ac, tema):  # noqa: F811
+    """The page around lays its own buttons over the right corner of a frame; nothing of ours stands under them where there is room."""
+    for w in ("oyun", "izle", "market", "butce", "bekleyen", "takvim"):
+        en = GENIS.get(w, 417)
+        t = ac(f"{w}&tema={tema}", {**DOLU[w], "undo": True, "edit": []}, en=en, kok="main > :not(.iskelet)")
+        t.olcu(en, 320)
+        time.sleep(0.25)
+        sag, ilk = t.js("""(() => { const R = (e) => e.getBoundingClientRect(), l = [...document.querySelectorAll('header button')].filter((e) => e.offsetWidth).map(R), ad = R(document.getElementById('baslik'));
+          return [innerWidth - Math.max(...l.map((r) => r.right)), Math.min(...l.map((r) => r.left)) - ad.right]; })()""") if t.js("[...document.querySelectorAll('header button')].some((e) => e.offsetWidth)") else (999, 0)
+        assert sag >= 80 and ilk >= -1, (w, sag, ilk)   # the last one, undo, has 9 px of air of its own
+
+
+@chrome
 @pytest.mark.parametrize("tema", YENI)
 def test_every_small_widget_in_every_look(tarayici, adres, tema):  # noqa: F811
     t = tarayici
@@ -110,10 +124,10 @@ def test_one_press_changes_every_frame_of_the_page(tarayici, adres):  # noqa: F8
     no = t.komut("Page.addScriptToEvaluateOnNewDocument", source=SUNUCU)["identifier"]
     try:
         t.olcu(1200, 900)
-        t.ac(f"{adres}hafiza/widget/?w=saat&tema=notion&n={time.monotonic()}")
+        t.ac(f"{adres}hafiza/widget/?w=saat&tema=renkli&n={time.monotonic()}")
         t.js("""(() => { localStorage.clear(); document.body.replaceChildren(...['tus/?w=tema#k=a', 'tus/?w=suren#k=a', 'widget/?w=saat', 'widget/?w=yil', 'tus/?w=suren&tema=renkli#k=a'].map((y) => { const f = document.createElement('iframe'); f.src = `/hafiza/${y}`; f.style.cssText = 'width: 900px; height: 160px'; return f; })); })()""")
         hepsi = "[...document.querySelectorAll('iframe')].map((f) => f.contentDocument?.documentElement).map((d) => (d?.classList.contains('hazir') ? d.dataset.tema : ''))"
-        t.bekle(f"JSON.stringify({hepsi}) === '[\"notion\",\"notion\",\"notion\",\"notion\",\"renkli\"]'", 8)
+        t.bekle(f"JSON.stringify({hepsi}) === '[\"karbon\",\"karbon\",\"karbon\",\"karbon\",\"renkli\"]'", 8)
         t.bekle("document.querySelector('iframe').contentDocument.querySelectorAll('.temalar button').length === %d" % len(TEMALAR), 5)
         t.js("[...document.querySelector('iframe').contentDocument.querySelectorAll('.temalar button')].find((b) => b.textContent === 'Cult of the Lamb').click()")
         t.bekle(f"JSON.stringify({hepsi}) === '[\"kuzu\",\"kuzu\",\"kuzu\",\"kuzu\",\"renkli\"]'", 8)
@@ -133,12 +147,12 @@ def test_a_look_that_is_not_known_is_shown_as_the_first(tarayici, adres):  # noq
     t.js("localStorage.setItem('council-tema', 'eskiden-vardi')")
     t.ac(f"{adres}hafiza/widget/?w=saat&n={time.monotonic()}")
     t.bekle("document.documentElement.classList.contains('hazir')", 8)
-    assert t.js("document.documentElement.dataset.tema") == "notion"
+    assert t.js("document.documentElement.dataset.tema") == "karbon"
 
 
 @chrome
 def test_what_is_being_typed_is_not_lost_to_a_new_look(ac):  # noqa: F811
-    t = ac("bekleyen", {**DOLU["bekleyen"], "edit": []}, en=880)
+    t = ac("bekleyen", {**DOLU["bekleyen"], "edit": []}, en=880, tema="")
     t.js("(() => { const i = document.querySelector('main input'); i.value = 'yarım kalan'; globalThis.__ayni = true; new BroadcastChannel('council-tema').postMessage('renkli'); })()")
     time.sleep(0.6)
     assert t.js("[globalThis.__ayni, document.querySelector('main input').value]") == [True, "yarım kalan"]
@@ -176,3 +190,41 @@ def test_each_press_in_the_looks_with_scenes_of_their_own(ac, tema, w):  # noqa:
     t.bekle("__giden.length > 0", 5)
     assert t.js("__giden[0]") == BAS[w][1]
     assert hatasiz(t) == []
+
+
+YAPRAK = """(async () => { const y = performance.getEntriesByType('resource').map((r) => r.name).find((n) => n.endsWith('/karbon/baski.js')), { Baski } = await import(y), { SEKIL } = await import(y.replace('baski.js', 'sekil.js'));
+  const s = SEKIL.takvim, b = new Baski(s, ''), P = []; b.c.style.cssText = 'position: fixed; width: 122px; height: 122px; left: 0; top: 0'; document.body.append(b.c); b.sessiz = true; b.gorunur = true; b.olcu();
+  for (let i = 0; i < s.kare; i++) { b.iste(i); while (!b.poz.has(i)) await new Promise((t) => setTimeout(t, 10)); P.push(b.poz.get(i)); }
+  const fark = P.map((p, i) => { const q = P[(i + 1) % P.length]; let f = 0; p.T.forEach((v, k) => { f += v !== q.T[k]; }); return f / p.T.length; }), kirmizi = P.map((p) => p.T.filter((v) => v === 2).length / p.T.length);
+  return { son: fark.at(-1), ust: Math.max(...P.map((p) => p.T.slice(0, p.sutun).filter(Boolean).length)), kirmizi: Math.max(...kirmizi) / kirmizi[0] }; })()"""
+
+
+@chrome
+def test_the_leaf_of_the_calendar_is_turned_and_not_lost(ac):  # noqa: F811
+    """A month goes over the rings and hangs behind: nothing jumps when the movement ends, no leaf is cut by the edge or all red."""
+    t = ac("takvim&tema=karbon", DOLU["takvim"], en=880, kok="main .sahne")
+    k = t.komut("Runtime.evaluate", expression=YAPRAK, awaitPromise=True, returnByValue=True)["result"]["value"]
+    assert k["son"] < 0.03 and k["ust"] == 0 and k["kirmizi"] < 1.5, k
+
+
+HEPSI = """(async () => { const y = performance.getEntriesByType('resource').map((r) => r.name).find((n) => n.endsWith('/karbon/baski.js')), { Baski } = await import(y), { SEKIL } = await import(y.replace('baski.js', 'sekil.js')), bos = [];
+  for (const [ad, s] of Object.entries(SEKIL)) { const b = new Baski(s, ''); b.c.style.cssText = 'position: fixed; width: 40px; height: 40px; left: 0; top: 0'; document.body.append(b.c); b.sessiz = true; b.gorunur = true; b.olcu();
+    for (const i of s.kare ? [0, Math.floor(s.kare / 2)] : [0]) { b.iste(i); for (let n = 0; n < 200 && !b.poz.has(i); n++) await new Promise((t) => setTimeout(t, 10)); if (!b.poz.get(i)?.T.some(Boolean)) bos.push(`${ad} ${i}`); }
+    b.c.remove(); b.bitir(); }
+  return [Object.keys(SEKIL).length, bos]; })()"""
+
+
+@chrome
+def test_every_thing_of_the_carbon_look_is_printed(ac):  # noqa: F811
+    t = ac("takvim&tema=karbon", DOLU["takvim"], en=880, kok="main .sahne")
+    n, bos = t.komut("Runtime.evaluate", expression=HEPSI, awaitPromise=True, returnByValue=True)["result"]["value"]
+    assert n > 35 and bos == []
+
+
+@chrome
+@pytest.mark.parametrize("en", (328, 420))
+def test_an_overspent_amount_is_read_to_its_last_digit(ac, en):  # noqa: F811
+    d = DOLU["butce"]
+    t = ac("butce&tema=karbon", {**d, "rows": [{**r, "limit": 9000, "spent": 9000 + 10230 * (i + 1)} for i, r in enumerate(d["rows"])]}, en=en, kok="main .sahne")
+    tasan = t.js("[...document.querySelectorAll('.butkat .sayi')].filter((e) => { const r = document.createRange(); r.selectNodeContents(e); const q = r.getBoundingClientRect(), k = e.closest('.butkat').getBoundingClientRect(); return q.right > k.right + 0.5 || q.left < e.previousElementSibling.getBoundingClientRect().right; }).map((e) => e.textContent)")
+    assert t.js("document.querySelectorAll('.butkat .sayi').length") > 0 and tasan == []

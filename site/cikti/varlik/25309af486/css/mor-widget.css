@@ -1,0 +1,6 @@
+/* The small widgets in one colour (mor.css is the same for the panels). */
+:root { --mor: light-dark(#7a52c7, #b397f0); --murekkep: light-dark(#262420, #ebeae7); --zemin: light-dark(#f6f3fc, #232029); --iz: light-dark(rgba(122, 82, 199, .15), rgba(179, 151, 240, .2)); }
+[class*="r-"], [data-ad="gezegen"] { --p: var(--zemin); --r: var(--mor); } .kare, .r-gece { color: var(--murekkep); --cz: light-dark(#43365f, #dcd1f7); --a0: light-dark(#fff, #2c2736); --a1: light-dark(#ddd0f7, #4b3d6d); --a2: light-dark(#8a63d2, #a184e6); }
+.bar { background: var(--iz); } .bar::before { background: linear-gradient(90deg, light-dark(#a586e2, #8a70c4), var(--mor)); } .tsatir + .tsatir { border-color: var(--iz); }
+.karanlik { fill: light-dark(#e2d8f6, #3a3150); } .aydinlik { fill: light-dark(#8a63d2, #c4adf6); } .krater { fill: light-dark(#7a52c7, #ad92ea); } .cevre { stroke: light-dark(#43365f, #dcd1f7); stroke-width: 3; }
+.kure { fill: light-dark(#a586e2, #7a5fc0); } .acik { fill: light-dark(#bda5ec, #8d72d0); } .koyu { fill: light-dark(#8f6bd6, #6a50ac); } .halka { stroke: light-dark(#ddd0f7, #c4adf6); } .kenar, [data-ad="gezegen"] .cevre { stroke: light-dark(#43365f, #dcd1f7); } .uydu .kure { fill: light-dark(#ddd0f7, #c4adf6); } .yildiz, .y1 { fill: light-dark(#a586e2, #b397f0); } .y2 { fill: light-dark(#43365f, #ebeae7); }

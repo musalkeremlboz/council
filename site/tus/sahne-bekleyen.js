@@ -1,8 +1,9 @@
 // What waits for the owner: how many, and a list with a checkbox for each, its next step under it. "yeni iş" is its last row.
 import { bosKapak, buyuk, dugme, el, etiket, ikili, on, tik, yeniSatir } from "./sahne-kit.js";
-import { KANAL } from "./sohbet.js";
+import { soran } from "./kanal.js";
 
-export const kalan = (gun) => (gun === null || gun === undefined ? null : etiket(gun < 0 ? `${-gun} gün geçti` : gun === 0 ? "Bugün" : gun === 1 ? "Yarın" : `${gun} gün`, gun < 0 ? 8 : gun <= 3 ? 2 : 0));
+export const sure = (e) => { e.classList.add("sure"); return e; };   // how long is left: a look may mark it apart from other tags
+export const kalan = (gun) => (gun === null || gun === undefined ? null : sure(etiket(gun < 0 ? `${-gun} gün geçti` : gun === 0 ? "Bugün" : gun === 1 ? "Yarın" : `${gun} gün`, gun < 0 ? 8 : gun <= 3 ? 2 : 0)));
 
 /** A task as a row: ticking it is "done"; its words open when they are touched, and with them what puts it off. */
 export function isSatiri(t, bas, ertele = false) {
@@ -11,7 +12,7 @@ export function isSatiri(t, bas, ertele = false) {
   yazi.addEventListener("click", () => s.classList.toggle("acik"));
   if (ertele) {
     const sor = dugme("bitir", "Ajana sor", `${t.name}: ajana sor`);
-    sor.addEventListener("click", (o) => { o.stopPropagation(); try { new BroadcastChannel(KANAL).postMessage(t.id); } catch { /* its panel has the same list */ } });
+    sor.addEventListener("click", (o) => { o.stopPropagation(); soran(sor, t.id); });
     yazi.append(el("div", "satirek", ...[["tomorrow", "Yarın"], ["weekend", "Hafta sonu"]].map(([to, ad]) => { const e = dugme("bitir", ad, `${t.name}: ${ad.toLocaleLowerCase("tr")} hatırlat`); e.addEventListener("click", (o) => { o.stopPropagation(); bas(e, "later", { task: t.id, to }); }); return e; }), sor));
   }
   s.append(b, yazi, el("div", "isyan", kalan(t.days), t.area && etiket(t.area)));

@@ -148,7 +148,7 @@ def test_server_session_sends_read_only_when_given(tmp_path, monkeypatch):
         def __exit__(self, *a): return False
         def read(self): return json.dumps({"last_log": None, "skills": ["skills/a.md"]}).encode()
 
-    monkeypatch.setattr(hook.urllib.request, "urlopen", lambda req, **k: sent.append(json.loads(req.data)) or R())
+    monkeypatch.setattr(hook, "open_url", lambda req, **k: sent.append(json.loads(req.data)) or R())
     assert hook.server_session("s1")["skills"] == ["skills/a.md"]
     hook.server_session("s1", review=True, read=["skills/a.md"])
     assert "read" not in sent[0] and sent[1]["read"] == ["skills/a.md"]

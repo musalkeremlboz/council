@@ -1,0 +1,19 @@
+/* The look of a frame comes in with its own sheets (tema.js); until they are there the frame stays empty, and when the look
+   changes it fades. Here also: the panel that chooses the look, which is the same in every look. */
+:root { color-scheme: light dark; }
+html, body { background: transparent; } html:has(#widget) { overflow: hidden; }
+html:not(.hazir) body { opacity: 0; } html body { transition: opacity .17s; } html.gidiyor-tema body { opacity: 0; }
+
+#tus .temalar { flex: 1 1 0; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px; font: 600 14px/1.25 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; letter-spacing: 0; }
+#tus .temalar button { all: unset; box-sizing: border-box; cursor: pointer; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; color: light-dark(#262420, #ebeae7); -webkit-tap-highlight-color: transparent; }
+#tus .temalar button::before, #tus .temalar button::after { content: none; }
+#tus .temalar .temaresim { position: relative; flex: 1 1 0; min-height: 44px; border-radius: 12px; overflow: hidden; background: center / cover no-repeat light-dark(#eceae6, #2b2a28); box-shadow: 0 0 0 1px light-dark(rgba(55, 53, 47, .14), rgba(255, 255, 255, .15)); transition: transform .18s cubic-bezier(.3, 1.4, .5, 1); }
+#tus .temalar .temaad { text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .74; }
+#tus .temalar button:hover .temaresim { transform: translateY(-2px); } #tus .temalar button:active .temaresim { transform: scale(.96); }
+#tus .temalar button[aria-pressed="true"] .temaresim { box-shadow: 0 0 0 2px light-dark(#fff, #191919), 0 0 0 4.5px light-dark(#262420, #ebeae7); } #tus .temalar button[aria-pressed="true"] .temaad { opacity: 1; font-weight: 700; }
+#tus .temalar button.basili .temaresim { opacity: .55; } #tus .temalar button:disabled { cursor: default; }
+#tus .temalar button:focus-visible .temaresim { outline: 2px solid light-dark(#2383e2, #6cb1f5); outline-offset: 5px; }
+#tus .temalar { padding: 5px 5px 2px; }
+@media (max-width: 620px) { #tus .temalar { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; font-size: 12.5px; } #tus .temalar .temaresim { min-height: 38px; } }
+@media (max-width: 300px) { #tus .temalar { font-size: 10.5px; gap: 6px; } }
+@media (prefers-reduced-motion: reduce) { html body, #tus .temalar .temaresim { transition: none; } }

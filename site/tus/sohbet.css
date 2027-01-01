@@ -1,0 +1,54 @@
+/* The talk with the agents (sahne-ajan.js), the same in every look; a look gives it its colours and letters. */
+.sohbet { --vurgu: var(--al, var(--r, #7a52c7)); --ad_: var(--dar, inherit); --s: var(--soluk, #8a8781); --s2: var(--az, var(--s)); --zemin_: var(--uz, rgba(128, 126, 120, .13)); --zemin2: var(--uz2, rgba(128, 126, 120, .22)); --cz_: var(--kenar, rgba(128, 126, 120, .4)); flex: 1 1 0; min-height: 0; text-align: left; container-type: inline-size; }
+.sohbet [hidden] { display: none !important; }
+.sohbetic { flex: 1 1 0; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / 176px minmax(0, 900px); gap: 26px; padding: 4px 0 2px; }
+.sohbetyan { min-height: 0; display: flex; flex-direction: column; } .sohbetyan > .fig { position: static; flex: 0 1 150px; min-height: 0; width: 150px; height: 150px; margin-top: auto; } .tek_ .kimler { display: none; }
+
+/* who one talks with */
+.kimler { flex: 0 1 auto; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; scrollbar-width: none; }
+.sohbet .kim { position: relative; flex: none; display: grid; gap: 4px; align-content: center; justify-items: start; min-height: 52px; margin: 0; padding: 6px 8px 6px 16px; border: 0; box-shadow: none; background: none; color: var(--s); text-align: left; cursor: pointer; }
+.kim b { font: 500 17px/1 var(--ad_); letter-spacing: .05em; text-transform: uppercase; transition: color .15s; } .kim > span:not(.noktalar) { font-size: 12.5px; line-height: 1.2; color: var(--s2); } .kim .noktalar { height: 15px; }
+.kim::before { content: ""; position: absolute; left: 0; top: 50%; width: 5px; height: 5px; background: var(--vurgu); transform: translateY(-50%) scale(0); transition: transform .2s cubic-bezier(.2, .8, .2, 1), height .2s cubic-bezier(.2, .8, .2, 1); }
+.kim:hover b { color: var(--yazi); } .kim:hover::before { transform: translateY(-50%); } .kim[aria-pressed="true"] b { color: var(--yazi); } .kim[aria-pressed="true"]::before { height: 30px; transform: translateY(-50%); } .yok_ { opacity: .55; }
+
+/* what was said */
+.akis_ { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.sozler { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--cz_) transparent; display: flex; flex-direction: column; gap: 12px; padding: 2px 10px 6px 0; outline-offset: -2px; }
+.sozler > :first-child { margin-top: auto; }   /* a short talk stands beside the box */
+.sozler, .yazar textarea { text-transform: none; }
+.gun_ { align-self: center; padding: 4px 0 0; font-size: 12px; line-height: 1; color: var(--s2); text-transform: lowercase; }
+.soz { flex: none; display: flex; line-height: 1.5; overflow-wrap: anywhere; } .soz .balon { min-width: 0; }
+.ben { align-self: flex-end; max-width: min(78%, 560px); flex-direction: row-reverse; align-items: flex-end; flex-wrap: wrap; gap: 3px 9px; }
+.ben .balon { padding: 8px 12px; background: var(--zemin2); white-space: pre-line; max-width: 100%; } .saat_, .konu { font-size: 11.5px; line-height: 1.3; color: var(--s2); } .konu { flex: 0 0 100%; text-align: right; }
+.o { align-self: flex-start; max-width: min(92%, 680px); padding-left: 16px; background: linear-gradient(var(--vurgu), var(--vurgu)) 0 8px / 5px 5px no-repeat; }
+.o p { margin: 0; } .o p + p, .sira_ + p, p + .sira_ { margin-top: 7px; } .sira_ { display: flex; gap: 9px; } .sira_ + .sira_ { margin-top: 3px; } .sira_ > i { flex: none; width: 8px; height: 1px; margin-top: .76em; background: var(--s); } .sira_.no > i { width: auto; height: auto; margin: 0; background: none; font-style: normal; color: var(--s); }
+.olmadi { color: var(--s); background: none; } .calisan { align-items: center; gap: 11px; color: var(--s); background: none; padding-left: 0; }
+.noktalar { display: inline-flex; align-items: center; gap: 4px; } .noktalar i { width: 5px; height: 5px; background: var(--vurgu); animation: soznokta 1.2s ease-in-out infinite; } .noktalar i:nth-child(2) { animation-delay: .15s; } .noktalar i:nth-child(3) { animation-delay: .3s; }
+@keyframes soznokta { 0%, 60%, 100% { transform: none; opacity: .4; } 30% { transform: translateY(-4px); opacity: 1; } }
+.gelir { animation: sozgel .26s cubic-bezier(.2, .8, .3, 1); } @keyframes sozgel { from { opacity: 0; transform: translateY(7px); } }
+
+/* nothing said yet: lines to begin with */
+.baslangic { flex: 1 1 0; min-height: 0; margin: 0 !important; display: flex; align-items: flex-end; gap: 14px; padding: 0 0 6px 1px; } .baslangic > .fig { display: none; position: static; flex: none; width: auto; height: min(150px, 100%); aspect-ratio: 1; }
+.ilkler { flex: 0 1 auto; display: grid; gap: 2px; justify-items: start; } .sohbet .ilk_ { min-height: 32px; margin: 0; padding: 0; border: 0; box-shadow: none; background: none; text-align: left; line-height: 1.35; color: var(--s); cursor: pointer; text-decoration: underline; text-decoration-color: var(--cz_); text-decoration-thickness: 1px; text-underline-offset: 6px; transition: color .15s; }
+.ilk_:hover:enabled { color: var(--yazi); text-decoration-color: var(--vurgu); }
+
+/* the task it is about, and the box */
+.hakkinda { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; } .konu_ { min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 2px; padding-left: 13px; background: linear-gradient(var(--vurgu), var(--vurgu)) 0 50% / 5px 5px no-repeat; } .konu_ b { font-weight: 700; }
+.sohbet .birak { flex: none; width: 30px; min-height: 30px; height: 30px; margin: 0; padding: 0; border: 0; box-shadow: none; background: none; display: grid; place-items: center; color: var(--s); cursor: pointer; } .birak:hover:enabled { color: var(--yazi); } .birak .sim { width: 12px; height: 12px; }
+.yazar { flex: none; display: flex; align-items: flex-end; gap: 8px; }
+.yazar textarea { flex: 1 1 0; min-width: 0; min-height: 44px; margin: 0; padding: 11px 12px; border: 0; border-radius: 0; resize: none; font: inherit; line-height: 22px; letter-spacing: 0; color: var(--yazi); background: var(--zemin_); scrollbar-width: thin; scrollbar-color: var(--cz_) transparent; }
+.yazar textarea::placeholder { color: var(--s); } .yazar textarea:focus { outline: 0; box-shadow: inset 0 -2px var(--vurgu); } .yazar textarea:disabled { opacity: .7; }
+.sohbet .yolla { flex: 0 0 50px; height: 44px; min-height: 44px; margin: 0; padding: 0; display: grid; place-items: center; transition: opacity .15s; } .yolla .sim { width: 20px; height: 20px; stroke-width: 2.2; } .yolla:not(.hazir) { opacity: .42; }
+header .hayalet.emin { color: var(--alyazi, var(--vurgu)) !important; }
+
+/* a phone, or a narrow column: the names stand in a row over the talk */
+@container (max-width: 600px) {
+  .sohbetic { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); gap: 8px; } .sohbetyan > .fig { display: none; } .baslangic > .fig { display: block; }
+  .kimler { flex-direction: row; gap: 20px; overflow-x: auto; } .sohbet .kim { min-height: 34px; padding: 4px 0 8px; } .kim > span:not(.noktalar) { display: none; } .kim .noktalar { position: absolute; left: 100%; top: 9px; margin-left: 4px; height: auto; } .kim .noktalar i { width: 3px; height: 3px; }
+  .kim::before, .kim[aria-pressed="true"]::before { left: 0; right: 0; top: auto; bottom: 2px; width: auto; height: 3px; transform: scaleX(0); transform-origin: 0 50%; } .kim:hover::before { transform: scaleX(0); } .kim[aria-pressed="true"]::before { transform: none; }
+  .ben { max-width: 88%; } .o { max-width: 100%; } .sozler { padding-right: 4px; } .baslangic { align-items: center; }
+}
+@container (max-width: 420px) { .baslangic { flex-direction: column; justify-content: flex-end; align-items: flex-start; } .baslangic > .fig { height: auto; flex: 0 1 150px; min-height: 0; } }
+@media (max-height: 370px) { .sohbetyan > .fig { display: none; } }
+@media (pointer: coarse) { .yazar textarea { font-size: 16px; } }
+@media (prefers-reduced-motion: reduce) { .gelir, .noktalar i { animation: none; } .kim::before { transition: none; } }
