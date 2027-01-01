@@ -147,6 +147,7 @@ export class Baski extends Kagit {
       addEventListener("pointermove", (e) => { if (!this.gorunur || e.pointerType === "touch" || sakin.matches) return; const k = this.c.getBoundingClientRect(), x = (e.clientX - k.left - k.width / 2) / innerWidth, y = (e.clientY - k.top - k.height / 2) / innerHeight; this.lamba = birim([LAMBA[0] * 0.5 + x * 1.1, LAMBA[1] * 0.7 - y * 0.8, LAMBA[2]]); if (!this.ara) this.ara = setTimeout(() => { this.ara = 0; this.ciz(); }, 45); }, { passive: true });
       document.documentElement.addEventListener("pointerleave", () => { this.lamba = birim(LAMBA); this.ciz(); });
       document.documentElement.addEventListener("pointerenter", () => this.oynat());
+      this.c.addEventListener("oyna", () => this.oynat());   // a panel has something to show with it (sahne-ajan.js)
     }
   }
   /** Measures a pose; `sonra` when it is there. */

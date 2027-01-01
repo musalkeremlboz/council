@@ -11,7 +11,7 @@ const PANELLER = { su: "water", uyku: "sleep", oyun: "game", kitap: "book", alis
   tarihler: "dates", takvim: "month", kisiler: "people", butce: "budget", odeme: "pay", market: "market", antrenman: "train",
   planlar: "plans", saglik: "health", hafiza: "memory", izle: "watch", podcast: "podcast", tema: "theme",
   sinav: "exam", bugun: "today", sayac: "timer", sabah: "morning", gunluk: "diary", karne: "week", borc: "debt",
-  raf: "bring", sor: "ask", medya: "library" };
+  ajan: "chat", raf: "chat", sor: "chat", medya: "library" };   // raf and sor: two small boxes the talk took the place of
 const SIK = ["habit", "wait", "doing", "dates", "budget", "pay", "train", "health"];   // COUNCIL's own records: a look costs no time
 const BASLIK = { water: ["Su", "damla"], sleep: ["Uyku", "ay"], game: ["Oyunlar", "oyun"], book: ["Kitaplık", "kitapAcik"], habit: ["Alışkanlıklar", "hedef"],
   wait: ["Beni bekleyenler", "saat"], doing: ["Devam edenler", "oynat"], dates: ["Yaklaşan tarihler", "bayrak"], month: ["Takvim", "takvim"],
@@ -19,7 +19,7 @@ const BASLIK = { water: ["Su", "damla"], sleep: ["Uyku", "ay"], game: ["Oyunlar"
   train: ["Antrenman", "halter"], plans: ["Planlarım", "harita"], health: ["Sağlık", "kalp"], memory: ["Hafızada son değişenler", "beyin"],
   watch: ["İzleme", "film"], podcast: ["Podcast", "kulaklik"], theme: ["Tema", "firca"],
   exam: ["Sınava hazırlık", "kep"], today: ["Bugün", "yapilacak"], timer: ["Sayaç", "kumsaati"], morning: ["Sabah yoklaması", "gunes"], diary: ["Günün cümlesi", "defterim"], week: ["Haftanın karnesi", "cubuk"], debt: ["Borçlarım", "zincir"],
-  bring: ["Rafa ekle", "raf"], ask: ["Ajana sor", "sohbet"], library: ["Medya", "film"] };
+  chat: ["Ajanım", "sohbet"], library: ["Medya", "film"] };
 
 export const panelAdi = (arama) => PANELLER[new URLSearchParams(arama).get("w")] || null;
 
@@ -29,10 +29,10 @@ export function baslik(arama) {
   return { yazi: ad === "habit" && a.get("gorunum") === "gecmis" ? "Geçmiş" : yazi, simge: sim, sayfa: /^[0-9a-f]{32}$/.test(sayfa) ? sayfa : null };
 }
 
-/** The file that draws a panel; a look with scenes of its own has them in its folder, but the choice of the look is one for all. */
+/** The file that draws a panel; a look with scenes of its own has them in its folder, but the choice of the look and the talk are one for all. */
 export function sahneDosyasi(arama, kendi = "./") {
   const w = new URLSearchParams(arama).get("w");
-  return !panelAdi(arama) ? null : w === "tema" ? "./sahne-tema.js" : w === "aliskanlik" ? `${kendi}yolculuk.js` : `${kendi}sahne-${w}.js`;
+  return !panelAdi(arama) ? null : w === "tema" ? "./sahne-tema.js" : panelAdi(arama) === "chat" ? "./sahne-ajan.js" : w === "aliskanlik" ? `${kendi}yolculuk.js` : `${kendi}sahne-${w}.js`;
 }
 
 export function anahtar(diyez) {
@@ -99,7 +99,7 @@ function baslat(ana, { kendi = "./" }, { cizim, dugme, el, simge, uyari, yerles 
     }
     ciz();
     clearTimeout(cevap);
-    if (durum?.busy && bagli) cevap = setTimeout(() => { if (!document.hidden) yenile(true); }, 4000);   // an agent is writing
+    if (durum?.busy && bagli) cevap = setTimeout(() => { if (!document.hidden) yenile(true); }, 3000);   // an agent is writing
   }
 
   const sigdir = kurSigdir(ana);
@@ -184,7 +184,7 @@ function baslat(ana, { kendi = "./" }, { cizim, dugme, el, simge, uyari, yerles 
 
   ciz();
   addEventListener("hashchange", () => location.reload());   // Notion may add the key to a frame that is already open
-  const rahat = () => !mesgul && !duzen && ![...ana.querySelectorAll("input")].some((i) => i.value || i === document.activeElement) && !ana.querySelector("textarea:focus, .suruyor");
+  const rahat = () => !mesgul && !duzen && ![...ana.querySelectorAll("input")].some((i) => i.value || i === document.activeElement) && !ana.querySelector("textarea:focus, .yolla.hazir, .suruyor");
   bosken(rahat);
   tazele(rahat);
   if (!ad || !k) return;

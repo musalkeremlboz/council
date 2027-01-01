@@ -2,7 +2,7 @@
 // higher it burns. Choosing one in the list makes its candle glow, "Bitti" puts it out. When none is left it is morning.
 import { TAU, dugme, el, karma, kutu, yakla } from "./sahne-kit.js";
 import { PAL, bay, mum, oda, piksel, rampa, sayac } from "./piksel.js";
-import { KANAL } from "../sohbet.js";
+import { soran } from "../kanal.js";
 
 const CAM = [rampa(212, 62), rampa(276, 50)];
 
@@ -76,7 +76,7 @@ export function sahne({ bas, soyle }) {
       const sec = dugme("yalin is", el("div", "ink tek", t.name), t.name + (t.next ? `: ${t.next}` : "")), b = dugme("cip dar", "Bitti", `${t.name} bitti`), satir = el("div", `satir${kilit === t.id ? " acik" : ""}`, sec, b);
       if (d.edit?.some((x) => x.id === t.id)) {
         const sor = dugme("cip", "Ajana sor", `${t.name}: ajana sor`);
-        sor.addEventListener("click", () => { try { new BroadcastChannel(KANAL).postMessage(t.id); } catch { /* its panel has the same list */ } });
+        sor.addEventListener("click", () => soran(sor, t.id));
         satir.append(el("div", "satirek", ...[["tomorrow", "Yarın"], ["weekend", "Hafta sonu"]].map(([to, ne]) => { const e = dugme("cip", ne, `${t.name}: ${ne.toLocaleLowerCase("tr")} hatırlat`); e.addEventListener("click", () => bas(e, "later", { task: t.id, to })); return e; }), sor));
       }
       sec.append(el("div", "soz tek kucukyazi", t.next || t.area || ""));

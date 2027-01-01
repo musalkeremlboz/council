@@ -103,16 +103,20 @@ DOLU["kitap"]["books"][0] |= {"author": "Ayla Tan", "left": 390}
 DOLU["oyun"] |= {"shelf": [{"id": "r1", "name": "Mavi Orman", "is": "done", "stars": 4}, {"id": "r2", "name": "Kum Şehri", "is": "wish", "stars": 0}], "counts": {"playing": 2, "paused": 0, "wish": 1, "done": 1, "dropped": 0}}
 DOLU["izle"] |= {"soon": [{"id": "s1", "name": "Uzun Yol", "kind": "Film", "minutes": 132}], "waiting": 1, "year": 2030, "finished": 14}
 DOLU["podcast"]["casts"] = [{"id": "k1", "name": "Balon", "follow": True, "stars": 4}, {"id": "k2", "name": "Kısa Tarih", "follow": False, "stars": 0}]
-SOHBET = {"agent": "Nara", "ready": True, "busy": False, "today": g(0), "talk": [{"id": "x", "text": "Dune kitabını ekle", "about": "", "status": "done", "answer": "Sıraya ekledim.", "date": g(0), "time": "19:40"}]}
+SOHBET = {"today": g(0), "busy": False, "tasks": [{"id": "t1", "name": "Rafın rengini seç"}, {"id": "t2", "name": "Tatil günü"}], "agents": [
+    {"id": "n", "name": "Nara", "does": "her konu", "ready": True, "starts": ["Bugün ne var?", "Yarın için bir görev yaz: …"], "talk": [
+        {"id": "x", "text": "Dune kitabını ekle", "about": "", "status": "done", "answer": "Sıraya ekledim.", "date": g(-1), "time": "19:40"}, {"id": "y", "text": "Peki nerede?", "about": "", "status": "done", "answer": "Üç yer var:\n- **Raf:** üst sıra\n- Masa", "date": g(0), "time": "08:05"}]},
+    {"id": "o", "name": "Tove", "does": "raflar", "ready": True, "starts": ["Ne izledim?"], "talk": []}]}
+SUSKUN = {**SOHBET, "tasks": [], "agents": [{**a, "talk": []} for a in SOHBET["agents"]]}
 DOLU["podcast"]["fresh"] = [{"id": "k1", "episode": "e1", "name": "Kumun sesi", "cast": "Balon", "minutes": 38, "date": g(-1)}]
 MEDYA = {"today": g(0), "undo": False, "soon": [{"id": "d", "date": g(4), "season": 1, "episode": 6}], "fresh": [{"id": "p", "episode": "e1", "name": "Kumun sesi", "date": g(-1), "minutes": 38}],
          "stands": {"watch": ["now", "next", "wish", "paused", "done", "dropped"], "game": ["now", "wish", "paused", "done", "dropped"], "book": ["now", "next", "wish", "paused", "done", "dropped"], "podcast": ["now", "done"]},
          "works": [{"id": "d", "kind": "series", "name": "Kuzey Feneri", "is": "now", "season": 1, "episode": 4, "counts": [9, 10], "called": "Eşik", "year": 2024}, {"id": "f", "kind": "film", "name": "Uzun Yol", "is": "next", "year": 2023, "by": "Can Umut"},
                    {"id": "o", "kind": "game", "name": "Mavi Orman", "is": "now", "hours": 12.5, "won": 1, "prizes": 2}, {"id": "b", "kind": "book", "name": "Cam Bahçe", "is": "now", "page": 84, "pages": 312, "by": "Ayla Tan"},
                    {"id": "b2", "kind": "book", "name": "Uzak Kıyı", "is": "done", "page": 90, "pages": 90, "stars": 4, "finished": g(-9)}, {"id": "p", "kind": "podcast", "name": "Balon", "is": "now", "stars": 5}]}
-DOLU |= {"medya": MEDYA, "raf": SOHBET, "sor": {**SOHBET, "tasks": [{"id": "t1", "name": "Rafın rengini seç"}, {"id": "t2", "name": "Tatil günü"}]}}
-BOS |= {"medya": {**MEDYA, "soon": [], "fresh": [], "works": []}, "raf": {**SOHBET, "talk": []}, "sor": {**SOHBET, "ready": False, "talk": [], "tasks": []}}
-CIZIMSIZ = ("medya", "raf", "sor")   # covers, and writing
+DOLU |= {"medya": MEDYA, "ajan": SOHBET}
+BOS |= {"medya": {**MEDYA, "soon": [], "fresh": [], "works": []}, "ajan": SUSKUN}
+CIZIMSIZ = ("medya", "ajan")   # covers, and writing
 YENILER = ("sinav", "bugun", "sayac", "sabah", "gunluk", "karne", "borc")
 BOY = {"sinav": 640, "sabah": 400, "karne": 380, "borc": 380}   # the others stand in 320
 
@@ -148,7 +152,7 @@ SOZ = {   # a word each full panel must show, and what an empty one says
     "kisiler": ("Bora", "Yazılı doğum günü yok"), "butce": ("6.000", "0"), "odeme": ("1.500", "Bekleyen ödeme yok"), "market": ("süt", "Alınacak bir şey yok"), "antrenman": ("Yürüyüş", "Boş gün"),
     "planlar": ("Toprak", "Yazılı plan yok"), "saglik": ("70,4", "Henüz ölçüm yok"), "hafiza": ("Toprak karışımı", "beceri"), "sinav": ("Hangisi kışın", "17"), "bugun": ("Rafı as", ""), "sayac": ("Meditasyon", ""), "sabah": ("Halsizlik", "İyi"), "gunluk": ("Kıyıda bir şarkı", ""), "karne": ("1.630 ml", ""), "borc": ("Bisiklet", "0"),
     "izle": ("Kuzey Feneri", "İzlediğin bir şey yok"), "podcast": ("Eski Saatler", "Kulaklıkta bir şey yok"),
-    "medya": ("Uzun Yol", "Podcastler"), "raf": ("Sıraya ekledim.", "Severance"), "sor": ("Rafın rengini seç", "şu an mesaj almıyor")}
+    "medya": ("Uzun Yol", "Podcastler"), "ajan": ("Sıraya ekledim.", "Bugün ne var?")}
 TASAN = """[...document.querySelectorAll("header, main, main > *, #yan button, .tuslar > *, .dg, .yuzey, .alkart, .et")].filter((e) => e.offsetHeight).filter((e) => { const r = e.getBoundingClientRect();
   return r.left < -0.6 || r.right > innerWidth + 0.6 || r.top < -0.6; }).map((e) => e.className || e.localName)"""
 CIZIMLER = "[...document.querySelectorAll('main svg.fig, main .fig svg')]"
@@ -158,7 +162,7 @@ CIZIMLER = "[...document.querySelectorAll('main svg.fig, main .fig svg')]"
 @pytest.mark.parametrize("w", DOLU)
 @pytest.mark.parametrize("hal", ("full", "empty", "still", "hidden"))
 def test_every_panel_shows_its_state_inside_its_frame(ac, w, hal):
-    genis = {"bekleyen": 880, "aliskanlik": 880, "takvim": 880, "hafiza": 1080, "medya": 1080, "raf": 880, "sor": 880}.get(w, 310)
+    genis = {"bekleyen": 880, "aliskanlik": 880, "takvim": 880, "hafiza": 1080, "medya": 1080, "ajan": 880}.get(w, 310)
     t = ac(w, (BOS if hal == "empty" else DOLU)[w], en=342 if hal == "still" else genis, azalt=hal == "still", gizli=hal == "hidden")
     t.bekle(f"document.body.innerText.includes({json.dumps(SOZ[w][hal == 'empty'])})", 5)
     assert w in CIZIMSIZ or t.js(f"{CIZIMLER}.length > 0 && {CIZIMLER}.every((s) => s.childElementCount > 0)")   # each has its drawing
@@ -307,7 +311,7 @@ def test_panels_keep_the_panel_pages_promises():
             js = js.replace("localStorage", "")
         for yasak in ("innerHTML", "console.", "localStorage", "sessionStorage", "document.cookie", "https://", "eval("):
             assert yasak not in js, (yol.name, yasak)
-    adlar = set(re.findall(r"(\w+): \"\w+\"", (TUS / "tus.js").read_text(encoding="utf-8").split("const SIK")[0]))
+    adlar = set(re.findall(r"(\w+): \"\w+\"", (TUS / "tus.js").read_text(encoding="utf-8").split("const SIK")[0])) - {"raf", "sor"}   # two old addresses of the talk
     assert adlar - {"aliskanlik"} == {p.stem.removeprefix("sahne-") for p in TUS.glob("sahne-*.js")} - {"kit"}
     assert adlar - {"tema"} == set(DOLU) == set(BOS) == set(SOZ)
 
@@ -315,6 +319,8 @@ def test_panels_keep_the_panel_pages_promises():
 def test_every_drawing_a_scene_names_is_there():
     kod = "".join(y.read_text(encoding="utf-8") for y in [*TUS.glob("*.js"), *(TUS.parent / "widget").glob("*.js")])
     adlar = set(re.findall(r'cizim\("([\w-]+)"', kod)) | {a for x in re.findall(r'eserli\(([^)]*)\)', kod) for a in re.findall(r'"([\w-]+)"', x)[1:]}
+    assert re.search(r"^  sohbet: ", (TUS / "karbon" / "sekil.js").read_text(encoding="utf-8"), re.M)   # the talk shows its drawing in this look alone
+    adlar -= {"sohbet"}
     ek = (TUS / "notion" / "ek.js").read_text(encoding="utf-8")
     assert len(adlar) > 20 and not [a for a in adlar - {"gezegen"} if not re.search(rf'(?:^|[\s"]){a}"?: ', ek)]
     kuzu = {p.stem for p in (TUS / "kuzu" / "resim").glob("*.webp")}
@@ -357,14 +363,117 @@ def test_what_was_finished_asks_for_stars_once(ac):
     assert t.js("__giden[0]") == {"action": "rate", "item": "b9", "stars": 4}
 
 
+# The talk with the agents: a server that keeps what was sent, answers when it is told to (`cevapla`) and may turn a message down.
+AJAN = """{ globalThis.__giden = []; globalThis.__d = %s; globalThis.__yok = false; const kim = (id) => __d.agents.find((a) => a.id === id);
+  globalThis.cevapla = (metin) => { for (const a of __d.agents) for (const x of a.talk) if (x.status === "working") Object.assign(x, { status: "done", answer: metin }); __d.busy = false; };
+  globalThis.fetch = async (u, o) => { if (o?.method === "POST" && !String(u).endsWith("/theme")) { const { id, ...a } = JSON.parse(o.body); __giden.push(a); await new Promise((r) => setTimeout(r, 250));
+    if (__yok) return new Response(JSON.stringify({ error: "Ajana ulaşılamadı." }), { status: 502 });
+    if (a.action === "clear") kim(a.agent).talk = []; else { kim(a.agent).talk.push({ id, text: a.text, about: __d.tasks.find((t) => t.id === a.task)?.name || "", status: "working", answer: "", date: __d.today, time: "09:00" }); __d.busy = true; } }
+    return new Response(JSON.stringify({ state: __d }), { status: 200 }); } }"""
+SOZLER = "[...document.querySelectorAll('.soz')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())"
+TUSLA = "document.querySelector('.yazar textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: %s, bubbles: true, cancelable: true }))"
+
+
+def _yazdir(t, metin):
+    t.js("(() => { %s yaz(document.querySelector('.yazar textarea'), %s); })()" % (YAZ, json.dumps(metin)))
+
+
+@pytest.fixture
+def konus(ac):
+    def _ac(durum=SOHBET, en=880, **ek):
+        t = ac("ajan", None, en=en, sahte=AJAN % json.dumps(durum), **ek)
+        t.bekle("document.querySelector('.kim') && document.querySelector('.yazar')", 5)
+        return t
+    return _ac
+
+
 @chrome
-def test_an_answer_of_an_agent_is_only_words(ac):
-    """What an agent writes never becomes a part of the page, and a task touched beside the list is chosen here."""
-    kotu = "<img src=x onerror=alert(1)> [aç](javascript:alert(1))"
-    t = ac("sor", {**DOLU["sor"], "talk": [{**SOHBET["talk"][0], "answer": kotu}]}, en=880)
-    assert t.js("[document.querySelector('.cevap_').textContent, document.querySelectorAll('.cevap_ *, main a, main img').length]") == [kotu, 0]
-    t.js("new BroadcastChannel('council-sor').postMessage('t2')")
-    t.bekle("document.querySelector('.sorulan [aria-pressed=true]')?.textContent === 'Tatil günü'", 5)
+def test_what_is_said_stands_there_at_once_and_the_answer_comes_under_it(konus):
+    t = konus(tema="karbon")
+    assert t.js(SOZLER)[-1].endswith("Masa") and t.js("document.querySelectorAll('.gun_').length") == 2
+    _yazdir(t, "Yarın sabah\ndişçiyi ara")
+    t.js(TUSLA % "true")
+    assert t.js("__giden.length") == 0   # with shift it is a new line
+    t.js(TUSLA % "false")
+    son = t.js(SOZLER)
+    assert son[-2].startswith("Yarın sabah dişçiyi ara") and son[-1] == "Nara çalışıyor"   # before the server has said anything
+    assert t.js("document.querySelector('.yazar textarea').value") == ""
+    t.bekle("document.querySelectorAll('.ben').length === 3 && document.querySelector('.kim .noktalar')", 5)
+    assert t.js("__giden") == [{"action": "send", "agent": "n", "text": "Yarın sabah\ndişçiyi ara"}]
+    t.js("cevapla('Yazdım.\\n1. Dişçi, **10.00**')")
+    t.bekle("document.querySelector('.soz:last-child').innerText.includes('Dişçi, 10.00')", 9)
+    assert t.js("document.querySelectorAll('.calisan').length") == 0 and t.js("document.querySelectorAll('.ben').length") == 3
+    assert t.js("(() => { const s = document.querySelector('.sozler'); return s.scrollHeight - s.scrollTop - s.clientHeight; })()") < 3
+    assert hatasiz(t) == []
+
+
+@chrome
+def test_words_that_did_not_arrive_come_back_into_the_box(konus):
+    t = konus()
+    t.js("__yok = true")
+    _yazdir(t, "Bunu unutma")
+    t.js("document.querySelector('.yolla').click()")
+    t.bekle("document.querySelector('.yazar textarea').value === 'Bunu unutma'", 5)
+    assert len(t.js(SOZLER)) == 4 and "ulaşılamadı" in t.js("document.getElementById('haber').textContent")
+
+
+@chrome
+def test_each_agent_has_a_talk_of_its_own_and_an_empty_one_offers_lines(konus):
+    t = konus(en=360)
+    t.js("document.querySelectorAll('.kim')[1].click()")
+    assert t.js(SOZLER) == [] and t.js("document.querySelector('.ilk_').textContent") == "Ne izledim?"
+    t.js("document.querySelector('.ilk_').click()")
+    t.bekle("document.querySelector('.ben')", 5)
+    assert t.js("__giden[0]") == {"action": "send", "agent": "o", "text": "Ne izledim?"}
+    assert t.js("document.documentElement.scrollWidth - innerWidth") == 0
+    t = konus(SUSKUN)
+    t.js("document.querySelectorAll('.ilk_')[1].click()")   # a line that waits for its end
+    assert t.js("[document.querySelector('.yazar textarea').value, __giden.length]") == ["Yarın için bir görev yaz: ", 0]
+
+
+@chrome
+def test_a_new_talk_is_asked_for_twice(konus):
+    t = konus()
+    t.js("[...document.querySelectorAll('#yan button')][0].click()")
+    assert t.js("[__giden.length, document.querySelector('#yan button').textContent]") == [0, "Burası boşalsın mı?"]
+    t.js("document.querySelector('#yan button').click()")
+    t.bekle("document.querySelectorAll('.soz').length === 0 && document.querySelector('.ilk_')", 5)
+    assert t.js("__giden") == [{"action": "clear", "agent": "n"}]
+
+
+@chrome
+def test_a_waiting_task_is_handed_to_the_talk(konus):
+    """"Ajana sor" beside a task (sahne-bekleyen.js) asks over the channel, and the talk says that it has it."""
+    t = konus()
+    t.js("""globalThis.__aldi = []; const k = new BroadcastChannel("council-sor"); k.onmessage = (e) => { if (e.data.aldi) __aldi.push(e.data.aldi); }; k.postMessage({ sor: "yok" }); k.postMessage({ sor: "t2" }); 0""")
+    t.bekle("document.querySelector('.konu_')?.innerText.includes('Tatil günü') && __aldi.length", 5)
+    assert t.js("__aldi") == ["t2"]
+    t.js("[...document.querySelectorAll('.hakkinda .sec')].at(-1).click()")
+    t.bekle("document.querySelector('.ben .konu')", 5)
+    assert t.js("__giden[0]") == {"action": "send", "agent": "n", "text": "İlk adım ne?", "task": "t2"} and t.js("document.querySelector('.hakkinda').hidden") is True
+
+
+@chrome
+def test_an_answer_of_an_agent_is_only_words(konus):
+    """What an agent writes never becomes a part of the page."""
+    kotu = "<img src=x onerror=alert(1)> [aç](javascript:alert(1)) **<b>x</b>**"
+    durum = {**SOHBET, "agents": [{**SOHBET["agents"][0], "talk": [{**SOHBET["agents"][0]["talk"][0], "answer": kotu}]}]}
+    t = konus(durum)
+    assert t.js("[document.querySelector('.o .balon').textContent, document.querySelectorAll('main img, main a, main script').length]") == [kotu.replace("**", ""), 0]
+
+
+@chrome
+def test_an_agent_that_takes_no_messages_says_so(konus):
+    t = konus({**SUSKUN, "agents": [{**SUSKUN["agents"][0], "ready": False}]})
+    assert t.js("[document.querySelector('.yazar textarea').placeholder, document.querySelector('.yazar textarea').disabled, document.querySelector('.yolla').disabled]") == ["Nara şu an mesaj almıyor", True, True]
+
+
+@chrome
+@pytest.mark.parametrize("w", ["raf", "sor"])
+def test_the_two_small_boxes_have_become_the_talk(ac, w):
+    t = ac(w, SOHBET, en=880)
+    t.bekle("document.querySelector('.yazar textarea')", 5)
+    assert t.js("document.getElementById('baslik').textContent") == "Ajanım"
 
 
 @chrome
@@ -660,8 +769,7 @@ BAS = {   # what is pressed, and what COUNCIL is sent for it: the same words pan
     "hafiza": ('yaz(bul("main input"), "toprak"); bul("main input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))', {"action": "search", "query": "toprak"}),
     "aliskanlik": ('bul(".g7.on").click()', {"action": "excuse", "habit": "h0", "ago": 2}),
     "medya": ('bul("[aria-label^=\'Kuzey Feneri: 1. sezon 5\']").click()', {"action": "seen", "item": "d", "season": 1, "number": 5}),
-    "raf": ('yaz(bul("main input"), "Kum Şehri oyununu ekle"); (bul("[aria-label=Gönder]") || bul("main button", "Gönder")).click()', {"action": "send", "text": "Kum Şehri oyununu ekle"}),
-    "sor": ('bul("main button", "Tatil").click(); await bekle(50); yaz(bul("main input"), "Nasıl yapacağım?"); (bul("[aria-label=Gönder]") || bul("main button", "Gönder")).click()', {"action": "send", "text": "Nasıl yapacağım?", "task": "t2"}),
+    "ajan": ('yaz(bul("main textarea"), "Kum Şehri oyununu ekle"); bul("[aria-label=Gönder]").click()', {"action": "send", "agent": "n", "text": "Kum Şehri oyununu ekle"}),
 }
 
 
@@ -669,7 +777,7 @@ BAS = {   # what is pressed, and what COUNCIL is sent for it: the same words pan
 @pytest.mark.parametrize("w", BAS)
 def test_each_press_says_what_the_server_understands(ac, w):
     basis, giden = BAS[w]
-    t = ac(w, None, en=880 if w in ("bekleyen", "takvim", "aliskanlik", "hafiza", "sinav", "medya", "raf", "sor") else 417, sahte=GONDER % json.dumps(DOLU[w]))
+    t = ac(w, None, en=880 if w in ("bekleyen", "takvim", "aliskanlik", "hafiza", "sinav", "medya", "ajan") else 417, sahte=GONDER % json.dumps(DOLU[w]))
     t.js("(async () => { %s %s; })()" % (YAZ, basis))
     t.bekle("__giden.length > 0", 5)
     assert t.js("__giden[0]") == giden

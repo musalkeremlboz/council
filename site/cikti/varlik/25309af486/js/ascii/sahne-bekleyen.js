@@ -1,6 +1,6 @@
 // What waits for the owner: a radar. Every waiting task is an echo; the beam lights it as it passes. Choosing one in the list
 // locks onto it, "bitti" takes it down. An empty screen is the reward.
-import { KANAL } from "../sohbet.js";
+import { soran } from "../kanal.js";
 import { RAMPA, TAU, dokular, dugme, el, goster, karma, kutu, sinirla, tohum, tuval, yakla } from "./sahne-kit.js";
 
 const YESIL = 152;
@@ -82,7 +82,7 @@ export function sahne({ bas, soyle }) {
       e.gun = t.days;
       eko.set(t.id, e);
     });
-    const sorBtn = (t) => { const e = dugme("cip", "Ajana sor", `${t.name}: ajana sor`); e.addEventListener("click", () => { try { new BroadcastChannel(KANAL).postMessage(t.id); } catch { /* its panel has the same list */ } }); return e; };
+    const sorBtn = (t) => { const e = dugme("cip", "Ajana sor", `${t.name}: ajana sor`); e.addEventListener("click", () => soran(e, t.id)); return e; };
     liste.replaceChildren(...d.tasks.map((t) => {
       const sec = dugme("yalin is", el("div", "ink tek", t.name), t.name + (t.next ? `: ${t.next}` : "")), b = dugme("cip dar", "bitti", `${t.name} bitti`), satir = el("div", `satir${kilit === t.id ? " acik" : ""}`, sec, b);
       if (d.edit?.some((x) => x.id === t.id)) satir.append(el("div", "satirek", ...[["tomorrow", "Yarın"], ["weekend", "Hafta sonu"]].map(([to, ad_]) => { const e = dugme("cip", ad_, `${t.name}: ${ad_.toLocaleLowerCase("tr")} hatırlat`); e.addEventListener("click", () => bas(e, "later", { task: t.id, to })); return e; }), sorBtn(t)));

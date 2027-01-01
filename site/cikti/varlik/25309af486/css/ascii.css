@@ -347,7 +347,7 @@ button.gun.mazeret { border: 1px dashed var(--hat); color: var(--ink); }
 .sahne.duz { justify-content: flex-start; min-height: 0; }
 .sahne .soluk, .soluk { color: var(--soz); }
 .raflik { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
-.raflik [hidden], .rafsayfa [hidden], .sohbetli [hidden] { display: none !important; }
+.raflik [hidden], .rafsayfa [hidden] { display: none !important; }
 .raflik > .eserli { flex: 1 1 0; min-height: 0; }
 .raflik > .puansor, .raflik > .secimler, .raflik > .yili { flex: none; }
 .raflik .eserorta { min-height: 0; }
@@ -438,19 +438,9 @@ button.gun.mazeret { border: 1px dashed var(--hat); color: var(--ink); }
 .rozet { top: 2px; left: 2px; } .rafyildiz { right: 2px; bottom: 2px; }
 .rafayr { flex: none; display: flex; flex-direction: column; gap: 4px; }
 .ayrust { display: flex; align-items: center; gap: 8px; min-width: 0; } .ayrust b { flex: 1 1 0; min-width: 0; font-weight: 500; }
-.sohbetli input { text-align: left; }
-.notbos { flex: 1 1 0; align-self: center; display: flex; flex-direction: column; justify-content: center; color: var(--hat); text-align: left; line-height: 1.1; }
 /* the talk */
-.sohbetli > * { flex: none; }
-.sorulan { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .sorulan > button { flex: none; }
-.sohbetli > .akis { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--hat) transparent; display: flex; flex-direction: column; gap: 8px; }
-.sahne .ornekler button { white-space: normal; text-align: left; }
-.konusma { display: flex; flex-direction: column; gap: 8px; }
-.soz_ { display: flex; flex-direction: column; gap: 2px; line-height: 1.35; overflow-wrap: anywhere; }
-.sorusoz { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; } .sorusoz .ink::before { content: "> "; color: var(--hat); } .sorusoz small { font-size: 11px; }
 .cevapsoz { white-space: pre-line; border-left: 2px solid var(--hat); padding-left: 8px; color: var(--soz); }
 .cevapsoz.olmadi { color: var(--kirmizi); border-color: var(--kirmizi); }
-.yaziyor { display: flex; } .yaziyor .nokta { line-height: inherit; }
 /* water: the drinks over the tank */
 .sahne.sulu { justify-content: flex-end; }
 .sahne.sulu .sudipi { margin-top: 0; }
