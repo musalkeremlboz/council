@@ -349,7 +349,7 @@ def test_post_history_reads_404_as_an_old_memory(monkeypatch):
         asked.append((req, timeout))
         return Answer(b'{"saved": 1, "same": 0, "rejected": 0, "total": 1}')
 
-    monkeypatch.setattr(hook.urllib.request, "urlopen", answering)
+    monkeypatch.setattr(hook, "open_url", answering)
     assert hook.post_history([{"id": "x"}]) == {"saved": 1, "same": 0, "rejected": 0, "total": 1}
     req, timeout = asked[0]
     assert req.full_url == "https://memory.example/api/history" and req.get_method() == "POST" and timeout == 8
@@ -361,12 +361,12 @@ def test_post_history_reads_404_as_an_old_memory(monkeypatch):
             raise error
         return urlopen
 
-    monkeypatch.setattr(hook.urllib.request, "urlopen",
+    monkeypatch.setattr(hook, "open_url",
                         failing(urllib.error.HTTPError("u", 404, "Not Found", {}, None)))
     assert hook.post_history([{"id": "x"}]) == {"unsupported": True}
-    monkeypatch.setattr(hook.urllib.request, "urlopen", failing(urllib.error.HTTPError("u", 500, "x", {}, None)))
+    monkeypatch.setattr(hook, "open_url", failing(urllib.error.HTTPError("u", 500, "x", {}, None)))
     assert hook.post_history([{"id": "x"}]) is None
-    monkeypatch.setattr(hook.urllib.request, "urlopen", failing(urllib.error.URLError("refused")))
+    monkeypatch.setattr(hook, "open_url", failing(urllib.error.URLError("refused")))
     assert hook.post_history([{"id": "x"}]) is None
 
 
