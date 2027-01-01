@@ -1,0 +1,89 @@
+/// Her olayın kullandığı küçük işler
+namespace kanca
+
+pub fn ev(y: str) -> str needs { std.sys.Env } {
+    if y == "~" || y.starts_with("~/") { "${std.sys.Env.var("HOME") ?? ""}${y[1..y.len()]}" } else { y.clone() }
+}
+
+pub fn metin(n: std.json.DocNode, ad: str) -> str {
+    let .Some(x) = n.get(ad) else { return "" }
+    x.as_str() ?? ""
+}
+
+/// Python'da doğru sayılan bir değer mi
+pub fn dolu(k: std.json.DocNode, ad: str) -> bool {
+    let .Some(x) = k.get(ad) else { return false }
+    if x.is_null() { return false }
+    if x.as_bool() is .Some(v) { return v }
+    if x.is_number() { return (x.as_f64() ?? 0.0) != 0.0 }
+    if x.as_str() is .Some(t) { return t.len() > 0 }
+    x.len() > 0
+}
+
+pub fn geciyor(s: [u8], soz: str) -> bool { std.bytes.find(s, 0, s.len(), soz) < s.len() }
+
+/// Satır sonlarını Python'un metin okuması gibi tek biçime getirir
+pub fn oku(yol: str) -> str needs { std.sys.Fs } {
+    try { std.text.replace(std.text.replace(std.sys.Fs.read_text(yol)?, "\r\n", "\n"), "\r", "\n") } catch { _ => "" }
+}
+
+pub fn var_mi(yol: str) -> bool needs { std.sys.Fs } { try { std.sys.Fs.exists(yol)? } catch { _ => false } }
+
+/// Dosyadaki JSON; okunamazsa ya da bozuksa boş belge
+pub fn belge(yol: str) -> std.json.Doc needs { std.sys.Fs } {
+    let d = std.json.Doc.new()
+    try {
+        let b = std.sys.Fs.read(yol)?
+        std.json.Doc.parse_bytes_into(mut d, b)?
+    } catch { _ => { d = std.json.Doc.new() } }
+    d
+}
+
+/// Oturumun ilk n harfi
+pub fn ilk(t: str, n: u64) -> str {
+    let b: [u8] = t
+    let i: u64 = 0
+    let k: u64 = 0
+    while i < b.len() {
+        if b[i] < 128u8 || b[i] >= 192u8 {
+            if k == n { break }
+            k += 1
+        }
+        i += 1
+    }
+    t[0..i].clone()
+}
+
+pub fn kirpik(t: str) -> str {
+    let k = kirp(t, 0, t.len())
+    t[k.a..k.z].clone()
+}
+
+pub fn simdi() -> f64 needs { std.sys.Clock } { std.sys.Clock.wall().ns.to_f64() / 1000000000.0 }
+
+/// Python'un json.dumps çıktısındaki gibi: virgülden sonra boşluk
+pub fn dizi_yaz(v: Vec<str>) -> str {
+    let c: str = "["
+    let i: u64 = 0
+    for x in v {
+        if i > 0 { c.push(", ") }
+        c.push(std.json.encode<str>(x))
+        i += 1
+    }
+    c.push("]")
+    c
+}
+
+pub fn eklenen(olay: str, soz: str) -> str {
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.key("hookSpecificOutput")
+    w.begin_object()
+    w.key("hookEventName")
+    w.str(olay)
+    w.key("additionalContext")
+    w.str(soz)
+    w.end_object()
+    w.end_object()
+    "${w.finish()}\n"
+}

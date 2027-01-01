@@ -1,0 +1,248 @@
+/// COUNCIL kancası, Claude Code için: oturum başı, mesaj, araç öncesi ve sonrası, duruş. Her olayda hook.py'nin yaptığını yapar;
+/// Antigravity, geçmiş aktarımı ve komutlar (sessions, connect) ona bırakılır.
+namespace kanca
+
+pub shareable extern service Saat {
+    fn ortam_yaz(ad: std.ffi.CStr, deger: std.ffi.CStr, ustune: i32) -> i32 = "setenv"
+    fn saati_kur() = "tzset"
+}
+
+/// Ayardaki "timezone", bilgisayarın saat dilimine üstündür
+priv fn dilim_kur(ad: str) needs { std.sys.Fs, Saat } {
+    if ad.len() == 0 || ad.contains("..") { return }
+    let var = try { std.sys.Fs.exists("/usr/share/zoneinfo/$ad")? } catch { _ => false }
+    if !var { return }
+    provide { std.mem.Arena } {
+        try {
+            let _ = Saat.ortam_yaz(c"TZ", std.ffi.CStr.from_str(ad)?, 1)
+            Saat.saati_kur()
+        } catch { _ => {} }
+    }
+}
+
+priv fn iki(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+priv fn damga(oturum: str) -> str needs { std.sys.Clock } {
+    let t = std.sys.Clock.wall()
+    let fark = try { std.sys.Clock.zone_offset(t)? } catch { _ => 0 }
+    let d = std.time.at_offset(t, fark)
+    let sn = if fark < 0 { -fark } else { fark }
+    "COUNCIL session=$oturum now=${std.time.format_civil(d, "%Y-%m-%d %H:%M")} ${if fark < 0 { "-" } else { "+" }}${iki(sn / 3600)}${iki(sn % 3600 / 60)}"
+}
+
+priv fn anahtari(a: std.json.DocNode) -> Option<str> needs { std.sys.Fs, std.sys.Env } {
+    let t = metin(a, "token")
+    if t.len() > 0 { return .Some(t) }
+    let y = metin(a, "token_file")
+    if y.len() == 0 { return .None }
+    let d = std.text.trim(oku(ev(y)))
+    if d.len() == 0 { return .None }
+    if d.len() >= 7 && std.text.eq_ignore_ascii_case(d[0..d.floor_char_boundary(7)], "bearer ") { return .Some(std.text.trim(d[7..d.len()])) }
+    .Some(d)
+}
+
+/// Soruyu yola çıkarır
+priv fn gonder(a: std.json.DocNode, yol: str, govde: str, sure: str, mut hata: str) -> Option<std.sys.PipeChild> needs { std.sys.Fs, std.sys.Env, std.sys.Process, Mac } {
+    let adres = metin(a, "url")
+    let k = anahtari(a) ?? ""
+    if adres.len() == 0 || k.len() == 0 {
+        hata = "KeyError: the config has no url or token"
+        return .None
+    }
+    try { .Some(baslat(adres, yol, k, govde, sure)?) } catch {
+        std.sys.IoError { .. } => {
+            hata = "curl cannot be started"
+            .None
+        }
+        std.Malformed { .. } => {
+            hata = "ValueError"
+            .None
+        }
+    }
+}
+
+priv fn mesaj_govdesi(soz: str, oturum: str) -> str {
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.key("mode")
+    w.str("prompt")
+    w.key("query")
+    w.str(soz)
+    w.key("session_id")
+    w.str(oturum)
+    w.end_object()
+    w.finish()
+}
+
+/// OpenBot ajanının klasör adı, başka yerde ""
+priv fn uye() -> str needs { std.sys.Fs, std.sys.Env } {
+    let kok = gercek(ev("~/OpenBot/Agents"))
+    let y = gercek(".")
+    if !y.starts_with("$kok/") { return "" }
+    let b: [u8] = y
+    y[kok.len() + 1..std.bytes.find_byte(b, kok.len() + 1, b.len(), 47u8)].clone()
+}
+
+priv fn baslangic_govdesi(oturum: str, ev_sahibi: bool, yeniden: bool) -> str needs { std.sys.Fs, std.sys.Env } {
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.key("mode")
+    w.str("start")
+    w.key("session_id")
+    w.str(oturum)
+    w.key("app")
+    w.str(if ev_sahibi { "openbot" } else { "claude-code" })
+    if ev_sahibi {
+        let u = uye()
+        if u.len() > 0 {
+            w.key("member")
+            w.str(u)
+        }
+    }
+    if yeniden {
+        w.key("resumed")
+        w.bool(true)
+    }
+    w.end_object()
+    w.finish()
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    provide { Mac, Saat } { calis()? }
+}
+
+priv fn calis() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Clock, Mac, Saat } fails { std.sys.IoError } {
+    let komut = std.sys.Env.arg(0) ?? ""
+    if komut == "vekil" {
+        let u = std.sys.Env.arg(1) ?? ""
+        std.sys.Stdio.write_out("${sistem_vekili(u.starts_with("https:"), sunucusu(u))}\n")?
+        return 0
+    }
+    if komut == "sessions" || komut == "connect" {
+        let e: Vec<str> = Vec.new()
+        let i: u64 = 0
+        while std.sys.Env.arg(i) is .Some(x) {
+            e.push(x)
+            i += 1
+        }
+        return devret(.None, e)
+    }
+    let g = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut g)? > 0 {}
+    if komut == "board" || komut == "board-send" { return 0 }
+    let olay = try { std.json.Doc.parse_bytes(g.view_of())? } catch { _ => return 0 }
+    let o = olay.root()
+    if !o.is_object() { return 0 }
+    // Antigravity'nin olayları başka biçimdedir
+    if o.get("hookEventName").is_some() && o.get("hook_event_name").is_none() { return devret(.Some(g.clone()), Vec.new()) }
+    let ad = metin(o, "hook_event_name")
+    let hata: str = ""
+    let ayar = try { std.json.Doc.parse_bytes(std.sys.Fs.read(ev(std.sys.Env.var("COUNCIL_CONFIG") ?? "~/.config/council/config.json"))?)? } catch {
+        std.sys.IoError { .. } => {
+            hata = "the config file cannot be read"
+            std.json.Doc.new()
+        }
+        std.json.Bad { .. } => {
+            hata = "JSONDecodeError: the config file"
+            std.json.Doc.new()
+        }
+    }
+    let a = ayar.root()
+    let ev_sahibi = (std.sys.Env.var("OPENBOT_AGENT_PROCESS") ?? "").len() > 0
+    if ad == "PreToolUse" {
+        std.sys.Stdio.write_out(devir(o, a))?
+        return 0
+    }
+    if ad == "PostToolUse" {
+        std.sys.Stdio.write_out(bildirim(o, a, ev_sahibi))?
+        return 0
+    }
+    if (std.sys.Env.var("COUNCIL_WORKER") ?? "") == "1" { return 0 }
+    std.sys.Process.ignore_sigpipe()
+    let oturum = metin(o, "session_id")
+    if ad == "Stop" {
+        if dolu(o, "stop_hook_active") { return 0 }
+        if aktarim_gerek(o, a) { return devret(.Some(g.clone()), Vec.new()) }
+        let s = durus(o, a, oturum, |govde| oturum_sor(a, govde))
+        std.sys.Stdio.write_out(s)?
+        return 0
+    }
+    if ad != "SessionStart" && ad != "UserPromptSubmit" { return 0 }
+    let bas = ad == "SessionStart"
+    if hata.len() == 0 { dilim_kur(metin(a, "timezone")) }
+    let on = ilk(oturum, 16)
+    let durum: str = if on.len() == 0 { "" } else { "${ev("~/.council/state")}/$on" }
+    let soz = if bas { oturum_basi(o, a, hata, oturum, durum, ev_sahibi) } else { mesaj(o, a, hata, oturum, durum) }
+    std.sys.Stdio.write_out(eklenen(ad, soz))?
+    if bas { yetistir(a) }
+    0
+}
+
+priv fn oturum_sor(a: std.json.DocNode, govde: str) -> Option<Bilgi> needs { std.sys.Fs, std.sys.Env, std.sys.Process, Mac } {
+    let hata: str = ""
+    match move gonder(a, "/api/session", govde, "4", mut hata) {
+        .Some(c) => match ham_bitir(move c) {
+            .Metin { t } => bilgi(t)
+            .Hata { .. } => .None
+        }
+        .None => .None
+    }
+}
+
+priv fn ulasilamadi(hata: str) -> str { "\nCOUNCIL memory is unreachable ($hata); tell the user once and continue without memory." }
+
+priv fn oturum_basi(o: std.json.DocNode, a: std.json.DocNode, hata0: str, oturum: str, durum: str, ev_sahibi: bool) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, Mac } {
+    let hata: str = hata0.clone()
+    let yeniden = metin(o, "source") == "resume"
+    let gelen: str = ""
+    if hata.len() == 0 {
+        match move gonder(a, "/api/context", baslangic_govdesi(oturum, ev_sahibi, yeniden), "8", mut hata) {
+            .Some(c) => match bitir(move c) {
+                .Metin { t } => { gelen = t }
+                .Hata { neden } => { hata = neden }
+            }
+            .None => {}
+        }
+    }
+    let b = damga(oturum)
+    if hata.len() > 0 { b.push(ulasilamadi(hata)) } else if gelen.len() > 0 { b.push("\n$gelen") }
+    if metin(a, "delegation") != "off" {
+        let m = klasor_modeli(a, metin(o, "cwd"))
+        b.push("\n\n")
+        if m.len() > 0 { b.push("$KLASOR_1$m$KLASOR_2") } else { b.push(DEVIR) }
+    }
+    if ev_sahibi { b.push("\n\n$EV_SAHIBI") }
+    if hata.len() > 0 { ilk_parca(b, durum) } else { baslangic(b, durum, metin(o, "transcript_path"), yeniden) }
+}
+
+priv fn mesaj(o: std.json.DocNode, a: std.json.DocNode, hata0: str, oturum: str, durum: str) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, Mac } {
+    let hata: str = hata0.clone()
+    let yazilan = metin(o, "prompt")
+    let uygulama = uygulama_mi(yazilan)
+    let soz: str = if uygulama || hata.len() > 0 { "" } else { sozleri(yazilan) }
+    let cocuk: Option<std.sys.PipeChild> = if soz.len() > 0 { gonder(a, "/api/context", mesaj_govdesi(soz, oturum), "7", mut hata) } else { .None }
+    // cevap yoldayken konuşmanın boyuna bakılır
+    let boy: str = ""
+    let kayit = metin(o, "transcript_path")
+    if !uygulama && metin(a, "session_note") != "off" && kayit.len() > 0 {
+        boy = boy_notu(kayit, if durum.len() == 0 { "" } else { "$durum.size" }, simdi())
+    }
+    let gelen: str = ""
+    match move cocuk {
+        .Some(c) => match bitir(move c) {
+            .Metin { t } => { gelen = t }
+            .Hata { neden } => { hata = neden }
+        }
+        .None => {}
+    }
+    let b = damga(oturum)
+    if hata.len() > 0 { b.push(ulasilamadi(hata)) } else if gelen.len() > 0 { b.push("\n$gelen") }
+    if boy.len() > 0 { b.push("\n\n$boy") }
+    if durum.len() > 0 {
+        if artan(b, oku("$durum.rest")) is .Some((parca, sonra)) {
+            b.push("\n\n$DEVAM\n$parca")
+            if sonra.len() > 0 { yaz("$durum.rest", sonra) } else { try { std.sys.Fs.remove("$durum.rest")? } catch { _ => {} } }
+        }
+    }
+    b
+}

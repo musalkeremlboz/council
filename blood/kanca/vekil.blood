@@ -1,0 +1,108 @@
+/// Mac'in vekil sunucu ayarı. curl bunu kendiliğinden okumaz, Python okur; ikisi aynı yoldan gitsin diye burada okunur.
+namespace kanca
+
+pub shareable extern service Mac {
+    fn vekiller(depo: u64) -> u64 = "SCDynamicStoreCopyProxies"
+    fn deger(sozluk: u64, anahtar: u64) -> u64 = "CFDictionaryGetValue"
+    fn metin_yap(ayirici: u64, s: std.ffi.CStr, kod: u32) -> u64 = "CFStringCreateWithCString"
+    fn metin_al(s: u64, mut b: [u8], kod: u32) -> u8 = "CFStringGetCString"
+    fn sayi_al(n: u64, tur: i64, mut x: i64) -> u8 = "CFNumberGetValue"
+    fn dizi_boyu(a: u64) -> i64 = "CFArrayGetCount"
+    fn dizi(a: u64, i: i64) -> u64 = "CFArrayGetValueAtIndex"
+    fn turu(x: u64) -> u64 = "CFGetTypeID"
+    fn metin_turu() -> u64 = "CFStringGetTypeID"
+}
+
+priv const UTF8: u32 = 134217984
+
+priv fn bul(s: u64, ad: std.ffi.CStr) -> u64 needs { Mac } {
+    let k = Mac.metin_yap(0, ad, UTF8)
+    if k == 0 { 0u64 } else { Mac.deger(s, k) }
+}
+
+priv fn sayi(s: u64, ad: std.ffi.CStr) -> i64 needs { Mac } {
+    let v = bul(s, ad)
+    let x: i64 = 0
+    if v != 0 { let _ = Mac.sayi_al(v, 4, mut x) }
+    x
+}
+
+priv fn metni(v: u64) -> str needs { Mac } {
+    if v == 0 || Mac.turu(v) != Mac.metin_turu() { return "" }
+    let b: Vec<u8> = Vec.filled(1024, 0u8)
+    if Mac.metin_al(v, mut b, UTF8) == 0u8 { return "" }
+    let z = std.bytes.find_byte(b, 0, b.len(), 0u8)
+    std.text.from_utf8_lossy(b[0..z])
+}
+
+/// Adrese gidilecek vekil ("" yoksa)
+pub fn sistem_vekili(guvenli: bool, sunucu: str) -> str needs { Mac } {
+    let s = Mac.vekiller(0)
+    if s == 0 { return "" }
+    if sayi(s, if guvenli { c"HTTPSEnable" } else { c"HTTPEnable" }) == 0 { return "" }
+    let h = metni(bul(s, if guvenli { c"HTTPSProxy" } else { c"HTTPProxy" }))
+    if h.len() == 0 { return "" }
+    let p = sayi(s, if guvenli { c"HTTPSPort" } else { c"HTTPPort" })
+    let istisna: Vec<str> = Vec.new()
+    let d = bul(s, c"ExceptionsList")
+    if d != 0 { for i in 0i64..Mac.dizi_boyu(d) { istisna.push(metni(Mac.dizi(d, i))) } }
+    if haric(sunucu, istisna, sayi(s, c"ExcludeSimpleHostnames") != 0) { return "" }
+    if p > 0 { "http://$h:$p" } else { "http://$h" }
+}
+
+/// "*" ve "?" ile kalıp
+pub fn kalip(t: [u8], k: [u8]) -> bool {
+    let i: u64 = 0
+    let j: u64 = 0
+    let yildiz: Option<u64> = .None
+    let geri: u64 = 0
+    while i < t.len() {
+        if j < k.len() && k[j] == 42u8 {
+            yildiz = .Some(j)
+            geri = i
+            j += 1
+        } else if j < k.len() && (k[j] == 63u8 || k[j] == t[i]) {
+            i += 1
+            j += 1
+        } else if yildiz is .Some(y) {
+            geri += 1
+            i = geri
+            j = y + 1
+        } else { return false }
+    }
+    while j < k.len() && k[j] == 42u8 { j += 1 }
+    j == k.len()
+}
+
+/// "10.1/16" gibi bir adresin sayısı ve parça adedi; adres değilse None
+priv fn adres(t: str) -> Option<(u64, u64)> {
+    let n: u64 = 0
+    let v: u64 = 0
+    for p in std.text.split(t, ".") {
+        let x = try { std.text.parse_u64(p)? } catch { _ => return .None }
+        if x > 255 || n == 4 { return .None }
+        v = v * 256 + x
+        n += 1
+    }
+    for _ in n..4 { v = v * 256 }
+    .Some((v, n))
+}
+
+pub fn haric(sunucu: str, istisna: Vec<str>, kisa: bool) -> bool {
+    if kisa && !sunucu.contains(".") { return true }
+    let yalin: str = std.text.split(sunucu, ":")[0].clone()
+    for e in istisna {
+        if e.len() == 0 { continue }
+        let p = std.text.split(e, "/")
+        if adres(p[0]) is .Some((taban, parca)) {
+            let .Some((benim, n)) = adres(yalin) else { continue }
+            if n != 4 { continue }
+            let bit: u64 = if p.len() > 1 { try { std.text.parse_u64(p[1])? } catch { _ => 99 } } else { parca * 8 }
+            if bit > 32 { continue }
+            let bolen: u64 = 1
+            for _ in bit..32 { bolen = bolen * 2 }
+            if benim / bolen == taban / bolen { return true }
+        } else if kalip(sunucu, e) { return true }
+    }
+    false
+}

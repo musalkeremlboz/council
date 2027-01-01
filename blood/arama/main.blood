@@ -1,0 +1,115 @@
+/// Komut satırı: notları okur, dizini bellekte kurar, sorar.
+namespace arama
+
+priv fn topla(kok: str, ek: str, mut c: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let yer: str = if ek.len() == 0 { kok.clone() } else { "$kok/$ek" }
+    for e in std.sys.Fs.list(yer)? {
+        if e.name.starts_with(".") { continue }
+        let yol: str = if ek.len() == 0 { e.name.clone() } else { "$ek/${e.name}" }
+        if e.kind is .Dir { topla(kok, yol, mut c)? } else if e.kind is .File && e.name.ends_with(".md") { c.push(yol) }
+    }
+}
+
+priv struct Notlar { yollar: Vec<str>, metinler: Vec<str> }
+
+priv fn oku(kok: str) -> Notlar needs { std.sys.Fs } fails { std.sys.IoError } {
+    let yollar: Vec<str> = Vec.new()
+    topla(kok, "", mut yollar)?
+    yollar.sort()
+    let metinler: Vec<str> = Vec.with_capacity(yollar.len())
+    for y in yollar {
+        let ham = std.sys.Fs.read("$kok/$y")?
+        metinler.push(duzle(ham.into_str_lossy()))
+    }
+    Notlar { yollar, metinler }
+}
+
+priv fn ms(a: u64, b: u64) -> str { std.text.fmt_f64_fixed((b - a).to_f64() / 1000000.0, 3) }
+
+priv fn ara_komutu(kok: str, soru: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let Notlar { yollar, metinler } = oku(kok)?
+    let d = Dizin.kur(yollar, metinler)
+    let o: str = ""
+    for h in d.ara(soru, 8) {
+        let p = h.parca.to_u64()
+        o.push("${std.text.fmt_f64_fixed(h.puan, 1)}  ${d.yollar[d.parcalar[p].yol.to_u64()]}  ${d.parcalar[p].baslik}\n")
+    }
+    if o.len() == 0 { o.push("bulunamadı\n") }
+    std.sys.Stdio.write_out(o)?
+}
+
+priv fn olc_komutu(kok: str, sorular: str, cikti: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.json.Bad, std.Malformed } {
+    let t0 = std.perf.now_ns()
+    let Notlar { yollar, metinler } = oku(kok)?
+    let t1 = std.perf.now_ns()
+    let d = Dizin.kur(yollar, metinler)
+    let t2 = std.perf.now_ns()
+    let qs: Vec<str> = std.json.decode(std.sys.Fs.read_text(sorular)?)?
+    let o = std.bytes.Bytes.new()
+    o.push_str("{\"oku\":${ms(t0, t1)},\"kur\":${ms(t1, t2)},\"parca\":${d.parcalar.len()},\"soz\":${d.sozler.len()},\"sonuc\":[")
+    let sure: str = ""
+    for i in 0..qs.len() {
+        let en: u64 = std.u64.MAX
+        for _ in 0u64..3 {
+            let a = std.perf.now_ns()
+            let h = d.ara(qs[i], 8)
+            let z = std.perf.now_ns()
+            let _ = h.len().black_box()
+            en = std.num.min(en, z - a)
+        }
+        if i > 0 {
+            o.push_str(",")
+            sure.push(",")
+        }
+        sure.push(ms(0, en))
+        o.push_str("[")
+        let ilk = true
+        for h in d.ara(qs[i], 8) {
+            if !ilk { o.push_str(",") }
+            ilk = false
+            let p = h.parca.to_u64()
+            o.push_str("[")
+            std.json.push_str(mut o, d.yollar[d.parcalar[p].yol.to_u64()])
+            o.push_str(",")
+            std.json.push_str(mut o, d.parcalar[p].baslik)
+            o.push_str(",")
+            std.json.push_str(mut o, d.parcalar[p].metin)
+            o.push_str(",${std.text.fmt_f64_fixed(h.puan, 6)},")
+            std.json.push_str(mut o, h.kim)
+            o.push_str("]")
+        }
+        o.push_str("]")
+    }
+    o.push_str("],\"sure\":[$sure]}")
+    std.sys.Fs.write(cikti, o.into_vec())?
+    std.sys.Stdio.write_out("parça ${d.parcalar.len()} okuma ms ${ms(t0, t1)} kurma ms ${ms(t1, t2)}\n")?
+}
+
+priv fn parca_komutu(kok: str, cikti: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let n = oku(kok)?
+    let ps: Vec<Parca> = Vec.new()
+    for i in 0..n.metinler.len() { parcala(n.metinler[i], i.to_u32(), mut ps) }
+    let o = std.bytes.Bytes.new()
+    o.push_str("[")
+    for i in 0..ps.len() {
+        o.push_str(if i == 0 { "[" } else { ",[" })
+        std.json.push_str(mut o, n.yollar[ps[i].yol.to_u64()])
+        o.push_str(",")
+        std.json.push_str(mut o, ps[i].baslik)
+        o.push_str(",")
+        std.json.push_str(mut o, ps[i].metin)
+        o.push_str("]")
+    }
+    o.push_str("]")
+    std.sys.Fs.write(cikti, o.into_vec())?
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.json.Bad, std.Malformed } {
+    let a: Vec<str> = Vec.new()
+    for i in 0u64..8 { if std.sys.Env.arg(i) is .Some(x) { a.push(x) } }
+    if a.len() == 3 && a[0] == "ara" { ara_komutu(a[1], a[2])? } else if a.len() == 4 && a[0] == "olc" { olc_komutu(a[1], a[2], a[3])? } else if a.len() == 3 && a[0] == "parca" { parca_komutu(a[1], a[2])? } else {
+        std.sys.Stdio.eprintln("kullanım: arama ara KLASÖR SORU | olc KLASÖR SORULAR ÇIKTI | parca KLASÖR ÇIKTI")
+        return 2
+    }
+    0
+}

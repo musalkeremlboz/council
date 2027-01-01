@@ -1,0 +1,10 @@
+Package {
+    name: "kanca"
+    version: "0.1.0"
+    entry: "kanca.main"
+    caps: [.Fs, .Stdio, .Env, .Process, .Clock]
+    ffi: Ffi {
+        symbols: ["SCDynamicStoreCopyProxies", "CFDictionaryGetValue", "CFStringCreateWithCString", "CFStringGetCString", "CFNumberGetValue", "CFArrayGetCount", "CFArrayGetValueAtIndex", "CFGetTypeID", "CFStringGetTypeID", "setenv", "tzset"]
+        macos: Link { frameworks: ["SystemConfiguration", "CoreFoundation"] }
+    }
+}

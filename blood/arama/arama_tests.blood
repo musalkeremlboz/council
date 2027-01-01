@@ -1,0 +1,63 @@
+namespace arama
+
+priv fn kucuk() -> Dizin {
+    let y: Vec<str> = Vec.new()
+    let m: Vec<str> = Vec.new()
+    y.push("bahce.md")
+    m.push("# Bahçe\n\nDomates fidesi dikildi.\n\n## Sulama\n\nHer sabah sulanır.\n")
+    y.push("knowledge/esanlamlar.md")
+    m.push("# Eş anlamlılar\n\n- iş = memur = görev\n")
+    y.push("log/2026-05.md")
+    m.push("# Mayıs\n\nBisiklet tamirden geldi.\n")
+    y.push("sen.md")
+    m.push("# Sen\n\nBisiklet mavi.\n\n## Çalışma\n\nMemur olarak çalışıyor.\n")
+    Dizin.kur(y, m)
+}
+
+test "türkçe harfler sadeleşir" {
+    assert sade(0x15E) == 115
+    assert sade(0x130) == 105
+    assert sade(0x131) == 105
+    assert sade(0x2026) == 0
+}
+
+test "kısa sözcük tam, uzun sözcük kökle aranır" {
+    assert kok("bahce") == "bahce"
+    assert kok("baglantisi") == "baglan"
+}
+
+test "not başlıklarından bölünür" {
+    let c: Vec<Parca> = Vec.new()
+    parcala("giriş\n# A\nbir\n## B\niki\n```\n# başlık değil\n```\n", 0u32, mut c)
+    assert c.len() == 3
+    assert c[0].baslik == ""
+    assert c[2].baslik == "A > B"
+}
+
+test "ek almış ve türkçe karaktersiz söz bulunur" {
+    let d = kucuk()
+    let h = d.ara("domatesleri", 8)
+    assert h.len() == 1
+    assert d.yollar[d.parcalar[h[0].parca.to_u64()].yol.to_u64()] == "bahce.md"
+    assert d.ara("BISIKLET", 8).len() == 2
+}
+
+test "seçilmiş not iş günlüğünün üstündedir" {
+    let d = kucuk()
+    let h = d.ara("bisiklet", 8)
+    assert d.yollar[d.parcalar[h[0].parca.to_u64()].yol.to_u64()] == "sen.md"
+}
+
+test "eşanlamlı söz sonuca eklenir, sözlüğün kendisi gelmez" {
+    let d = kucuk()
+    let h = d.ara("iş", 8)
+    assert h.len() == 1
+    assert h[0].kim == "memur"
+}
+
+test "boş soru ve boş klasör sorun çıkarmaz" {
+    let d = kucuk()
+    assert d.ara("", 8).len() == 0
+    let b = Dizin.kur(Vec.new(), Vec.new())
+    assert b.ara("bisiklet", 8).len() == 0
+}

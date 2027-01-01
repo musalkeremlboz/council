@@ -1,0 +1,219 @@
+/// Oturum geçmişinin hafızaya gönderilmesi. Gizli sözleri ayıklayan bölüm Python'da (transfer.py) kalır;
+/// burada yalnız ona gerek olup olmadığına bakılır. Emin olunamayan her durumda iş Python'a bırakılır.
+namespace kanca
+
+priv const GUN: f64 = 86400.0
+
+pub fn eski_kanca() -> str needs { std.sys.Env } { ev("~/.council/hook.py") }
+
+/// Aktarım kurulu ve açık mı
+priv fn acik(a: std.json.DocNode) -> bool needs { std.sys.Fs, std.sys.Env } {
+    if a.get("history") is .Some(x) { if x.as_bool() is .Some(v) { if !v { return false } } }
+    var_mi(eski_kanca()) && var_mi(ev("~/.council/transfer.py"))
+}
+
+priv fn sayi_(k: std.json.DocNode, ad: str) -> f64 {
+    if k.get(ad) is .Some(x) { if x.is_number() { return x.as_f64() ?? 0.0 } }
+    0.0
+}
+
+/// Kaydın son bölümündeki en yeni ad
+priv fn son_ad(yol: str, boy: u64) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let bas: u64 = if boy > 65536 { boy - 65536 } else { 0 }
+    let g = std.bytes.Bytes.new()
+    let f = std.sys.Fs.open(yol, .Read)?
+    try {
+        while bas + g.len() < boy { if std.sys.Fs.read_at(f, bas + g.len(), boy - bas - g.len(), mut g)? == 0 { break } }
+    } catch { _ => {} }
+    std.sys.Fs.close(f)?
+    let b = g.view_of()
+    let z = b.len()
+    while true {
+        let a: u64 = if std.bytes.rfind_byte(b[0..z], 10u8) is .Some(k) { k + 1 } else { 0 }
+        if geciyor(b[a..z], "custom-title") {
+            let d = try { std.json.Doc.parse_bytes(b[a..z])? } catch { _ => std.json.Doc.new() }
+            if metin(d.root(), "type") == "custom-title" { if d.root().get("customTitle") is .Some(x) { if x.as_str() is .Some(t) { return .Some(t) } } }
+        }
+        if a == 0 { break }
+        z = a - 1
+    }
+    .None
+}
+
+/// Boşlukları teke indirir, en çok n harf
+pub fn tek_satir(t: str, n: u64) -> str {
+    let b: [u8] = t
+    let c: str = ""
+    let i: u64 = 0
+    while i < b.len() {
+        let y = bosluk(b, i, b.len())
+        if y > 0 {
+            i += y
+            continue
+        }
+        let z = i
+        while z < b.len() && bosluk(b, z, b.len()) == 0 { z += 1 }
+        if c.len() > 0 { c.push(" ") }
+        c.push(t[i..z])
+        i = z
+    }
+    if std.text.char_count(c) <= n { c } else { "${ilk(c, n - 1)}…" }
+}
+
+/// Ad gizlenmesi gereken bir söz taşıyor olabilir mi? Bilerek geniş tutuldu: kuşkulu adı transfer.py'nin kuralları okur.
+pub fn kuskulu(t: str) -> bool {
+    let b: [u8] = t
+    let n: u64 = 0
+    for x in b {
+        if x == 58u8 || x == 61u8 || x == 64u8 { return true }
+        if (x >= 48u8 && x <= 57u8) || (x >= 65u8 && x <= 90u8) || (x >= 97u8 && x <= 122u8) || x == 43u8 || x == 47u8 || x == 95u8 || x == 45u8 { n += 1 } else { n = 0 }
+        if n >= 16 { return true }
+    }
+    let k = std.text.lower(t)
+    for s in ["pass", "pw", "fre", "parola", "token", "secret", "api", "anahtar", "bearer", "basic", "authorization", "mysql", "mariadb", "gh", "github", "sk-", "xox", "akia", "aiza", "eyj", "begin"] { if k.contains(s) { return true } }
+    false
+}
+
+/// Python'un json.dumps(sort_keys=True, ensure_ascii=False) yazışı
+pub fn duz(n: std.json.DocNode, mut c: std.bytes.Bytes) {
+    if n.is_object() {
+        c.push_str("{")
+        let onceki: Option<str> = .None
+        let ilki = true
+        while true {
+            let aday: Option<str> = .None
+            let it = n.fields()
+            while it.next(n) is .Some(f) {
+                let k = f.key_str()
+                if onceki is .Some(o) { if k <= o { continue } }
+                if aday is .Some(y) { if y <= k { continue } }
+                aday = .Some(k)
+            }
+            let .Some(k) = aday else { break }
+            if !ilki { c.push_str(", ") }
+            ilki = false
+            duz_metin(k, mut c)
+            c.push_str(": ")
+            if n.get(k) is .Some(x) { duz(x, mut c) }
+            onceki = .Some(k)
+        }
+        c.push_str("}")
+    } else if n.is_array() {
+        c.push_str("[")
+        let ilki = true
+        let it = n.elems()
+        while it.next(n) is .Some(x) {
+            if !ilki { c.push_str(", ") }
+            ilki = false
+            duz(x, mut c)
+        }
+        c.push_str("]")
+    } else if n.as_str() is .Some(t) { duz_metin(t, mut c) } else { c.push_bytes(n.raw_bytes()) }
+}
+
+priv fn duz_metin(t: str, mut c: std.bytes.Bytes) {
+    c.push_byte(34u8)
+    let b: [u8] = t
+    for x in b {
+        if x == 34u8 { c.push_str("\\\"") } else if x == 92u8 { c.push_str("\\\\") } else if x == 10u8 { c.push_str("\\n") } else if x == 13u8 { c.push_str("\\r") } else if x == 9u8 { c.push_str("\\t") } else if x == 8u8 { c.push_str("\\b") } else if x == 12u8 { c.push_str("\\f") } else if x < 32u8 { c.push_str("\\u00${std.text.fmt_hex_u64(x.to_u64(), 2)}") } else { c.push_byte(x) }
+    }
+    c.push_byte(34u8)
+}
+
+/// Bu oturumun kaydı hafızaya gönderilecek mi (hiç gönderilmemiş ya da adı değişmiş)
+pub fn aktarim_gerek(o: std.json.DocNode, a: std.json.DocNode) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    let y = metin(o, "transcript_path")
+    if y.len() == 0 || !acik(a) { return false }
+    let kok = gercek(ev("~/.claude/projects"))
+    let tam = gercek(y)
+    if !tam.starts_with("$kok/") || !y.ends_with(".jsonl") || std.bytes.count_byte(tam[kok.len() + 1..tam.len()], 47u8) != 1 { return false }
+    let st = try { std.sys.Fs.stat(tam)? } catch { _ => return false }
+    if st.kind != .File { return false }
+    let d = belge(ev("~/.council/state/history.json"))
+    if simdi() - sayi_(d.root(), "unsupported") < GUN { return false }
+    let ad: str = y[(std.bytes.rfind_byte(y, 47u8) ?? 0) + 1..y.len() - 6].clone()
+    let e: Option<std.json.DocNode> = if d.root().get("sessions") is .Some(s) { s.get(ad) } else { .None }
+    let .Some(g) = e else { return st.len <= 5000000 }
+    if !g.is_object() { return st.len <= 5000000 }
+    let .Some(r) = g.get("record") else { return false }
+    if !r.is_object() { return false }
+    let t: Option<str> = try { son_ad(y, st.len)? } catch { _ => return false }
+    if t is .Some(yeni) {
+        let s = tek_satir(yeni, 120)
+        if s.len() > 0 && (s != metin(r, "title") || kuskulu(yeni)) { return true }
+    }
+    let c = std.bytes.Bytes.new()
+    duz(r, mut c)
+    let h = std.crypto.sha256(c.view_of())
+    let oz: str = ""
+    for i in 0u64..8 { oz.push(std.text.fmt_hex_u64(h[i].to_u64(), 2)) }
+    oz != metin(g, "sig")
+}
+
+/// Oturum başladıktan sonra, en çok 10 dakikada bir, geçmiş aktarımını arka planda başlatır
+pub fn yetistir(a: std.json.DocNode) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } {
+    if !acik(a) { return }
+    let yol = ev("~/.council/state/history.json")
+    let d = belge(yol)
+    let an = simdi()
+    let yok = sayi_(d.root(), "unsupported")
+    if an - sayi_(d.root(), "synced") < 600.0 || an - yok < GUN { return }
+    try {
+        let c = std.bytes.Bytes.new()
+        c.push_str("{\"sessions\": {")
+        if d.root().get("sessions") is .Some(s) {
+            let ilki = true
+            let it = s.fields()
+            while it.next(s) is .Some(f) {
+                if !f.value.is_object() { continue }
+                if !ilki { c.push_str(", ") }
+                ilki = false
+                duz_metin(f.key_str(), mut c)
+                c.push_str(": ")
+                c.push_bytes(f.value.raw_bytes())
+            }
+        }
+        c.push_str("}, \"synced\": ${std.json.encode<f64>(an)}, \"unsupported\": ${std.json.encode<f64>(yok)}}")
+        std.sys.Fs.make_dir_all(ev("~/.council/state"))?
+        let f = std.sys.AtomicFile.create(yol, 384)?
+        let tam = try {
+            f.write_all(c.view_of())?
+            true
+        } catch { _ => false }
+        if !tam {
+            f.abort()
+            return
+        }
+        f.commit()?
+        let k = std.sys.command(PYTHON)
+        for x in [eski_kanca(), "sessions", "sync", "--quiet"] { std.sys.arg(mut k, x) }
+        let p = std.sys.spawn_io(k, std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Null, own_group: true, reset_sigpipe: true, detached: true })?
+        match move p.detach() {
+            .Ok { .. } => {}
+            .Err { error } => {
+                let std.sys.IoDetachError { child, error: _ } = move error
+                child.abort()
+            }
+        }
+    } catch { _ => {} }
+}
+
+pub const PYTHON: str = "/usr/bin/python3"
+
+/// İşi olduğu gibi bugünkü Python kancasına bırakır. girdi: okunmuş olay; None ise girdi ona açık kalır
+pub fn devret(girdi: Option<std.bytes.Bytes>, ekler: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Process } {
+    let k = std.sys.command(PYTHON)
+    std.sys.arg(mut k, eski_kanca())
+    for x in ekler { std.sys.arg(mut k, x) }
+    try {
+        let c = std.sys.spawn_io(k, std.sys.SpawnOptions { stdin: if girdi.is_some() { .Pipe } else { .Inherit }, stdout: .Inherit, stderr: .Inherit, own_group: false, reset_sigpipe: true })?
+        if girdi is .Some(g) {
+            try { c.write_all(g.view_of())? } catch { _ => {} }
+            c.close_stdin()
+        }
+        match c.wait()? {
+            .Code { code } => code
+            _ => 1u8
+        }
+    } catch { _ => 0u8 }
+}

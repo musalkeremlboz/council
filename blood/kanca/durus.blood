@@ -1,0 +1,163 @@
+/// Cevap bitince: kaydedilmemiş iş, gözden geçirme ve yarım kalan iş soruları. hook.py içindeki stop_check ile aynı.
+namespace kanca
+
+/// Sunucunun bu oturum için söyledikleri
+pub struct Bilgi { son_kayit: f64, beceriler: Vec<str>, yarim: Vec<str> }
+
+priv fn biri(ad: str, sonlar: [str]) -> bool {
+    for s in sonlar { if ad.ends_with(s) { return true } }
+    false
+}
+
+priv fn hafiza_mi(ad: str) -> bool { biri(ad, ["council_write", "council_edit", "council_session", "council_thread"]) }
+
+priv fn ogrenme_mi(ad: str) -> bool { biri(ad, ["council_skill", "council_rule", "council_skill_feedback", "council_unlearn", "council_recall"]) }
+
+priv fn dosya_mi(ad: str) -> bool {
+    for s in ["Edit", "Write", "MultiEdit", "NotebookEdit", "edit_file", "write_file"] { if ad == s { return true } }
+    false
+}
+
+/// Kaç araç kullanımında bir gözden geçirme sorulacağı; 0 kapatır
+pub fn aralik(a: std.json.DocNode) -> i64 {
+    let .Some(x) = a.get("review_every") else { return 15 }
+    if !x.is_number() { return 15 }
+    for h in x.raw_bytes() { if h < 48u8 || h > 57u8 { return 15 } }
+    x.as_i64() ?? 15
+}
+
+priv fn is_no(t: str) -> bool {
+    let b: [u8] = t
+    if b.len() != 32 { return false }
+    for x in b { if !((x >= 48u8 && x <= 57u8) || (x >= 97u8 && x <= 102u8)) { return false } }
+    true
+}
+
+/// Sunucunun cevabını okur; anlaşılmıyorsa None
+pub fn bilgi(t: str) -> Option<Bilgi> {
+    let d = try { std.json.Doc.parse_bytes(t)? } catch { _ => return .None }
+    let k = d.root()
+    if !k.is_object() { return .None }
+    let c = Bilgi { son_kayit: 0.0, beceriler: Vec.new(), yarim: Vec.new() }
+    if dolu(k, "last_log") {
+        let .Some(x) = k.get("last_log") else { return .None }
+        if x.as_bool() is .Some(_) { c.son_kayit = 1.0 } else {
+            let s: Option<f64> = if x.as_str() is .Some(y) { try { .Some(std.num.parse_f64(kirpik(y))?) } catch { _ => .None } } else { x.as_f64() }
+            let .Some(z) = s else { return .None }
+            c.son_kayit = z
+        }
+    }
+    if dolu(k, "skills") {
+        let .Some(x) = k.get("skills") else { return .None }
+        if !x.is_array() { return .None }
+        let it = x.elems()
+        while it.next(x) is .Some(y) { if y.as_str() is .Some(s) { c.beceriler.push(s) } }
+    }
+    if k.get("unfinished") is .Some(x) {
+        let it = x.elems()
+        while it.next(x) is .Some(y) {
+            let du = metin(y, "status")
+            let no = metin(y, "job")
+            if (du == "waiting" || du == "review" || du == "active") && is_no(no) { c.yarim.push(no) }
+        }
+    }
+    .Some(c)
+}
+
+pub fn soru_govdesi(oturum: str, gozden: bool, okunan: Vec<str>) -> str {
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.key("session_id")
+    w.str(oturum)
+    w.key("review")
+    w.bool(gozden)
+    if gozden {
+        w.key("read")
+        w.begin_array()
+        for y in okunan { w.str(y) }
+        w.end_array()
+    }
+    w.end_object()
+    w.finish()
+}
+
+/// Yazılacak cevap ("" yoksa)
+pub fn durus(o: std.json.DocNode, a: std.json.DocNode, oturum: str, sor: |str| -> Option<Bilgi>) -> str needs { std.sys.Fs, std.sys.Env } {
+    if dolu(o, "stop_hook_active") { return "" }
+    let k = kullanimlar(metin(o, "transcript_path"))
+    let klasor = ev("~/.council/state")
+    let on = ilk(oturum, 16)
+    let dosya: str = "$klasor/${if on.len() > 0 { on } else { "unknown" }}.json"
+    let d = belge(dosya)
+    let hatirlatilan: i64 = -1
+    let sorulan: i64 = -1
+    if d.root().get("line") is .Some(x) { hatirlatilan = x.as_i64() ?? -1 }
+    if d.root().get("review_line") is .Some(x) { sorulan = x.as_i64() ?? -1 }
+
+    let son_kayit: i64 = -1
+    let son_an: f64 = 0.0
+    let gozlenen = sorulan
+    let en_son: i64 = -1
+    for x in k {
+        if x.ad.ends_with("council_log") {
+            son_kayit = std.num.max(son_kayit, x.satir)
+            if x.an is .Some(t) { son_an = if t > son_an { t } else { son_an } }
+        }
+        if ogrenme_mi(x.ad) { gozlenen = std.num.max(gozlenen, x.satir) }
+        en_son = std.num.max(en_son, x.satir)
+    }
+    let her = aralik(a)
+    let adet: i64 = 0
+    for x in k { if x.satir > gozlenen { adet += 1 } }
+    let gozden = her > 0 && adet >= her
+    let okunan: Vec<str> = Vec.new()
+    if gozden { for x in k { if x.satir > sorulan { if x.yol is .Some(y) { if !okunan.contains(y) { okunan.push(y.clone()) } } } } }
+
+    let cevap = sor(soru_govdesi(oturum, gozden, okunan))
+    let b = cevap ?? Bilgi { son_kayit: 0.0, beceriler: Vec.new(), yarim: Vec.new() }
+    if cevap.is_none() { gozden = false }
+    if b.son_kayit > son_an { son_an = b.son_kayit }
+
+    let esik = std.num.max(son_kayit, hatirlatilan)
+    let hafiza = false
+    let dosyalar = false
+    for x in k {
+        if x.satir <= esik { continue }
+        if x.an is .Some(t) { if t <= son_an { continue } }
+        if hafiza_mi(x.ad) { hafiza = true }
+        if dosya_mi(x.ad) { dosyalar = true }
+    }
+    let p: Vec<str> = Vec.new()
+    if hafiza || dosyalar {
+        hatirlatilan = en_son
+        p.push("This session ${if hafiza { "changed COUNCIL notes" } else { "edited files" }} after its last council_log. If a meaningful piece of work is finished, record it now: council_session (session_id=$oturum), council_thread if a topic moved, then council_log with the changed notes as refs. If nothing worth remembering happened, just finish.")
+    }
+    if gozden {
+        let s: str = "$SORU_1$oturum$SORU_2"
+        if b.beceriler.len() > 0 { s.push("$SORU_3${std.text.join(b.beceriler, ", ")}$SORU_4") }
+        s.push(SORU_5)
+        p.push(s)
+    }
+    if b.yarim.len() > 0 && !ayni(d.root(), b.yarim) {
+        p.push("COUNCIL has unfinished work in this session. Unless the user stopped or changed direction, call council_work recover for each job using the same session_id. Check last_write and checkpoint, resume while waiting, review changes before writing, and skip completed steps. Never replay external actions. Jobs: ${std.text.join(b.yarim, ", ")}")
+    }
+    if p.len() == 0 { return "" }
+    let saklanan: str = "{\"line\": $hatirlatilan, \"review_line\": ${if gozden { en_son } else { sorulan }}"
+    if b.yarim.len() > 0 { saklanan.push(", \"continued\": ${dizi_yaz(b.yarim)}") }
+    yaz(dosya, "$saklanan}")
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.key("decision")
+    w.str("block")
+    w.key("reason")
+    w.str(std.text.join(p, "\n\n"))
+    w.end_object()
+    "${w.finish()}\n"
+}
+
+priv fn ayni(d: std.json.DocNode, yarim: Vec<str>) -> bool {
+    let .Some(x) = d.get("continued") else { return false }
+    if !x.is_array() || x.len() != yarim.len() { return false }
+    for i in 0..yarim.len() { if x.at(i) is .Some(y) { if (y.as_str() ?? "") != yarim[i] { return false } } }
+    true
+}

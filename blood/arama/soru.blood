@@ -1,0 +1,184 @@
+/// Soruyu aranacak köklere çevirir, eşanlamlıları ekler. council/index.py: note_query, synonyms_for, search.
+namespace arama
+
+pub const ESANLAM: str = "knowledge/esanlamlar.md"
+priv const ESANLAM_EK: u64 = 3
+
+/// Konu söylemeyen sözcükler ve istek sözcükleri, sade yazılışla
+priv const BOS: str = " ve veya ile bir bu su o da de mi mu ne nasil neden niye nicin kac hangi hangisi icin gibi ama fakat cok daha en ben sen biz siz onlar bana beni benim var yok evet hayir tamam olur sonra simdi her hic ki ise kadar gore neler nerede neydi nedir midir ya the a of to in is bunu bunun buna bunlar bunlari sunu sunun onu onun ona sey seyi seyler istiyorum istiyoruz istiyor isterim yapabilir yapabiliriz yapabilirim yapabilirsin edebilir edebiliriz olabilir lazim gerek gerekiyor gerekir misin misiniz musun musunuz miyim miyiz peki ayrica yani zaten lutfen sana bize size seni bizi diye "
+
+priv fn bos_mu(s: str) -> bool { BOS.contains(" $s ") }
+
+/// Sade yazılışla bütün sözcükler. Alt çizgi sözcüğün içindedir, sorgu kurulurken ayrılır.
+pub fn sozcukler(q: str) -> Vec<str> {
+    let b: [u8] = q
+    let c: Vec<str> = Vec.new()
+    let s: Vec<u8> = Vec.new()
+    let i: u64 = 0
+    while i < b.len() {
+        let h = harf(b, i)
+        let x = if h.c == 95 { 95u32 } else { sade(h.c) }
+        if x > 1 { let _ = s.push_scalar(x) } else if s.len() > 0 {
+            c.push(std.text.from_utf8_lossy(s.view_of()))
+            s.clear()
+        }
+        i += h.n
+    }
+    if s.len() > 0 { c.push(std.text.from_utf8_lossy(s.view_of())) }
+    c
+}
+
+/// İlk n harf
+priv fn kes(s: str, n: u64) -> str {
+    let b: [u8] = s
+    let i: u64 = 0
+    let k: u64 = 0
+    while i < b.len() && k < n {
+        i += harf(b, i).n
+        k += 1
+    }
+    s[0..i].clone()
+}
+
+/// Türkçe ek aldığı için uzun sözcük kısa kökle aranır: "bağlanmasını" "bağlantısı"nı da bulur
+pub fn kok(s: str) -> str {
+    let n = s.char_count()
+    if n < 6 { s.clone() } else { kes(s, std.num.min(6u64, std.num.max(5u64, n - 3))) }
+}
+
+priv fn aranan(s: str, acik: bool) -> Aranan {
+    let p: Vec<str> = Vec.new()
+    for x in std.text.split(s, "_") { if x.len() > 0 { p.push(x.clone()) } }
+    // alt çizgiyle biten kökte son sözcük yine açık uçludur, FTS5 de öyle yapar
+    Aranan { sozler: p, acik }
+}
+
+priv fn kokler(q: str) -> Vec<str> {
+    let hepsi: Vec<str> = Vec.new()
+    for w in sozcukler(q) { if w.char_count() >= 2 { hepsi.push(w.clone()) } }
+    let konu = false
+    for w in hepsi { if !bos_mu(w) { konu = true } }
+    let c: Vec<str> = Vec.new()
+    for w in hepsi {
+        if konu && bos_mu(w) { continue }
+        let k = kok(w)
+        if !c.contains(k) { c.push(k) }
+    }
+    c
+}
+
+pub fn esanlam_oku(yollar: Vec<str>, parcalar: Vec<Parca>) -> Vec<Vec<str>> {
+    let g: Vec<Vec<str>> = Vec.new()
+    let citte = false
+    for p in parcalar {
+        if yollar[p.yol.to_u64()] != ESANLAM { continue }
+        let b: [u8] = p.metin
+        for s in satirlar(b, 0, b.len()) {
+            if cit_mi(b, s) {
+                citte = !citte
+                continue
+            }
+            let k = kirp(b, s.a, s.z)
+            if citte || k.a >= k.z || b[k.a] == 35u8 { continue }
+            let satir: str = p.metin[k.a + madde_boyu(b, k)..k.z].clone()
+            if !satir.contains("=") { continue }
+            let t: Vec<str> = Vec.new()
+            let uzun = false
+            for x in std.text.split(satir, "=") {
+                let w = sozcukler(x)
+                if w.len() == 0 { continue }
+                if w.len() > 3 { uzun = true }
+                let bir = std.text.join(w, " ")
+                if !t.contains(bir) { t.push(bir) }
+            }
+            if uzun || t.len() < 2 { continue }
+            // ortak sözü olan satırlar tek gruptur
+            let yeni: Vec<str> = Vec.new()
+            let kalan: Vec<Vec<str>> = Vec.new()
+            for eski in g {
+                let ortak = false
+                for x in eski { if t.contains(x) { ortak = true } }
+                if ortak { for x in eski { if !yeni.contains(x) { yeni.push(x.clone()) } } } else { kalan.push(eski.clone()) }
+            }
+            for x in t { if !yeni.contains(x) { yeni.push(x.clone()) } }
+            kalan.push(yeni)
+            g = kalan
+        }
+    }
+    g
+}
+
+priv fn icinde(t: str, w: Vec<str>) -> bool {
+    let p = std.text.split(t, " ")
+    if p.len() > w.len() { return false }
+    for i in 0..w.len() - p.len() + 1 {
+        let uydu = true
+        for j in 0..p.len() {
+            let ayni = if p[j].char_count() <= 3 { w[i + j] == p[j] } else { w[i + j].starts_with(kok(p[j])) }
+            if !ayni { uydu = false }
+        }
+        if uydu { return true }
+    }
+    false
+}
+
+priv fn esanlamlar(d: Dizin, q: str) -> Vec<str> {
+    let w: Vec<str> = Vec.new()
+    for x in sozcukler(q) { if x.char_count() >= 2 { w.push(x.clone()) } }
+    let c: Vec<str> = Vec.new()
+    for g in d.gruplar {
+        let var = false
+        for t in g { if icinde(t, w) { var = true } }
+        if !var { continue }
+        for t in g { if !icinde(t, w) && !c.contains(t) { c.push(t.clone()) } }
+    }
+    c
+}
+
+priv fn esanlam_aranan(t: str) -> Aranan {
+    let p = std.text.split(t, " ")
+    if p.len() > 1 { return Aranan { sozler: p, acik: false } }
+    if t.char_count() <= 3 { aranan(t, false) } else { aranan(kok(t), true) }
+}
+
+pub fn Dizin.ara(d: Dizin, q: str, kac: u64) -> Vec<Bulgu> {
+    let a: Vec<Aranan> = Vec.new()
+    for k in kokler(q) { a.push(aranan(k, true)) }
+    let c = d.puanla(a, kac)
+    let es = esanlamlar(d, q)
+    if es.len() == 0 { return c }
+    // her eşanlamlı sırayla bir sonuç ekler, en çok üç
+    let kuyruk: Vec<Vec<Bulgu>> = Vec.new()
+    for t in es {
+        let tek: Vec<Aranan> = Vec.new()
+        tek.push(esanlam_aranan(t))
+        kuyruk.push(d.puanla(tek, ESANLAM_EK + c.len()))
+    }
+    let yer: Vec<u64> = Vec.filled(es.len(), 0u64)
+    let ek: u64 = 0
+    while ek < ESANLAM_EK {
+        let kaldi = false
+        for i in 0..es.len() {
+            while yer[i] < kuyruk[i].len() && d.gorulmus(c, kuyruk[i][yer[i]].parca) { yer[i] += 1 }
+            if yer[i] < kuyruk[i].len() && ek < ESANLAM_EK {
+                let h = kuyruk[i][yer[i]].parca
+                let s = kuyruk[i][yer[i]].puan
+                c.push(Bulgu { parca: h, puan: s, kim: es[i].clone() })
+                yer[i] += 1
+                ek += 1
+                kaldi = true
+            }
+        }
+        if !kaldi { break }
+    }
+    c
+}
+
+priv fn Dizin.gorulmus(d: Dizin, c: Vec<Bulgu>, p: u32) -> bool {
+    for h in c {
+        let a = h.parca.to_u64()
+        let b = p.to_u64()
+        if a == b || (d.parcalar[a].yol == d.parcalar[b].yol && d.parcalar[a].metin == d.parcalar[b].metin) { return true }
+    }
+    false
+}

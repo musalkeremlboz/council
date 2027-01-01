@@ -1,0 +1,85 @@
+/// Oturum başında verilen bağlam. hook.py içindeki start_context, start_piece ve given_before ile aynı.
+namespace kanca
+
+priv const YER: i64 = 9670
+
+priv fn ozet(t: str) -> str {
+    let h = std.crypto.sha256(t)
+    let c: str = ""
+    for i in 0u64..8 { c.push(std.text.fmt_hex_u64(h[i].to_u64(), 2)) }
+    c
+}
+
+priv fn sil(yol: str) needs { std.sys.Fs } { try { std.sys.Fs.remove(yol)? } catch { _ => {} } }
+
+priv fn yazildi(yol: str, soz: str) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.make_dir_all(std.path.parent(yol) ?? ".")?
+        std.sys.Fs.write(yol, std.bytes.of_str(soz))?
+        true
+    } catch { _ => false }
+}
+
+/// Bir mesaja sığan kadarını verir, kalanını sonraki mesaj için saklar
+pub fn ilk_parca(baglam: str, durum: str) -> str needs { std.sys.Fs } {
+    let (parca, kalan) = sigdir(baglam, YER)
+    let saklandi = false
+    if durum.len() > 0 {
+        if kalan.len() == 0 { sil("$durum.rest") } else { saklandi = yazildi("$durum.rest", kalan) }
+    }
+    if kalan.len() == 0 { return parca }
+    let adlar: Vec<str> = Vec.new()
+    for g in bolumler(kalan) {
+        let ad = adi(kalan[g.a..g.z])
+        if ad.len() > 0 && !adlar.contains(ad) { adlar.push(ad) }
+    }
+    let adi_: str = ilk(std.text.join(adlar, ", "), 110)
+    let z = parca.len()
+    while z > 0 && parca.byte(z - 1) == 10u8 { z -= 1 }
+    let n = std.text.char_count(kalan)
+    if saklandi { return "${parca[0..z]}\n\n[COUNCIL · $n more characters of this context come with your next message: $adi_]" }
+    "${parca[0..z]}\n\n[COUNCIL · $n characters of this context had no room ($adi_): call council_context for them]"
+}
+
+/// Bu konuşmada duran bölümlerin özetleri; emin olunamıyorsa boş
+priv fn verilmis(durum: str, kayit: str) -> Vec<str> needs { std.sys.Fs } {
+    let c: Vec<str> = Vec.new()
+    if durum.len() == 0 || kayit.len() == 0 || oku("$durum.rest").len() > 0 { return c }
+    let d = belge("$durum.start")
+    let k = d.root()
+    if !k.is_array() { return c }
+    if !sondan(kayit, |s| geciyor(s, "SessionStart") && geciyor(s, "COUNCIL session=")) { return c }
+    let it = k.elems()
+    while it.next(k) is .Some(x) { if x.as_str() is .Some(t) { c.push(t) } }
+    c
+}
+
+/// Oturum başı bağlamının ilk parçası; yeniden açılan konuşmaya yalnız değişen bölümler verilir
+pub fn baslangic(baglam0: str, durum: str, kayit: str, yeniden: bool) -> str needs { std.sys.Fs } {
+    let baglam: str = baglam0.clone()
+    let b: [u8] = baglam0
+    let k = std.bytes.find_byte(b, 0, b.len(), 10u8)
+    let govde: str = if k < b.len() { baglam0[k + 1..b.len()].clone() } else { "" }
+    let izler: Vec<str> = Vec.new()
+    let parcalar = bolumler(govde)
+    for g in parcalar { izler.push(ozet(kirpik(govde[g.a..g.z]))) }
+    if yeniden {
+        let eski = verilmis(durum, kayit)
+        if eski.len() > 0 {
+            let yeni: str = ""
+            let i: u64 = 0
+            for g in parcalar {
+                if !eski.contains(izler[i]) { yeni.push(govde[g.a..g.z]) }
+                i += 1
+            }
+            baglam = "${baglam0[0..k]}\n$YINE_ACILDI"
+            if kirpik(yeni).len() > 0 { baglam.push("\n\n$yeni") }
+        }
+    }
+    let parca = ilk_parca(baglam, durum)
+    if durum.len() > 0 {
+        let tam = baglam.len().to_i64() <= YER || oku("$durum.rest").len() > 0
+        if tam && izler.len() > 0 { let _ = yazildi("$durum.start", dizi_yaz(izler)) } else { sil("$durum.start") }
+    }
+    parca
+}

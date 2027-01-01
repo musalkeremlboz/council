@@ -1,0 +1,125 @@
+/// Yardımcı ajanları ve buradan açılan oturumları bir alt modelde tutar. hook.py içindeki delegation_check ile aynı.
+namespace kanca
+
+/// Modelin sırası: adının içindeki en üst aile, bilinmiyorsa 0
+pub fn sirasi(m: str) -> i64 {
+    let a = std.text.lower(m)
+    if a.contains("fable") || a.contains("mythos") { 4 } else if a.contains("opus") { 3 } else if a.contains("sonnet") { 2 } else if a.contains("haiku") { 1 } else { 0 }
+}
+
+priv fn kisa_ad(s: i64) -> str { if s >= 4 { "fable" } else if s == 3 { "opus" } else if s == 2 { "sonnet" } else { "haiku" } }
+
+priv fn tirnaksiz(t: str) -> str {
+    let b: [u8] = t
+    let a: u64 = 0
+    let z = b.len()
+    while a < z && (b[a] == 34u8 || b[a] == 39u8) { a += 1 }
+    while z > a && (b[z - 1] == 34u8 || b[z - 1] == 39u8) { z -= 1 }
+    t[a..z].clone()
+}
+
+/// Ajan dosyasının başındaki ayarlarda yazan model, yazmıyorsa ""
+pub fn dosya_modeli(t: str) -> str {
+    let s = std.text.split(t, "\n")
+    let i: u64 = 0
+    while i < s.len() && kirpik(s[i]).len() == 0 { i += 1 }
+    if i >= s.len() || kirpik(s[i]) != "---" { return "" }
+    let z = i + 1
+    while z < s.len() && kirpik(s[z]) != "---" { z += 1 }
+    if z >= s.len() { return "" }
+    for j in i + 1..z {
+        let b: [u8] = s[j]
+        let k = std.bytes.find_byte(b, 0, b.len(), 58u8)
+        if k < b.len() && kirpik(s[j][0..k]) == "model" {
+            let m = tirnaksiz(kirpik(s[j][k + 1..b.len()]))
+            return if m == "inherit" { "" } else { m }
+        }
+    }
+    ""
+}
+
+/// Çağrı model istemiyorsa ajanın çalışacağı model: None bilinmiyor, "" oturumun modeli
+priv fn ajan_modeli(tur: str, klasor: str) -> Option<str> needs { std.sys.Fs, std.sys.Env } {
+    for ad in ["", "general-purpose", "claude", "Plan", "Explore"] { if tur == ad { return .Some("") } }
+    if tur.starts_with(".") || tur.contains("/") || tur.contains("\\") || tur.contains(":") { return .None }
+    for kok in [klasor.clone(), ev("~")] {
+        if kok.len() == 0 { continue }
+        let y: str = "$kok/.claude/agents/$tur.md"
+        let var = try {
+            let _ = std.sys.Fs.read_text(y)?
+            true
+        } catch { _ => false }
+        if var { return .Some(dosya_modeli(oku(y))) }
+    }
+    .None
+}
+
+/// Çağrının kopyası: model değişir, ajanın görevine not eklenir. Öbür alanlar harfi harfine kalır.
+pub fn yeni_girdi(g: std.json.DocNode, model: str, notlu: bool) -> str {
+    let c = std.bytes.Bytes.new()
+    let ilki = true
+    let vardi = false
+    c.push_str("{")
+    let it = g.fields()
+    while it.next(g) is .Some(f) {
+        if !ilki { c.push_str(", ") }
+        ilki = false
+        c.push_str(std.json.encode<str>(f.key_str()))
+        c.push_str(": ")
+        let ham = f.value.raw_bytes()
+        if f.key_eq("model") {
+            vardi = true
+            c.push_str("\"$model\"")
+        } else if notlu && f.key_eq("prompt") && f.value.is_str() {
+            c.push_bytes(ham[0..ham.len() - 1])
+            c.push_str("\\n\\n$ISCIYE\"")
+        } else { c.push_bytes(ham) }
+    }
+    if !vardi { c.push_str("${if ilki { "" } else { ", " }}\"model\": \"$model\"") }
+    c.push_str("}")
+    c.into_str_lossy()
+}
+
+/// Çağrının istediği model alt sınırı aşıyorsa ya da hiç istemiyorsa yeni model; değişmeyecekse ""
+priv fn inecek(g: std.json.DocNode, sira: i64, tur: Option<str>, klasor: str) -> str needs { std.sys.Fs, std.sys.Env } {
+    let tavan = if sira > 2 { sira - 1 } else { 1 }
+    let istenen = g.get("model")
+    let bos = match istenen {
+        .None => true
+        .Some(x) => x.is_null() || (x.as_str() ?? "-").len() == 0
+    }
+    if !bos {
+        let s = sirasi(metin(g, "model"))
+        return if s == 0 || s <= tavan { "" } else { kisa_ad(tavan) }
+    }
+    if tur is .Some(t) {
+        let .Some(yazan) = ajan_modeli(t, klasor) else { return "" }
+        if yazan.len() > 0 && sirasi(yazan) <= tavan { return "" }
+    }
+    kisa_ad(tavan)
+}
+
+/// Yazılacak cevap ("" yoksa)
+pub fn devir(o: std.json.DocNode, a: std.json.DocNode) -> str needs { std.sys.Fs, std.sys.Env } {
+    let arac = metin(o, "tool_name")
+    let acan = arac.ends_with("__start_session")
+    if !acan && arac != "Agent" && arac != "Task" { return "" }
+    let .Some(g) = o.get("tool_input") else { return "" }
+    if !g.is_object() || dolu(o, "agent_id") { return "" }
+    let kip = metin(a, "delegation")
+    if kip == "advise" || kip == "off" { return "" }
+    let klasor = metin(o, "cwd")
+    let yer: str = if !acan { klasor.clone() } else if dolu(g, "host") || dolu(g, "preset") { "" } else if dolu(g, "cwd") { metin(g, "cwd") } else { klasor.clone() }
+    let sabit = klasor_modeli(a, yer)
+    let catal = if acan { metin(g, "context") == "fork" } else { metin(g, "subagent_type") == "fork" }
+    if acan && (metin(g, "target") == "cloud" || kirpik(metin(g, "prompt")).len() == 0) { return "" }
+    if catal { return "" }
+    let model = sabit
+    if model.len() == 0 {
+        let sira = sirasi(ana_model(metin(o, "transcript_path")))
+        if sira == 0 { return "" }
+        model = inecek(g, sira, if acan { .None } else { .Some(metin(g, "subagent_type")) }, klasor)
+    }
+    if model.len() == 0 { return "" }
+    "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"updatedInput\": ${yeni_girdi(g, model, !acan)}}}\n"
+}

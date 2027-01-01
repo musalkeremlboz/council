@@ -1,0 +1,34 @@
+# The parts of COUNCIL written in Blood: built, tested and compared with the Python they stand for.
+name: blood
+
+on:
+  push:
+    paths: ["blood/**", "council/hook.py", "council/transfer.py", "council/index.py", ".github/workflows/blood.yml"]
+  pull_request:
+    paths: ["blood/**", "council/hook.py", "council/transfer.py", "council/index.py", ".github/workflows/blood.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, part: arama}
+          - {os: ubuntu-24.04-arm, part: arama}
+          - {os: macos-latest, part: arama}
+          - {os: macos-latest, part: kanca}  # reads the proxy settings of macOS, so it is built only there
+    name: ${{ matrix.part }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Get the Blood compiler
+        run: sh blood/derleyici.sh "$RUNNER_TEMP/blood"
+      - name: Build, test and compare
+        run: BLOOD="$RUNNER_TEMP/blood/blood" sh blood/dene.sh ${{ matrix.part }}

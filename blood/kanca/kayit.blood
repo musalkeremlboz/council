@@ -1,0 +1,148 @@
+/// Konuşma kaydını okur. hook.py içindeki last_match, main_model, tool_uses ve read_paths ile aynı.
+namespace kanca
+
+priv const PARCA: u64 = 1048576
+priv const TARAMA: u64 = 67108864
+
+pub fn zaman(k: std.json.DocNode, ad: str) -> Option<f64> {
+    let .Some(x) = k.get(ad) else { return .None }
+    let .Some(t) = x.as_str() else { return .None }
+    try { .Some(std.time.parse_rfc3339(t)?.ns.to_f64() / 1000000000.0) } catch { _ => .None }
+}
+
+/// Kaydı sondan başa okur, sec bir satırı kabul edince durur
+pub fn sondan(yol: str, sec: |[u8]| -> bool) -> bool needs { std.sys.Fs } {
+    try {
+        let f = std.sys.Fs.open(yol, .Read)?
+        let s = try { tara(f, sec)? } catch { _ => false }
+        std.sys.Fs.close(f)?
+        s
+    } catch { _ => false }
+}
+
+priv fn tara(f: std.os.Fd, sec: |[u8]| -> bool) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let yer = std.sys.Fs.size(f)?
+    let elde = std.bytes.Bytes.new()
+    let okunan: u64 = 0
+    let sonuc = false
+    while yer > 0 && okunan < TARAMA && !sonuc {
+        let n = std.num.min(PARCA, yer)
+        okunan += n
+        yer -= n
+        let t = std.bytes.Bytes.with_capacity(n + elde.len())
+        let al: u64 = 0
+        while al < n {
+            let g = std.sys.Fs.read_at(f, yer + al, n - al, mut t)?
+            if g == 0 { break }
+            al += g
+        }
+        t.push_bytes(elde.view_of())
+        let b = t.view_of()
+        let z = b.len()
+        let yeni = std.bytes.Bytes.new()
+        while true {
+            if std.bytes.rfind_byte(b[0..z], 10u8) is .Some(k) {
+                sonuc = sec(b[k + 1..z])
+                if sonuc { break }
+                z = k
+            } else {
+                if yer > 0 { yeni.push_bytes(b[0..z]) } else { sonuc = sec(b[0..z]) }
+                break
+            }
+        }
+        elde = yeni
+    }
+    sonuc
+}
+
+/// Satır ana konuşmanın bir cevabı ya da isteğiyse modeli
+pub fn satir_modeli(s: [u8], mut d: std.json.Doc) -> Option<str> {
+    if !geciyor(s, "\"model\"") { return .None }
+    let iyi = try {
+        std.json.Doc.parse_bytes_into(mut d, s)?
+        true
+    } catch { _ => false }
+    if !iyi { return .None }
+    let k = d.root()
+    if !k.is_object() || dolu(k, "isSidechain") { return .None }
+    let tur = metin(k, "type")
+    let yer: str = if tur == "assistant" { "message" } else if tur == "api-request" { "params" } else { return .None }
+    let .Some(tutan) = k.get(yer) else { return .None }
+    let m = metin(tutan, "model")
+    if m.len() == 0 || m.starts_with("<") { .None } else { .Some(m) }
+}
+
+pub fn ana_model(yol: str) -> str needs { std.sys.Fs } {
+    let c: Option<str> = .None
+    let d = std.json.Doc.new()
+    let _ = sondan(yol, |s| {
+        c = satir_modeli(s, mut d)
+        c.is_some()
+    })
+    c ?? ""
+}
+
+/// Kayıttaki bir araç kullanımı; yol: okunan notun yolu
+pub struct Kullanim { satir: i64, ad: str, an: Option<f64>, yol: Option<str> }
+
+priv fn ekle(p: std.json.DocNode, girdi: str, satir: i64, an: Option<f64>, mut c: Vec<Kullanim>) {
+    let ad = metin(p, "name")
+    let yol: Option<str> = .None
+    if ad.ends_with("council_read") {
+        if p.get(girdi) is .Some(g) { if g.get("path") is .Some(y) { yol = y.as_str() } }
+    }
+    c.push(Kullanim { satir, ad, an, yol })
+}
+
+/// Kayıttaki araç kullanımları, baştan sona. Dosya belleğe alınmaz, yerinde okunur.
+pub fn kullanimlar(yol: str) -> Vec<Kullanim> needs { std.sys.Fs } {
+    let c: Vec<Kullanim> = Vec.new()
+    try {
+        let m = std.sys.Fs.mmap_ro_os(std.path.OsPath.from_str(yol))?
+        topla(m.view_of(), mut c)
+        try { m.close()? } catch { _ => {} }
+    } catch { _ => {} }
+    c
+}
+
+/// Aranan iki sözün ortak başı "\"tool_"; tek geçişte ikisi de bulunur
+pub fn topla(b: [u8], mut c: Vec<Kullanim>) {
+    let n = b.len()
+    let d = std.json.Doc.new()
+    let satir: i64 = 0
+    let i: u64 = 0
+    let ara: u64 = 0
+    while ara < n {
+        let a = std.bytes.find(b, ara, n, "\"tool_")
+        if a >= n { break }
+        let kal = b[a + 6..n]
+        if !std.bytes.starts_with(kal, "use\"") && !std.bytes.starts_with(kal, "calls\"") {
+            ara = a + 6
+            continue
+        }
+        let bas = i
+        if std.bytes.rfind_byte(b[i..a], 10u8) is .Some(k) { bas = i + k + 1 }
+        let son = std.bytes.find_byte(b, a, n, 10u8)
+        satir += std.bytes.count_byte(b[i..bas], 10u8).to_i64()
+        let iyi = try {
+            std.json.Doc.parse_bytes_into(mut d, b[bas..son])?
+            true
+        } catch { _ => false }
+        if iyi && d.root().is_object() {
+            let k = d.root()
+            if k.get("message") is .Some(m) {
+                if m.get("content") is .Some(ic) {
+                    let it = ic.elems()
+                    while it.next(ic) is .Some(p) { if metin(p, "type") == "tool_use" { ekle(p, "input", satir, zaman(k, "timestamp"), mut c) } }
+                }
+            }
+            if k.get("tool_calls") is .Some(ic) {
+                let it = ic.elems()
+                while it.next(ic) is .Some(p) { if p.is_object() { ekle(p, "args", satir, zaman(k, "created_at"), mut c) } }
+            }
+        }
+        satir += 1
+        i = son + 1
+        ara = i
+    }
+}

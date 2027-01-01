@@ -1,0 +1,6 @@
+Package {
+    name: "arama"
+    version: "0.1.0"
+    entry: "arama.main"
+    caps: [.Fs, .Stdio, .Env]
+}

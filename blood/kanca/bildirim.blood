@@ -1,0 +1,56 @@
+/// Kaydedilen beceri, kural ya da geri almanın satırını uygulamaya gösterir. hook.py içindeki learning_notice ile aynı.
+namespace kanca
+
+/// Cevaptaki "display" satırı: nesnede, metin olarak gelen JSON'da ya da içerik parçalarında aranır
+pub fn gosterilecek(n: std.json.DocNode, derin: i64) -> str {
+    if derin > 5 { return "" }
+    if n.as_str() is .Some(t) {
+        let d = try { std.json.Doc.parse_bytes(t)? } catch { _ => return "" }
+        let k = d.root()
+        return if k.is_str() { "" } else { icinden(k, derin) }
+    }
+    icinden(n, derin)
+}
+
+priv fn icinden(n: std.json.DocNode, derin: i64) -> str {
+    if n.is_object() {
+        let s = kirpik(metin(n, "display"))
+        if s.len() > 0 { return s }
+        for ad in ["structuredContent", "content", "text", "result"] {
+            if n.get(ad) is .Some(x) {
+                let b = gosterilecek(x, derin + 1)
+                if b.len() > 0 { return b }
+            }
+        }
+        return ""
+    }
+    let it = n.elems()
+    while it.next(n) is .Some(x) {
+        let b = gosterilecek(x, derin + 1)
+        if b.len() > 0 { return b }
+    }
+    ""
+}
+
+/// Yazılacak cevap ("" yoksa)
+pub fn bildirim(o: std.json.DocNode, a: std.json.DocNode, ev_sahibi: bool) -> str {
+    let arac = metin(o, "tool_name")
+    if !(arac.ends_with("__council_skill") || arac.ends_with("__council_rule") || arac.ends_with("__council_unlearn")) { return "" }
+    if metin(a, "notice") != "hook" || ev_sahibi { return "" }
+    let .Some(c) = o.get("tool_response") else { return "" }
+    let s = gosterilecek(c, 0)
+    if s.len() == 0 || s.contains("\n") || std.text.char_count(s) > 400 { return "" }
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.key("systemMessage")
+    w.str(s)
+    w.key("hookSpecificOutput")
+    w.begin_object()
+    w.key("hookEventName")
+    w.str("PostToolUse")
+    w.key("additionalContext")
+    w.str("$GOSTERILDI$s")
+    w.end_object()
+    w.end_object()
+    "${w.finish()}\n"
+}

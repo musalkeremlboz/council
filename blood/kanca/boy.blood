@@ -1,0 +1,77 @@
+/// Konuşma çok büyüdüyse söylenecek not. hook.py içindeki session_note ile aynı.
+namespace kanca
+
+priv const ADIM: i64 = 150000
+priv const SICAK: i64 = 300000
+priv const SOGUK: i64 = 250000
+priv const SOGUMA: f64 = 3600.0
+priv const DURULMA: f64 = 300.0
+
+@derive(Copy) pub struct Son { jeton: i64, an: Option<f64> }
+
+/// Kayıttaki bir satır ana konuşmanın bir cevabıysa boyu ve zamanı
+pub fn satir_boyu(s: [u8], mut d: std.json.Doc) -> Option<Son> {
+    if !geciyor(s, "\"usage\"") { return .None }
+    let iyi = try {
+        std.json.Doc.parse_bytes_into(mut d, s)?
+        true
+    } catch { _ => false }
+    if !iyi { return .None }
+    let k = d.root()
+    if !k.is_object() || !esit(k, "type", "assistant") || dolu(k, "isSidechain") { return .None }
+    let .Some(m) = k.get("message") else { return .None }
+    let .Some(u) = m.get("usage") else { return .None }
+    let j: i64 = 0
+    for ad in ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"] {
+        if u.get(ad) is .Some(x) { j += x.as_i64() ?? 0 }
+    }
+    if j <= 0 { return .None }
+    .Some(Son { jeton: j, an: zaman(k, "timestamp") })
+}
+
+priv fn esit(k: std.json.DocNode, ad: str, deger: str) -> bool {
+    if k.get(ad) is .Some(x) { if x.as_str() is .Some(t) { return t == deger } }
+    false
+}
+
+priv fn tam(x: f64) -> str { "${std.f64.round_ties_even(x).to_i64()}" }
+
+pub fn soguk_not(jeton: i64, bos: f64) -> str {
+    "[Session size] This session's context is about ${tam(jeton.to_f64() / 1000.0)} thousand tokens, and it was idle for ${tam(bos / 3600.0)} hours: its cache has expired, so this reply re-writes all of it at the cache-write price, and so does every later return after a pause this long. Tell the user this reason in one line at the end of your reply, in their language: more than an hour passed, the cache expired, each such return to this session pays for its whole context again, so a new piece of work is cheaper in a new session.$KALANI"
+}
+
+pub fn sicak_not(jeton: i64) -> str {
+    "[Session size] This session's context has grown to about ${tam(jeton.to_f64() / 1000.0)} thousand tokens, and every message here re-reads all of it. Tell the user this reason in one line at the end of your reply, in their language: every message here re-reads the whole conversation, so a new piece of work is cheaper in a new session.$KALANI"
+}
+
+priv const KALANI: str = " The measure is cost, not\nhow full the context window is; do not call the session full. COUNCIL carries the memory over to a new session.\n- Answer the user's request as usual; never refuse or delay it over this.\n- Say it only when the user is starting a new piece of work or has just finished one; in the middle of\n  a piece of work say nothing.\n- If work here is unfinished, write the session card (council_session) with what is open and the next\n  step, so that the new session can pick it up.\n- Say it once; not again until this note comes again."
+
+/// Söylenecek not ("" yoksa). isaret: bu oturumda en son hangi boyda söylendiğini tutan dosya
+pub fn boy_notu(yol: str, isaret: str, simdi: f64) -> str needs { std.sys.Fs } {
+    let s: Option<Son> = .None
+    let d = std.json.Doc.new()
+    let _ = sondan(yol, |x| {
+        s = satir_boyu(x, mut d)
+        s.is_some()
+    })
+    let .Some(son) = s else { return "" }
+    let bos: f64 = if son.an is .Some(t) { simdi - t } else { 0.0 }
+    let soguk = bos >= SOGUMA
+    if son.jeton < (if soguk { SOGUK } else { SICAK }) { return "" }
+    let adim = son.jeton / ADIM
+    if !soguk {
+        if bos < DURULMA { return "" }
+        let dendi: i64 = if isaret.len() == 0 { 0 } else { try { std.text.parse_i64(std.text.trim(std.sys.Fs.read_text(isaret)?))? } catch { _ => 0 } }
+        if dendi >= adim { return "" }
+    }
+    if isaret.len() > 0 { yaz(isaret, "$adim") }
+    if soguk { soguk_not(son.jeton, bos) } else { sicak_not(son.jeton) }
+}
+
+/// Yazamazsa sessiz kalır: mesaj bunun yüzünden beklemez
+pub fn yaz(yol: str, metin: str) needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.make_dir_all(std.path.parent(yol) ?? ".")?
+        std.sys.Fs.write(yol, std.bytes.of_str(metin))?
+    } catch { _ => {} }
+}

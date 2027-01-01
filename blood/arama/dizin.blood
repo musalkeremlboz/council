@@ -1,0 +1,205 @@
+/// Sözcük dizini ve sıralama: SQLite FTS5'in bm25 hesabıyla aynı sayı çıkar.
+namespace arama
+
+/// Sözcükler abece sırasında durur. Bu yüzden "bisik" ile başlayan bütün sözcüklerin yerleri tek bir aralıktır.
+pub struct Dizin {
+    yollar: Vec<str>
+    parcalar: Vec<Parca>
+    boy: Vec<u32>
+    toplam: u64
+    sozler: Vec<str>
+    bas: Vec<u32>
+    yer: Vec<u32>
+    yer_parca: Vec<u32>
+    akis: Vec<u32>
+    gruplar: Vec<Vec<str>>
+}
+
+pub struct Bulgu { parca: u32, puan: f64, kim: str }
+
+/// Aranan: art arda gelen sözcükler, sonuncusu başlangıç olarak da eşleşebilir
+pub struct Aranan { sozler: Vec<str>, acik: bool }
+
+@derive(Copy) pub struct Harf { c: u32, n: u64 }
+
+@inline pub fn harf(b: [u8], i: u64) -> Harf {
+    let x = b[i].to_u32()
+    if x < 128 { return Harf { c: x, n: 1 } }
+    if x < 224 { return Harf { c: ((x & 31) << 6) | (b[i + 1].to_u32() & 63), n: 2 } }
+    if x < 240 { return Harf { c: ((x & 15) << 12) | ((b[i + 1].to_u32() & 63) << 6) | (b[i + 2].to_u32() & 63), n: 3 } }
+    Harf { c: ((x & 7) << 18) | ((b[i + 1].to_u32() & 63) << 12) | ((b[i + 2].to_u32() & 63) << 6) | (b[i + 3].to_u32() & 63), n: 4 }
+}
+
+priv struct Kurucu { no: std.Map<str, u32>, akis: Vec<u32>, ait: Vec<u32>, soz: Vec<u8> }
+
+priv fn Kurucu.bitir(mut k: Kurucu, parca: u32) {
+    if k.soz.len() == 0 { return }
+    let n = if k.no.lookup_bytes(k.soz.view_of()) is .Some(v) { v } else {
+        let yeni = k.no.len().to_u32()
+        let s = std.text.from_utf8_lossy(k.soz.view_of())
+        k.no.insert(s, yeni)
+        yeni
+    }
+    k.akis.push(n)
+    k.ait.push(parca)
+    k.soz.clear()
+}
+
+priv fn Kurucu.oku(mut k: Kurucu, metin: str, parca: u32) {
+    let b: [u8] = metin
+    let n = b.len()
+    let i: u64 = 0
+    while i < n {
+        let h = harf(b, i)
+        let c = sade(h.c)
+        if c == 0 { k.bitir(parca) } else if c > 1 {
+            if c < 128 { k.soz.push_byte(c.to_u8()) } else { let _ = k.soz.push_scalar(c) }
+        }
+        i += h.n
+    }
+    k.bitir(parca)
+}
+
+pub fn Dizin.kur(move yollar: Vec<str>, metinler: Vec<str>) -> Dizin {
+    let parcalar: Vec<Parca> = Vec.new()
+    for i in 0..metinler.len() { parcala(metinler[i], i.to_u32(), mut parcalar) }
+
+    let k = Kurucu { no: std.Map.with_capacity(40000), akis: Vec.new(), ait: Vec.new(), soz: Vec.new() }
+    let boy: Vec<u32> = Vec.with_capacity(parcalar.len())
+    for p in 0..parcalar.len() {
+        let once = k.akis.len()
+        k.oku(parcalar[p].baslik, p.to_u32())
+        k.oku(parcalar[p].metin, p.to_u32())
+        // FTS5 başlığı, metni ve sadeleştirilmiş kopyayı ayrı sütunlarda sayar: her sözcük iki kez
+        boy.push(((k.akis.len() - once) * 2).to_u32())
+    }
+
+    // sözcükleri abece sırasına koy, yerlerini tek dizide topla
+    let Kurucu { no, akis, ait, .. } = k
+    let sozler: Vec<str> = no.keys()
+    let sira: Vec<u32> = Vec.from_fn(sozler.len(), { i => i.to_u32() })
+    sira.sort_unstable_by({ a, b => std.text.cmp(sozler[a.to_u64()], sozler[b.to_u64()]) })
+    let yeni: Vec<u32> = Vec.filled(sozler.len(), 0u32)
+    let sirali: Vec<str> = Vec.with_capacity(sozler.len())
+    for i in 0..sira.len() {
+        yeni[sira[i].to_u64()] = i.to_u32()
+        sirali.push(sozler[sira[i].to_u64()].clone())
+    }
+    let bas: Vec<u32> = Vec.filled(sozler.len() + 1, 0u32)
+    for i in 0..akis.len() {
+        let s = yeni[akis[i].to_u64()]
+        akis[i] = s
+        bas[s.to_u64() + 1] += 1
+    }
+    for i in 1..bas.len() { bas[i] += bas[i - 1] }
+    let uc: Vec<u32> = bas.clone()
+    let yer: Vec<u32> = Vec.filled(akis.len(), 0u32)
+    let yer_parca: Vec<u32> = Vec.filled(akis.len(), 0u32)
+    for i in 0..akis.len() {
+        let s = akis[i].to_u64()
+        let u = uc[s].to_u64()
+        yer[u] = i.to_u32()
+        yer_parca[u] = ait[i]
+        uc[s] += 1
+    }
+    let gruplar = esanlam_oku(yollar, parcalar)
+    Dizin { yollar, parcalar, boy, toplam: akis.len() * 2, sozler: sirali, bas, yer, yer_parca, akis, gruplar }
+}
+
+/// s ile başlayan (acik değilse yalnız s olan) sözcüklerin aralığı
+priv fn Dizin.aralik(d: Dizin, s: str, acik: bool) -> (u64, u64) {
+    let hedef: [u8] = s
+    let a: u64 = 0
+    let z = d.sozler.len()
+    while a < z {
+        let o = (a + z) / 2
+        if std.text.cmp(d.sozler[o], s) is .Less { a = o + 1 } else { z = o }
+    }
+    let ilk = a
+    if !acik { return if ilk < d.sozler.len() && d.sozler[ilk] == s { (ilk, ilk + 1) } else { (ilk, ilk) } }
+    z = d.sozler.len()
+    while a < z {
+        let o = (a + z) / 2
+        if std.bytes.starts_with(d.sozler[o], hedef) { a = o + 1 } else { z = o }
+    }
+    (ilk, a)
+}
+
+/// Puanı en yüksek `kac` parça. Sıra: puan, eşitse nottaki sıra.
+pub fn Dizin.puanla(d: Dizin, q: Vec<Aranan>, kac: u64) -> Vec<Bulgu> {
+    let n = d.parcalar.len()
+    let puan: Vec<f64> = Vec.filled(n, 0.0f64)
+    let say: Vec<u32> = Vec.filled(n, 0u32)
+    let isaret: Vec<bool> = Vec.filled(n, false)
+    let hepsi: Vec<u32> = Vec.new()
+    let gecen: Vec<u32> = Vec.new()
+    let ort = d.toplam.to_f64() / n.to_f64()
+    for a in q {
+        let m = a.sozler.len()
+        if m == 0 { continue }
+        let (ilk, son) = d.aralik(a.sozler[m - 1], a.acik)
+        if ilk == son { continue }
+        let once: Vec<u32> = Vec.new()
+        let eksik = false
+        for j in 0..m - 1 {
+            let (x, y) = d.aralik(a.sozler[j], false)
+            if x == y { eksik = true } else { once.push(x.to_u32()) }
+        }
+        if eksik { continue }
+        gecen.clear()
+        for i in d.bas[ilk].to_u64()..d.bas[son].to_u64() {
+            let p = d.yer_parca[i]
+            if m > 1 {
+                let y = d.yer[i].to_u64()
+                if y + 1 < m { continue }
+                let uydu = true
+                for j in 0..m - 1 { if d.akis[y + 1 + j - m] != once[j] { uydu = false } }
+                if !uydu || !d.ayni_parca(y + 1 - m, p) { continue }
+            }
+            if say[p.to_u64()] == 0 { gecen.push(p) }
+            say[p.to_u64()] += 1
+        }
+        if gecen.len() == 0 { continue }
+        let gn = gecen.len().to_f64()
+        let agirlik = std.f64.ln((n.to_f64() - gn + 0.5) / (gn + 0.5))
+        if agirlik <= 0.0 { agirlik = 0.000001 }
+        for i in 0..gecen.len() {
+            let p = gecen[i].to_u64()
+            let f = say[p].to_f64()
+            say[p] = 0
+            let uzun = d.boy[p].to_f64()
+            puan[p] += agirlik * ((f * 2.2) / (f + 1.2 * (0.25 + 0.75 * uzun / ort)))
+            if !isaret[p] {
+                isaret[p] = true
+                hepsi.push(gecen[i])
+            }
+        }
+    }
+    let c: Vec<Bulgu> = Vec.new()
+    for i in 0..hepsi.len() {
+        let p = hepsi[i]
+        let yol: str = d.yollar[d.parcalar[p.to_u64()].yol.to_u64()]
+        if yol == ESANLAM { continue }
+        // iş günlükleri seçilmiş notların altında kalır
+        let s = if yol.starts_with("log/") { puan[p.to_u64()] * 0.5 } else { puan[p.to_u64()] }
+        let j = c.len()
+        while j > 0 && (c[j - 1].puan < s || (c[j - 1].puan == s && c[j - 1].parca > p)) { j -= 1 }
+        if j < kac {
+            c.insert(j, Bulgu { parca: p, puan: s, kim: "" }) ?? ()
+            if c.len() > kac { c.truncate(kac) }
+        }
+    }
+    c
+}
+
+/// Öbeğin ilk sözcüğü de aynı parçada mı
+priv fn Dizin.ayni_parca(d: Dizin, konum: u64, p: u32) -> bool {
+    let s = d.akis[konum].to_u64()
+    let a = d.bas[s].to_u64()
+    let z = d.bas[s + 1].to_u64()
+    while a < z {
+        let o = (a + z) / 2
+        if d.yer[o].to_u64() < konum { a = o + 1 } else { z = o }
+    }
+    d.yer_parca[a] == p
+}

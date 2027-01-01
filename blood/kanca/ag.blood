@@ -1,0 +1,109 @@
+/// Hafızaya sorar. Güvenli bağlantıyı Mac'in kendi curl programı kurar; anahtar komut satırında görünmez, curl'e girdiden verilir.
+namespace kanca
+
+pub enum Cevap { Metin { t: str }, Hata { neden: str } }
+
+/// curl ayar satırı
+priv fn satir(mut c: str, ad: str, deger: str) {
+    c.push(ad)
+    c.push(" = \"")
+    c.push(std.text.replace(std.text.replace(deger, "\\", "\\\\"), "\"", "\\\""))
+    c.push("\"\n")
+}
+
+priv fn denetim_var(t: str) -> bool {
+    let b: [u8] = t
+    for x in b { if x < 32u8 || x == 127u8 { return true } }
+    false
+}
+
+/// Adresin sunucu bölümü, kapı numarasıyla
+pub fn sunucusu(adres: str) -> str {
+    let bas: u64 = (try { adres.find("://")? + 3 } catch { _ => 0 })
+    let z = bas
+    let b: [u8] = adres
+    while z < b.len() && b[z] != 47u8 && b[z] != 63u8 && b[z] != 35u8 { z += 1 }
+    adres[bas..z].clone()
+}
+
+/// Vekil ortam değişkenlerinde yazılıysa onu curl kendisi okur
+priv fn ortam_vekili() -> bool needs { std.sys.Env } {
+    for (ad, deger) in std.sys.Env.vars() {
+        if deger.len() > 0 && std.text.lower(ad).ends_with("_proxy") { return true }
+    }
+    false
+}
+
+/// yol: "/api/context" gibi; sure: kaç saniye beklenir
+pub fn baslat(adres: str, yol: str, anahtar: str, govde: str, sure: str) -> std.sys.PipeChild needs { std.sys.Process, std.sys.Env, Mac } fails { std.sys.IoError, std.Malformed } {
+    if denetim_var(adres) || denetim_var(anahtar) { fail std.Malformed { at: 0 } }
+    let n = adres.len()
+    while n > 0 && adres.byte(n - 1) == 47u8 { n -= 1 }
+    let tam: str = "${adres[0..n]}$yol"
+    let a: str = ""
+    satir(mut a, "url", tam)
+    satir(mut a, "header", "Authorization: Bearer $anahtar")
+    satir(mut a, "header", "Content-Type: application/json")
+    satir(mut a, "header", "Expect:")
+    satir(mut a, "data-binary", govde)
+    satir(mut a, "proto", "=http,https")
+    if !ortam_vekili() {
+        let v = sistem_vekili(tam.starts_with("https:"), sunucusu(tam))
+        if v.len() > 0 { satir(mut a, "proxy", v) }
+    }
+    let k = std.sys.command("/usr/bin/curl")
+    for x in ["-q", "-s", "-g", "-m", sure.clone(), "-w", "\n%{http_code} %{http_connect}", "-K", "-"] { std.sys.arg(mut k, x) }
+    k.stderr = .Null
+    let c = std.sys.spawn_stdin(k)?
+    // curl hemen kapandıysa neden kapandığı bitir() içinde anlaşılır
+    try { c.write_all(a)? } catch { _ => {} }
+    c.close_stdin()
+    c
+}
+
+pub fn bitir(move c: std.sys.PipeChild) -> Cevap needs { std.sys.Process } {
+    match ham_bitir(move c) {
+        .Metin { t } => cevap(t)
+        .Hata { neden } => .Hata { neden }
+    }
+}
+
+/// Sunucunun cevabı, yorumlanmadan
+pub fn ham_bitir(move c: std.sys.PipeChild) -> Cevap needs { std.sys.Process } {
+    let o = try { c.close()? } catch { _ => return .Hata { neden: "curl did not finish" } }
+    let kod: u8 = match o.status {
+        .Code { code } => code
+        _ => 255u8
+    }
+    let b: [u8] = o.stdout
+    let son = std.bytes.rfind_byte(b, 10u8) ?? 0
+    let durum: str = o.stdout[std.num.min(son + 1, b.len())..b.len()].clone()
+    let h = std.text.split(durum, " ")
+    if kod != 0u8 { return .Hata { neden: neden(kod, if h.len() == 2 { h[1] } else { "" }) } }
+    if h.len() != 2 || !h[0].starts_with("2") { return .Hata { neden: "HTTPError: HTTP ${h[0]}" } }
+    .Metin { t: o.stdout[0..son].clone() }
+}
+
+pub fn cevap(b: [u8]) -> Cevap {
+    let d = try { std.json.Doc.parse_bytes(b)? } catch { _ => return .Hata { neden: "JSONDecodeError" } }
+    let .Some(x) = d.root().get("context") else { return .Hata { neden: "KeyError: 'context'" } }
+    .Metin { t: x.as_str() ?? "" }
+}
+
+/// Yalnız hatanın türü söylenir; curl'ün kendi sözleri isteği gösterebilir
+priv fn neden(kod: u8, tunel: str) -> str {
+    if tunel.len() == 3 && !tunel.starts_with("2") && tunel != "000" { return "URLError: the proxy answered HTTP $tunel" }
+    let n: str = match kod {
+        5u8 => "proxy name not found"
+        6u8 => "server name not found"
+        7u8 => "connection refused"
+        28u8 => "timed out"
+        35u8 => "secure connection failed"
+        52u8 => "the server closed the connection"
+        56u8 => "the connection broke"
+        60u8 => "the server's certificate is not trusted"
+        127u8 => "curl is missing"
+        _ => "curl error $kod"
+    }
+    "URLError: $n"
+}

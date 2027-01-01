@@ -1,0 +1,116 @@
+namespace kanca
+
+test "sarmalar çıkar, kişinin sözü kalır" {
+    assert sozleri("<system-reminder>a\nb</system-reminder> soru ") == "soru"
+    assert sozleri("<openbot_x>a</openbot_x>soru") == "soru"
+    assert sozleri("<system-reminder> kapanmamış") == "<system-reminder> kapanmamış"
+    assert sozleri("a --- collaborator message --- b") == "b"
+}
+
+test "uygulamanın gönderdiği mesaj ayırt edilir" {
+    assert uygulama_mi(" <task-notification>bitti")
+    assert uygulama_mi("<system-reminder>x</system-reminder><a-event>")
+    assert !uygulama_mi("<event>")
+    assert !uygulama_mi("yazı <a-event>")
+}
+
+test "sığmayan bölüm satır sonundan kesilir, hiçbir satır kaybolmaz" {
+    let t: str = "[Core · core.md]\n"
+    for i in 0..100 { t.push("satır $i ş\n") }
+    let (a, k) = sigdir(t, 600)
+    assert a.len() <= 600
+    assert a.ends_with("\n")
+    assert k.starts_with("[Core · core.md · continued]\n")
+    let geri: str = "$a${k["[Core · core.md · continued]\n".len()..k.len()]}"
+    assert geri == t
+    assert artan("x", "").is_none()
+}
+
+test "yan konuşmanın ve yarım satırın boyu sayılmaz" {
+    let d = std.json.Doc.new()
+    let s: str = "{\"type\":\"assistant\",\"timestamp\":\"2027-01-01T00:00:00Z\",\"message\":{\"usage\":{\"input_tokens\":7,\"cache_read_input_tokens\":3}}}"
+    let .Some(x) = satir_boyu(s, mut d) else {
+        assert false
+        return
+    }
+    assert x.jeton == 10
+    assert satir_boyu(std.text.replace(s, "{\"type\"", "{\"isSidechain\":true,\"type\""), mut d).is_none()
+    assert satir_boyu(s[0..60], mut d).is_none()
+}
+
+test "vekilin dışında tutulan adresler" {
+    let e: Vec<str> = Vec.new()
+    e.push("*.local")
+    e.push("169.254/16")
+    e.push("10.1.2.3")
+    assert haric("a.local", e, false)
+    assert haric("169.254.9.1:443", e, false)
+    assert haric("10.1.2.3", e, false)
+    assert !haric("10.1.2.4", e, false)
+    assert !haric("ornek.org", e, false)
+    assert haric("ev", e, true)
+}
+
+test "bozuk ya da eksik cevap hata sayılır, boş cevap sayılmaz" {
+    assert cevap("{\"context\":\"a\"}") is .Metin { .. }
+    assert cevap("{\"context\":null}") is .Metin { .. }
+    assert cevap("{\"context\":") is .Hata { .. }
+    assert cevap("[1]") is .Hata { .. }
+}
+
+test "model sırası ve ajan dosyasının modeli" {
+    assert sirasi("claude-opus-5-6") == 3
+    assert sirasi("gpt") == 0
+    assert dosya_modeli("---\nname: a\nmodel: 'haiku'\n---\nx") == "haiku"
+    assert dosya_modeli("---\nmodel: inherit\n---") == ""
+    assert dosya_modeli("---\nmodel: opus\n") == ""
+}
+
+test "çağrının öbür alanları harfi harfine kalır" {
+    let d = try { std.json.Doc.parse_bytes("{\"n\":1.0,\"model\":\"fable\",\"prompt\":\"a\\ud83d\"}")? } catch { _ => std.json.Doc.new() }
+    assert yeni_girdi(d.root(), "opus", true) == "{\"n\": 1.0, \"model\": \"opus\", \"prompt\": \"a\\ud83d\\n\\n$ISCIYE\"}"
+    let bos = try { std.json.Doc.parse_bytes("{}")? } catch { _ => std.json.Doc.new() }
+    assert yeni_girdi(bos.root(), "opus", true) == "{\"model\": \"opus\"}"
+}
+
+test "gösterilecek satır iç içe cevaplarda bulunur" {
+    let d = try { std.json.Doc.parse_bytes("[{\"type\":\"text\",\"text\":\"{\\\"display\\\": \\\" a \\\"}\"}]")? } catch { _ => std.json.Doc.new() }
+    assert gosterilecek(d.root(), 0) == "a"
+}
+
+test "sunucunun cevabı anlaşılmıyorsa soru sorulmaz" {
+    assert bilgi("[1]").is_none()
+    assert bilgi("{\"last_log\":\"x\"}").is_none()
+    assert bilgi("{}").is_some()
+    let .Some(b) = bilgi("{\"unfinished\":[{\"job\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"status\":\"active\"},{\"job\":\"x\",\"status\":\"active\"}]}") else {
+        assert false
+        return
+    }
+    assert b.yarim.len() == 1
+}
+
+test "gizlenmesi gerekebilecek ad Python'a bırakılır" {
+    assert !kuskulu("COUNCIL · site tasarımı · 01.01")
+    assert kuskulu("sk-ant-api03")
+    assert kuskulu("ŞİFRE değişimi")
+    assert kuskulu("a1b2c3d4e5f6a7b8c9")
+    assert kuskulu("parolası=1")
+}
+
+test "kayıt Python'un yazdığı gibi yazılır" {
+    let d = try { std.json.Doc.parse_bytes("{\"b\":[1,1.5,null],\"a\":\"ş\\u0001\\n\"}")? } catch { _ => std.json.Doc.new() }
+    let c = std.bytes.Bytes.new()
+    duz(d.root(), mut c)
+    assert c.into_str_lossy() == "{\"a\": \"ş\\u0001\\n\", \"b\": [1, 1.5, null]}"
+    assert tek_satir("  a \n b\tç ", 120) == "a b ç"
+    assert tek_satir("abcdef", 4) == "abc…"
+}
+
+test "araç kullanımları doğru satırda bulunur" {
+    let c: Vec<Kullanim> = Vec.new()
+    topla("{}\n\n{\"tool_x\":1}\n{\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"council_read\",\"input\":{\"path\":\"a\"}},{\"type\":\"tool_use\",\"name\":\"Edit\"}]}}\n{\"type\":\"tool_use\" yarım\n{\"tool_calls\":[{\"name\":\"b\"}]}", mut c)
+    assert c.len() == 3
+    assert c[0].satir == 3 && c[1].satir == 3 && c[2].satir == 5
+    assert (c[0].yol.clone() ?? "") == "a"
+    assert c[2].ad == "b"
+}

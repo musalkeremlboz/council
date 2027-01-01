@@ -1,0 +1,108 @@
+/// Mesajı uygulamanın eklediği sarmalardan ayırır. hook.py içindeki machine_sent ve user_words ile aynı.
+namespace kanca
+
+priv const ILETILEN: str = "--- collaborator message ---"
+
+/// Satır ya da söz aralığı
+@derive(Copy) pub struct Ara { a: u64, z: u64 }
+
+/// i'deki boşluğun bayt uzunluğu, boşluk değilse 0. Python'un strip() ile sildikleri.
+pub fn bosluk(b: [u8], i: u64, z: u64) -> u64 {
+    let x = b[i]
+    if x == 32u8 || (x >= 9u8 && x <= 13u8) || (x >= 28u8 && x <= 31u8) { return 1 }
+    if x < 194u8 { return 0 }
+    if x == 194u8 && i + 1 < z && (b[i + 1] == 133u8 || b[i + 1] == 160u8) { return 2 }
+    if i + 2 < z {
+        let y = b[i + 1]
+        let w = b[i + 2]
+        if x == 226u8 && y == 128u8 && ((w >= 128u8 && w <= 138u8) || w == 168u8 || w == 169u8 || w == 175u8) { return 3 }
+        if x == 226u8 && y == 129u8 && w == 159u8 { return 3 }
+        if (x == 227u8 && y == 128u8 && w == 128u8) || (x == 225u8 && y == 154u8 && w == 128u8) { return 3 }
+    }
+    0
+}
+
+pub fn kirp(b: [u8], a0: u64, z0: u64) -> Ara {
+    let a = a0
+    let z = z0
+    while a < z {
+        let n = bosluk(b, a, z)
+        if n == 0 { break }
+        a += n
+    }
+    while z > a {
+        let geri: u64 = 0
+        for n in 1u64..=3 {
+            if z >= a + n && geri == 0 && bosluk(b, z - n, z) == n { geri = n }
+        }
+        if geri == 0 { break }
+        z -= geri
+    }
+    Ara { a, z }
+}
+
+priv fn harf(x: u8) -> bool { x >= 97u8 && x <= 122u8 }
+
+/// i'deki "<" bir sarma başlatıyorsa kapanan ">" işaretinin yeri, değilse 0
+priv fn sarma_adi(t: str, i: u64) -> u64 {
+    let b: [u8] = t
+    let z = i + 1
+    while z < b.len() && (harf(b[z]) || b[z] == 95u8 || b[z] == 45u8) { z += 1 }
+    if z >= b.len() || b[z] != 62u8 { return 0 }
+    let ad: str = t[i + 1..z].clone()
+    if ad == "system-reminder" { return z }
+    if ad.starts_with("openbot_") && ad.len() > 8 && !ad.contains("-") { return z }
+    0
+}
+
+/// Sarmaların yerine birer boşluk konmuş metin
+pub fn sarmasiz(t: str) -> str {
+    let b: [u8] = t
+    let n = b.len()
+    let c = std.bytes.Bytes.new()
+    let bas: u64 = 0
+    let i: u64 = 0
+    while i < n {
+        i = std.bytes.find_byte(b, i, n, 60u8)
+        if i >= n { break }
+        let z = sarma_adi(t, i)
+        if z > 0 {
+            let son: str = "</${t[i + 1..z]}>"
+            let k = std.bytes.find(b, z + 1, n, son)
+            if k < n {
+                c.push_bytes(b[bas..i])
+                c.push_str(" ")
+                i = k + son.len()
+                bas = i
+                continue
+            }
+        }
+        i += 1
+    }
+    c.push_bytes(b[bas..n])
+    c.into_str_lossy()
+}
+
+/// Mesajı kişi değil uygulama mı gönderdi (biten arka plan işi, olay bildirimi)
+pub fn uygulama_mi(t: str) -> bool {
+    let s = sarmasiz(t)
+    let b: [u8] = s
+    let n = b.len()
+    let i = kirp(b, 0, n).a
+    if i + 1 >= n || b[i] != 60u8 || !harf(b[i + 1]) { return false }
+    let z = i + 1
+    while z < n && (harf(b[z]) || b[z] == 45u8) { z += 1 }
+    if z >= n || b[z] != 62u8 { return false }
+    let ad: str = s[i + 1..z].clone()
+    (ad.ends_with("-notification") && ad.len() > 13) || (ad.ends_with("-event") && ad.len() > 6)
+}
+
+/// Kişinin yazdığı sözler
+pub fn sozleri(t: str) -> str {
+    let s = sarmasiz(t)
+    let b: [u8] = s
+    let bas: u64 = 0
+    if std.bytes.rfind(b, ILETILEN) is .Some(k) { bas = k + ILETILEN.len() }
+    let k = kirp(b, bas, b.len())
+    s[k.a..k.z].clone()
+}

@@ -1,0 +1,59 @@
+/// Dosya yolları. hook.py içindeki Path.resolve() ve folder_model ile aynı.
+namespace kanca
+
+/// Bağlantıları çözülmüş tam yol; olmayan yerden sonrası yazıldığı gibi kalır
+pub fn gercek(y: str) -> str needs { std.sys.Fs } {
+    let sira: Vec<str> = Vec.new()
+    parcala(y, mut sira)
+    if !y.starts_with("/") { parcala(try { std.sys.Fs.resolve(".")? } catch { _ => "/" }, mut sira) }
+    let son: str = ""
+    let bag: u64 = 0
+    while sira.len() > 0 {
+        let p = sira.pop() ?? ""
+        if p == ".." {
+            if std.bytes.rfind_byte(son, 47u8) is .Some(k) { son = son[0..k].clone() }
+            continue
+        }
+        let aday: str = "$son/$p"
+        let hedef: Option<str> = try { .Some(std.sys.Fs.read_link(aday)?) } catch { _ => .None }
+        if hedef is .Some(t) {
+            bag += 1
+            if bag <= 40 {
+                if t.starts_with("/") { son = "" }
+                parcala(t, mut sira)
+                continue
+            }
+        }
+        son = aday
+    }
+    if son.len() == 0 { "/" } else { son }
+}
+
+/// Parçaları tersten ekler: ilki en son alınır
+priv fn parcala(y: str, mut sira: Vec<str>) {
+    let p = std.text.split(y, "/")
+    let i = p.len()
+    while i > 0 {
+        i -= 1
+        if p[i].len() > 0 && p[i] != "." { sira.push(p[i].clone()) }
+    }
+}
+
+pub fn icinde(ust: str, alt: str) -> bool { ust == "/" || alt == ust || alt.starts_with("$ust/") }
+
+pub fn aile_mi(m: str) -> bool { m == "fable" || m == "mythos" || m == "opus" || m == "sonnet" || m == "haiku" }
+
+/// Ayarın bu klasörde çalışan herkes için söylediği model ("" yoksa)
+pub fn klasor_modeli(a: std.json.DocNode, klasor: str) -> str needs { std.sys.Fs, std.sys.Env } {
+    if klasor.len() == 0 { return "" }
+    let .Some(k) = a.get("delegation_folders") else { return "" }
+    if !k.is_object() { return "" }
+    let burasi = gercek(ev(klasor))
+    let it = k.fields()
+    while it.next(k) is .Some(f) {
+        if f.value.is_object() || f.value.is_array() { return "" }
+        let m = f.value.as_str() ?? ""
+        if aile_mi(m) && icinde(gercek(ev(f.key_str())), burasi) { return m }
+    }
+    ""
+}
