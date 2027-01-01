@@ -110,7 +110,7 @@ def test_the_record_rides_on_the_request_server_session_makes(home_session, monk
         def __exit__(self, *a): return False
         def read(self): return json.dumps({"last_log": None, "skills": [], "history": HANDLED}).encode()
 
-    monkeypatch.setattr(hook.urllib.request, "urlopen", lambda req, **k: sent.append(json.loads(req.data)) or Answer())
+    monkeypatch.setattr(hook, "open_url", lambda req, **k: sent.append(json.loads(req.data)) or Answer())
     record = transfer.pending(home_session, env())
     assert hook.server_session(SID, history=record)["history"] == HANDLED
     assert hook.server_session(SID)["history"] == HANDLED
@@ -119,7 +119,7 @@ def test_the_record_rides_on_the_request_server_session_makes(home_session, monk
     class Old(Answer):
         def read(self): return json.dumps({"last_log": None, "skills": []}).encode()
 
-    monkeypatch.setattr(hook.urllib.request, "urlopen", lambda req, **k: Old())
+    monkeypatch.setattr(hook, "open_url", lambda req, **k: Old())
     assert hook.server_session(SID, history=record) == {"last_log": None, "skills": [], "history": None}
 
 
@@ -144,7 +144,7 @@ def test_main_gives_a_claude_code_stop_the_transfer(home_session, monkeypatch, c
         def __exit__(self, *a): return False
         def read(self): return json.dumps({"last_log": None, "skills": [], "history": HANDLED}).encode()
 
-    monkeypatch.setattr(hook.urllib.request, "urlopen", lambda req, **k: sent.append(json.loads(req.data)) or Answer())
+    monkeypatch.setattr(hook, "open_url", lambda req, **k: sent.append(json.loads(req.data)) or Answer())
     monkeypatch.setattr(hook.sys, "stdin",
                         io.TextIOWrapper(io.BytesIO(json.dumps(home_session).encode()), encoding="utf-8"))
     assert hook.main() == 0

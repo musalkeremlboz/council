@@ -194,7 +194,7 @@ def test_token_comes_from_the_file_the_settings_name(tmp_path, monkeypatch):
         seen["auth"] = req.get_header("Authorization")
         return Reply(json.dumps({"context": "ctx"}).encode())
 
-    monkeypatch.setattr(hook.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(hook, "open_url", urlopen)
     assert hook.fetch({"url": "http://x", "token_file": str(f)}, {"mode": "start"}) == "ctx"
     assert seen["auth"] == "Bearer t0k-from-file"
 

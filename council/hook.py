@@ -11,6 +11,7 @@ file that holds the token instead, for hosts that keep secrets in a store of the
 from __future__ import annotations
 
 import datetime as dt
+import http.client
 import json
 import os
 import re
@@ -94,6 +95,24 @@ def ssl_context() -> ssl.SSLContext:
     return ctx
 
 
+class TunnelConnection(http.client.HTTPSConnection):
+    """Names the server in the request to a proxy: some proxies refuse a tunnel without ``Host``, and Python
+    before 3.12 leaves it out (seen on 2027-01-01 with the system Python of macOS)."""
+
+    def set_tunnel(self, host, port=None, headers=None):
+        super().set_tunnel(host, port, {"Host": host if ":" in host else f"{host}:{port or 443}", **(headers or {})})
+
+
+class TunnelHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(TunnelConnection, req, context=self._context)
+
+
+def open_url(req: urllib.request.Request, timeout: float, context: ssl.SSLContext):
+    """``urllib.request.urlopen`` that also gets through such a proxy."""
+    return urllib.request.build_opener(TunnelHandler(context=context)).open(req, timeout=timeout)
+
+
 def fetch(cfg: dict, payload: dict, timeout: float = 8.0) -> str:
     req = urllib.request.Request(
         cfg["url"].rstrip("/") + "/api/context",
@@ -101,7 +120,7 @@ def fetch(cfg: dict, payload: dict, timeout: float = 8.0) -> str:
         headers={"Authorization": f"Bearer {token_of(cfg)}", "Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=timeout, context=ssl_context()) as r:
+    with open_url(req, timeout=timeout, context=ssl_context()) as r:
         return json.loads(r.read().decode())["context"]
 
 
@@ -117,7 +136,7 @@ def post_history(records: list, config: Path | None = None) -> dict | None:
             headers={"Authorization": f"Bearer {token_of(cfg)}", "Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=8.0, context=ssl_context()) as r:
+        with open_url(req, timeout=8.0, context=ssl_context()) as r:
             answer = json.loads(r.read().decode())
         return answer if isinstance(answer, dict) else None
     except urllib.error.HTTPError as e:
@@ -452,7 +471,7 @@ def server_session(session_id: str, review: bool = False, read: list[str] | None
             headers={"Authorization": f"Bearer {token_of(cfg)}", "Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=4, context=ssl_context()) as r:
+        with open_url(req, timeout=4, context=ssl_context()) as r:
             body = json.loads(r.read().decode())
         last_log = body.get("last_log")
         skills = body.get("skills") or []
