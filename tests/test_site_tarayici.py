@@ -67,6 +67,20 @@ def test_share_images_committed_and_copied(cikti):
 
 
 @chrome
+def test_waiting_outlives_a_page_that_loads_itself_again(tarayici, tmp_path):
+    """The question is asked while the page is leaving; the page that comes after it answers."""
+    (tmp_path / "index.html").write_text(
+        "<!DOCTYPE html><script>const n = +(sessionStorage.n || 0); if (n < 150) { sessionStorage.n = n + 1; "
+        "setTimeout(() => location.reload(), 4) } else globalThis.bitti = true</script>", encoding="utf-8")
+    with kare.sunucu(tmp_path) as a:
+        tarayici.komut("Page.navigate", url=a)
+        tarayici.bekle("(() => { const s = performance.now(); while (performance.now() - s < 3); return globalThis.bitti })()", 40)
+        with pytest.raises(RuntimeError, match="yok is not defined"):   # a mistake in the question itself still shows at once
+            tarayici.bekle("yok", 5)
+    tarayici.hatalar.clear()
+
+
+@chrome
 @pytest.mark.parametrize("sayfa", SAYFALAR)
 @pytest.mark.parametrize("genislik", (375, 1280))
 def test_no_horizontal_overflow(cikti, sayfa, genislik):

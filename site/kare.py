@@ -122,8 +122,15 @@ class Tarayici:
         return r["result"].get("value")
 
     def bekle(self, ifade: str, saniye: float = 30) -> None:
+        """Wait until it holds. A page that loads itself again meanwhile cannot answer; the new one is asked."""
         son = time.monotonic() + saniye
-        while not self.js(f"!!({ifade})"):
+        while True:
+            try:
+                if self.js(f"!!({ifade})"):
+                    return
+            except RuntimeError as e:
+                if "navigated or closed" not in str(e):
+                    raise
             if time.monotonic() > son:
                 raise TimeoutError(ifade)
             time.sleep(.05)
