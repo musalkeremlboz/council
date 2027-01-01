@@ -6,13 +6,14 @@ const YER = "council-tema", KANAL = "council-tema";
 /** kabuk: the file with what the page itself needs from a look; css: its sheets, for the panels and for the small widgets;
     resim: the folder of its drawings, when they are files; ek: what it changes in the shared scenes; kendi: a look with scenes of its own. */
 export const TEMALAR = {
+  karbon: { ad: "Karbon", css: ["tus", "karbon"], wcss: ["widget", "karbon-widget"], ek: "./karbon/ek.js" },
   notion: { ad: "Notion", css: ["tus", "cizim", "mor"], wcss: ["widget", "cizim", "mor-widget"], ek: "./notion/ek.js" },
   renkli: { ad: "Notion renkli", css: ["tus", "cizim"], wcss: ["widget", "cizim"], ek: "./notion/ek.js" },
   kuzu: { ad: "Cult of the Lamb", css: ["tus", "kuzu"], wcss: ["widget", "kuzu-widget"], ek: "./kuzu/ek.js", resim: "kuzu/" },
   piksel: { ad: "Piksel", css: ["piksel"], wcss: ["piksel-widget"], kendi: "./piksel/" },
   ascii: { ad: "ASCII", css: ["ascii"], wcss: ["ascii-widget"], kendi: "./ascii/" },
 };
-export const ILK = "notion";
+export const ILK = "karbon";
 export const bilinen = (ad) => typeof ad === "string" && Object.hasOwn(TEMALAR, ad);
 
 const sabit = (arama) => { const t = new URLSearchParams(arama).get("tema"); return bilinen(t) ? t : ""; };

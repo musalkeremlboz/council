@@ -2,7 +2,7 @@
 // ?w=saat | gezegen | ay | yil | geri-sayim&tarih=YYYY-AA-GG&ad=... | telefon&tarih=...&ad=...
 // Everything is worked out in the visitor's browser; the page only asks which look it has (tema.js, by giris.js), whether there
 // is a newer version of itself (tazele.js) and, for a clock that has a key, how the weather is (hava.js).
-import { bar, buyuk, cizim, el, on, svg } from "./sahne-kit.js";   // of the button panels; the site puts both in one folder
+import { EK, bar, buyuk, cizim, el, on, svg } from "./sahne-kit.js";   // of the button panels; the site puts both in one folder
 import { TEMALAR, tema } from "./tema.js";
 import { hava, havaBak } from "./hava.js";
 import { ay, aydinlik, kalanGun, yil, yildizlar } from "./zaman.js";
@@ -24,6 +24,7 @@ function kadran(d) {
 
 const CIZ = {
   gezegen(kok, simdi, secim, ilk) {   // a planet with a ring and a small moon that goes round it; only the stars around it blink. A look can put somebody on it.
+    if (EK.gezegen) return EK.gezegen(kok, simdi, secim, ilk);
     const en = innerWidth, boy = innerHeight, no = `${en}x${boy}`;
     if (!ilk && kok.dataset.no === no) return;
     kok.dataset.no = no;
@@ -47,7 +48,7 @@ const CIZ = {
   ay(kok, simdi) {   // the moon as it is tonight, and someone who looks at it
     const a = ay(simdi), s = svg("svg", { viewBox: "-54 -54 108 108", class: "aydede", "aria-hidden": "true" }, svg("defs", {}, svg("clipPath", { id: "isik" }, svg("path", { d: aydinlik(a.p, 48) }))), svg("circle", { r: 48, class: "karanlik" }),
       svg("g", { "clip-path": "url(#isik)" }, svg("circle", { r: 48, class: "aydinlik" }), ...[[-16, -18, 11], [20, 4, 14], [-22, 18, 8], [0, 30, 9], [12, -28, 5]].map(([cx, cy, r]) => svg("circle", { cx, cy, r, class: "krater" }))), svg("circle", { r: 48, class: "cevre" }));
-    kok.replaceChildren(kare("gece", cizim("ay"), s, el("div", "ayyazi", yazi("ad", a.ad), yazi("alt", a.dolunay ? `Dolunaya ${a.dolunay} gün` : "Bu gece dolunay"))));
+    kok.replaceChildren(kare("gece", EK.kamer ? EK.kamer(simdi) : cizim("ay"), !EK.kamer && s, el("div", "ayyazi", yazi("ad", a.ad), yazi("alt", a.dolunay ? `Dolunaya ${a.dolunay} gün` : "Bu gece dolunay"))));
   },
   yil(kok, simdi) {
     const p = yil(simdi), n = kalanGun(simdi, `${simdi.getFullYear() + 1}-01-01`);

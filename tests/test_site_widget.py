@@ -35,7 +35,7 @@ def test_each_small_widget_fits_its_frame(tarayici, adres, w, en, boy, soz):  # 
     t = tarayici
     t.hatalar.clear()
     t.olcu(en, boy)
-    t.ac(f"{adres}hafiza/widget/?w={w.replace('GUN', (dt.date.today() + dt.timedelta(128)).isoformat())}&n={time.monotonic()}")
+    t.ac(f"{adres}hafiza/widget/?w={w.replace('GUN', (dt.date.today() + dt.timedelta(128)).isoformat())}&tema=notion&n={time.monotonic()}")
     t.bekle("document.getElementById('widget').childElementCount > 0")
     assert soz in t.js("document.body.innerText")
     assert t.js("[...document.querySelectorAll('main *')].filter((e) => !e.closest('svg') || e.localName === 'svg').filter((e) => { const r = e.getBoundingClientRect(); return r.left < -0.6 || r.right > innerWidth + 0.6 || r.top < -0.6 || r.bottom > innerHeight + 0.6; }).map((e) => e.className?.baseVal ?? e.className)") == []

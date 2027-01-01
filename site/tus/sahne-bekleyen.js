@@ -2,7 +2,8 @@
 import { bosKapak, buyuk, dugme, el, etiket, ikili, on, tik, yeniSatir } from "./sahne-kit.js";
 import { KANAL } from "./sohbet.js";
 
-export const kalan = (gun) => (gun === null || gun === undefined ? null : etiket(gun < 0 ? `${-gun} gün geçti` : gun === 0 ? "Bugün" : gun === 1 ? "Yarın" : `${gun} gün`, gun < 0 ? 8 : gun <= 3 ? 2 : 0));
+export const sure = (e) => { e.classList.add("sure"); return e; };   // how long is left: a look may mark it apart from other tags
+export const kalan = (gun) => (gun === null || gun === undefined ? null : sure(etiket(gun < 0 ? `${-gun} gün geçti` : gun === 0 ? "Bugün" : gun === 1 ? "Yarın" : `${gun} gün`, gun < 0 ? 8 : gun <= 3 ? 2 : 0)));
 
 /** A task as a row: ticking it is "done"; its words open when they are touched, and with them what puts it off. */
 export function isSatiri(t, bas, ertele = false) {

@@ -119,17 +119,18 @@ BOY = {"sinav": 640, "sabah": 400, "karne": 380, "borc": 380}   # the others sta
 
 @pytest.fixture
 def ac(tarayici, adres):  # noqa: F811
-    """Opens a panel whose server always answers with the given state; `sahte` can say more about its answers."""
+    """Opens a panel whose server always answers with the given state; `sahte` can say more about its answers. These scenes are
+    looked at in the look they were first drawn for; every other look has test_site_temalar.py."""
     betikler = []
 
-    def _ac(w, durum, en=420, azalt=False, sahte=None, gizli=False, kok=".sahne, .med"):
+    def _ac(w, durum, en=420, azalt=False, sahte=None, gizli=False, kok=".sahne, .med", tema="notion"):
         if gizli:   # a tab in the background still gets one picture
             betikler.append(tarayici.komut("Page.addScriptToEvaluateOnNewDocument", source="Object.defineProperty(document, 'hidden', { get: () => true })")["identifier"])
         betik = sahte or f"globalThis.fetch = async () => new Response(JSON.stringify({{ state: {json.dumps(durum)} }}), {{ status: 200 }})"
         betikler.append(tarayici.komut("Page.addScriptToEvaluateOnNewDocument", source=betik)["identifier"])
         tarayici.hatalar.clear()
         tarayici.olcu(en, BOY.get(w.split("&")[0], 340 if w.split("&")[0] in YENILER else 320), azalt=azalt)
-        tarayici.ac(f"{adres}hafiza/tus/?w={w}&n={time.monotonic()}#k=deneme")
+        tarayici.ac(f"{adres}hafiza/tus/?w={w}{f"&tema={tema}" if tema and "tema=" not in w else ""}&n={time.monotonic()}#k=deneme")
         tarayici.bekle(f"!!document.querySelector({json.dumps(kok)})?.offsetHeight")
         return tarayici
     yield _ac
@@ -292,7 +293,7 @@ def test_that_there_is_no_work_is_said_beside_a_drawing_of_its_own(ac, w, en):
 def test_the_small_widgets_show_their_drawing(tarayici, adres, w, boy, azalt):  # noqa: F811
     t = tarayici
     t.hatalar.clear(); t.olcu(320, boy, azalt=azalt)
-    t.ac(f"{adres}hafiza/widget/?w={w}&tarih=2099-01-16&ad=Tatil&n={time.monotonic()}")
+    t.ac(f"{adres}hafiza/widget/?w={w}&tarih=2099-01-16&ad=Tatil&tema=notion&n={time.monotonic()}")
     t.bekle("document.querySelector('#widget svg')?.childElementCount > 0", 5)
     assert t.js("[document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]") == [0, 0]
     assert hatasiz(t) == []
@@ -567,7 +568,7 @@ def test_a_panel_without_rows_to_edit_has_no_edit_button(ac, w):
 def test_the_past_half_year_is_only_looked_at(ac, adres):  # noqa: F811
     t = ac("suren", {**LISTE, "today": g(0), "weekday": 2, "goal": 60, "habits": [{"id": "h", "name": "Yürüyüş", "total": 1, "streak": 1, "best": 1, "days": [g(0)]}]})
     assert t.js("document.getElementById('duzenle').offsetHeight") > 0
-    t.ac(f"{adres}hafiza/tus/?w=aliskanlik&gorunum=gecmis&n={time.monotonic()}#k=deneme")
+    t.ac(f"{adres}hafiza/tus/?w=aliskanlik&gorunum=gecmis&tema=notion&n={time.monotonic()}#k=deneme")
     t.bekle("document.querySelectorAll('.kareler i.on').length === 1")
     assert t.js("document.getElementById('duzenle').offsetHeight") == 0
 
@@ -590,7 +591,7 @@ def test_the_name_and_what_can_be_done_stand_over_the_panel(ac, w, ad, en, boy):
 def test_an_open_page_loads_a_newer_version_of_itself(ac, adres, yol):  # noqa: F811
     """Unless something would be lost by it; and it stays as it is while the site is the same or does not answer."""
     t = ac("suren", DOLU["suren"])
-    t.ac(f"{adres}{yol}&n={time.monotonic()}#k=deneme")
+    t.ac(f"{adres}{yol}&tema=notion&n={time.monotonic()}#k=deneme")
     js = t.js("document.querySelector('script[type=module]').src")
     bu = re.search(r"varlik/([0-9a-f]{10})/", js).group(1)
     t.js(f"""globalThis.__eski = true; globalThis.__bos = false; globalThis.__yanit = 'varlik/{bu}/'; globalThis.__soran = 0;
@@ -608,7 +609,7 @@ def test_an_open_page_loads_a_newer_version_of_itself(ac, adres, yol):  # noqa: 
 def test_the_name_leads_to_the_page_named_in_the_address(ac, adres):  # noqa: F811
     t = ac("suren", DOLU["suren"])
     assert t.js("document.getElementById('baslik').getAttribute('href')") is None
-    t.ac(f"{adres}hafiza/tus/?w=suren&sayfa={'ab' * 16}&n={time.monotonic()}#k=deneme")
+    t.ac(f"{adres}hafiza/tus/?w=suren&sayfa={'ab' * 16}&tema=notion&n={time.monotonic()}#k=deneme")
     t.bekle("!!document.getElementById('baslik')?.href", 10)
     assert t.js("(() => { const a = document.getElementById('baslik'); return [a.href, a.target]; })()") == [f"https://app.notion.com/p/{'ab' * 16}", "_top"]
 
@@ -629,7 +630,7 @@ def test_the_past_of_four_habits_fits_the_frame_of_the_owners_page(ac, adres):  
     ad = ["Yürüyüş", "Kitap", "Gitar", "Resim"]
     t = ac("suren", {**LISTE, "today": g(0), "weekday": 2, "goal": 60, "habits": [{"id": f"h{i}", "name": a, "total": 1, "streak": 1, "best": 1, "days": [g(0)]} for i, a in enumerate(ad)]})
     t.olcu(1247, 320)
-    t.ac(f"{adres}hafiza/tus/?w=aliskanlik&gorunum=gecmis&n={time.monotonic()}#k=deneme")
+    t.ac(f"{adres}hafiza/tus/?w=aliskanlik&gorunum=gecmis&tema=notion&n={time.monotonic()}#k=deneme")
     t.bekle("document.querySelectorAll('.gecmis .gecm').length === 4")
     time.sleep(0.3)
     kutular = t.js("[...document.querySelectorAll('.gecmis .gecm')].map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), r.bottom <= innerHeight, r.right <= innerWidth]; })")

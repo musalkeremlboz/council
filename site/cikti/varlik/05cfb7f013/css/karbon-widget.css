@@ -1,0 +1,15 @@
+/* The small widgets in the carbon look: words, and one thing printed in dots beside them. */
+@font-face { font-family: "Council Yazi"; font-weight: 400; src: url("../font/CouncilYazi-400.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Council Yazi"; font-weight: 700; src: url("../font/CouncilYazi-700.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Council Dar"; font-weight: 500; src: url("../font/CouncilDar-500.woff2") format("woff2"); font-display: block; }
+:root { --al: #dc1f3a; --yazi: light-dark(#141311, #efede7); --soluk: light-dark(#67635c, #a2a09b); --iz: light-dark(#cdc8be, #454340); --dar: "Council Dar", "Council Yazi", ui-monospace, monospace; } [class*="r-"], [data-ad="gezegen"] { --p: transparent; } @media (prefers-color-scheme: dark) { [class*="r-"], [data-ad="gezegen"] { --p: transparent; } }
+body { color: var(--yazi); font: 400 13.5px/1.45 "Council Yazi", ui-monospace, monospace; text-transform: lowercase; font-synthesis: none; } b { font-weight: 700; }
+.kare { border-radius: 0; background: none; overflow: visible; } .r-gece { color: inherit; } .yuzic { padding: 6px 0; } .kare > .fig { right: 0; bottom: 3px; height: calc(100% - 6px); max-width: none; aspect-ratio: 1; }
+.ad { font: 500 17px/1.2 var(--dar); letter-spacing: .045em; text-transform: uppercase; } .alt { opacity: 1; color: var(--soluk); } .alt.guclu { font-size: 14px; font-weight: 700; color: var(--yazi); } .dev { font: 500 clamp(38px, 18.5vw, 56px)/.96 var(--dar); letter-spacing: 0; } .buyuk { font-size: 14px; font-weight: 400; gap: 9px; } .buyuk b { font: 500 58px/.96 var(--dar); letter-spacing: 0; text-transform: uppercase; }
+[data-ad="ay"] .yuzic { justify-content: flex-end; } [data-ad="ay"] .kare > .fig { height: calc(100% - 4px); right: 0; }
+.aylar { gap: 4px; width: 60%; } .bar { height: 12px; border-radius: 0; background: repeating-linear-gradient(135deg, var(--iz) 0 1px, transparent 1px 4px); } .bar::before { background: var(--serpme, var(--al)) 0 0 / var(--serpmeen, auto); } [data-ad="yil"] .yuzic { padding: 5px 0 8px; } [data-ad="yil"] .kare > .fig { max-width: none; }
+[data-ad="telefon"] .kare > .fig { height: 92px; top: 4px; } [data-ad="telefon"] .yuzic { padding: 6px 0; } .tsatir { padding: 2px 0; } .tsatir + .tsatir { border: 0; } .tsatir span { color: var(--soluk); }
+/* the Moon and the nights of its month */
+[data-ad="gezegen"] { padding: 0; cursor: default; } [data-ad="gezegen"] .kat { position: absolute; inset: 0; width: 100%; height: 100%; background: none; border-radius: 0; } [data-ad="gezegen"] .kamer { position: absolute; }
+.gece_ { fill: light-dark(#a7a299, #5f5c58); transition: fill .2s, r .2s; } .gece_.gecti { fill: var(--al); } .gece_.bugun { fill: var(--yazi); stroke: var(--al); stroke-width: 2.5; animation: nabiz 2.6s ease-in-out infinite; } @keyframes nabiz { 50% { stroke-width: 6; } } .yildiz, .y1, .y2 { fill: light-dark(#8d8981, #cfccc5); } .y2 { opacity: .5; }
+@media (max-width: 275px) { [data-ad="ay"] .kare > .fig, [data-ad="saat"] .kare > .fig { height: 64%; } } @media (max-width: 215px) { .kare > .fig { display: none; } }
