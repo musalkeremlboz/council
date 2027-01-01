@@ -3,28 +3,69 @@ namespace arama
 
 pub const ESANLAM: str = "knowledge/esanlamlar.md"
 priv const ESANLAM_EK: u64 = 3
+/// gecmeyen en çok bu kadar farklı söze bakar: yapıştırılmış bir sayfa yüzlerce aramaya dönmesin
+priv const EN_COK_BAKILAN: u64 = 40
 
 /// Konu söylemeyen sözcükler ve istek sözcükleri, sade yazılışla
 priv const BOS: str = " ve veya ile bir bu su o da de mi mu ne nasil neden niye nicin kac hangi hangisi icin gibi ama fakat cok daha en ben sen biz siz onlar bana beni benim var yok evet hayir tamam olur sonra simdi her hic ki ise kadar gore neler nerede neydi nedir midir ya the a of to in is bunu bunun buna bunlar bunlari sunu sunun onu onun ona sey seyi seyler istiyorum istiyoruz istiyor isterim yapabilir yapabiliriz yapabilirim yapabilirsin edebilir edebiliriz olabilir lazim gerek gerekiyor gerekir misin misiniz musun musunuz miyim miyiz peki ayrica yani zaten lutfen sana bize size seni bizi diye "
 
 priv fn bos_mu(s: str) -> bool { BOS.contains(" $s ") }
 
-/// Sade yazılışla bütün sözcükler. Alt çizgi sözcüğün içindedir, sorgu kurulurken ayrılır.
-pub fn sozcukler(q: str) -> Vec<str> {
+/// Küçük harf ve Türkçesiz yazılış: council/index.py içindeki fold
+pub fn sadele(q: str) -> str {
+    let h: Vec<u32> = []
     let b: [u8] = q
-    let c: Vec<str> = Vec.new()
-    let s: Vec<u8> = Vec.new()
     let i: u64 = 0
     while i < b.len() {
+        let x = harf(b, i)
+        h.push(x.c)
+        i += x.n
+    }
+    let c: Vec<u8> = []
+    for j in 0..h.len() { let _ = c.push_scalar(if h[j] == 931 && sonda_mi(h, j) { 962u32 } else { kucuk(h[j]) }) }
+    std.text.from_utf8_lossy(c.view_of())
+}
+
+/// Σ sözcüğün sonunda ς olur: önünde harf var, arkasında yok
+priv fn sonda_mi(h: Vec<u32>, j: u64) -> bool {
+    let i = j
+    while i > 0 && harf_turu(h[i - 1]) == 2 { i -= 1 }
+    if i == 0 || harf_turu(h[i - 1]) != 1 { return false }
+    i = j + 1
+    while i < h.len() && harf_turu(h[i]) == 2 { i += 1 }
+    i == h.len() || harf_turu(h[i]) != 1
+}
+
+/// Python'un \w+ ile bulduğu sözcüklerin bayt aralıkları
+pub fn sozcuk_yerleri(q: str) -> Vec<Ara> {
+    let b: [u8] = q
+    let c: Vec<Ara> = []
+    let i: u64 = 0
+    let bas: u64 = 0
+    while i < b.len() {
         let h = harf(b, i)
-        let x = if h.c == 95 { 95u32 } else { sade(h.c) }
-        if x > 1 { let _ = s.push_scalar(x) } else if s.len() > 0 {
-            c.push(std.text.from_utf8_lossy(s.view_of()))
-            s.clear()
+        if !sozcuk_harfi(h.c) {
+            if i > bas { c.push(Ara { a: bas, z: i }) }
+            bas = i + h.n
         }
         i += h.n
     }
-    if s.len() > 0 { c.push(std.text.from_utf8_lossy(s.view_of())) }
+    if i > bas { c.push(Ara { a: bas, z: i }) }
+    c
+}
+
+/// Sade yazılışla bütün sözcükler
+pub fn sozcukler(q: str) -> Vec<str> {
+    let s = sadele(q)
+    let c: Vec<str> = []
+    for y in sozcuk_yerleri(s) { c.push(s[y.a..y.z].clone()) }
+    c
+}
+
+/// En az iki harfliler
+priv fn uzun_sozcukler(q: str) -> Vec<str> {
+    let c = sozcukler(q)
+    c.retain { w => w.char_count() >= 2 }
     c
 }
 
@@ -46,19 +87,29 @@ pub fn kok(s: str) -> str {
     if n < 6 { s.clone() } else { kes(s, std.num.min(6u64, std.num.max(5u64, n - 3))) }
 }
 
+/// Aranan söz dizinin gözüyle sözcüklere ayrılır: alt çizgi ayraçtır, é ile e aynıdır
 priv fn aranan(s: str, acik: bool) -> Aranan {
-    let p: Vec<str> = Vec.new()
-    for x in std.text.split(s, "_") { if x.len() > 0 { p.push(x.clone()) } }
-    // alt çizgiyle biten kökte son sözcük yine açık uçludur, FTS5 de öyle yapar
+    let p: Vec<str> = []
+    let w: Vec<u8> = []
+    let b: [u8] = s
+    let i: u64 = 0
+    while i <= b.len() {
+        let h = if i < b.len() { harf(b, i) } else { Harf { c: 32, n: 1 } }
+        let c = sade(h.c)
+        if c > 1 { let _ = w.push_scalar(c) } else if c == 0 && w.len() > 0 {
+            p.push(std.text.from_utf8_lossy(w.view_of()))
+            w.clear()
+        }
+        i += h.n
+    }
     Aranan { sozler: p, acik }
 }
 
-priv fn kokler(q: str) -> Vec<str> {
-    let hepsi: Vec<str> = Vec.new()
-    for w in sozcukler(q) { if w.char_count() >= 2 { hepsi.push(w.clone()) } }
-    let konu = false
-    for w in hepsi { if !bos_mu(w) { konu = true } }
-    let c: Vec<str> = Vec.new()
+/// Sorunun konu kökleri, her biri bir kez (_subject_stems)
+pub fn kokler(q: str, yalniz_konu: bool) -> Vec<str> {
+    let hepsi = uzun_sozcukler(q)
+    let konu = yalniz_konu || hepsi.any { w => !bos_mu(w) }
+    let c: Vec<str> = []
     for w in hepsi {
         if konu && bos_mu(w) { continue }
         let k = kok(w)
@@ -67,11 +118,11 @@ priv fn kokler(q: str) -> Vec<str> {
     c
 }
 
-pub fn esanlam_oku(yollar: Vec<str>, parcalar: Vec<Parca>) -> Vec<Vec<str>> {
+/// Eşanlam notunun parçalarından gruplar
+pub fn esanlam_oku(parcalar: Vec<Parca>) -> Vec<Vec<str>> {
     let g: Vec<Vec<str>> = Vec.new()
     let citte = false
     for p in parcalar {
-        if yollar[p.yol.to_u64()] != ESANLAM { continue }
         let b: [u8] = p.metin
         for s in satirlar(b, 0, b.len()) {
             if cit_mi(b, s) {
@@ -123,8 +174,7 @@ priv fn icinde(t: str, w: Vec<str>) -> bool {
 }
 
 priv fn esanlamlar(d: Dizin, q: str) -> Vec<str> {
-    let w: Vec<str> = Vec.new()
-    for x in sozcukler(q) { if x.char_count() >= 2 { w.push(x.clone()) } }
+    let w = uzun_sozcukler(q)
     let c: Vec<str> = Vec.new()
     for g in d.gruplar {
         let var = false
@@ -136,23 +186,22 @@ priv fn esanlamlar(d: Dizin, q: str) -> Vec<str> {
 }
 
 priv fn esanlam_aranan(t: str) -> Aranan {
-    let p = std.text.split(t, " ")
-    if p.len() > 1 { return Aranan { sozler: p, acik: false } }
-    if t.char_count() <= 3 { aranan(t, false) } else { aranan(kok(t), true) }
+    if t.contains(" ") || t.char_count() <= 3 { aranan(t, false) } else { aranan(kok(t), true) }
 }
 
-pub fn Dizin.ara(d: Dizin, q: str, kac: u64) -> Vec<Bulgu> {
-    let a: Vec<Aranan> = Vec.new()
-    for k in kokler(q) { a.push(aranan(k, true)) }
-    let c = d.puanla(a, kac)
+/// search: `gizli` yolları (geri çekilmiş notlar) sonuca girmez, yerlerini sıradakiler alır
+pub fn Dizin.ara(d: Dizin, q: str, s: Secenek, gizli: |str| -> bool) -> Vec<Bulgu> {
+    let a: Vec<Aranan> = []
+    for k in kokler(q, s.yalniz_konu) { a.push(aranan(k, true)) }
+    let c = d.puanla(a, s.kac, s, gizli)
+    if !s.esanlam { return c }
     let es = esanlamlar(d, q)
-    if es.len() == 0 { return c }
     // her eşanlamlı sırayla bir sonuç ekler, en çok üç
-    let kuyruk: Vec<Vec<Bulgu>> = Vec.new()
+    let kuyruk: Vec<Vec<Bulgu>> = []
     for t in es {
-        let tek: Vec<Aranan> = Vec.new()
+        let tek: Vec<Aranan> = []
         tek.push(esanlam_aranan(t))
-        kuyruk.push(d.puanla(tek, ESANLAM_EK + c.len()))
+        kuyruk.push(d.puanla(tek, ESANLAM_EK + c.len(), s, gizli))
     }
     let yer: Vec<u64> = Vec.filled(es.len(), 0u64)
     let ek: u64 = 0
@@ -162,8 +211,8 @@ pub fn Dizin.ara(d: Dizin, q: str, kac: u64) -> Vec<Bulgu> {
             while yer[i] < kuyruk[i].len() && d.gorulmus(c, kuyruk[i][yer[i]].parca) { yer[i] += 1 }
             if yer[i] < kuyruk[i].len() && ek < ESANLAM_EK {
                 let h = kuyruk[i][yer[i]].parca
-                let s = kuyruk[i][yer[i]].puan
-                c.push(Bulgu { parca: h, puan: s, kim: es[i].clone() })
+                let puan = kuyruk[i][yer[i]].puan
+                c.push(Bulgu { parca: h, puan, kim: es[i].clone() })
                 yer[i] += 1
                 ek += 1
                 kaldi = true
@@ -181,4 +230,101 @@ priv fn Dizin.gorulmus(d: Dizin, c: Vec<Bulgu>, p: u32) -> bool {
         if a == b || (d.parcalar[a].yol == d.parcalar[b].yol && d.parcalar[a].metin == d.parcalar[b].metin) { return true }
     }
     false
+}
+
+/// coverage: her metin sorunun kaç konu kökünü tutuyor, bunlar hepsinin ağırlığının ne kadarı (0-1).
+/// Az parçada geçen söz ağır basar; hiçbirinde geçmeyen en ağırıdır.
+pub fn Dizin.karsilar(d: Dizin, q: str, metinler: Vec<str>) -> Vec<(u64, f64)> {
+    let ks = kokler(q, true)
+    let agirlik: Vec<f64> = []
+    let butun: f64 = 0.0
+    for k in ks {
+        let x = std.f64.ln(1.0 + d.boy().to_f64() / std.num.max(d.kac_parcada(aranan(k, true)), 1u64).to_f64())
+        agirlik.push(x)
+        butun += x
+    }
+    let c: Vec<(u64, f64)> = []
+    for m in metinler {
+        let w = sozcukler(m)
+        let n: u64 = 0
+        let t: f64 = 0.0
+        for i in 0..ks.len() {
+            if w.any({ x => x.starts_with(ks[i]) }) {
+                n += 1
+                t += agirlik[i]
+            }
+        }
+        c.push((n, if butun > 0.0 { t / butun } else { 0.0 }))
+    }
+    c
+}
+
+/// absent: hiçbir notta hiçbir biçimiyle geçmeyen konu sözcükleri, soruda yazıldığı gibi
+pub fn Dizin.gecmeyen(d: Dizin, q: str, kac: u64) -> Vec<str> {
+    let c: Vec<str> = []
+    let bakilan: Vec<str> = []
+    for y in sozcuk_yerleri(q) {
+        let soz: str = q[y.a..y.z].clone()
+        let w = sadele(soz)
+        let k = kok(w)
+        if w.char_count() < 2 || bos_mu(w) || bakilan.contains(k) { continue }
+        if bakilan.len() == EN_COK_BAKILAN || c.len() == kac { break }
+        if d.kac_parcada(aranan(k, true)) == 0 { c.push(soz) }
+        bakilan.push(k)
+    }
+    c
+}
+
+/// excerpt: metnin en çok `boy` harfi, sorunun en çok farklı sözünün geçtiği yerden. Kesilen uç "…" ile biter.
+pub fn ozetle(metin: str, q: str, boy: u64) -> str {
+    let n = metin.char_count()
+    if n <= boy { return metin.clone() }
+    let ks: Vec<str> = []
+    for w in uzun_sozcukler(q) {
+        let k = kok(w)
+        if !ks.contains(k) { ks.push(k) }
+    }
+    // (kaçıncı harfte, hangi kök)
+    let yer: Vec<(u64, u64)> = []
+    let bayt: u64 = 0
+    let sira: u64 = 0
+    for y in sozcuk_yerleri(metin) {
+        sira += metin[bayt..y.a].char_count()
+        bayt = y.a
+        let w = sadele(metin[y.a..y.z])
+        for i in 0..ks.len() { if w.starts_with(ks[i]) { yer.push((sira, i)) } }
+    }
+    let bas: u64 = 0
+    let en: u64 = 0
+    let ilk: u64 = 0
+    for i in 0..yer.len() {
+        let a = if yer[i].0 > boy / 4 { yer[i].0 - boy / 4 } else { 0u64 }
+        while yer[ilk].0 < a { ilk += 1 }
+        let var: Vec<u64> = []
+        let j = ilk
+        while j < yer.len() && yer[j].0 < a + boy {
+            if !var.contains(yer[j].1) { var.push(yer[j].1) }
+            j += 1
+        }
+        if var.len() > en {
+            bas = a
+            en = var.len()
+        }
+    }
+    bas = std.num.min(bas, n - boy)
+    let b: [u8] = metin
+    let a = harf_yeri(b, 0, bas)
+    let z = harf_yeri(b, a, boy)
+    let k = kirp(b, a, z)
+    let c: str = if bas > 0 { "… " } else { "" }
+    c.push(metin[k.a..k.z])
+    if bas + boy < n { c.push(" …") }
+    c
+}
+
+/// i'den n harf sonrasının baytı
+priv fn harf_yeri(b: [u8], i: u64, n: u64) -> u64 {
+    let c = i
+    for _ in 0..n { c += harf(b, c).n }
+    c
 }

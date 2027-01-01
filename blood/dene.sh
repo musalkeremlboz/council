@@ -18,7 +18,9 @@ case $PARCA in
     ln -s "$DEPO" "$T/eski"
     export ARAMA="$T"
     "$PYTHON" "$B/olcum/arama/uydurma.py"
-    "$PYTHON" "$B/olcum/arama/boz.py" "$T/arama" ;;
+    "$PYTHON" "$B/olcum/arama/boz.py" "$T/arama"
+    "$PYTHON" "$B/olcum/arama/adimlar.py" "$T/arama"
+    BLOOD=$(command -v "$BLOOD") "$PYTHON" "$B/olcum/arama/hata_koy.py" ;;
   kanca)
     KAPI=${KAPI:-8797}
     cp "$B"/olcum/kanca/*.py "$DEPO/council/hook.py" "$DEPO/council/transfer.py" "$T/"
