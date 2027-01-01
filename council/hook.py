@@ -728,6 +728,40 @@ def delegation_mode() -> str:
         return "enforce"
 
 
+def folder_model(folder: object) -> str | None:
+    """The one model family the user's config names for every agent working in this folder or below it, under
+    "delegation_folders", e.g. {"~/Desktop/Game": "opus"}; None elsewhere, where the tiers apply."""
+    if not isinstance(folder, str) or not folder:
+        return None
+    try:
+        folders = load_config().get("delegation_folders")
+        here = Path(folder).expanduser().resolve()
+        for root, model in (folders.items() if isinstance(folders, dict) else ()):
+            top = Path(root).expanduser().resolve()
+            if model in TIERS and (here == top or top in here.parents):
+                return model
+    except Exception:  # no readable config or path: nothing to override
+        pass
+    return None
+
+
+def decide_folder(tool_input: dict, model: str, session: bool) -> dict | None:
+    """The call set to the folder's model; None for the calls that take no model (see decide and decide_session)."""
+    prompt = tool_input.get("prompt")
+    if session:
+        if tool_input.get("context") == "fork" or tool_input.get("target") == "cloud":
+            return None
+        if not isinstance(prompt, str) or not prompt.strip():
+            return None
+        return {**tool_input, "model": model}
+    if tool_input.get("subagent_type") == "fork":
+        return None
+    new = {**tool_input, "model": model}
+    if isinstance(prompt, str):
+        new["prompt"] = prompt + "\n\n" + WORKER_NOTE
+    return new
+
+
 INHERITING = frozenset({"", "general-purpose", "claude", "Plan", "Explore"})  # run on the session's model
 WORKER_NOTE = "Do not write to the COUNCIL memory; the session that started you records the work."
 
@@ -838,9 +872,16 @@ def delegation_check(event: dict) -> None:
         return
     if delegation_mode() != "enforce" or event.get("agent_id"):  # a call from inside a sub-agent is left alone
         return
-    main = main_model(str(event.get("transcript_path", "")))
-    new, _ = (decide_session(tool_input, main) if session
-              else decide(tool_input, main, str(event.get("cwd", ""))))
+    folder = event.get("cwd")
+    if session:  # a session may be started in another folder, or on another machine
+        folder = None if tool_input.get("host") or tool_input.get("preset") else tool_input.get("cwd") or folder
+    fixed = folder_model(folder)
+    if fixed:
+        new = decide_folder(tool_input, fixed, session)
+    else:
+        main = main_model(str(event.get("transcript_path", "")))
+        new, _ = (decide_session(tool_input, main) if session
+                  else decide(tool_input, main, str(event.get("cwd", ""))))
     if new is not None:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": new}}))
 
@@ -1035,6 +1076,15 @@ opus -> sonnet, sonnet -> haiku. A hook enforces the ceiling.
   task with a fresh context, never as a fork."""
 
 
+_TIER_LINES = """[Delegation] Sub-agents here run one tier below the session's model: fable/mythos -> opus,
+opus -> sonnet, sonnet -> haiku. A hook enforces the ceiling."""
+_LOWER_LINES = """- A simpler piece may go lower than the default: searching, reading, summarising -> haiku;
+  well-specified code, tests, docs -> sonnet. Never higher.
+"""
+FOLDER_BLOCK = DELEGATION_BLOCK.replace(_TIER_LINES, """[Delegation] The user decided that every agent working in this folder runs on {model}: sub-agents and
+sessions started from this one. A hook sets the model; ask for no other.""").replace(_LOWER_LINES, "")
+
+
 HOST_BLOCK_NOTE = """[Host app] This app has a memory, instruction files and skills of its own. COUNCIL is the one memory
 all of the user's agents and devices share:
 - what the user states, decides or corrects, and procedures worth keeping, go to COUNCIL (notes,
@@ -1170,7 +1220,8 @@ def context_for(name: str, sid: str, prompt: str, delegation: bool = True, host:
                    "tell the user once and continue without memory.")
         reached = False
     if start and delegation and delegation_mode() != "off":
-        context += "\n\n" + DELEGATION_BLOCK
+        fixed = folder_model(event.get("cwd")) if isinstance(event, dict) else None
+        context += "\n\n" + (FOLDER_BLOCK.format(model=fixed) if fixed else DELEGATION_BLOCK)
     if start and (os.environ.get(HOST_ENV) if host is None else host):
         context += "\n\n" + HOST_BLOCK_NOTE
     if event is not None and name == "UserPromptSubmit" and not machine_sent(prompt):
