@@ -27,7 +27,7 @@ BLOOD=$PWD/blood/derleyici/blood sh blood/dene.sh kanca      # yalnız Mac
 
 ## Köprü: Python, Blood'u nasıl çağırır
 
-Karar bekliyor. İki yol aynı arama koduyla denendi: yanında açık duran **program** (`arama dinle`) ve aynı süreçte **kütüphane**. 500 uydurma not, 300 soru, buluttaki Linux makinesi:
+Karar (Kerem, 2 Ocak 2027): yanında açık duran **program**. Blood'da bir hata çıkınca sunucu ayakta kalır, program yeniden açılır. İki yol aynı arama koduyla denendi: yanında açık duran **program** (`arama dinle`) ve aynı süreçte **kütüphane**. 500 uydurma not, 300 soru, buluttaki Linux makinesi:
 
 | | Bugünkü Python | Program | Kütüphane |
 |---|---|---|---|
