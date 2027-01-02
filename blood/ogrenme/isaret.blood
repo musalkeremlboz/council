@@ -79,7 +79,8 @@ priv fn gecerliler(kok: str) -> Vec<Isaret> needs { std.sys.Fs } fails { std.sys
     let c: Vec<Isaret> = []
     let bilinen: std.Map<str, Vec<Parca>> = std.Map.new()
     for i in isaretleri_oku(kok)? {
-        if i.alan("path")? is .Yazi { m: yol, .. } {
+        if i.alan("path")? is .Yazi { m: yol, yarim } {
+            if yarim { fail saklama.Hata.BozukKayit }  // böyle bir yolu Python da arayamaz
             if !bilinen.contains(yol) {
                 let p: Vec<Parca> = try { parcalari(saklama.oku(kok, yol)?.metin) } catch { saklama.Hata.Ret { .. } => [], _ => ? }
                 bilinen.insert(yol.clone(), p)
