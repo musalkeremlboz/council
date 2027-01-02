@@ -129,7 +129,7 @@ def kos(ne):   # programa isteği verir, ne(p) onu durdurur
     except BrokenPipeError: pass
     if ne: ne(p)
     else: p.stdout.readline()
-    os.killpg(p.pid, 9); p.wait(); p.stdin.close(); p.stdout.close(); son = time.time() + 20   # başlattığı git ayrı süreçtir, işini bitirir; bitmeden klasöre dokunulmaz
+    p.kill(); p.wait(); p.stdin.close(); p.stdout.close(); son = time.time() + 20   # başlattığı git ayrı süreçtir, işini bitirir; bitmeden klasöre dokunulmaz
     while subprocess.run(['pgrep', '-f', f'git -C {KB} '], stdout=-3).returncode == 0 and time.time() < son: time.sleep(.01)
     [x.unlink(missing_ok=True) for x in (KB / '.git').rglob('*.lock')]
 t = time.perf_counter(); kos(lambda p: p.stdout.readline()); tam = time.perf_counter() - t; olc('kesilmeden')
