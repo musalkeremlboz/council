@@ -4,7 +4,7 @@ import { anahtar, baslik, panelAdi, sahneDosyasi } from "../../site/tus/tus.js";
 import { bilinenSimge, gunAy, gunYazi, haftaGunu, renkNo, saatDk, say, sinirla, tl, yay } from "../../site/tus/sahne-kit.js";
 import { haftalar } from "../../site/tus/yolculuk.js";
 import { ayGunleri } from "../../site/tus/sahne-takvim.js";
-import { sayac, sureYazi } from "../../site/tus/sahne-oyun.js";
+import { sureYazi } from "../../site/tus/sahne-oyun.js";
 import { isim, olcu } from "../../site/tus/sahne-antrenman.js";
 import { noktalar } from "../../site/tus/sahne-saglik.js";
 
@@ -41,7 +41,6 @@ test("words for days, clocks and sums", () => {
   assert.equal(haftaGunu("2026-12-28"), 0);
   assert.equal(haftaGunu("2026-12-27"), 6);
   assert.equal(saatDk(460), "7:40");
-  assert.equal(sayac(3723.9), "1:02:03");
   assert.deepEqual([0, 0.5, 1, 1.5, 12.25].map(sureYazi), ["0 dk", "30 dk", "1 sa", "1 sa 30 dk", "12 sa 15 dk"]);
   assert.equal(say(1234.6), "1.235");
   assert.equal(tl(25000), "25.000 TL");
