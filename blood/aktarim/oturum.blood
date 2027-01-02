@@ -1,0 +1,223 @@
+/// Yardımcının oturum dosyasını okur: kısa kaydı (read_session) ya da düz metni (render). council/transfer.py.
+/// Konuşma bu bilgisayardan çıkmaz; kayda yalnız kişinin ilk isteği, gizli sözleri ayıklanmış tek satır olarak girer.
+namespace aktarim
+
+pub const YARDIMCI: str = "claude-code"
+priv const ISTEK_BOYU: u64 = 200
+priv const AD_BOYU: u64 = 120
+priv const ISTEKTEN_AD: u64 = 60
+/// Dosya bu kadar saniye değişmezse oturum bitmiş sayılır
+pub const DURULMA: f64 = 1800.0
+priv const DILIM: u64 = 262144
+
+priv fn iki(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+/// Ölçülen anın yerel saati: 2027-01-02T09:15:00+03:00
+priv fn yerel(saniye: i64) -> str needs { std.sys.Clock } fails { std.sys.IoError } {
+    let t = std.time.Timestamp { ns: saniye * 1000000000 }
+    let kayma = std.sys.Clock.zone_offset(t)?
+    let k = if kayma < 0 { 0 - kayma } else { kayma }
+    let sn: str = if k % 60 == 0 { "" } else { ":${iki(k % 60)}" }
+    "${std.time.at_offset(t, kayma)}${if kayma < 0 { "-" } else { "+" }}${iki(k / 3600)}:${iki(k / 60 % 60)}$sn"
+}
+
+/// Yardımcının yazdığı saat (2026-12-19T11:53:07.123Z) yerel saat olarak; tanınmıyorsa ya da 64 bitlik
+/// nanosaniyeye sığmıyorsa yok
+priv fn damga(s: str) -> Option<str> needs { std.sys.Clock } fails { std.sys.IoError } {
+    let b: [u8] = s
+    let kalip: [u8] = "0000-00-00T00:00:00"
+    if b.len() < kalip.len() { return .None }
+    for j in 0..kalip.len() { if if kalip[j] == 48u8 { !rakam(b[j]) } else { b[j] != kalip[j] } { return .None } }
+    let n = b.len()
+    if b[n - 1] == 10u8 { n -= 1 }
+    let z: u64 = 19
+    if z + 1 < n && b[z] == 46u8 && rakam(b[z + 1]) { z = kosu(b, z + 1, { x => rakam(x) }) }
+    let dilim: str = "+00:00"
+    if z + 6 == n && (b[z] == 43u8 || b[z] == 45u8) && rakam(b[z + 1]) && rakam(b[z + 2]) && b[z + 3] == 58u8 && rakam(b[z + 4]) && rakam(b[z + 5]) { dilim = s[z..n].clone() } else if !(z == n || (z + 1 == n && b[z] == 90u8)) { return .None }
+    if ogrenme.an_oku("${s[0..19]}$dilim") is .Some(a) && a.us > -9200000000000000 && a.us < 9200000000000000 { .Some(yerel((a.us - ((a.us % 1000000) + 1000000) % 1000000) / 1000000)?) } else { .None }
+}
+
+/// Dosyanın değiştiği an, Python'un st_mtime'ı
+pub fn degisme(s: std.sys.Stat) -> f64 {
+    let n = ((s.modified.ns % 1000000000) + 1000000000) % 1000000000
+    ((s.modified.ns - n) / 1000000000).to_f64() + 1e-9 * n.to_f64()
+}
+/// Python gibi önce mikrosaniyeye yuvarlar, sonra saniyeye keser
+priv fn dosyanin(t: f64) -> str needs { std.sys.Clock } fails { std.sys.IoError } {
+    let tam = std.f64.floor(t)
+    yerel(std.f64.to_i64(tam) + (if (t - tam) * 1e6 >= 999999.5 { 1i64 } else { 0i64 }))?
+}
+
+/// Satırı Python'un json.loads(bayt) okuyuşuyla okur; okunmayan satır yoktur
+priv fn satir_oku(ham: [u8]) -> Option<ogrenme.Deger> {
+    let bas: u64 = if ham.len() >= 3 && ham[0] == 239u8 && ham[1] == 187u8 && ham[2] == 191u8 { 3 } else { 0 }
+    let m: str = try { std.text.from_utf8_slice(ham[bas..ham.len()])? } catch { _ => {
+        // Python yarım harfin baytlarını da kabul eder (ED A0 80 gibi); başka bozuk bayt satırı okunmaz kılar
+        let c = ham[bas..ham.len()].to_vec()
+        for i in 0..c.len() { if c[i] == 237u8 && i + 2 < c.len() && c[i + 1] >= 160u8 && c[i + 1] < 192u8 && c[i + 2] >= 128u8 && c[i + 2] < 192u8 { c[i] = 239u8; c[i + 1] = 191u8; c[i + 2] = 189u8 } }
+        try { std.text.from_utf8(c)? } catch { _ => return .None }
+    } }
+    let d = try { ogrenme.deger_oku(m)? } catch { _ => return .None }
+    if d is .Some(x) { if x is .Nesne { .. } { return d } }
+    .None
+}
+
+priv fn gecer(b: [u8], s: str) -> bool { let a: [u8] = s; std.bytes.find(b, 0, b.len(), a) < b.len() }
+
+/// Dosyanın nesne olan satırlarını sırayla verir; `is` false deyince durur. `aranan` doluysa içinde onlardan biri
+/// geçmeyen satır, her durumda da araç sonucu taşıyan satır okunmadan geçilir: büyük dosyanın çoğu bunlardır.
+priv fn satirlarda(yol: str, aranan: [str], is_: |ogrenme.Deger| -> bool) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(yol, .Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let g = std.bytes.Bytes.new()
+    let yer: u64 = 0
+    let bakilan: u64 = 0
+    let bitti = false
+    while true {
+        let n = g.len()
+        let z = std.bytes.find_byte(g.view_of(), bakilan, n, 10u8)
+        if z == n && !bitti {
+            bakilan = n
+            let k = std.sys.Fs.read_at(fd, yer, DILIM, mut g)?
+            yer += k
+            bitti = k == 0
+            continue
+        }
+        if n == 0 { return }
+        let b: [u8] = g.view_range(0, z)
+        if (aranan.len() == 0 || aranan.any({ a => gecer(b, a) })) && !gecer(b, "\"type\":\"tool_result\"") {
+            if satir_oku(b) is .Some(d) { if !is_(d) { return } }
+        }
+        if z == n { return }
+        g.consume(z + 1)
+        bakilan = 0
+    }
+}
+
+priv fn metni(d: ogrenme.Deger) -> str {
+    let m = d.nesnesi("message")
+    if m.alan("content") is .Some(c) { match c {
+        .Yazi { m, .. } => return m.clone(),
+        .Dizi { c } => {
+            let p: Vec<str> = []
+            for x in c { if x.alan_mi("type", "text") { if x.alan("text") is .Some(t) { if t is .Yazi { m, .. } { p.push(m.clone()) } } } }
+            return std.text.join(p, "\n")
+        },
+        _ => {},
+    } }
+    ""
+}
+
+/// Bu satırda kişinin yazdığı; uygulamanın ya da bir ajanın satırıysa boş. Eski kayıtlarda kaynak yazmaz, kişinin sayılır.
+priv fn kisinin(d: ogrenme.Deger) -> str {
+    if !d.alan_mi("type", "user") || d.dolu_mu("isSidechain") || d.dolu_mu("isMeta") || d.dolu_mu("isCompactSummary") { return "" }
+    if d.alan("origin").is_some() { if !d.nesnesi("origin").alan_mi("kind", "human") { return "" } } else if d.alan("turnOrigin").is_some() && !d.alan_mi("turnOrigin", "human") { return "" }
+    yazilan(metni(d))
+}
+
+/// Python'un str(x or "")'i
+pub fn yada_bos(d: ogrenme.Deger, ad: str) -> str { if d.dolu_mu(ad) { (d.alan(ad) ?? ogrenme.Deger.Bos).soz() } else { "" } }
+
+pub fn dosya_bilgisi(yol: str) -> std.sys.Stat needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(yol))? }
+
+/// Yolun dosya adı, uzantısız (Path.stem)
+pub fn kimligi(yol: str) -> str {
+    let bas: u64 = if std.bytes.rfind_byte(yol, 47u8) is .Some(k) { k + 1 } else { 0 }
+    let ad: str = yol[bas..yol.len()].clone()
+    let n = std.bytes.rfind_byte(ad, 46u8) ?? 0
+    if n > 0 && n + 1 < ad.len() { ad[0..n].clone() } else { ad }
+}
+
+pub fn temiz_ad(ad: str) -> str { tek_satir(gizle(ad), AD_BOYU) }
+pub fn bos_mu(s: str) -> bool { let b: [u8] = s; let k = arama.kirp(b, 0, b.len()); k.a == k.z }
+
+/// Oturumun kaydı; kişinin başlatıp yazdığı bir oturum değilse ya da okunamıyorsa yok. Bitiş ve istek sayısı
+/// oturum durulunca yazılır.
+pub fn oturum_oku(yol: str, ev: str, simdi: f64, bilgisayar: str) -> Option<ogrenme.Deger> needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    let ilk: str = ""
+    let ilk_saat: str = ""
+    let klasoru: str = ""
+    let dal: str = ""
+    let ad: Option<str> = .None
+    let sayi: u64 = 0
+    let ajan = false
+    try {
+        let t = degisme(dosya_bilgisi(yol)?)
+        satirlarda(yol, ["\"type\":\"user\"", "\"type\": \"user\"", "custom-title"], { d =>
+            if d.alan_mi("type", "custom-title") && d.alan("customTitle") is .Some(x) && x is .Yazi { m, .. } {
+                ad = .Some(m.clone())
+                return true
+            }
+            if !d.alan_mi("type", "user") { return true }
+            if d.alan_mi("entrypoint", "openbot") {
+                ajan = true
+                return false
+            }
+            // üst oturumdan kopyalanan satır onundur
+            let s = if d.alan("rowSource").is_some() { "" } else { kisinin(d) }
+            if s.len() > 0 {
+                if sayi == 0 {
+                    ilk = s
+                    ilk_saat = yada_bos(d, "timestamp")
+                }
+                klasoru = yada_bos(d, "cwd")
+                dal = yada_bos(d, "gitBranch")
+                sayi += 1
+            }
+            true
+        })?
+        if ajan || sayi == 0 { return .None }
+        let istek = tek_satir(gizle(ilk), ISTEK_BOYU)
+        let son = simdi - t >= DURULMA
+        let k = ogrenme.bos_nesne()
+        k.koy("id", ogrenme.yazi(kimligi(yol)))
+        k.koy("assistant", ogrenme.yazi(YARDIMCI))
+        k.koy("started", ogrenme.yazi(damga(ilk_saat)? ?? dosyanin(t)?))
+        k.koy("ended", if son { ogrenme.yazi(dosyanin(t)?) } else { ogrenme.Deger.Bos })
+        k.koy("requests", if son { ogrenme.Deger.Sayi { m: "$sayi" } } else { ogrenme.Deger.Bos })
+        let baslik = ad ?? ""
+        k.koy("title", ogrenme.yazi(if bos_mu(baslik) { tek_satir(istek, ISTEKTEN_AD) } else { temiz_ad(baslik) }))
+        k.koy("first_request", ogrenme.yazi(istek))
+        k.koy("folder", ogrenme.yazi(klasor(klasoru, ev)))
+        k.koy("branch", ogrenme.yazi(dal))
+        let makine = if bilgisayar.len() > 0 { bilgisayar.clone() } else { std.sys.Env.hostname()? }
+        if bilgisayar.len() == 0 { makine = makine[0..makine.find(".") ?? makine.len()].clone() }
+        k.koy("computer", ogrenme.yazi(makine))
+        .Some(k)
+    } catch { _ => .None }
+}
+
+/// Alanın yazılışı. Yazı beklenen yerde yarım harfli bir liste ya da nesne varsa Python'un onu nasıl yazacağı, yani neyi
+/// gizleyeceği bilinemez: bütünü gizlenir.
+priv fn sozu(d: ogrenme.Deger, ad: str) -> str {
+    let x = d.alan(ad) ?? ogrenme.Deger.Bos
+    if !(x is .Yazi { .. }) && x.yarimli() { GIZLI } else { x.soz() }
+}
+
+/// Konuşmanın düz metni, yalnız bu bilgisayarın ekranı için: kişinin ve yardımcının sözleri, araçların adı. Hepsi
+/// gizli sözlerden ayıklanır. `en_cok` harften uzunsa iki ucu kalır.
+pub fn oturum_yaz(yol: str, en_cok: i64) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let p: Vec<str> = []
+    satirlarda(yol, [], { d =>
+        if d.dolu_mu("isSidechain") { return true }
+        if d.alan_mi("type", "user") {
+            let s = kisinin(d)
+            if s.len() > 0 { p.push("User: $s") }
+        } else if d.alan_mi("type", "assistant") {
+            for x in d.nesnesi("message").listesi("content") {
+                if x.alan_mi("type", "text") {
+                    let s = saklama.kirpik(if x.dolu_mu("text") { sozu(x, "text") } else { "" })
+                    if s.len() > 0 { p.push("Assistant: $s") }
+                } else if x.alan_mi("type", "tool_use") { p.push("[tool: ${sozu(x, "name")}]") }
+            }
+        }
+        true
+    })?
+    let m = gizle(std.text.join(p, "\n"))
+    let n = m.char_count().to_i64()
+    if n <= en_cok { return m }
+    let yari = if en_cok < 0 { (en_cok - 1) / 2 } else { en_cok / 2 }
+    let bas = arama.kes(m, std.num.max(if yari < 0 { n + yari } else { yari }, 0).to_u64())
+    let onu = arama.kes(m, std.num.min(n - yari, n).to_u64())
+    "$bas\n[… ${n - 2 * yari} characters left out …]\n${m[onu.len()..m.len()]}"
+}

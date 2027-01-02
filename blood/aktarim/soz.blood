@@ -1,0 +1,91 @@
+/// Kişinin yazdığı sözler, tek satır, klasör adı. council/transfer.py: typed, one_line, folder_of, project_of.
+namespace aktarim
+
+priv const ILETILEN: str = "--- collaborator message ---"
+
+priv fn harf(x: u8) -> bool { x >= 97u8 && x <= 122u8 }
+
+/// i'deki "<" bir sarma başlatıyorsa kapanan ">" işaretinin yeri, değilse 0
+priv fn sarma_adi(t: str, i: u64) -> u64 {
+    let b: [u8] = t
+    let z = kosu(b, i + 1, { x => harf(x) || x == 95u8 || x == 45u8 })
+    if z >= b.len() || b[z] != 62u8 { return 0 }
+    let ad: str = t[i + 1..z].clone()
+    if ad == "system-reminder" || (ad.starts_with("openbot_") && ad.len() > 8 && !ad.contains("-")) { z } else { 0 }
+}
+
+/// Sarmaların yerine birer boşluk konmuş metin
+priv fn sarmasiz(t: str) -> str {
+    let b: [u8] = t
+    let n = b.len()
+    let c = std.bytes.Bytes.new()
+    let bas: u64 = 0
+    let i: u64 = 0
+    while i < n {
+        i = std.bytes.find_byte(b, i, n, 60u8)
+        if i >= n { break }
+        let z = sarma_adi(t, i)
+        if z > 0 {
+            let son: str = "</${t[i + 1..z]}>"
+            let k = std.bytes.find(b, z + 1, n, son)
+            if k < n {
+                c.push_bytes(b[bas..i])
+                c.push_str(" ")
+                i = k + son.len()
+                bas = i
+                continue
+            }
+        }
+        i += 1
+    }
+    c.push_bytes(b[bas..n])
+    c.into_str_lossy()
+}
+
+/// Uygulamanın sardıkları çıkarılmış sözler; iletiyi uygulamanın kendisi gönderdiyse boş (typed)
+pub fn yazilan(t: str) -> str {
+    let s = sarmasiz(t)
+    let b: [u8] = s
+    let i = arama.kirp(b, 0, b.len()).a
+    if i + 1 < b.len() && b[i] == 60u8 && harf(b[i + 1]) {
+        let z = kosu(b, i + 1, { x => harf(x) || x == 45u8 })
+        let ad: str = s[i + 1..z].clone()
+        if z < b.len() && b[z] == 62u8 && ((ad.ends_with("-notification") && ad.len() > 13) || (ad.ends_with("-event") && ad.len() > 6)) { return "" }
+    }
+    let bas: u64 = if std.bytes.rfind(b, ILETILEN) is .Some(k) { k + ILETILEN.len() } else { 0 }
+    let k = arama.kirp(b, bas, b.len())
+    s[k.a..k.z].clone()
+}
+
+/// Boşlukları teke indirir; n harften uzunsa keser, son harf … olur
+pub fn tek_satir(t: str, n: u64) -> str {
+    let c = saklama.tek_bosluk(t)
+    if c.char_count() <= n { c } else { "${arama.kes(c, n - 1)}…" }
+}
+
+priv fn ayni(windows: bool, a: str, b: str) -> bool { if windows { arama.python_kucult(a) == arama.python_kucult(b) } else { a == b } }
+
+/// Ev klasörü ~ olarak, bölüler / olarak yazılır. Windows yolları büyük küçük ayırmadan karşılaştırılır.
+pub fn klasor(yol: str, ev: str) -> str {
+    let f = std.text.replace(yol, "\\", "/")
+    let k = std.text.replace(ev, "\\", "/")
+    while k.ends_with("/") { k = k[0..k.len() - 1].clone() }
+    let windows = yol.contains("\\") || (yol.len() > 1 && latin(yol.byte(0)) && yol.byte(1) == 58u8)
+    if k.len() == 0 { return f }
+    if ayni(windows, f, k) { return "~" }
+    let n = k.char_count()
+    if ayni(windows, arama.kes(f, n + 1), "$k/") {
+        let bas = arama.kes(f, n)
+        return "~${f[bas.len()..f.len()]}"
+    }
+    f
+}
+
+/// Oturumun klasörünün görünen adı
+pub fn proje(klasor: str) -> str {
+    let p: Vec<str> = []
+    for x in std.text.split(klasor, "/") { if x.len() > 0 { p.push(x.clone()) } }
+    for i in 1..std.num.max(p.len(), 1) { if p[i] == "scratch-workspaces" && p[i - 1] == "Claude" { return "no folder" } }
+    for i in 1..std.num.max(p.len(), 3) - 2 { if p[i] == ".claude" && p[i + 1] == "worktrees" { return p[i - 1].clone() } }
+    if p.len() > 0 { p[p.len() - 1].clone() } else { "-" }
+}

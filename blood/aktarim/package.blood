@@ -1,0 +1,10 @@
+Package {
+    name: "aktarim"
+    version: "0.1.0"
+    caps: [.Fs, .Env, .Process, .Clock]
+    deps: [
+        Dep { name: "arama", source: .Path { path: "../arama" }, caps: [.Fs] }
+        Dep { name: "ogrenme", source: .Path { path: "../ogrenme" }, caps: [.Fs, .Env, .Process] }
+        Dep { name: "saklama", source: .Path { path: "../saklama" }, caps: [.Fs, .Env, .Process] }
+    ]
+}

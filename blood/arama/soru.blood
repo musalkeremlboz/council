@@ -13,8 +13,8 @@ priv const DOLGU: str = " bunu bunun buna bunlar bunlari sunu sunun onu onun ona
 
 priv fn bos_mu(s: str) -> bool { BOS.contains(" $s ") || DOLGU.contains(" $s ") }
 
-/// Küçük harf ve Türkçesiz yazılış: council/index.py içindeki fold
-pub fn sadele(q: str) -> str {
+/// Harfler; sözcüğün sonundaki Σ yerine ς
+priv fn harfleri(q: str) -> Vec<u32> {
     let h: Vec<u32> = []
     let b: [u8] = q
     let i: u64 = 0
@@ -23,9 +23,24 @@ pub fn sadele(q: str) -> str {
         h.push(x.c)
         i += x.n
     }
+    let c: Vec<u32> = []
+    for j in 0..h.len() { c.push(if h[j] == 931 && sonda_mi(h, j) { 962u32 } else { h[j] }) }
+    c
+}
+
+/// Küçük harf ve Türkçesiz yazılış: council/index.py içindeki fold
+pub fn sadele(q: str) -> str {
+    let h = harfleri(q)
     let c: Vec<u8> = []
-    for j in 0..h.len() { let _ = c.push_scalar(if h[j] == 931 && sonda_mi(h, j) { 962u32 } else { kucuk(h[j]) }) }
+    for j in 0..h.len() { let _ = c.push_scalar(if h[j] == 962 { 962u32 } else { kucuk(h[j]) }) }
     std.text.from_utf8_lossy(c.view_of())
+}
+
+/// Python'un lower()'ı: İ iki harf olur, sözcüğün sonundaki Σ ς olur
+pub fn python_kucult(s: str) -> str {
+    let c: Vec<u8> = []
+    for x in harfleri(s) { let _ = c.push_scalar(x) }
+    std.text.lower(std.text.replace(std.text.from_utf8_lossy(c.view_of()), "İ", "i\u{307}"))
 }
 
 /// Σ sözcüğün sonunda ς olur: önünde harf var, arkasında yok

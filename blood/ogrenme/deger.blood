@@ -335,6 +335,15 @@ pub fn Deger.repr(d: Deger) -> str {
         },
     }
 }
+/// İçinde eşi olmayan yarım harf var mı
+pub fn Deger.yarimli(d: Deger) -> bool {
+    match d {
+        .Yazi { yarim, .. } => yarim,
+        .Dizi { c } => c.any({ x => x.yarimli() }),
+        .Nesne { d, yarim, .. } => yarim || d.any({ x => x.yarimli() }),
+        _ => false,
+    }
+}
 /// Python'un str'ı: yazının kendisi, kalanların repr'i
 pub fn Deger.soz(d: Deger) -> str { if d is .Yazi { m, .. } { m.clone() } else { d.repr() } }
 
