@@ -353,6 +353,34 @@ def test_the_views_of_a_shelf(ac, w, no, yazi, basis, giden):
 
 
 @chrome
+@pytest.mark.parametrize("tema", ("karbon", "ascii", "piksel"))
+def test_with_nothing_on_the_episodes_are_what_is_seen(ac, tema):
+    acik = "document.querySelector('.sekme[aria-pressed=true]').textContent"
+    t = ac("podcast", {**DOLU["podcast"], "now": [], "queue": []}, en=354, tema=tema, kok="main > *")
+    t.bekle("document.querySelector('.sekme[aria-pressed=true]')", 5)
+    assert "Sırada" in t.js(acik) and t.js("[...document.querySelectorAll('main li')].some((e) => e.offsetHeight && e.textContent.includes('Kumun sesi'))")
+    t.js("[...document.querySelectorAll('.sekme')].find((e) => e.textContent.includes('Şimdi')).click()")
+    assert "Şimdi" in t.js(acik) and hatasiz(t) == []
+    t = ac("podcast", DOLU["podcast"], en=354, tema=tema, kok="main > *")
+    t.bekle("document.querySelector('.sekme[aria-pressed=true]')", 5)
+    assert "Şimdi" in t.js(acik) and hatasiz(t) == []
+
+
+@chrome
+@pytest.mark.parametrize("w,simdi", (("podcast", "now"), ("kitap", "books")))
+def test_the_other_views_are_seen_while_nothing_is_on(ac, w, simdi):
+    """The rule that empties an idle panel once hid the lists of its other views too."""
+    gor = "[...document.querySelectorAll('.sekme')].map((e) => { e.click(); return [...document.querySelectorAll('main .raflist > li, main .raf > *')].filter((x) => x.offsetHeight).length; })"
+    sayilar = []
+    for durum in (DOLU[w], {**DOLU[w], simdi: []}):
+        t = ac(w, durum, en=354, tema="karbon")
+        t.bekle("document.querySelector('.sekme[aria-pressed=true]')", 5)
+        sayilar.append(t.js(gor))
+    dolu, bos = sayilar
+    assert sum(dolu[1:]) and bos[1:] == dolu[1:]
+
+
+@chrome
 def test_a_shelf_of_an_older_server_has_no_views(ac):
     for w, eksik in (("kitap", "queue"), ("oyun", "shelf"), ("izle", "soon"), ("podcast", "casts")):
         t = ac(w, {k: v for k, v in DOLU[w].items() if k != eksik}, en=354)

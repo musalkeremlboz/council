@@ -6,8 +6,8 @@ import { PAL, bulutSeridi, gokyuzu, kemer, mum, oda, piksel, sayac, ustu } from 
 export function sahne({ bas }) {
   const kok = el("div", "sahne"), alt = el("div", "soz tek"), eser = eserli(kok, 286, alt), ileri = dugme("", "+10 dk"), bitti = dugme("", "Dinledim"), sayi = sayac();
   const tuslar = el("div", "dizi", ileri, bitti);
-  let sekme = "simdi";
-  const ust = sekmeler([["simdi", "Şimdi"], ["sira", "Sırada"], ["takip", "Takip"]], (x) => { sekme = x; ver(d); });
+  let sekme = "simdi", secti = false;
+  const ust = sekmeler([["simdi", "Şimdi"], ["sira", "Sırada"], ["takip", "Takip"]], (x) => { sekme = x; secti = true; ver(d); });
   const sira = el("ul", "plist rliste"), takip = el("ul", "plist rliste"), siraBol = bolme("", 286, sira), takipBol = bolme("", 286, takip);
   kok.append(sayi.kutu, tuslar);
   let d = null, don = 0, hiz = 0, kol = 1.1, kalk = 0, nota = [];
@@ -79,13 +79,14 @@ export function sahne({ bas }) {
   const ver = k.durum((yeni) => {
     d = yeni;
     const s = simdi();
+    if (!secti) sekme = d.now[0] || !(d.queue?.length || d.fresh?.length) ? "simdi" : "sira";   // with nothing on, it opens on what there is to hear
     ust.kok.hidden = !d.queue; ust.tus("takip").hidden = !d.casts; if (!d.queue || (sekme === "takip" && !d.casts)) sekme = "simdi";
     ust.ver(sekme, { sira: d.queue?.length });
     eser.dis.hidden = sekme !== "simdi"; siraBol.hidden = sekme !== "sira"; takipBol.hidden = sekme !== "takip";
     eser.yaz(s?.name || "", "Kulaklıkta bir şey yok", s?.cover); eser.secenek([], "", null); sayi.kutu.hidden = !s;
     alt.textContent = s?.minutes > s?.minute ? `${s.minutes - s.minute} dk kaldı` : ""; alt.hidden = !alt.textContent; tuslar.hidden = !s;
     kapat(ileri, !s || (s.minutes && s.minute >= s.minutes)); kapat(bitti, !s);
-    if (d.queue) degistiyse(sira, [d.queue, d.fresh], () => [...(d.queue.length ? d.queue.map(bolum) : d.fresh?.length ? [] : [bosSatir("Sırada bölüm yok")]), ...(d.fresh?.length ? [el("li", "rafara", "Yeni bölümler"), ...d.fresh.map(taze)] : [])]);
+    if (d.queue) degistiyse(sira, [d.queue, d.fresh], () => [...(d.queue.length ? d.queue.map(bolum) : d.fresh?.length ? [] : [bosSatir("Sırada bölüm yok")]), ...(d.fresh?.length ? [el("li", "rafara", "Bölümler"), ...d.fresh.map(taze)] : [])]);
     if (d.casts) degistiyse(takip, d.casts, () => (d.casts.length ? d.casts.map(yayin) : [bosSatir("Podcast listesi boş")]));
   });
   eser.bagla(k);
