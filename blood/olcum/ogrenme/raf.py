@@ -86,9 +86,14 @@ def bak(m):
 if PARCA != 'istek':
     yaz('skills/ders.md', beceri_notu(tur='lesson')); yaz('skills/tarif.md', beceri_notu()); yaz(R.RECALL, '## Geri çekilen konular\n- `skills/ders.md` · 2026-01-01 · x\n- `skills/tarif.md` · 2026-01-01 · x\n## Kalıcı\n')
     esit('canlılar', lambda: O.live_among(['skills/ders.md', 'skills/tarif.md']), 'beceri_canli', yollar=['skills/ders.md', 'skills/tarif.md']); bak('bütçe rapor bahçe')
+    for c in (['skills/ders.md'] * 2, ['skills/ders.md', 'skills/./ders.md', '/skills/ders.md', 'skills/ders.md']): esit('canlılar', lambda: O.live_among(c), 'beceri_canli', yollar=c)   # aynı beceri bir kez
     yaz('projects/dikey/skills/is.md', beceri_notu())   # proje başlığı, Python'un satır saydığı her ayraçtan sonra da bulunur
     for a in '\n\r\x0b\x0c\x1c\x1d\x1e\x1f\x85\u2028\u2029': yaz('projects/dikey/project.md', f'giriş{a}# Yelkenli{a}son'); esit('oturum başı dizini', lambda: O.index(query='yelkenli ne oldu'), 'beceri_dizini', soru='yelkenli ne oldu')
     for a in 'proje projesi project notes notlar notları plan genel yelken'.split(): yaz('projects/dikey/project.md', f'# {a}\n'); esit('oturum başı dizini', lambda: O.index(query=f'{a} ne oldu'), 'beceri_dizini', soru=f'{a} ne oldu')   # genel söz proje adı değildir
+    for a in [': ', ':', ' - ', ' – ', ' — ', ' · ', ' | ', ' (', '\u00a0(', '- ', ' ']:   # ad, başlığın ilk ayraca kadarıdır
+        yaz('projects/dikey/project.md', f'# Pusula{a}yelken okulu\n')
+        for m in ('pusula ne oldu', 'yelken ne oldu'): esit('oturum başı dizini', lambda: O.index(query=m), 'beceri_dizini', soru=m)
+    r.seed(TOHUM)   # yukarıya durum eklemek aşağıdaki rastgele denemeyi değiştirmesin
     for adim in range(ADIM):
         if farkli[5:]: break
         for _ in range(r.choice([1, 2, 6]) if adim else 12): yaz(yol(), beceri(), r.choice([b''] * 30 + [b'\xff']))
