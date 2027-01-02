@@ -600,7 +600,7 @@ def test_the_arrow_beside_the_name_takes_the_last_press_back(ac):
 
 
 @chrome
-@pytest.mark.parametrize("w", ("uyku", "takvim", "antrenman", "odeme", "aliskanlik", "birak"))
+@pytest.mark.parametrize("w", ("uyku", "takvim", "antrenman", "odeme", "tarihler", "bekleyen", "aliskanlik", "birak"))
 def test_on_a_phone_the_corner_is_left_to_the_page_around(ac, w):
     """Notion lays a button over the top right corner of a frame on a phone; nothing to press stands under it."""
     durum = {**DOLU[w], "undo": True, "edit": []}
@@ -612,10 +612,17 @@ def test_on_a_phone_the_corner_is_left_to_the_page_around(ac, w):
         time.sleep(0.2)
         assert t.js("""(() => { const l = [...document.querySelectorAll('header button')].filter((e) => e.offsetWidth && !e.closest('#yan')).map((e) => e.getBoundingClientRect());
           return [l.length === 2, Math.max(...l.map((r) => r.right)) <= innerWidth - 40, l.every((r) => r.left > document.getElementById('baslik').getBoundingClientRect().right - 1), document.documentElement.scrollWidth <= innerWidth]; })()""") == [True] * 4
-        if w in ("aliskanlik", "birak"):   # a block shown from another page has a wider button there, "View original"
+        if w in ("aliskanlik", "birak", "odeme", "tarihler", "bekleyen"):   # a block shown from another page has a wider button there, "View original"
             t.olcu(338, 360, mobil=True)
             time.sleep(0.2)
-            assert t.js("[...document.querySelectorAll('header button:not(#geri)')].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.top < 34 && r.right > innerWidth - 112).length") == 0
+            assert t.js("[...document.querySelectorAll('header button')].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.top < 34 && r.right > innerWidth - 112).length") == 0
+            ad = {"odeme": ("ödemeler", "yaklaşan ödemeler"), "tarihler": ("tarihler", "yaklaşan tarihler"), "bekleyen": ("bekleyenler", "beni bekleyenler")}.get(w)
+            if ad:   # a long name is short on a phone, and whole again wherever there is a mouse
+                gorunen = "document.getElementById('baslik').innerText.toLocaleLowerCase('tr')"
+                assert t.js(gorunen) == ad[0]
+                t.olcu(338, 360)
+                time.sleep(0.2)
+                assert t.js(gorunen) == ad[1]
     finally:
         t.olcu(354, 320)
 
@@ -719,12 +726,13 @@ def test_the_past_half_year_is_only_looked_at(ac, adres):  # noqa: F811
 @pytest.mark.parametrize("en,boy", ((231, 320), (390, 291), (1711, 320)))
 @pytest.mark.parametrize("w,ad", (("suren", "Devam edenler"), ("antrenman", "Antrenman"), ("kitap", "Kitaplık"), ("aliskanlik", "Alışkanlıklar")))
 def test_the_name_and_what_can_be_done_stand_over_the_panel(ac, w, ad, en, boy):
+    """In one row; only the two words of the habits stand in a second one where the frame is narrow."""
     t = ac(w, {**DOLU[w], "undo": True, "edit": []}, en=en)
     t.olcu(en, boy)
     time.sleep(0.3)
     assert t.js("document.getElementById('baslik').innerText") == ad
-    assert t.js("""(() => { const R = (e) => e.getBoundingClientRect(), ust = R(document.querySelector('header')), ic = [...document.querySelectorAll('header > *')].filter((e) => e.offsetWidth).map(R), alt = [...document.querySelectorAll('.buyuk, .eserad, .alad, main button')].filter((e) => e.offsetHeight).map(R);
-      return [ust.top >= 0, ust.right <= innerWidth, ust.height <= 46, ic.every((r, i) => r.left >= 0 && r.right <= innerWidth && (!i || r.left >= ic[i - 1].right - 1)), alt.every((r) => r.top >= Math.max(...ic.map((q) => q.bottom)) - 1)]; })()""") == [True] * 5
+    assert t.js("""(() => { const R = (e) => e.getBoundingClientRect(), ust = R(document.querySelector('header')), iki = innerWidth <= 400 && !!document.querySelector('.ikizli'), ic = [...document.querySelectorAll('header > *')].filter((e) => e.offsetWidth).map(R).sort((a, b) => Math.abs(a.top - b.top) > 15 ? a.top - b.top : a.left - b.left), alt = [...document.querySelectorAll('.buyuk, .eserad, .alad, main button')].filter((e) => e.offsetHeight).map(R);
+      return [ust.top >= 0, ust.right <= innerWidth, ust.height <= (iki ? 64 : 46), ic.every((r, i) => r.left >= 0 && r.right <= innerWidth && (!i || r.left >= ic[i - 1].right - 1 || (iki && r.top >= ic[i - 1].bottom - 1))), alt.every((r) => r.top >= Math.max(...ic.map((q) => q.bottom)) - 1)]; })()""") == [True] * 5
     assert t.js("document.getElementById('geri').offsetHeight") > 0
 
 

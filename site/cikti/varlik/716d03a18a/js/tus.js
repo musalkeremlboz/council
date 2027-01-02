@@ -14,8 +14,8 @@ const PANELLER = { su: "water", uyku: "sleep", oyun: "game", kitap: "book", alis
   ajan: "chat", raf: "chat", sor: "chat", medya: "library" };   // raf and sor: two small boxes the talk took the place of
 const SIK = ["habit", "quit", "wait", "doing", "dates", "budget", "pay", "train", "health"];   // COUNCIL's own records: a look costs no time
 const BASLIK = { water: ["Su", "damla"], sleep: ["Uyku", "ay"], game: ["Oyunlar", "oyun"], book: ["Kitaplık", "kitapAcik"], habit: ["Alışkanlıklar", "hedef"], quit: ["Alışkanlıklar", "hedef"],
-  wait: ["Beni bekleyenler", "saat"], doing: ["Devam edenler", "oynat"], dates: ["Yaklaşan tarihler", "bayrak"], month: ["Takvim", "takvim"],
-  people: ["Doğum günleri", "pastaDogum"], budget: ["Bütçe", "pasta"], pay: ["Yaklaşan ödemeler", "kart"], market: ["Market", "sepet"],
+  wait: ["Beni bekleyenler", "saat", "Bekleyenler"], doing: ["Devam edenler", "oynat"], dates: ["Yaklaşan tarihler", "bayrak", "Tarihler"], month: ["Takvim", "takvim"],
+  people: ["Doğum günleri", "pastaDogum"], budget: ["Bütçe", "pasta"], pay: ["Yaklaşan ödemeler", "kart", "Ödemeler"], market: ["Market", "sepet"],
   train: ["Antrenman", "halter"], plans: ["Planlarım", "harita"], health: ["Sağlık", "kalp"], memory: ["Hafızada son değişenler", "beyin"],
   watch: ["İzleme", "film"], podcast: ["Podcast", "kulaklik"], theme: ["Tema", "firca"],
   exam: ["Sınava hazırlık", "kep"], today: ["Bugün", "yapilacak"], timer: ["Sayaç", "kumsaati"], morning: ["Sabah yoklaması", "gunes"], diary: ["Günün cümlesi", "defterim"], week: ["Haftanın karnesi", "cubuk"], debt: ["Borçlarım", "zincir"],
@@ -27,8 +27,8 @@ export const panelAdi = (arama) => PANELLER[new URLSearchParams(arama).get("w")]
 
 /** What stands above the panel: its icon and name, and the Notion page it leads to, if the address says one. */
 export function baslik(arama) {
-  const a = new URLSearchParams(arama), ad = panelAdi(arama), sayfa = (a.get("sayfa") || "").replaceAll("-", ""), [yazi, sim] = BASLIK[ad] || ["", null];
-  return { yazi: ad === "habit" && a.get("gorunum") === "gecmis" ? "Geçmiş" : yazi, simge: sim, sayfa: /^[0-9a-f]{32}$/.test(sayfa) ? sayfa : null };
+  const a = new URLSearchParams(arama), ad = panelAdi(arama), sayfa = (a.get("sayfa") || "").replaceAll("-", ""), [yazi, sim, kisa] = BASLIK[ad] || ["", null];   // the third is the name on a phone, where the page around covers the right of the head
+  return { yazi: ad === "habit" && a.get("gorunum") === "gecmis" ? "Geçmiş" : yazi, simge: sim, ...(kisa && { kisa }), sayfa: /^[0-9a-f]{32}$/.test(sayfa) ? sayfa : null };
 }
 
 /** The file that draws a panel; a look with scenes of its own has them in its folder, but the choice of the look and the talk are one for all. */
@@ -57,7 +57,7 @@ function baslat(ana, { kendi = "./" }, { cizim, dugme, el, sekmeler, simge, uyar
   let durum = null, gec = false, mesgul = false, bagli = true, sira = 0, sus = 0, cevap = 0;
   document.body.dataset.w = ad || "";
   const bas_ = baslik(location.search), ust = document.getElementById("baslik");
-  ust.append(...[bas_.simge && simge(bas_.simge), el("span", "tek", bas_.yazi || "COUNCIL")].filter(Boolean));
+  ust.append(...[bas_.simge && simge(bas_.simge), el("span", "tek", bas_.yazi || "COUNCIL"), bas_.kisa && el("span", "tek kisa", bas_.kisa)].filter(Boolean)); ust.classList.toggle("kisali", Boolean(bas_.kisa));
   if (bas_.sayfa) { ust.href = ust.dataset.yer + bas_.sayfa; ust.target = "_top"; }
   geri.append(simge("geri"));
 
