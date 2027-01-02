@@ -88,6 +88,7 @@ if PARCA != 'istek':
     esit('canlılar', lambda: O.live_among(['skills/ders.md', 'skills/tarif.md']), 'beceri_canli', yollar=['skills/ders.md', 'skills/tarif.md']); bak('bütçe rapor bahçe')
     yaz('projects/dikey/skills/is.md', beceri_notu())   # proje başlığı, Python'un satır saydığı her ayraçtan sonra da bulunur
     for a in '\n\r\x0b\x0c\x1c\x1d\x1e\x1f\x85\u2028\u2029': yaz('projects/dikey/project.md', f'giriş{a}# Yelkenli{a}son'); esit('oturum başı dizini', lambda: O.index(query='yelkenli ne oldu'), 'beceri_dizini', soru='yelkenli ne oldu')
+    for a in 'proje projesi project notes notlar notları plan genel yelken'.split(): yaz('projects/dikey/project.md', f'# {a}\n'); esit('oturum başı dizini', lambda: O.index(query=f'{a} ne oldu'), 'beceri_dizini', soru=f'{a} ne oldu')   # genel söz proje adı değildir
     for adim in range(ADIM):
         if farkli[5:]: break
         for _ in range(r.choice([1, 2, 6]) if adim else 12): yaz(yol(), beceri(), r.choice([b''] * 30 + [b'\xff']))
