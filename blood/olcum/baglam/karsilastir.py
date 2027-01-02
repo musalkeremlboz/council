@@ -4,7 +4,7 @@ karsilastir.py PROGRAM [TOHUM [ADIM [GRUP]]]   (GRUP: sondaki listede; boşsa he
 import pathlib, sys, types; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'ogrenme'))
 import ikiz; from ikiz import *
 from council import context as C, history as H, shorten as K, similar as B_; from council.learn import Learning
-NO = [0]; K.uuid = L.uuid = types.SimpleNamespace(uuid4=lambda: types.SimpleNamespace(hex=f'{NO[0]:08x}')); K.now_local = B_.now_local = S.now_local
+NO = [0]; K.uuid = LB.uuid = L.uuid = types.SimpleNamespace(uuid4=lambda: types.SimpleNamespace(hex=f'{NO[0]:08x}')); K.now_local = B_.now_local = S.now_local
 SANIYE = [1.8e9]; K.time = types.SimpleNamespace(time=lambda: SANIYE[0]); O = Learning(P); GORULEN = [C.SessionSeen()]
 HABER = {'yedek': '', 'guncelleme': '', 'raf': ''}
 C.start_line = lambda s: HABER['raf']; C.notion = types.SimpleNamespace(start_lines=lambda s: ''); C.update_notice = lambda d: HABER['guncelleme']; P.backup_problem = lambda: HABER['yedek'] or None
@@ -178,6 +178,7 @@ def sinirlar():   # harf harf sayılan sınırların iki yanı
     koy('sessions.md', '## 2026-11-03 · iş · iki · abcd1234\n' + 'c' * 900 + '\n## 2026-11-02 · b · ffff0000\nx')
     for n in (6209, 6211, 6250, 6299, 6300, 6301): koy('core.md', satir(n)); planla(); basla()
     for b in range(1500, 1524): planla('', b)
+    for b in (-2 ** 63, 2 ** 63 - 1): planla('x', b); basla('elma', b); ilgili('elma', '', b)   # taşma olmaz
     koy('core.md', 'kısa'); koy('threads.md', ''.join(f'### {"b" * 90}{j}\n{"g" * 40}\n\n' for j in range(12)))
     for b in range(700, 1900, 31): planla('', b)
     koy('threads.md', '### x\nelma armut kiraz\n### elma\ny\n### armut\nz'); planla('elma armut kiraz'); planla('elma')
@@ -247,9 +248,38 @@ def gunler():
     her('reset', '-q', 'HEAD~2'); bak(); kaydet('2026-06-05T12:00:00 +0300'); bak(); her('commit', '-q', '--amend', '-m', 'y', gun='2026-07-05T12:00:00 +0300'); bak(); her('pack-refs', '--all'); bak()
     her('checkout', '-q', '--detach'); koy('a.md', 'elma 0say son'); kaydet('2026-08-01T12:00:00 +0300'); bak(); her('checkout', '-q', '-'); koy('a.md', (KA / 'a.md').read_text()); bak()
     for k in (KA, KB): (k / '.git' / 'HEAD').rename(k / '.git' / 'HEAD_')
-    P._dates_ok = False; P._dates = {}; yeniden_ac(); sor('esitle'); sifirdan(); ilgili('elma', '', 30000, 30)
+    ilgili('elma', '', 30000, 30)   # baş kaydı okunamayınca eski günler de yazılmaz
     for k in (KA, KB): (k / '.git' / 'HEAD_').rename(k / '.git' / 'HEAD')
     bak()
-for ad, f in (('mesaj', mesajlar), ('buyuk', buyuk), ('sinir', sinir), ('suzme', suzme), ('basla', baslar), ('bolme', bolmeler), ('sinirlar', sinirlar), ('ders', dersler), ('hafta', haftalar), ('oturum', oturumlar), ('gun', gunler)):
+    her('pack-refs', '--all')   # toplu dal dosyasının satır sonu Windows'unki olunca
+    for k in (KA, KB): f = k / '.git/packed-refs'; f.write_bytes(f.read_bytes().replace(b'\n', b'\r\n'))
+    P._dates_ok = False; P._dates = {}; yeniden_ac(); sor('esitle'); sifirdan(); ilgili('elma', '', 30000, 30)
+    for k in (KA, KB): f = k / '.git/packed-refs'; f.write_bytes(f.read_bytes().replace(b'\r\n', b'\n'))
+    her('checkout', '-q', '--orphan', 'bos'); ilgili('elma', '', 30000, 30); kaydet('2026-09-01T12:00:00 +0300'); bak()
+
+def duzen():   # oturum başında raf düzeni: kullanılmayan tarif depoya gider, aynı metinde ve sonraki aramada görülür
+    def eski(ad, tur='recipe'): return f'# {ad}\n\n- **When:** elma armut kiraz {ad}\n- **Status:** established\n- **Kind:** {tur}\n- **Source:** 2026-01-11\n\n## Steps\nelma {ad}\n\n## Learned from\nx\n'
+    def olc(): m = 'elma armut kiraz'; basla(m); ilgili(m, kac=12, butce=9000); kutu(m); raf(m); basla(m); planla(m, duyur=True)
+    def kur(n):
+        for y in notlar(): sil(y)
+        koy('n.md', 'elma armut kiraz'); koy('core.md', '- elma\n' * 1300); koy('skills/ders.md', eski('ders', 'lesson'))
+        for j in range(n): koy(f'skills/e{j}.md', eski(f'bir{j} iki{j} üç{j}'))
+        veriye('similar.json', None); veriye('learning.json', json.dumps({'librarian': {'since': '2026-01-01', 'checked': '2026-01-02'}})); kaydet(); ZAMAN[0] += dt.timedelta(days=30); SANIYE[0] += 86400
+    for n in (3, 12, 45): kur(n); olc(); ZAMAN[0] += dt.timedelta(days=1); olc(); say['depoya giden'] += len(list((KA / 'skills/retired').glob('e*.md')))
+    bozan = [('vault/.git/index.lock', lambda f: f.write_text('')), ('vault/.git/hooks/pre-commit', lambda f: (f.parent.mkdir(exist_ok=True), f.write_text('#!/bin/sh\nexit 1\n'), f.chmod(0o755))), ('vault/skills/retired', lambda f: f.write_text('x')), ('.skill.lock', lambda f: (f.unlink(missing_ok=True), f.mkdir()))]
+    for ad, f in bozan:   # düzen yarıda kalır, oturum yine başlar
+        for k in (KA, KB): shutil.rmtree(k / 'skills', ignore_errors=True)
+        kur(3)
+        for d in (A, B): f(d / ad)
+        olc()
+        for d in (A, B): (d / ad).rmdir() if (d / ad).is_dir() else (d / ad).unlink(missing_ok=True)
+    for j in range(ADIM // 3):   # bozuk sayaçlar altında düzen ve kısaltma duyurusu
+        if j % 10 == 0: kur(4)
+        u = lambda: r.choice([None, 0, 3, -1, 1.5, True, 'x', '', '2026-11-01', '2026-01-01', [], {}, ['skills'], ['library', 3], [[1]], {'a': 1}, SANIYE[0] - 10, SANIYE[0]]); d = {}
+        for k, a in (('shorten', ['asked', 'left']), ('librarian', ['checked', 'since', 'full'])): d[k] = {x: u() for x in a if r.random() < .6} if r.random() < .85 else u()
+        d['skills'] = {y: {x: u() for x in ('unopened', 'opened', 'helped') if r.random() < .5} for y in ('skills/e0.md', 'skills/ders.md')}
+        ZAMAN[0] += dt.timedelta(days=r.choice([0, 1, 7])); veriye('learning.json', json.dumps(d)); planla('elma', duyur=True); basla('elma')
+        if farkli[5:]: return
+for ad, f in (('mesaj', mesajlar), ('buyuk', buyuk), ('sinir', sinir), ('suzme', suzme), ('basla', baslar), ('bolme', bolmeler), ('sinirlar', sinirlar), ('ders', dersler), ('hafta', haftalar), ('oturum', oturumlar), ('gun', gunler), ('duzen', duzen)):
     if PARCA in ('', ad): f()
 bitir()

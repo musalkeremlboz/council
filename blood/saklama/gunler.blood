@@ -4,7 +4,9 @@ namespace saklama
 
 /// Mesajı bekleten tarih bu süreden çok bekletmez
 priv const KISA_SURE: u64 = 3000000000
-/// Git cevap vermezse bu kadar sonra yeniden denenir
+/// Bütün geçmişi baştan okumanın sınırı; 30.000 kayıt 4 saniye sürdü
+priv const TAM_SURE: u64 = 10000000000
+/// Git cevap vermezse bu kadar sonra yeniden denenir; baştan okuma yetişmediyse on katı kadar sonra
 priv const ARA: u64 = 60000000000
 
 pub struct Gunler { bas: str, gun: std.Map<str, str>, beklenen: u64 }
@@ -14,12 +16,12 @@ pub fn Gunler.new() -> Gunler { Gunler { bas: "", gun: std.Map.new(), beklenen: 
 /// HEAD'in gösterdiği kayıt, .git dosyalarından; okunamazsa boş
 priv fn bas_kaydi(kok: str) -> str needs { std.sys.Fs } {
     try {
-        let h = kirpik(std.sys.Fs.read_text("$kok/.git/HEAD")?)
+        let h = kirpik(metni("$kok/.git/HEAD")?)
         if !h.starts_with("ref:") { return h }
         let ad = kirpik(h[4..h.len()])
-        let m: Option<str> = try { .Some(std.sys.Fs.read_text("$kok/.git/$ad")?) } catch { std.sys.IoError { .. } => .None, _ => return "" }
+        let m: Option<str> = try { .Some(metni("$kok/.git/$ad")?) } catch { std.sys.IoError { .. } => .None, _ => return "" }
         if m is .Some(x) { return kirpik(x) }
-        for s in std.sys.Fs.read_text("$kok/.git/packed-refs")?.split("\n") { if s.ends_with(" $ad") { return s[0..s.find(" ") ?? 0].clone() } }
+        for s in metni("$kok/.git/packed-refs")?.split("\n") { if s.ends_with(" $ad") { return s[0..s.find(" ") ?? 0].clone() } }
         ""
     } catch { _ => "" }
 }
@@ -47,6 +49,7 @@ pub fn Gunler.yenile(mut g: Gunler, kok: str, uzun: bool) needs { std.sys.Fs, st
     if h.len() == 0 || h == g.bas || (!uzun && g.beklenen > std.perf.now_ns()) { return }
     let sure = if uzun { GIT_SURESI } else { KISA_SURE }
     let tamam = true
+    let ara = ARA
     if g.bas.len() > 0 {
         let kod: str = try { sureli_git(kok, ["merge-base", "--is-ancestor", g.bas.clone(), h.clone()], sure)?.0 } catch { _ => "?" }
         if kod == "0" { tamam = g.ekle(kok, "${g.bas}..$h", sure) } else if kod == "1" || kod == "128" {
@@ -55,8 +58,11 @@ pub fn Gunler.yenile(mut g: Gunler, kok: str, uzun: bool) needs { std.sys.Fs, st
             g.gun.clear()
         } else { tamam = false }
     }
-    if tamam && g.bas.len() == 0 { tamam = g.ekle(kok, h, sure) }
-    if tamam { g.bas = h } else { g.beklenen = std.perf.now_ns() + ARA }
+    if tamam && g.bas.len() == 0 {
+        tamam = g.ekle(kok, h, if uzun { GIT_SURESI } else { TAM_SURE })
+        ara = ARA * 10
+    }
+    if tamam { g.bas = h } else { g.beklenen = std.perf.now_ns() + ara }
 }
 
 /// Notun son değiştiği gün: 2027-01-02. Not yoksa, hiç kaydedilmediyse ya da git okunamıyorsa boş.
@@ -66,6 +72,7 @@ pub fn Gunler.gunu(mut g: Gunler, kok: str, yol: str) -> str needs { std.sys.Fs,
         if !dosya_mi("$kok/$y")? { return "" }
         y
     } catch { _ => return "" }
+    if bas_kaydi(kok).len() == 0 { return "" }
     g.yenile(kok, false)
     g.gun.get_cloned(y) ?? ""
 }

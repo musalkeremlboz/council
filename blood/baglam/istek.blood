@@ -28,7 +28,7 @@ pub fn Hal.new() -> Hal { Hal { gorulen: Gorulen { c: [] }, gunler: saklama.Gunl
 
 priv fn baslangici(i: Istek) -> Baslangic fails { saklama.Hata } {
     Baslangic {
-        soru: i.metin.clone(), butce: i.sinir ?? BASLANGIC_BUTCESI, kart: i.kart, kim: i.kim.clone(), saat: i.saat.clone()
+        soru: i.metin.clone(), butce: sinirli(i.sinir ?? BASLANGIC_BUTCESI), kart: i.kart, kim: i.kim.clone(), saat: i.saat.clone()
         is: ogrenme.Is { kimlik: i.kimlik.clone(), an: ogrenme.an_denetle(i.an)?, oturum: "" }
         saniye: i.saniye, yedek: i.yedek.clone(), guncelleme: i.guncelleme.clone(), raf: i.raf.clone(), duyur: i.duyur
     }
@@ -37,7 +37,7 @@ priv fn baslangici(i: Istek) -> Baslangic fails { saklama.Hata } {
 pub fn Hal.yap(mut h: Hal, d: arama.Dizin, kok: str, i: Istek, mut o: std.bytes.Bytes, mut degisen: Vec<saklama.Degisen>) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
     match i.is {
         "ilgili" => {
-            let c = h.ilgili(d, kok, i.metin, i.oturum, i.sinir ?? MESAJ_BUTCESI, i.kac, i.taban)?
+            let c = h.ilgili(d, kok, i.metin, i.oturum, sinirli(i.sinir ?? MESAJ_BUTCESI), i.kac, i.taban)?
             o.push_str("{\"text\":")
             std.json.push_str(mut o, c.metin)
             o.push_str(",\"top\":${if c.ust is .Some(p) { ogrenme.kesirli(p) } else { "null" }},\"shown\":")
@@ -64,6 +64,9 @@ pub fn Hal.yap(mut h: Hal, d: arama.Dizin, kok: str, i: Istek, mut o: std.bytes.
     }
     true
 }
+
+/// Hesaplar taşmasın diye; bundan büyük sınırın sonucu zaten aynıdır
+priv fn sinirli(x: i64) -> i64 { std.num.max(std.num.min(x, 1000000000000), -1000000000000) }
 
 /// `ogrenme.cevapla` gibi: tanımadığı işte yazmaz, false döner. Kilitleri gereken yerde işin kendisi alır.
 pub fn Hal.cevapla(mut h: Hal, d: arama.Dizin, kok: str, satir: [u8], mut o: std.bytes.Bytes, mut degisen: Vec<saklama.Degisen>) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.json.Bad } {

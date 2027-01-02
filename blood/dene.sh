@@ -58,7 +58,7 @@ case $PARCA in
     }
     hepsi 1 150 mesaj buyuk sinir & BIR=$!
     hepsi 1 150 basla suzme ders hafta & IKI=$!
-    hepsi 1 60 gun bolme sinirlar oturum
+    hepsi 1 60 gun bolme sinirlar oturum duzen
     hepsi 2 100 mesaj buyuk basla
     wait "$BIR"
     wait "$IKI"

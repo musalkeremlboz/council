@@ -66,6 +66,7 @@ HATA = [
     ('raf satırı sayılmıyor', S, '{ dolan += boyu(b.raf) + 1 }', '{ }', 'basla'),
     ('haftalık haber yok', S, '        duyurular.push(haftalik(kok, b.is.gun()))\n', '', 'basla'),
     ('raf düzeni yapılmıyor', S, '        duyurular.push(raf_duyurusu(kok, b.is, mut degisen))\n', '        let _ = degisen.len()\n', 'basla'),
+    ('depoya giden aramada kalıyor', S, 'for x in w.degisen { degisen.push(x.clone()) }', 'let _ = degisen.len()', 'duzen'),
     ('kısaltma istenmiyor', S, 'if tasti && b.duyur {', 'if false {', 'basla'),
     ('duyuru istenmese de yapılıyor', S, '    if b.duyur {\n', '    if true {\n', 'sinirlar'),
     ('geçmişe yer ayrılmıyor', S, '{ ayrilan = std.num.min(GECMIS_BOYU, dorde(b.butce)) }', '{ ayrilan = 1 }', 'basla'),
@@ -94,6 +95,7 @@ HATA = [
     ('yeniden yazılan geçmiş görülmüyor', G, '            g.bas = ""\n            g.gun.clear()\n', '', 'gun'),
     ('eski günler kalıyor', G, '            g.gun.clear()\n', '', 'gun'),
     ('yeni kayıt görülmüyor', G, '|| h == g.bas ||', '|| g.bas.len() > 0 ||', 'gun'),
+    ('baş kaydı yokken eski gün', G, 'if bas_kaydi(kok).len() == 0 { return "" }', '', 'gun'),
     ('ayrık HEAD okunmuyor', G, 'if !h.starts_with("ref:") { return h }', 'if !h.starts_with("ref:") { return "" }', 'gun'),
     ('toplu dallar okunmuyor', G, '.git/packed-refs', '.git/packed', 'gun'),
 ]
