@@ -121,6 +121,8 @@ for m in ('abc abcd elma armut\nabc elma armut kiraz', 'abcdx uvwxy elma armut\n
 for durum in ('candidate', 'retired'):   # emekli beceri kümeye girmez
     for ad, du in (('a', 'candidate'), ('b', durum)): (K / f'skills/{ad}.md').write_text(tam('söz').replace('# Ad', '# elma armut kiraz ayva').replace('candidate', du))
     kumeye()
+for ad in ('skills/c\\d.md', 'skills/\\e.md', 'projects/p\\q/skills/a.md', 'projects/\\p/skills/a.md'):   # ters bölü Python'da klasör ayracıdır
+    f = K / ad; f.parent.mkdir(parents=True, exist_ok=True); f.write_text(tam('söz').replace('# Ad', '# elma armut kiraz ayva')); kumeye(); f.unlink()
 (K / 'history').mkdir(); f = K / 'history/2024-03.md'; an = dt.datetime(2024, 3, 14, 9, 15)
 satir = lambda t, ad: f'## {t} · Claude Code · p · {ad} · kod\n'
 f.write_text(''.join(satir(f'2024-03-{i:02} 10:00', i) for i in range(1, 9))); gecmise(an, '')
@@ -137,7 +139,7 @@ for adim in range(ADIM):
     yaz(K / r.choice(['rules.md', 'rules.md', 'projects/a/rules.md', 'projects/ç b/rules.md', 'projects/a/b/rules.md', 'x/rules.md', 'projects/rules.md', 'a.md']), kurallar())
     kumeye()
     if r.random() < .5: kumeye(r.choice([.1, .5, .6, 1.0, 0.0]), r.choice([0, 1, 2, 3, 4]))
-    s = simdi_(); onceki = s.replace(day=1) - dt.timedelta(days=1)
+    yaz(K / 'rules.md', ''.join(kurallar() for _ in range(40))) if adim % 50 == 9 else None; s = simdi_(); onceki = s.replace(day=1) - dt.timedelta(days=1)
     for ay in (s, onceki):
         if r.random() < .8: yaz(K / f'history/{ay:%Y-%m}.md', r.choice(['# Sessions\n\n', '']) + ''.join(kayit(s) for _ in range(r.choice([0, 1, 1, 3, 9]))))
     gecmise(s)

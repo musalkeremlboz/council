@@ -71,11 +71,21 @@ priv fn kural_mi(yol: str) -> bool {
     !yol[9..yol.len() - 9].contains("/")
 }
 
+/// Python ters bölüyü klasör ayracı sayar: "skills/a\\b.md" beceri değildir
+priv fn beceri_yolu(yol: str) -> bool {
+    if !yol.contains("\\") { return true }
+    let p = std.text.split(std.text.replace(yol, "\\", "/"), "/")
+    p.retain { x => x.len() > 0 && x != "." }
+    let i: u64 = if p[0] == "skills" { 0 } else { 2 }
+    p.len() == i + 2 && p[i] == "skills"
+}
+
 priv fn adaylar(kok: str) -> Vec<Aday> needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
     let c: Vec<Aday> = []
     let yollar = saklama.beceriler(kok)?
     yollar.sort()
     for y in yollar {
+        if !beceri_yolu(y) { continue }
         let m = try { saklama.metni("$kok/$y")? } catch { _ => continue }
         if beceri_oku(m) is .Some(x) {
             if x.durum != "retired" { c.push(Aday { sozler: sozlere("${x.baslik} ${x.ne_zaman}"), uye: Uye { tur: "skill", yol: y.clone(), ad: x.baslik.clone() } }) }

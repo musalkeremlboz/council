@@ -143,6 +143,7 @@ pub fn gecmis_say(kok: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError,
 pub fn gecmis_bolumu(kok: str, kim: str, gosterilen: Vec<str>, saat: str) -> str needs { std.sys.Fs } fails { saklama.Hata } {
     let b: [u8] = saat
     let son = std.num.min(b.len(), 16u64)
+    for i in son..b.len() { if !rakam(b[i]) && b[i] != 58u8 && b[i] != 46u8 { fail saklama.Hata.Ret { soz: "saat gerekli: 2027-01-02 09:15" } } }
     let simdi: Option<Zaman> = if b.len() > 16 && b[16] != 58u8 { .None } else if saat.is_char_boundary(son) { zaman(saat[0..son]) } else { .None }
     if simdi is .Some(t) {
         // dakikadan sonrası sıfır değilse sınırdaki dakika dışarıda kalır

@@ -30,6 +30,7 @@ HATA = [
     ('bölümden sonraki alan okunuyor', C, 'if yer == 0 {', 'if true {'),
     ('bölüm satırı tam aranmıyor', C, '>= s.z\n}', '>= s.a\n}'),
     ('emekli beceri kümede', N, 'if x.durum != "retired"', 'if true'),
+    ('ters bölülü beceri geçiyor', N, 'if !beceri_yolu(y) { continue }', ''),
     ('kapsam satırı kural', N, 'if !kural.starts_with("[kapsam:")', 'if true'),
     ('ay günü eksik', N, 'if burada(b, gun, "/")', 'if false'),
     ('proje kuralı sayılmıyor', N, 'if !yol.starts_with("projects/")', 'if true'),
