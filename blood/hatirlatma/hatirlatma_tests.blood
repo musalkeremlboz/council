@@ -1,0 +1,36 @@
+namespace hatirlatma
+
+test "gizli söz" {
+    assert gizli_soz("parola: abc123") == "password or key assignment"
+    assert gizli_soz("parola: abcdef") == ""
+    assert gizli_soz("pârola: abc123") == ""
+    assert gizli_soz("bak https://ali:veli@ornek") == "password in a URL"
+}
+
+test "beceri notu" {
+    let m = "# Sulama\n- **When:** yazın\n- **Status:** candidate\n\n## Steps\n1. aç\n\n## Learned from\nkullanıcı\n"
+    if beceri_oku(m) is .Some(b) {
+        assert b.baslik == "Sulama"
+        assert b.adimlar == "1. aç"
+    } else { assert false }
+    assert beceri_oku("# Sulama\n").is_none()
+}
+
+test "sözcüğün ekli yazılışları birdir" {
+    let c = sozlere("oturum oturumu oturumun bütçe")
+    assert c.len() == 2
+}
+
+test "kural satırı" {
+    if kural_satiri("- 2026-01-02/03:  kısa yaz") is .Some((gun, kural)) {
+        assert gun == "2026-01-02/03"
+        assert kural == "kısa yaz"
+    } else { assert false }
+    assert kural_satiri("- 2026-1-2: kısa").is_none()
+}
+
+test "saat" {
+    assert zaman("2024-2-29  9:05").is_some()
+    assert zaman("2023-02-29 09:05").is_none()
+    assert dakika(2024, 3, 14, 9, 15) - dakika(2024, 2, 29, 9, 15) == 20160
+}

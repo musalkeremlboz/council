@@ -198,19 +198,8 @@ priv fn kart_baslari(m: str) -> Vec<u64> {
     c
 }
 
-priv fn ilk_harfler(s: str, n: u64) -> str {
-    let b: [u8] = s
-    let i: u64 = 0
-    let k: u64 = 0
-    while i < b.len() && k < n {
-        i += arama.harf(b, i).n
-        k += 1
-    }
-    s[0..i].clone()
-}
-
 /// Boşluk dizileri tek boşluk olur, uçlardakiler düşer
-priv fn tek_bosluk(s: str) -> str {
+pub fn tek_bosluk(s: str) -> str {
     let b: [u8] = s
     let c: str = ""
     let i: u64 = 0
@@ -240,7 +229,7 @@ pub fn Yazar.oturum(mut w: Yazar, oturum: str, baslik: str, govde: str, saat: st
         if kim.len() < 8 && ((x >= 48u8 && x <= 57u8) || (x >= 65u8 && x <= 90u8) || (x >= 97u8 && x <= 122u8) || x == 95u8 || x == 45u8) { kim.push(oturum[i..i + 1]) }
     }
     if kim.len() == 0 { fail Hata.Ret { soz: "session_id is required" } }
-    let ad = ilk_harfler(tek_bosluk(if baslik.len() > 0 { baslik.clone() } else { "session" }), 80)
+    let ad = arama.kes(tek_bosluk(if baslik.len() > 0 { baslik.clone() } else { "session" }), 80)
     let y = coz(w.kok, OTURUMLAR)?
     let m = w.varsa(y, "# Sessions\n\nNewest card first. Each agent session owns exactly one card.\n")?
     let baslar = kart_baslari(m)
@@ -297,7 +286,7 @@ pub fn Yazar.gunluk(mut w: Yazar, ozet: str, baglar: Vec<str>, oturum: str, ajan
     let ay: str = saat[0..7].clone()
     let y = coz(w.kok, "log/$ay.md")?
     let m = w.varsa(y, "# Log $ay\n\n")?
-    let kisa = ilk_harfler(oturum, 8)
+    let kisa = arama.kes(oturum, 8)
     let bas = "## $saat"
     if ajan.len() > 0 { bas.push(" · $ajan") }
     if kisa.len() > 0 { bas.push(" · $kisa") }

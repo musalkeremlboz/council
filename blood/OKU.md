@@ -4,9 +4,10 @@ COUNCIL'in Python parçaları burada, aynı davranışla, [Blood](https://blood-
 
 | Parça | Klasör | Aslı | Durum |
 |---|---|---|---|
-| Not araması | `arama/` | `council/index.py` | `Index` sınıfının aramaları ve `excerpt` aynı: süzme, gizleme, eşanlamlı, karşılama, geçmeyen söz, tek notu yenileme, klasörle eşitleme. Becerilerin `build_query`'si henüz yok |
+| Not araması | `arama/` | `council/index.py` | `Index` sınıfının aramaları ve `excerpt` aynı: süzme, gizleme, eşanlamlı, karşılama, geçmeyen söz, tek notu yenileme, klasörle eşitleme. Becerilerin `build_query`'sinin yalnız gövdeleri var (`govdeler`) |
 | Notları okuma ve yazma | `saklama/` | `council/store.py`, `council/index.py` | Okur: yol denetimi, notu ve özet kodunu verme, not ve beceri listesi, bölümler, kısa başlık listesi, uzun metni parçalama, bölüm bulma. Yazar: yeni not, düzenleme, silme, taşıma, birkaç notu birlikte yazma, oturum kartı ve arşivi, günlük, yeni konu; kilit ve git geçmişi Python ile ortak. Yazma yalnız uydurma klasörde denendi. Henüz yok: notun son değiştiği gün (`updated`), klasörü ilk açma ve `repair`, yedekleme, `session-logs.json`, sunucunun yazmadan önce ve sonra araya giren denetimleri (`write_guard`, `validate`, `before_write`, `after_write`). Harf tablolarını `arama/`dan alır |
-| Program | `program/` | | Python'un yanında açık duracak tek program: `program dinle KLASÖR` satır satır JSON istek alır, `arama/` ve `saklama/` cevaplar. Henüz kullanımda değil |
+| Hatırlatma (başladı) | `hatirlatma/` | `council/similar.py`, `council/history.py`, `council/learn.py` | Benzer beceri ve kural kümeleri (`groups`, `key`), başka yardımcıların kayıtlarını sayma ve oturum başı bölümü (`count`, `start_section`), bunların kullandığı gizli söz bulma ve beceri okuma (`find_secret`, `parse_skill`). Henüz yok: haftalık satır ve ekrana yazma (`weekly_line`, `render`), kayıt ekleme (`upsert`, gizli söz ayıklamasıyla birlikte), hatırlatma metninin kendisi (`council/context.py`) |
+| Program | `program/` | | Python'un yanında açık duracak tek program: `program dinle KLASÖR` satır satır JSON istek alır, `arama/`, `saklama/` ve `hatirlatma/` cevaplar. Henüz kullanımda değil |
 | Kanca | `kanca/` | `council/hook.py` | Beş olay aynı. Geçmiş aktarımı (`transfer.py`), Antigravity, `sessions` ve `connect` için işi `~/.council/hook.py`'ye devreder. Mac'in vekil sunucu ayarını okuduğu için yalnız Mac'te derlenir |
 
 ## Çalıştırma
@@ -15,10 +16,11 @@ COUNCIL'in Python parçaları burada, aynı davranışla, [Blood](https://blood-
 sh blood/derleyici.sh blood/derleyici                        # Blood 0.0.28'i indirir, sağlamasına bakar
 BLOOD=$PWD/blood/derleyici/blood sh blood/dene.sh arama      # derle, denetle, Python ile karşılaştır
 BLOOD=$PWD/blood/derleyici/blood sh blood/dene.sh saklama
+BLOOD=$PWD/blood/derleyici/blood sh blood/dene.sh hatirlatma
 BLOOD=$PWD/blood/derleyici/blood sh blood/dene.sh kanca      # yalnız Mac
 ```
 
-`dene.sh` fark bulursa hata koduyla biter. Aynısı GitHub'da `.github/workflows/blood.yml` ile çalışır. Aramada `adimlar.py`, okumada `karsilastir.py`, yazmada `yazma.py` iki tarafa aynı işleri sırayla yaptırır (yaz, sil, eşitle, ara, oku, böl), `hata_koy.py` Blood koduna bilerek hata koyup bunun yakalandığını gösterir. Karşılaştırmada uydurma notlar ve bu bilgisayarda açılan sahte bir sunucu kullanılır; gerçek hafızaya gidilmez.
+`dene.sh` fark bulursa hata koduyla biter. Aynısı GitHub'da `.github/workflows/blood.yml` ile çalışır. Aramada `adimlar.py`, okumada ve hatırlatmada `karsilastir.py`, yazmada `yazma.py` iki tarafa aynı işleri sırayla yaptırır (yaz, sil, eşitle, ara, oku, böl), `hata_koy.py` Blood koduna bilerek hata koyup bunun yakalandığını gösterir. Karşılaştırmada uydurma notlar ve bu bilgisayarda açılan sahte bir sunucu kullanılır; gerçek hafızaya gidilmez.
 
 ## Kurallar
 

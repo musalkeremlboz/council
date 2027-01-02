@@ -1,0 +1,9 @@
+Package {
+    name: "hatirlatma"
+    version: "0.1.0"
+    caps: [.Fs, .Env, .Process]
+    deps: [
+        Dep { name: "arama", source: .Path { path: "../arama" }, caps: [.Fs] }
+        Dep { name: "saklama", source: .Path { path: "../saklama" }, caps: [.Fs, .Env, .Process] }
+    ]
+}

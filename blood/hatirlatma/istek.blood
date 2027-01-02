@@ -1,0 +1,51 @@
+/// Açık duran programa gelen hatırlatma işleri: JSON istek, JSON cevap.
+namespace hatirlatma
+
+@derive(std.Json) priv struct Istek {
+    is: str
+    metin: str = ""
+    kim: str = ""
+    gosterilen: Vec<str> = []
+    saat: str = ""
+    pay: f64 = 0.6
+    en_az: u64 = 4
+}
+
+priv fn yap(kok: str, i: Istek, mut o: std.bytes.Bytes) -> bool needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
+    match i.is {
+        "benzer" => {
+            o.push_str("[")
+            for k in benzerler(kok, i.pay, i.en_az)? {
+                o.push_str(if o.len() == 1 { "[[" } else { ",[[" })
+                for u in 0..k.uyeler.len() {
+                    if u > 0 { o.push_str(",") }
+                    o.push_str(std.json.encode<Vec<str>>([k.uyeler[u].tur.clone(), k.uyeler[u].yol.clone(), k.uyeler[u].ad.clone()]))
+                }
+                o.push_str("],")
+                o.push_str(std.json.encode<Vec<str>>(k.ortak))
+                o.push_str(",")
+                std.json.push_str(mut o, k.anahtar())
+                o.push_str("]")
+            }
+            o.push_str("]")
+        },
+        "gizli_soz" => std.json.push_str(mut o, gizli_soz(i.metin)),
+        "beceri_oku" => if beceri_oku(i.metin) is .Some(b) {
+            o.push_str(std.json.encode<Vec<str>>([b.baslik.clone(), b.ne_zaman.clone(), b.durum.clone(), b.adimlar.clone(), b.kaynak.clone()]))
+        } else { o.push_str("null") },
+        "gecmis_say" => o.push_str("${gecmis_say(kok)?}"),
+        "gecmis" => std.json.push_str(mut o, gecmis_bolumu(kok, i.kim, i.gosterilen, i.saat)?),
+        _ => return false,
+    }
+    true
+}
+
+/// `saklama.cevapla` gibi: tanımadığı işte yazmaz, false döner
+pub fn cevapla(kok: str, satir: [u8], mut o: std.bytes.Bytes) -> bool needs { std.sys.Fs } fails { std.json.Bad } {
+    let i: Istek = std.json.decode_bytes(satir)?
+    try { return yap(kok, i, mut o)? } catch {
+        std.sys.IoError { kind, path } => saklama.hata_yaz("dosya", "${std.sys.IoError { kind, path: path.clone() }}", mut o),
+        h => saklama.hatayi_yaz(h, mut o),
+    }
+    true
+}

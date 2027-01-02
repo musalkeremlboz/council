@@ -76,7 +76,7 @@ pub fn hata_yaz(tur: str, soz: str, mut o: std.bytes.Bytes) {
     o.push_str("}")
 }
 
-priv fn hatayi_yaz(h: Hata, mut o: std.bytes.Bytes) {
+pub fn hatayi_yaz(h: Hata, mut o: std.bytes.Bytes) {
     match h {
         Hata.Ret { soz } => hata_yaz("ret", soz, mut o),
         Hata.Cakisma { soz } => hata_yaz("çakışma", soz, mut o),

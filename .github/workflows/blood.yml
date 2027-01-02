@@ -3,9 +3,9 @@ name: blood
 
 on:
   push:
-    paths: ["blood/**", "council/hook.py", "council/transfer.py", "council/index.py", "council/store.py", ".github/workflows/blood.yml"]
+    paths: ["blood/**", "council/hook.py", "council/transfer.py", "council/index.py", "council/store.py", "council/learn.py", "council/similar.py", "council/history.py", ".github/workflows/blood.yml"]
   pull_request:
-    paths: ["blood/**", "council/hook.py", "council/transfer.py", "council/index.py", "council/store.py", ".github/workflows/blood.yml"]
+    paths: ["blood/**", "council/hook.py", "council/transfer.py", "council/index.py", "council/store.py", "council/learn.py", "council/similar.py", "council/history.py", ".github/workflows/blood.yml"]
 
 permissions:
   contents: read
@@ -22,6 +22,9 @@ jobs:
           - {os: ubuntu-latest, part: saklama}
           - {os: ubuntu-24.04-arm, part: saklama}
           - {os: macos-latest, part: saklama}
+          - {os: ubuntu-latest, part: hatirlatma}
+          - {os: ubuntu-24.04-arm, part: hatirlatma}
+          - {os: macos-latest, part: hatirlatma}
           - {os: macos-latest, part: kanca}  # reads the proxy settings of macOS, so it is built only there
     name: ${{ matrix.part }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
