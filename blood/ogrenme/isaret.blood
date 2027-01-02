@@ -38,7 +38,8 @@ priv fn Isaret.alan(i: Isaret, ad: str) -> Deger fails { saklama.Hata } {
 }
 
 /// Hafıza klasörünün yanındaki veri klasöründe bir dosya
-priv fn veride(kok: str, ad: str) -> str { "${kok[0..saklama.ust_boyu(kok)]}/$ad" }
+/// Veri klasöründeki dosya; not klasörünün yanındadır
+pub fn veride(kok: str, ad: str) -> str { "${kok[0..saklama.ust_boyu(kok)]}/$ad" }
 /// Python'un exists'i: bağlantının gösterdiği yerde dosya var mı
 priv fn var_mi(yer: str) -> bool needs { std.sys.Fs } {
     try { let _ = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(yer))?; true } catch { _ => false }

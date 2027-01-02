@@ -1,0 +1,51 @@
+namespace baglam
+
+priv fn kur() -> arama.Dizin { arama.Dizin.kur(["a.md", "projects/ev/b.md"], ["# Elma\n\nelma armut", "elma kiraz"]) }
+
+test "uzun metin kesilir ve kesildiği söylenir" {
+    assert kisalt(" abc ", 3) == "abc"
+    assert kisalt("aaaaa bbbbb ${std.text.repeat("c", 60)}", 46) == "aaaaa\n[…truncated: read the note]"
+    assert kisalt("abc", -5) == "\n[…truncated: read the note]"
+}
+
+test "bloklar işaretli satırlardan bölünür" {
+    assert bloklar("giriş\n### a\nx\n\n### b", "### ") == ["giriş", "### a\nx", "### b"]
+    assert bloklar("### a\n #### b", "### ") == ["### a\n #### b"]
+    assert bloklar("\n \n", "### ").len() == 0
+}
+
+test "bölme Python gibi aşağıya yuvarlar" {
+    assert dorde(9000) == 2250 && dorde(-1) == -1 && dorde(-4) == -1 && dorde(-5) == -2 && dorde(3) == 0
+}
+
+test "proje sözü" {
+    assert proje_sozu("projesinde") && proje_sozu("project") && !proje_sozu("proje2") && !proje_sozu("plan")
+    assert sozleri("Ev-Projesi, İŞ 2!") == ["ev", "projesi", "is", "2"]
+}
+
+test "kartın kodu son ayraçtan sonradır" {
+    assert kart_kodu("## 2026 · a · b · kod \nx") == "kod"
+    assert kart_kodu("## ayraçsız") == "## ayraçsız"
+}
+
+test "oturum sona alınır, en eskisi unutulur" {
+    let g = Gorulen { c: [] }
+    assert g.ac("").is_none()
+    for i in 0..OTURUM { let k = g.ac("s$i"); g.ekle(k, "n") }
+    let k = g.ac("s0")
+    assert g.var_mi(k, "n")
+    let _ = g.ac("yeni")
+    let k = g.ac("s1")
+    assert !g.var_mi(k, "n")
+    let k = g.ac("s0")
+    assert g.var_mi(k, "n")
+    g.unut("s0")
+    let k = g.ac("s0")
+    assert !g.var_mi(k, "n") && g.c.len() == OTURUM
+}
+
+test "küçük hafızada her uyan parça verilir" {
+    let d = kur()
+    let c: Vec<Bulunan> = [Bulunan { yol: "a.md", baslik: "", metin: "elma", puan: 0.1 }]
+    assert hakkinda(d, "elma", c).len() == 1
+}

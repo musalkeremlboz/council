@@ -1,0 +1,78 @@
+/// Her notun son değiştiği gün, git geçmişinden. council/store.py: updated, _log_days, _build_dates, _catch_up.
+/// Python haritayı arka planda kurar, hazır olana kadar tarih yazmaz; burada ilk soran bekler ya da sunucu önceden kurdurur.
+namespace saklama
+
+/// Mesajı bekleten tarih bu süreden çok bekletmez
+priv const KISA_SURE: u64 = 3000000000
+/// Bütün geçmişi baştan okumanın sınırı; 30.000 kayıt 4 saniye sürdü
+priv const TAM_SURE: u64 = 10000000000
+/// Git cevap vermezse bu kadar sonra yeniden denenir; baştan okuma yetişmediyse on katı kadar sonra
+priv const ARA: u64 = 60000000000
+
+pub struct Gunler { bas: str, gun: std.Map<str, str>, beklenen: u64 }
+
+pub fn Gunler.new() -> Gunler { Gunler { bas: "", gun: std.Map.new(), beklenen: 0 } }
+
+/// HEAD'in gösterdiği kayıt, .git dosyalarından; okunamazsa boş
+priv fn bas_kaydi(kok: str) -> str needs { std.sys.Fs } {
+    try {
+        let h = kirpik(metni("$kok/.git/HEAD")?)
+        if !h.starts_with("ref:") { return h }
+        let ad = kirpik(h[4..h.len()])
+        let m: Option<str> = try { .Some(metni("$kok/.git/$ad")?) } catch { std.sys.IoError { .. } => .None, _ => return "" }
+        if m is .Some(x) { return kirpik(x) }
+        for s in metni("$kok/.git/packed-refs")?.split("\n") { if s.ends_with(" $ad") { return s[0..s.find(" ") ?? 0].clone() } }
+        ""
+    } catch { _ => "" }
+}
+
+/// Bu kayıtlarda değişen notların günlerini haritaya koyar; yeni kayıt önce gelir, notun ilk görüldüğü satır geçerlidir
+priv fn Gunler.ekle(mut g: Gunler, kok: str, aralik: str, sure: u64) -> bool needs { std.sys.Process, std.sys.Env } {
+    let (kod, m) = try { sureli_git(kok, ["-c", "core.quotepath=false", "log", "--format=%x01%cd", "--date=format-local:%Y-%m-%d", "--name-only", "--no-renames", aralik.clone()], sure)? } catch { _ => return false }
+    if kod != "0" { return false }
+    // Python satırları bu harflerde de böler
+    for x in ["\u{85}", "\u{2028}", "\u{2029}"] { if m.contains(x) { m = std.text.replace(m, x, "\n") } }
+    let yeni: std.Map<str, bool> = std.Map.new()
+    let gun: str = ""
+    for s in m.split("\n") {
+        if s.starts_with("\u{1}") { gun = s[1..s.len()].clone() } else if s.len() > 0 && !s.starts_with("\"") && !yeni.contains(s) {
+            yeni.insert(s.clone(), true)
+            g.gun.insert(s.clone(), gun.clone())
+        }
+    }
+    true
+}
+
+/// Haritayı HEAD'e getirir. Git cevap vermezse harita olduğu gibi kalır, bir dakika sonra yeniden denenir.
+pub fn Gunler.yenile(mut g: Gunler, kok: str, uzun: bool) needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
+    let h = bas_kaydi(kok)
+    if h.len() == 0 || h == g.bas || (!uzun && g.beklenen > std.perf.now_ns()) { return }
+    let sure = if uzun { GIT_SURESI } else { KISA_SURE }
+    let tamam = true
+    let ara = ARA
+    if g.bas.len() > 0 {
+        let kod: str = try { sureli_git(kok, ["merge-base", "--is-ancestor", g.bas.clone(), h.clone()], sure)?.0 } catch { _ => "?" }
+        if kod == "0" { tamam = g.ekle(kok, "${g.bas}..$h", sure) } else if kod == "1" || kod == "128" {
+            // geçmiş yeniden yazılmış: baştan
+            g.bas = ""
+            g.gun.clear()
+        } else { tamam = false }
+    }
+    if tamam && g.bas.len() == 0 {
+        tamam = g.ekle(kok, h, if uzun { GIT_SURESI } else { TAM_SURE })
+        ara = ARA * 10
+    }
+    if tamam { g.bas = h } else { g.beklenen = std.perf.now_ns() + ara }
+}
+
+/// Notun son değiştiği gün: 2027-01-02. Not yoksa, hiç kaydedilmediyse ya da git okunamıyorsa boş.
+pub fn Gunler.gunu(mut g: Gunler, kok: str, yol: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
+    let y = try {
+        let y = coz(kok, yol)?
+        if !dosya_mi("$kok/$y")? { return "" }
+        y
+    } catch { _ => return "" }
+    if bas_kaydi(kok).len() == 0 { return "" }
+    g.yenile(kok, false)
+    g.gun.get_cloned(y) ?? ""
+}

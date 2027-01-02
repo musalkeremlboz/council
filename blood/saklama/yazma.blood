@@ -27,7 +27,8 @@ pub fn adli_kilit(kok: str, ad: str) -> std.os.Fd needs { std.sys.Fs } fails { s
     fd
 }
 
-priv fn git(kok: str, parcalar: Vec<str>) -> (str, str) needs { std.sys.Process, std.sys.Env } fails { Hata } {
+priv fn git(kok: str, parcalar: Vec<str>) -> (str, str) needs { std.sys.Process, std.sys.Env } fails { Hata } { sureli_git(kok, parcalar, GIT_SURESI)? }
+priv fn sureli_git(kok: str, parcalar: Vec<str>, sure: u64) -> (str, str) needs { std.sys.Process, std.sys.Env } fails { Hata } {
     let k = std.sys.command("git")
     std.sys.arg(mut k, "-C")
     std.sys.arg(mut k, kok)
@@ -40,7 +41,7 @@ priv fn git(kok: str, parcalar: Vec<str>) -> (str, str) needs { std.sys.Process,
     for (ad, deger) in std.sys.Env.vars() { if !ek.any({ e => e.starts_with("$ad=") }) { ortam.push("$ad=$deger") } }
     for e in ek { ortam.push(e.clone()) }
     k.env = .Some(ortam)
-    k.timeout_ns = GIT_SURESI
+    k.timeout_ns = sure
     let c = try { std.sys.Process.run_status(k)? } catch { _ => fail Hata.Ret { soz: "git ${parcalar[0]} unavailable or timed out" } }
     let kod: str = match c.status { .Code { code } => "$code", .Signal { number } => "-$number", .Unknown => "?" }
     (kod, c.stdout)

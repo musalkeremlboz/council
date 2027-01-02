@@ -42,6 +42,21 @@ priv fn hafta_gunu(y: i64, h: i64, g: i64) -> Option<i64> {
     .Some(n)
 }
 
+/// "2027-01-02" gününün ISO haftası: "2026-W53"
+pub fn hafta_adi(s: str) -> Option<str> {
+    let b: [u8] = s
+    if gun_oku(s) is .Some(n) { if sayisi(b, 0, 4) is .Some(y) {
+        for k in [y + 1, y, y - 1] {
+            let ilk = gun_sirasi(k, 1, 4) ?? (gun_sirasi(1, 1, 1) ?? 0) - 363
+            let bas = ilk - yedide(ilk + 3)
+            if bas > n { continue }
+            let h = (n - bas) / 7 + 1
+            return .Some("$k-W${if h < 10 { "0" } else { "" }}$h")
+        }
+    } }
+    .None
+}
+
 /// Gün: 2026-01-02, 20260102, 2026-W01-5, 2026W015, 2026-W01, 2026W01. Python gibi günden sonrasına bakmaz.
 priv fn gunu_oku(b: [u8]) -> Option<i64> {
     if sayisi(b, 0, 4) is .Some(y) {

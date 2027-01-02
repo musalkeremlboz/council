@@ -1,0 +1,231 @@
+/// Mesajın yanına konan notlar ve beceri satırları. council/context.py: SessionSeen, _automatic_hits, _about, _head,
+/// relevant, skills_block.
+namespace baglam
+
+priv const MESAJ_BUTCESI: i64 = 3500
+priv const MESAJ_NOTU: u64 = 5
+/// Bir nottan mesaja konan en uzun parça
+priv const PARCA: i64 = 800
+/// Bundan az yer kalınca not eklenmez
+priv const EN_AZ_YER: i64 = 200
+/// Puanı bundan düşük parça mesajla gitmez; puanlar hafızayla büyüdüğü için az parçalı hafızada aranmaz
+priv const EN_AZ_PUAN: f64 = 6.0
+priv const AZ_PARCA: u64 = 1000
+/// Bundan yüksek puan tek başına yeter; ikisinin arasında parça mesajın sözlerini de tutmalı
+priv const KESIN_PUAN: f64 = 10.0
+priv const EN_AZ_PAY: f64 = 0.6
+priv const EN_AZ_SOZ: u64 = 2
+priv const OTURUM: u64 = 500
+priv const NE_ZAMAN: u64 = 200
+priv const DIZI: [str; 5] = ["core.md", "rules.md", "threads.md", "sessions.md", "bagdastirici-rafi.md"]
+
+pub struct Oturum { ad: str, var: std.Map<str, bool> }
+/// Her oturuma daha önce gönderilenler: aynı not bir oturuma bir kez gider. En son konuşan oturum sondadır.
+pub struct Gorulen { c: Vec<Oturum> }
+
+/// Oturumun sırası, sona alınmış; adsız oturumun hafızası yoktur
+pub fn Gorulen.ac(mut g: Gorulen, ad: str) -> Option<u64> {
+    if ad.len() == 0 { return .None }
+    let yer = g.c.len()
+    for i in 0..g.c.len() { if g.c[i].ad == ad { yer = i } }
+    g.c.push(try { g.c.remove(yer)? } catch { _ => Oturum { ad: ad.clone(), var: std.Map.new() } })
+    while g.c.len() > OTURUM { let _ = g.c.try_remove(0) }
+    .Some(g.c.len() - 1)
+}
+pub fn Gorulen.unut(mut g: Gorulen, ad: str) { g.c.retain { x => x.ad != ad } }
+pub fn Gorulen.var_mi(g: Gorulen, k: Option<u64>, ne: str) -> bool { if k is .Some(i) { g.c[i].var.contains(ne) } else { false } }
+pub fn Gorulen.ekle(mut g: Gorulen, k: Option<u64>, move ne: str) { if k is .Some(i) { g.c[i].var.insert(move ne, true) } }
+
+/// Mesaja uyan not parçası
+pub struct Bulunan { yol: str, baslik: str, metin: str, puan: f64 }
+pub fn Bulunan.adi(b: Bulunan) -> str { "${b.yol}\u{0}${saklama.ozet_kodu(b.metin)}" }
+priv fn bulunan_yaz(c: Vec<Bulunan>, mut o: std.bytes.Bytes) {
+    o.push_str("[")
+    for i in 0..c.len() {
+        o.push_str(if i > 0 { ",{\"path\":" } else { "{\"path\":" })
+        std.json.push_str(mut o, c[i].yol)
+        o.push_str(",\"heading\":")
+        std.json.push_str(mut o, c[i].baslik)
+        o.push_str(",\"text\":")
+        std.json.push_str(mut o, c[i].metin)
+        o.push_str(",\"score\":${ogrenme.kesirli(c[i].puan)}}")
+    }
+    o.push_str("]")
+}
+
+/// Sade yazılışta a-z ve 0-9 dizileri
+priv fn sozleri(m: str) -> Vec<str> {
+    let s = arama.sadele(m)
+    let b: [u8] = s
+    let c: Vec<str> = []
+    let bas: u64 = 0
+    for i in 0..=b.len() {
+        if i < b.len() && ((b[i] >= 97u8 && b[i] <= 122u8) || (b[i] >= 48u8 && b[i] <= 57u8)) { continue }
+        if i > bas { c.push(s[bas..i].clone()) }
+        bas = i + 1
+    }
+    c
+}
+priv fn icinde(c: Vec<str>, s: str) -> bool { c.any({ x => x == s }) }
+priv fn burada(c: Vec<str>, i: u64, n: Vec<str>) -> bool {
+    if i + n.len() > c.len() { return false }
+    for k in 0..n.len() { if c[i + k] != n[k] { return false } }
+    true
+}
+/// proje, projesi, project...
+priv fn proje_sozu(w: str) -> bool { let b: [u8] = w; w.starts_with("proje") && b.all({ x => x >= 97u8 }) }
+
+/// Mesajda adı geçen tek proje: klasörünün yolu ve adının sözleri. "bahçe projesi" ya da "project bahçe" denmişse yalnız
+/// o klasörde aranır.
+priv fn projesi(kok: str, w: Vec<str>) -> Option<(str, Vec<str>)> needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !w.any({ x => x.starts_with("proje") }) { return .None }
+    let adlar: Vec<str> = []
+    let n: Vec<str> = []
+    for y in saklama.liste(kok, "projects/")? {
+        let p: Vec<str> = []
+        for x in y.split("/") { p.push(x.clone()) }
+        if p.len() < 3 || icinde(adlar, p[1]) { continue }
+        adlar.push(p[1].clone())
+        let a = sozleri(p[1])
+        if a.len() == 0 { continue }
+        for i in 0..w.len() { if burada(w, i, a) { n.push(p[1].clone()); break } }
+    }
+    if n.len() != 1 { return .None }
+    let a = sozleri(n[0])
+    for i in 0..w.len() {
+        if burada(w, i, a) && ((i + a.len() < w.len() && proje_sozu(w[i + a.len()])) || (i > 0 && w[i - 1] == "project")) { return .Some(("projects/${n[0]}/", a)) }
+    }
+    .None
+}
+
+/// Adı geçen not geçmiş kaydı mı
+priv fn gecmis_mi(yol: str) -> bool {
+    let y = std.text.replace(yol, "\\", "/")
+    while y.starts_with("/") { y = y[1..y.len()].clone() }
+    y.starts_with("history/") && y.ends_with(".md")
+}
+
+/// Kendiliğinden konabilecek notlar arasında arar: beceriler, emekliler, geçmiş kayıtları, kısaltmanın sakladığı
+/// eski metinler, geri çekilmiş konular ve zaten oturum başında verilen notlar çıkmaz
+priv fn otomatik(d: arama.Dizin, kok: str, soru: str, kac: u64) -> Vec<Bulunan> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let c: Vec<Bulunan> = []
+    if saklama.kirpik(soru).len() == 0 { return c }
+    let w = sozleri(soru)
+    let alan: str = ""
+    let ad: Vec<str> = []
+    if projesi(kok, w)? is .Some((y, a)) {
+        alan = y.clone()
+        ad = a.clone()
+    }
+    let beceri: std.Map<str, bool> = std.Map.new()
+    for r in ogrenme.raf(kok)? { beceri.insert(r.yol.clone(), true) }
+    let l = ogrenme.cekilenler(kok)
+    let s = arama.Secenek { kac: if alan.len() > 0 { kac * 3 } else { kac }, yalniz_konu: true, esanlam: false, icinde: alan.clone(), disinda: "history/" }
+    for h in d.ara(soru, s, { y =>
+        DIZI.any({ x => x == y }) || y == ogrenme.LISTE || beceri.contains(y) || ogrenme.emekli_mi(y) || gecmis_mi(y) || y.starts_with("shortened/") || l.bul(y).is_some()
+    }) {
+        let p = h.parca.to_u64()
+        c.push(Bulunan { yol: d.yollar[d.parcalar[p].yol.to_u64()].clone(), baslik: d.parcalar[p].baslik.clone(), metin: d.parcalar[p].metin.clone(), puan: ogrenme.uce_yuvarla(h.puan) })
+    }
+    if alan.len() == 0 { return c }
+    // puanlar yakınken başlığında konunun sözü olan öne geçer; puanın kendisi değişmez
+    w.retain { x => x.len() >= 5 && !x.starts_with("proje") && !icinde(ad, x) }
+    let buyuk = d.boy() >= AZ_PARCA
+    c.sort_by({ a, b =>
+        if buyuk && (a.puan >= EN_AZ_PUAN) != (b.puan >= EN_AZ_PUAN) { return if a.puan >= EN_AZ_PUAN { .Less } else { .Greater } }
+        let x = agirligi(a, w)
+        let y = agirligi(b, w)
+        if x > y { .Less } else if x < y { .Greater } else { .Equal }
+    })
+    c.truncate(kac)
+    c
+}
+
+priv fn agirligi(b: Bulunan, konu: Vec<str>) -> f64 { if sozleri(b.baslik).any({ x => icinde(konu, x) }) { b.puan * 1.2 } else { b.puan } }
+
+/// Mesaj hakkında olanlar: güçlü uyan ya da mesajın sözlerinin çoğunu tutan. Küçük hafızada hepsi.
+priv fn hakkinda(d: arama.Dizin, soru: str, move c: Vec<Bulunan>) -> Vec<Bulunan> {
+    if c.len() == 0 || d.boy() < AZ_PARCA { return c }
+    c.retain { b => b.puan >= EN_AZ_PUAN }
+    if c.all({ b => b.puan >= KESIN_PUAN }) { return c }
+    let m: Vec<str> = []
+    for b in c { m.push("${b.baslik}\n${b.metin}") }
+    let t = d.karsilar(soru, m)
+    let o: Vec<Bulunan> = []
+    for i in 0..c.len() {
+        let (n, pay) = t[i]
+        if c[i].puan >= KESIN_PUAN || (n >= EN_AZ_SOZ && pay >= EN_AZ_PAY) { o.push(c[i].clone()) }
+    }
+    o
+}
+
+priv fn boyu(s: str) -> i64 { s.char_count().to_i64() }
+priv fn sondan_kirpik(s: str) -> str { let k = saklama.kirpik("x$s"); k[1..k.len()].clone() }
+/// Uzun metin kesilir, kesildiği söylenir
+priv fn kisalt(m: str, sinir: i64) -> str {
+    let t = saklama.kirpik(m)
+    if boyu(t) <= sinir { return t }
+    "${sondan_kirpik(arama.kes(t, std.num.max(sinir - 40, 0i64).to_u64()))}\n[…truncated: read the note]"
+}
+
+/// "- yol › başlık · gün" ve altında işaret uyarıları
+priv fn basi(mut g: saklama.Gunler, kok: str, b: Bulunan, uyarilar: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
+    let m = "- ${b.yol}"
+    if b.baslik.len() > 0 { m.push(" › ${b.baslik}") }
+    let gun = g.gunu(kok, b.yol)
+    if gun.len() > 0 { m.push(" · $gun") }
+    for u in uyarilar { m.push("\n  $u") }
+    m
+}
+priv fn uyarilari(kok: str, c: Vec<Bulunan>) -> Vec<Vec<str>> needs { std.sys.Fs } {
+    let b: Vec<Vec<str>> = []
+    for x in c { b.push([x.yol.clone(), x.baslik.clone(), x.metin.clone()]) }
+    ogrenme.bulgu_uyarilari(kok, b)
+}
+
+/// Mesajla giden notlar; en iyi puan (gönderilmese de) ve gönderilenler
+pub struct Ilgili { metin: str, ust: Option<f64>, gosterilen: Vec<Bulunan> }
+
+pub fn Hal.ilgili(mut h: Hal, d: arama.Dizin, kok: str, soru: str, oturum: str, butce: i64, kac: u64, taban: Option<f64>) -> Ilgili needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
+    let k = h.gorulen.ac(oturum)
+    let istek = ogrenme.simdiki_istek(soru)
+    let c = otomatik(d, kok, istek, kac)?
+    let ust: Option<f64> = if c.len() > 0 { .Some(c[0].puan) } else { .None }
+    if taban is .Some(t) { c.retain { b => b.puan >= t } } else { c = hakkinda(d, istek, c) }
+    c.retain { b => !h.gorulen.var_mi(k, b.adi()) }
+    let o = Ilgili { metin: "", ust, gosterilen: [] }
+    if c.len() == 0 { return o }
+    o.metin = "[COUNCIL · notes relevant to this message]"
+    let uyarilar = uyarilari(kok, c)
+    let dolan: i64 = 0
+    for i in 0..c.len() {
+        let yer = butce - dolan
+        if yer < EN_AZ_YER { break }
+        let bas = basi(mut h.gunler, kok, c[i], uyarilar[i])
+        let blok = "$bas\n${kisalt(c[i].metin, std.num.min(PARCA, yer - boyu(bas) - 10))}"
+        o.metin.push("\n$blok")
+        dolan += boyu(blok)
+        h.gorulen.ekle(k, c[i].adi())
+        o.gosterilen.push(c[i].clone())
+    }
+    o.metin.push("\n")
+    o
+}
+
+/// Mesaja uyan beceriler, her biri tek satır: yolu ve When satırı. Burada çıkan hata notları durdurmaz, kutuyu boş bırakır.
+pub fn Hal.beceri_kutusu(mut h: Hal, kok: str, soru: str, oturum: str) -> (str, Vec<ogrenme.Uyan>) needs { std.sys.Fs } {
+    let k = h.gorulen.ac(oturum)
+    let bos: Vec<ogrenme.Uyan> = []
+    if saklama.kirpik(soru).len() == 0 { return ("", bos) }
+    let c = try { ogrenme.onerilen(kok, soru)? } catch { _ => return ("", bos) }
+    // notların adında sıfır karakteri vardır, becerininkinde yoktur: karışmazlar
+    c.retain { m => !h.gorulen.var_mi(k, m.yol) }
+    if c.len() == 0 { return ("", c) }
+    let m = "[COUNCIL · a saved skill may fit this message · open it with council_read only if it is the work being asked]\n"
+    for x in c {
+        m.push("- [${if x.ders { "ders" } else { "tarif" }}] ${x.yol} — ${ne_zamani(hatirlatma.beceri_ayikla(x.metin))}\n")
+        h.gorulen.ekle(k, x.yol.clone())
+    }
+    (m, c)
+}
+priv fn ne_zamani(b: hatirlatma.Beceri) -> str { sondan_kirpik(arama.kes(saklama.tek_bosluk(b.ne_zaman), NE_ZAMAN)) }
