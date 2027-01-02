@@ -25,6 +25,9 @@ case $PARCA in
     BLOOD=$(command -v "$BLOOD") "$PYTHON" "$B/olcum/arama/hata_koy.py" ;;
   saklama)
     for TOHUM in 1 2 3; do "$PYTHON" "$B/olcum/saklama/karsilastir.py" "$T/saklama" "$TOHUM" 400; done
+    "$PYTHON" "$B/olcum/saklama/yazma.py" "$T/saklama" 1 & IS=$!
+    "$PYTHON" "$B/olcum/saklama/yazma.py" "$T/saklama" 2
+    wait "$IS"
     BLOOD=$(command -v "$BLOOD") "$PYTHON" "$B/olcum/saklama/hata_koy.py" ;;
   kanca)
     KAPI=${KAPI:-8797}

@@ -5,7 +5,7 @@ COUNCIL'in Python parçaları burada, aynı davranışla, [Blood](https://blood-
 | Parça | Klasör | Aslı | Durum |
 |---|---|---|---|
 | Not araması | `arama/` | `council/index.py` | `Index` sınıfının aramaları ve `excerpt` aynı: süzme, gizleme, eşanlamlı, karşılama, geçmeyen söz, tek notu yenileme, klasörle eşitleme. Becerilerin `build_query`'si henüz yok |
-| Notları okuma | `saklama/` | `council/store.py`, `council/index.py` | Yalnız okur: yol denetimi, notu ve özet kodunu verme, not ve beceri listesi, bölümler, kısa başlık listesi, uzun metni parçalama, bölüm bulma. Yazma, git geçmişi ve notun son değiştiği gün (`updated`) henüz yok. Harf tablolarını `arama/`dan alır |
+| Notları okuma ve yazma | `saklama/` | `council/store.py`, `council/index.py` | Okur: yol denetimi, notu ve özet kodunu verme, not ve beceri listesi, bölümler, kısa başlık listesi, uzun metni parçalama, bölüm bulma. Yazar: yeni not, düzenleme, silme, taşıma, birkaç notu birlikte yazma, oturum kartı ve arşivi, günlük, yeni konu; kilit ve git geçmişi Python ile ortak. Yazma yalnız uydurma klasörde denendi. Henüz yok: notun son değiştiği gün (`updated`), klasörü ilk açma ve `repair`, yedekleme, `session-logs.json`, sunucunun yazmadan önce ve sonra araya giren denetimleri (`write_guard`, `validate`, `before_write`, `after_write`). Harf tablolarını `arama/`dan alır |
 | Program | `program/` | | Python'un yanında açık duracak tek program: `program dinle KLASÖR` satır satır JSON istek alır, `arama/` ve `saklama/` cevaplar. Henüz kullanımda değil |
 | Kanca | `kanca/` | `council/hook.py` | Beş olay aynı. Geçmiş aktarımı (`transfer.py`), Antigravity, `sessions` ve `connect` için işi `~/.council/hook.py`'ye devreder. Mac'in vekil sunucu ayarını okuduğu için yalnız Mac'te derlenir |
 
@@ -18,7 +18,7 @@ BLOOD=$PWD/blood/derleyici/blood sh blood/dene.sh saklama
 BLOOD=$PWD/blood/derleyici/blood sh blood/dene.sh kanca      # yalnız Mac
 ```
 
-`dene.sh` fark bulursa hata koduyla biter. Aynısı GitHub'da `.github/workflows/blood.yml` ile çalışır. Aramada `adimlar.py`, okumada `karsilastir.py` iki tarafa aynı işleri sırayla yaptırır (yaz, sil, eşitle, ara, oku, böl), `hata_koy.py` Blood koduna bilerek hata koyup bunun yakalandığını gösterir. Karşılaştırmada uydurma notlar ve bu bilgisayarda açılan sahte bir sunucu kullanılır; gerçek hafızaya gidilmez.
+`dene.sh` fark bulursa hata koduyla biter. Aynısı GitHub'da `.github/workflows/blood.yml` ile çalışır. Aramada `adimlar.py`, okumada `karsilastir.py`, yazmada `yazma.py` iki tarafa aynı işleri sırayla yaptırır (yaz, sil, eşitle, ara, oku, böl), `hata_koy.py` Blood koduna bilerek hata koyup bunun yakalandığını gösterir. Karşılaştırmada uydurma notlar ve bu bilgisayarda açılan sahte bir sunucu kullanılır; gerçek hafızaya gidilmez.
 
 ## Kurallar
 
@@ -44,6 +44,13 @@ Karar (Kerem, 2 Ocak 2027): yanında açık duran **program**. Blood'da bir hata
 | Blood takılırsa | | süre dolunca kapatılıp açılır (denemede 5 sn) | **Python takılır, dışarıdan öldürmek gerekir** |
 
 Yinelemek (`BLOOD` derleyicinin tam yolu): `python3.12 blood/olcum/kopru/hazirla.py /tmp/kp`, `sed 's/range(160)/range(500)/' blood/olcum/arama/uydurma.py > /tmp/uydurma.py`, `ARAMA=/tmp/kp python3.12 /tmp/uydurma.py`, `python3.12 blood/olcum/kopru/olc.py /tmp/kp`. Deneme kodudur, `dene.sh` çalıştırmaz.
+
+## Yazma işini sunucuya bağlarken
+
+- Program yazarken kilidi (`.write.lock`) kendisi alır. Sunucu kilidi tutarken programdan yazma isterse ikisi birbirini bekler.
+- Program istekleri sırayla cevaplar: kilit başkasındayken gelen arama da bekler.
+- Saati sunucu verir (`saat` alanı). Günlükten sonra `session-logs.json` dosyasını sunucu yazar.
+- Yazma yarıda kesilirse not ya eski ya yeni hâliyle durur: `olcum/saklama/yazma.py` programı yazının ortasında öldürür ve dosya boyunu sınırlar. Elektrik kesilmesi denenmedi; Python da bu durumda yalnız iş kaydı açıkken diske zorlar (`fsync`).
 
 ## Bilinen farklar
 

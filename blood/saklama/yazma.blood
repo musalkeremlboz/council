@@ -1,0 +1,320 @@
+/// Not klasörüne yazar. council/store.py: write, edit, remove, move, _write_many, upsert_session, append_log,
+/// open_thread; _locked, _save, _commit, _finish. Yeni metin önce gizli bir dosyaya yazılır, sonra tek adımda notun
+/// yerine geçer: yarıda kesilen yazma notu bozmaz. Saati çağıran verir.
+namespace saklama
+
+priv const KART: u64 = 10
+priv const OTURUMLAR: str = "sessions.md"
+priv const KONULAR: str = "threads.md"
+priv const GIT_SURESI: u64 = 30000000000
+
+/// Dizine işlenecek değişiklik; metni olmayan not silinmiştir
+pub struct Degisen { yol: str, metin: Option<str> }
+
+@derive(std.Json) pub struct Duzen { old: str = "", new: str = "" }
+
+/// Bir yazma işinin ortamı: not klasörü ve o iş boyunca değişenler
+pub struct Yazar { kok: str, degisen: Vec<Degisen> }
+
+/// Python sunucusuyla aynı kilit: ikisi birden yazamaz
+pub fn kilitle(kok: str) -> std.os.Fd needs { std.sys.Fs } fails { std.sys.IoError } {
+    let n = ust_boyu(kok)
+    let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str("${kok[0..n]}/.write.lock"), .ReadWriteCreate, 438)?
+    errdefer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.lock(fd, .Exclusive)?
+    fd
+}
+
+priv fn git(kok: str, parcalar: Vec<str>) -> (str, str) needs { std.sys.Process, std.sys.Env } fails { Hata } {
+    let k = std.sys.command("git")
+    std.sys.arg(mut k, "-C")
+    std.sys.arg(mut k, kok)
+    for p in parcalar {
+        if p.contains("\u{0}") { fail Hata.SifirliYol }
+        std.sys.arg(mut k, p)
+    }
+    let ek = ["GIT_TERMINAL_PROMPT=0", "GIT_LITERAL_PATHSPECS=1", "GIT_OPTIONAL_LOCKS=0", "GIT_CEILING_DIRECTORIES=${kok[0..ust_boyu(kok)]}"]
+    let ortam: Vec<str> = []
+    for (ad, deger) in std.sys.Env.vars() { if !ek.any({ e => e.starts_with("$ad=") }) { ortam.push("$ad=$deger") } }
+    for e in ek { ortam.push(e.clone()) }
+    k.env = .Some(ortam)
+    k.timeout_ns = GIT_SURESI
+    let c = try { std.sys.Process.run_status(k)? } catch { _ => fail Hata.Ret { soz: "git ${parcalar[0]} unavailable or timed out" } }
+    let kod: str = match c.status { .Code { code } => "$code", .Signal { number } => "-$number", .Unknown => "?" }
+    (kod, c.stdout)
+}
+
+priv fn git_sart(kok: str, parcalar: Vec<str>) -> str needs { std.sys.Process, std.sys.Env } fails { Hata } {
+    let (kod, cikti) = git(kok, parcalar)?
+    if kod != "0" { fail Hata.Ret { soz: "git ${parcalar[0]} failed (exit $kod)" } }
+    cikti
+}
+
+priv fn ile(bas: Vec<str>, yollar: Vec<str>) -> Vec<str> {
+    let c: Vec<str> = []
+    for x in bas { c.push(x.clone()) }
+    c.push("--")
+    for y in yollar { c.push(y.clone()) }
+    c
+}
+
+/// Yalnız bu notları geçmişe ekler; başka hazırlanmış değişikliklere dokunmaz
+priv fn gecmise(kok: str, mesaj: str, yollar: Vec<str>) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, Hata } {
+    let eklenecek: Vec<str> = []
+    let yok: Vec<str> = []
+    for y in yollar { if !std.sys.Fs.exists("$kok/$y")? { yok.push(y.clone()) } }
+    let silinmis: Vec<str> = []
+    if yok.len() > 0 {
+        // silindiği zaten hazırlanmış not ikinci kez eklenemez
+        for y in std.text.split(git_sart(kok, ile(["diff", "--cached", "--diff-filter=D", "--name-only", "-z", "--no-renames"], yollar))?, "\u{0}") { silinmis.push(y.clone()) }
+    }
+    for y in yollar { if !icinde(silinmis, y) || !icinde(yok, y) { eklenecek.push(y.clone()) } }
+    if eklenecek.len() > 0 { let _ = git_sart(kok, ile(["add", "-A"], eklenecek))? }
+    let (kod, _) = git(kok, ile(["diff", "--cached", "--quiet"], yollar))?
+    if kod == "1" { let _ = git_sart(kok, ile(["commit", "-q", "--only", "-m", mesaj.clone()], yollar))? } else if kod != "0" {
+        fail Hata.Ret { soz: "git diff failed (exit $kod)" }
+    }
+}
+
+priv fn Yazar.bitir(mut w: Yazar, mesaj: str, yollar: Vec<str>) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, Hata } {
+    if yollar.len() == 0 { return }
+    try { gecmise(w.kok, mesaj, yollar)? } catch {
+        Hata.Ret { soz } => fail Hata.Ret { soz: "Disk change saved. Do not repeat the write. Pending: history ($soz). Run council repair." },
+        _ => ?,
+    }
+}
+
+/// Metni gizli dosyaya yazar, sonra notun yerine geçirir
+priv fn Yazar.koy(mut w: Yazar, yol: str, metin: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let tam = "${w.kok}/$yol"
+    let n = ust_boyu(tam)
+    let klasor: str = tam[0..n].clone()
+    let gecici = "$klasor/.${tam[n + 1..tam.len()]}.tmp"
+    std.sys.Fs.make_dir_all(klasor)?
+    // dosya izni Python'un verdiği gibi: 0666, kullanıcının umask'ı düşülür (std'nin write'ı 0600 verir)
+    {
+        let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(gecici), .Truncate, 438)?
+        try { std.sys.Fs.write_all(fd, metin)? } catch { e => {
+            std.sys.Fs.close_quiet(move fd)
+            fail e
+        } }
+        std.sys.Fs.close(move fd)?
+    }
+    std.sys.Fs.rename(gecici, tam)?
+    w.degisen.push(Degisen { yol: yol.clone(), metin: .Some(metin.clone()) })
+}
+
+priv fn Yazar.kaydet(mut w: Yazar, yol: str, metin: str, mesaj: str) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, Hata } {
+    w.koy(yol, metin)?
+    w.bitir(mesaj, [yol.clone()])?
+}
+
+priv fn yada(neden: str, yerine: str) -> str { if neden.len() > 0 { neden.clone() } else { yerine.clone() } }
+priv fn yeni_not(yol: str, metin: str) -> Not { Not { yol: yol.clone(), metin: metin.clone(), kod: ozet_kodu(metin) } }
+/// Python'un exists'i, bağlantısı çözülmüş yolda
+priv fn durur(tam: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.exists(tam)? }
+
+pub fn Yazar.yaz(mut w: Yazar, yol: str, metin: str, kod: str, neden: str) -> Not needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, Hata } {
+    let y = coz(w.kok, yol)?
+    if durur("${w.kok}/$y")? {
+        let simdi = ozet_kodu(metni("${w.kok}/$y")?)
+        if kod.len() == 0 { fail Hata.Cakisma { soz: "$y exists; read it and pass its sha to replace it (sha=$simdi)" } }
+        if kod != simdi { fail Hata.Cakisma { soz: "$y changed since you read it (now sha=$simdi); read it again" } }
+    } else if kod.len() > 0 { fail Hata.Cakisma { soz: "$y does not exist; omit expected_sha to create it" } }
+    w.kaydet(y, metin, yada(neden, "write $y"))?
+    yeni_not(y, metin)
+}
+
+pub fn Yazar.duzenle(mut w: Yazar, yol: str, duzenler: Vec<Duzen>, kod: str, neden: str) -> Not needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, Hata } {
+    let y = coz(w.kok, yol)?
+    if duzenler.len() == 0 { fail Hata.Ret { soz: "no edits given" } }
+    if !dosya_mi("${w.kok}/$y")? { fail Hata.Ret { soz: "note not found: $y" } }
+    let m = metni("${w.kok}/$y")?
+    if kod.len() > 0 && kod != ozet_kodu(m) { fail Hata.Cakisma { soz: "$y changed since you read it (now sha=${ozet_kodu(m)}); read it again" } }
+    for i in 0..duzenler.len() {
+        if duzenler[i].old.len() == 0 { fail Hata.Ret { soz: "edit ${i + 1}: 'old' is empty" } }
+        let p: Vec<str> = []
+        for x in std.text.split(m, duzenler[i].old) { p.push(x.clone()) }
+        if p.len() != 2 { fail Hata.Ret { soz: "edit ${i + 1}: 'old' occurs ${p.len() - 1} times in $y; it must occur exactly once" } }
+        m = "${p[0]}${duzenler[i].new}${p[1]}"
+    }
+    w.kaydet(y, m, yada(neden, "edit $y"))?
+    yeni_not(y, m)
+}
+
+pub fn Yazar.kaldir(mut w: Yazar, yol: str, neden: str) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, Hata } {
+    let y = coz(w.kok, yol)?
+    if !dosya_mi("${w.kok}/$y")? { fail Hata.Ret { soz: "note not found: $y" } }
+    std.sys.Fs.remove("${w.kok}/$y")?
+    w.degisen.push(Degisen { yol: y.clone(), metin: .None })
+    w.bitir(yada(neden, "remove $y"), [y])?
+}
+
+pub fn Yazar.tasi(mut w: Yazar, yol: str, hedef: str, neden: str) -> Not needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, Hata } {
+    let a = coz(w.kok, yol)?
+    let z = coz(w.kok, hedef)?
+    if !dosya_mi("${w.kok}/$a")? { fail Hata.Ret { soz: "note not found: $a" } }
+    if durur("${w.kok}/$z")? { fail Hata.Cakisma { soz: "$z already exists; pick another destination" } }
+    let m = metni("${w.kok}/$a")?
+    let tam = "${w.kok}/$z"
+    std.sys.Fs.make_dir_all(tam[0..ust_boyu(tam)].clone())?
+    std.sys.Fs.rename("${w.kok}/$a", tam)?
+    w.degisen.push(Degisen { yol: a.clone(), metin: .None })
+    w.degisen.push(Degisen { yol: z.clone(), metin: .Some(m.clone()) })
+    w.bitir(yada(neden, "move $a to $z"), [a, z.clone()])?
+    yeni_not(z, m)
+}
+
+/// Birkaç notu tek değişiklik olarak yazar; metni aynı kalana dokunmaz. Değişenlerin yolunu verir.
+pub fn Yazar.cok_yaz(mut w: Yazar, dosyalar: Vec<Vec<str>>, neden: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, Hata } {
+    let yollar: Vec<str> = []
+    for d in dosyalar {
+        if d.len() != 2 { fail Hata.Ret { soz: "a path and a text are needed" } }
+        yollar.push(coz(w.kok, d[0])?)
+    }
+    let c: Vec<str> = []
+    for i in 0..yollar.len() {
+        let tam = "${w.kok}/${yollar[i]}"
+        if dosya_mi(tam)? && metni(tam)? == dosyalar[i][1] { continue }
+        w.koy(yollar[i], dosyalar[i][1])?
+        c.push(yollar[i].clone())
+    }
+    w.bitir(neden, c)?
+    c
+}
+
+priv fn sondan_soy(s: str) -> str {
+    let b: [u8] = s
+    let n = b.len()
+    while n > 0 && b[n - 1] == 10u8 { n -= 1 }
+    s[0..n].clone()
+}
+
+/// "## " ile başlayan satırların yerleri, a'dan sonra
+priv fn kart_baslari(m: str) -> Vec<u64> {
+    let b: [u8] = m
+    let c: Vec<u64> = []
+    for i in 0..b.len() { if (i == 0 || b[i - 1] == 10u8) && i + 3 <= b.len() && b[i] == 35u8 && b[i + 1] == 35u8 && b[i + 2] == 32u8 { c.push(i) } }
+    c
+}
+
+priv fn ilk_harfler(s: str, n: u64) -> str {
+    let b: [u8] = s
+    let i: u64 = 0
+    let k: u64 = 0
+    while i < b.len() && k < n {
+        i += arama.harf(b, i).n
+        k += 1
+    }
+    s[0..i].clone()
+}
+
+/// Boşluk dizileri tek boşluk olur, uçlardakiler düşer
+priv fn tek_bosluk(s: str) -> str {
+    let b: [u8] = s
+    let c: str = ""
+    let i: u64 = 0
+    while i < b.len() {
+        let n = arama.bosluk(b, i, b.len())
+        if n > 0 {
+            i += n
+            continue
+        }
+        let a = i
+        while i < b.len() && arama.bosluk(b, i, b.len()) == 0 { i += arama.harf(b, i).n }
+        if c.len() > 0 { c.push(" ") }
+        c.push(s[a..i])
+    }
+    c
+}
+
+priv fn Yazar.varsa(w: Yazar, yol: str, yoksa: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, Hata } {
+    if durur("${w.kok}/$yol")? { metni("${w.kok}/$yol")? } else { yoksa.clone() }
+}
+
+/// Bu oturumun kartını sessions.md'nin başına yazar, yalnız kendi kartını değiştirir
+pub fn Yazar.oturum(mut w: Yazar, oturum: str, baslik: str, govde: str, saat: str) -> Not needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, Hata } {
+    let kim: str = ""
+    for i in 0..oturum.len() {
+        let x = oturum.byte(i)
+        if kim.len() < 8 && ((x >= 48u8 && x <= 57u8) || (x >= 65u8 && x <= 90u8) || (x >= 97u8 && x <= 122u8) || x == 95u8 || x == 45u8) { kim.push(oturum[i..i + 1]) }
+    }
+    if kim.len() == 0 { fail Hata.Ret { soz: "session_id is required" } }
+    let ad = ilk_harfler(tek_bosluk(if baslik.len() > 0 { baslik.clone() } else { "session" }), 80)
+    let y = coz(w.kok, OTURUMLAR)?
+    let m = w.varsa(y, "# Sessions\n\nNewest card first. Each agent session owns exactly one card.\n")?
+    let baslar = kart_baslari(m)
+    let a = m.len()
+    let z = m.len()
+    let damga = saat.clone()
+    let bulundu = false
+    let b: [u8] = m
+    let ucu = " · $kim"
+    for i in 0..baslar.len() {
+        let son = baslar[i]
+        while son < b.len() && b[son] != 10u8 { son += 1 }
+        if son == b.len() || !m[baslar[i] + 3..son].ends_with(ucu) { continue }
+        a = baslar[i]
+        z = if i + 1 < baslar.len() { baslar[i + 1] } else { m.len() }
+        let n = m[a..z].find(" · ") ?? 0
+        damga = if n > 3 { m[a + 3..a + n].clone() } else { "" }
+        bulundu = true
+        break
+    }
+    let kart = "## $damga · $ad · $kim\n\n${kirpik(govde)}\n\n"
+    let t = if bulundu { "${m[0..a]}$kart${m[z..m.len()]}" } else if baslar.len() > 0 { "${m[0..baslar[0]]}$kart${m[baslar[0]..m.len()]}" } else { "${sondan_soy(m)}\n\n$kart" }
+    t = w.arsivle(t, saat)?
+    w.kaydet(y, t, "session $kim: $ad")?
+    yeni_not(y, t)
+}
+
+/// En yeni on kart kalır, eskiler açıldıkları ayın arşivine gider
+priv fn Yazar.arsivle(mut w: Yazar, m: str, saat: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, Hata } {
+    let baslar = kart_baslari(m)
+    if baslar.len() <= KART { return m.clone() }
+    for i in KART..baslar.len() {
+        let kart = kirpik(m[baslar[i]..if i + 1 < baslar.len() { baslar[i + 1] } else { m.len() }])
+        let ay: str = saat[0..7].clone()
+        let b: [u8] = kart
+        if b.len() > 3 && rakamlar(b, 3, 4) is .Some(j) && isaret(b, j, 45u8) && rakamlar(b, j + 1, 2) is .Some(k) && isaret(b, k, 45u8) { ay = kart[3..k].clone() }
+        let y = coz(w.kok, "sessions/$ay.md")?
+        let eski = w.varsa(y, "# Sessions $ay\n")?
+        w.kaydet(y, "${sondan_soy(eski)}\n\n$kart\n", "archive session card to $y")?
+    }
+    "${sondan_soy(m[0..baslar[KART]].clone())}\n"
+}
+
+/// Oturumun ne yaptığını ayın günlüğüne ekler; günlüğün yolunu verir
+pub fn Yazar.gunluk(mut w: Yazar, ozet: str, baglar: Vec<str>, oturum: str, ajan: str, saat: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, Hata } {
+    let o = kirpik(ozet)
+    if o.len() == 0 { fail Hata.Ret { soz: "summary is required" } }
+    let b: Vec<str> = []
+    for r in baglar {
+        let y = coz(w.kok, r)?
+        if !dosya_mi("${w.kok}/$y")? { fail Hata.Ret { soz: "ref does not exist: $y" } }
+        b.push("[[$y]]")
+    }
+    let ay: str = saat[0..7].clone()
+    let y = coz(w.kok, "log/$ay.md")?
+    let m = w.varsa(y, "# Log $ay\n\n")?
+    let kisa = ilk_harfler(oturum, 8)
+    let bas = "## $saat"
+    if ajan.len() > 0 { bas.push(" · $ajan") }
+    if kisa.len() > 0 { bas.push(" · $kisa") }
+    let t = "${sondan_soy(m)}\n\n$bas\n\n$o\n"
+    if b.len() > 0 { t.push("\nRefs: ${std.text.join(b, ", ")}\n") }
+    w.kaydet(y, t, kirpik("log $kisa"))?
+    y
+}
+
+/// Yeni konuyu etkin konuların başına koyar
+pub fn Yazar.konu_ac(mut w: Yazar, kayit: str, neden: str) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, Hata } {
+    let n = oku(w.kok, KONULAR)?
+    let isaretci = "## Active\n"
+    let t: str = ""
+    if n.metin.contains(isaretci) {
+        let i = (n.metin.find(isaretci) ?? 0) + isaretci.len()
+        t = "${n.metin[0..i]}\n$kayit${n.metin[i..n.metin.len()]}"
+    } else { t = "${sondan_soy(n.metin)}\n\n$kayit" }
+    let _ = w.yaz(KONULAR, t, n.kod, neden)?
+}

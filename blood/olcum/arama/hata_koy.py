@@ -30,4 +30,4 @@ HATA = [
 def cevre(k):
     if not (k / 'eski').exists(): (k / 'eski').symlink_to(B.parents[2])
     return {'ARAMA': str(k)}
-hatali.dene(HATA, 'arama', lambda p: [str(B / 'adimlar.py'), p, '5', '1500'], cevre)
+hatali.dene(HATA, 'arama', lambda p, _: [str(B / 'adimlar.py'), p, '5', '1500'], cevre)

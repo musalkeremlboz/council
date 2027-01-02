@@ -1,6 +1,6 @@
 Package {
     name: "saklama"
     version: "0.1.0"
-    caps: [.Fs]
+    caps: [.Fs, .Env, .Process]
     deps: [Dep { name: "arama", source: .Path { path: "../arama" }, caps: [.Fs] }]
 }
