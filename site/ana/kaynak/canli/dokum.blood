@@ -1,0 +1,108 @@
+/// Köprü ve ortak araçlar: tarayıcıya yazmak, ölçmek, çizdirmek, ses çaldırmak.
+namespace council
+
+extern service Js {
+    fn yaz(s: [u8], h: [u8]) = "js_yaz"
+    fn oz(s: [u8], a: [u8], v: [u8]) = "js_oz"
+    fn stil(s: [u8], p: [u8], v: [u8]) = "js_stil"
+    fn sinif(s: [u8], c: [u8], acik: u32) = "js_sinif"
+    fn tekrar(s: [u8], c: [u8]) = "js_tekrar"
+    fn olc(s: [u8], mut o: [f32]) = "js_olc"
+    fn golge(p: u32, m: [u8]) = "js_golge"
+    fn ciz(p: u32, s: [u8], k: f32, t: f32, u: [f32]) = "js_ciz"
+    fn ses(f: f32, f2: f32, s: f32, v: f32, kare: u32) = "js_ses"
+    fn sakla(a: [u8], v: [u8]) = "js_sakla"
+    fn odak(s: [u8]) = "js_odak"
+    fn kopyala(s: [u8], i: u32) = "js_kopyala"
+}
+
+priv fn yaz(s: str, h: str) needs { Js } { Js.yaz(std.bytes.of_str(s).view_of(), std.bytes.of_str(h).view_of()) }
+priv fn oz(s: str, a: str, v: str) needs { Js } { Js.oz(std.bytes.of_str(s).view_of(), std.bytes.of_str(a).view_of(), std.bytes.of_str(v).view_of()) }
+priv fn stil(s: str, p: str, v: str) needs { Js } { Js.stil(std.bytes.of_str(s).view_of(), std.bytes.of_str(p).view_of(), std.bytes.of_str(v).view_of()) }
+priv fn sinif(s: str, c: str, acik: bool) needs { Js } { Js.sinif(std.bytes.of_str(s).view_of(), std.bytes.of_str(c).view_of(), if acik { 1u32 } else { 0u32 }) }
+priv fn tekrar(s: str, c: str) needs { Js } { Js.tekrar(std.bytes.of_str(s).view_of(), std.bytes.of_str(c).view_of()) }
+priv fn ciz(p: u32, s: str, k: f32, t: f32, u: [f32]) needs { Js } { Js.ciz(p, std.bytes.of_str(s).view_of(), k, t, u) }
+
+/// Öğenin yeri: 0..3 üst öğesine göre (sol, üst, en, boy), 4..7 ekrana göre.
+priv fn olc(s: str) -> [f32; 8] needs { Js } {
+    let o: [f32; 8] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    Js.olc(std.bytes.of_str(s).view_of(), mut o)
+    o
+}
+
+@derive(Copy, Eq) pub enum Ses { Tik, Vur, Yaz, Sar }
+
+/// Kısa, kuru tıklar. İlk dokunuştan önce hiç ses çıkmaz.
+priv fn ses(acik: bool, tur: Ses) needs { Js } {
+    if !acik { return }
+    match tur {
+        .Tik => Js.ses(1500.0, 700.0, 0.03, 0.035, 1),
+        .Vur => Js.ses(190.0, 55.0, 0.11, 0.2, 0),
+        .Yaz => Js.ses(900.0, 500.0, 0.02, 0.03, 1),
+        .Sar => Js.ses(240.0, 520.0, 0.16, 0.05, 0),
+    }
+}
+
+priv fn n1(x: f32) -> str { std.text.fmt_f32_fixed(x, 1) }
+priv fn px(x: f32) -> str { "${n1(x)}px" }
+priv fn ara(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+priv fn kis(a: f32, b: f32, c: f32) -> f32 { std.f32.min(c, std.f32.max(b, a)) }
+priv fn uza(x: f32, y: f32) -> f32 { std.f32.sqrt(x * x + y * y) }
+
+/// Saniyede aynı hızda yaklaşan yumuşatma: kare sayısı değişse de hareket değişmez.
+priv fn yak(a: f32, b: f32, hiz: f32, dt: f32) -> f32 { a + (b - a) * (1.0 - std.f32.exp(0.0 - hiz * dt)) }
+
+/// Yazılan sözü etiket değil düz yazı olarak koyar.
+priv fn kacir(s: str) -> str {
+    s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+}
+
+/// `{k:söz}` biçimindeki işareti renkli parçaya çevirir; harfler sınıf adıdır.
+priv fn satir(s: str) -> str {
+    let h = "<div>"
+    let n = s.len()
+    let i: u64 = 0
+    let bas: u64 = 0
+    while i < n {
+        if s.byte(i) != 123 {
+            i += 1
+            continue
+        }
+        h.push(kacir(s[bas..i].clone()))
+        let iki = s.find_from(":", i) ?? n
+        let son = s.find_from("}", iki) ?? n
+        h.push("<span class='")
+        for j in i + 1..iki {
+            h.push(s[j..j + 1])
+            h.push(" ")
+        }
+        h.push("'>")
+        h.push(kacir(s[iki + 1..son].clone()))
+        h.push("</span>")
+        i = son + 1
+        bas = i
+    }
+    h.push(kacir(s[bas..n].clone()))
+    h.push("</div>")
+    h
+}
+
+priv fn kaynak(s: str, m: Vec<str>) needs { Js } {
+    let h = ""
+    for x in m { h.push(satir(x)) }
+    yaz(s, h)
+    tekrar(s, "don")
+}
+
+priv fn damgali(s: str, damga: str, soz: str) needs { Js } {
+    if damga.is_empty() { yaz(s, soz) } else { yaz(s, "<span class='damga'>$damga</span>$soz") }
+}
+
+/// Küçük zar: xorshift, 0 ile 1 arası.
+@overflow(wrap)
+priv fn zar(mut z: u32) -> f32 {
+    z = z ^ (z << 13u32)
+    z = z ^ (z >> 17u32)
+    z = z ^ (z << 5u32)
+    (z >> 8u32).to_f32() / 16777216.0
+}

@@ -12,7 +12,7 @@ import pytest
 
 KOK = Path(__file__).resolve().parent.parent
 BRAND = KOK / "brand"
-SAYFALAR = ("index.html", "en/index.html", "hafiza/index.html", "en/memory/index.html")
+SAYFALAR = ("en/index.html", "hafiza/index.html", "en/memory/index.html")   # in the shared shell; the Turkish home page has its own test below
 HAFIZA = ("hafiza/index.html", "en/memory/index.html")
 
 
@@ -110,7 +110,24 @@ def test_no_hidden_text_with_reduced_motion(cikti, sayfa, genislik):
     assert denetle.gizli_say(cikti / sayfa, genislik, azalt=True, js=True) == 0
 
 
-# Home page (the ASCII orbit) driven in real time by site/kare.py's Tarayici. ?durgun=1 asks for the still frames, so
+@chrome
+def test_turkish_home_runs_on_every_screen(cikti, tarayici):
+    """The Blood program starts, asks only this site for files, fails nowhere down the page, and never scrolls sideways."""
+    tarayici.hatalar.clear()
+    with kare.sunucu(cikti) as a:
+        for g, y in ((320, 568), (375, 812), (812, 375), (820, 1180), (1280, 800), (1920, 1080)):
+            tarayici.olcu(g, y, mobil=g < 1000)
+            tarayici.ac(a)
+            tarayici.bekle("document.documentElement.classList.contains('canli')")
+            for k in range(0, tarayici.js("document.body.scrollHeight"), y):
+                tarayici.js(f"scrollTo({{ left: 50, top: {k}, behavior: 'instant' }})")
+                time.sleep(.05)
+                assert tarayici.js("scrollX") == 0, (g, y, k)
+            assert tarayici.js("performance.getEntriesByType('resource').every((r) => r.name.startsWith(location.origin) || r.name.startsWith('data:'))")
+    assert tarayici.hatalar == []
+
+
+# English home page (the ASCII orbit) driven in real time by site/kare.py's Tarayici. ?durgun=1 asks for the still frames, so
 # these tests give the same result with and without a graphics card; the live scene has its own test below.
 
 SAHNE_SAYISI = 6
@@ -132,7 +149,7 @@ def tarayici():
 @pytest.fixture
 def sayfa(tarayici, adres):
     """Opens a home page in still-frame mode; after the test no script may have failed on it."""
-    def ac(yol: str = "", olcu: tuple[int, int] = (1280, 800), azalt: bool = False, sorgu: str = "?denetim=1&durgun=1"):
+    def ac(yol: str = "en/", olcu: tuple[int, int] = (1280, 800), azalt: bool = False, sorgu: str = "?denetim=1&durgun=1"):
         tarayici.olcu(*olcu, mobil=olcu[0] < 1000, azalt=azalt)
         tarayici.ac(adres + yol + sorgu)
         tarayici.bekle("!!globalThis.yorunge?.hazir()", 60)
@@ -164,7 +181,7 @@ SAHNE_OLC = """(() => {
 
 
 @chrome
-@pytest.mark.parametrize("yol", ("", "en/"))
+@pytest.mark.parametrize("yol", ("en/",))
 @pytest.mark.parametrize("olcu", BOYUTLAR, ids=lambda o: f"{o[0]}x{o[1]}")
 def test_each_scene_fits_the_screen(sayfa, yol, olcu):
     t = sayfa(yol, olcu)
@@ -182,7 +199,7 @@ def test_a_visitor_walks_through_the_orbit(sayfa):
     metin = lambda kimlik: t.js(f"document.getElementById({json.dumps(kimlik)}).textContent")   # noqa: E731
     tikla = lambda secici: t.js(f"document.querySelector({json.dumps(secici)}).click()")   # noqa: E731
     acik = lambda: t.js("[...document.querySelectorAll('.sahne.acik')].map((x) => x.id).join()")   # noqa: E731
-    m = build.metin_yukle()["tr"]["ana"]
+    m = build.metin_yukle()["en"]["ana"]
 
     # a ready sentence, then the visitor's own (kept as text, never as markup)
     tikla("#hazir button:nth-child(2)")
@@ -265,7 +282,7 @@ def test_page_stays_readable_when_the_orbit_does_not_load(cikti, tarayici, tmp_p
     next((kopya / "varlik").iterdir()).joinpath("js", "yorunge-cizim.js").unlink()
     with kare.sunucu(kopya) as a:
         tarayici.olcu(1280, 800)
-        tarayici.ac(a)
+        tarayici.ac(a + "en/")
         time.sleep(.6)
         assert tarayici.js("!document.documentElement.matches('.yorunge-js, .yedek')")
         assert tarayici.js("[...document.querySelectorAll('.sahne')].every((s) => getComputedStyle(s).position === 'relative' && getComputedStyle(s).opacity === '1')")

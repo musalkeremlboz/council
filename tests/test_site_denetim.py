@@ -57,7 +57,7 @@ def _uretilen_metin(yol: Path) -> str:
 def test_scan_sees_sources_and_pages(cikti):
     adlar = {p.relative_to(SITE).as_posix() for p in _kaynaklar()}
     assert {"build.py", "sablon/sayfa.html", "sablon/yorunge.css", "sablon/yorunge.js", "metin/tr.json", "metin/en.json",
-            "veri/urunler.json", "veri/kareler/tr-yatay-0.txt"} <= adlar
+            "veri/urunler.json", "veri/kareler/en-yatay-0.txt"} <= adlar
     assert len(_sayfalar(cikti)) == 6   # four pages, the widget page and the panel page
 
 
@@ -99,7 +99,7 @@ def test_no_color_literals(cikti):
     assert kaynak
     bulunan = [f"{p.relative_to(SITE)}: {m}" for p in kaynak for m in RENK.findall(p.read_text(encoding="utf-8"))]
     bulunan += [f"cikti/{p.relative_to(cikti)}: {m}" for p in _sayfalar(cikti)
-                if "varlik" not in p.relative_to(cikti).parts
+                if "varlik" not in p.relative_to(cikti).parts and p != cikti / "index.html"   # site/ana keeps its own colors
                 for m in RENK.findall(p.read_text(encoding="utf-8"))]
     assert bulunan == []
 
@@ -125,22 +125,24 @@ def test_no_external_resources(cikti):
     for css in stiller:
         metin = css.read_text(encoding="utf-8")
         for adres in re.findall(r"url\(\s*['\"]?([^'\")]+)", metin):
-            assert _goreli(adres), (css, adres)
+            assert _goreli(adres) or adres.startswith("data:"), (css, adres)   # data: is inside the file itself
         for adres in re.findall(r"@import\s+(?:url\()?\s*['\"]?([^'\")\s;]+)", metin):
             assert _goreli(adres), (css, adres)
 
 
 def _baglantilar(html: str) -> list[str]:
-    return re.findall(r'<a\b[^>]*?\bhref="([^"]*)"', html)
+    return [a or b for a, b in re.findall(r"""<a\b[^>]*?\bhref=(?:"([^"]*)"|'([^']*)')""", html)]
 
 
 def test_outbound_links_only_github(cikti):
+    """Blood, the language the Turkish home page is written in, is the one other address."""
     disari = []
     for sayfa in _sayfalar(cikti):
         for href in _baglantilar(sayfa.read_text(encoding="utf-8")):
             if not _goreli(href):
                 disari.append(href)
-                assert href.startswith(("https://github.com/", "https://raw.githubusercontent.com/")), (sayfa, href)
+                izinli = ("https://github.com/", "https://raw.githubusercontent.com/")
+                assert href.startswith(izinli) or (href == "https://blood-lang.org" and sayfa == cikti / "index.html"), (sayfa, href)
     assert disari
 
 
@@ -155,13 +157,15 @@ def test_internal_links_resolve(cikti):
                 hedef = hedef / "index.html"
             assert hedef.is_file(), (sayfa, href)
             if parca.fragment:
-                assert f'id="{parca.fragment}"' in hedef.read_text(encoding="utf-8"), (sayfa, href)
+                assert re.search(rf"""\bid=["']{parca.fragment}["']""", hedef.read_text(encoding="utf-8")), (sayfa, href)
 
 
 def test_scene_count(cikti):
     """The home page's one canvas is its only scene; the Hafıza pages have none (never more than two per page)."""
     for ad, yollar in build.SAYFALAR.items():
         for yol in yollar.values():
+            if yol == "":
+                continue   # the Turkish home page has its own drawings (site/ana)
             html = (cikti / yol / "index.html").read_text(encoding="utf-8")
             sayi = len(SAHNE.findall(html))
             assert sayi <= 2 and sayi == (1 if ad == "ana" else 0), (yol, sayi)

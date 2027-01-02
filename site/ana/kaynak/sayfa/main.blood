@@ -1,0 +1,168 @@
+/// Sayfanın düz metnini basar: çıktısı index.html olur. Canlı kısım `council` paketinde.
+namespace sayfa
+
+priv const GIT: str = "https://github.com/musalkeremlboz/council"
+priv const HAM: str = "https://raw.githubusercontent.com/<wbr>musalkeremlboz/council/<wbr>main"
+priv const OK: str = "<svg viewBox='0 0 10 10' fill='none' stroke='currentColor' stroke-width='1.5' aria-hidden='true'><path d='M1 9 9 1M2.5 1H9v6.5'/></svg>"
+priv const HILAL: str = "M50 0H100V42.5H46A7.5 7.5 0 0 0 46 57.5H100V100H50A50 50 0 0 1 50 0Z"
+
+/// Yarık: dört harf aynı yarıklı parçanın çevrilmişi. O ile I ayrı renkte.
+priv fn logo() -> str {
+    "<svg viewBox='0 -1 673 102' fill='currentColor' aria-hidden='true'><path d='$HILAL'/><path class='v' transform='translate(108 0)' fill-rule='evenodd' d='M50 -1A51 51 0 1 1 50 101A51 51 0 1 1 50 -1ZM50 42A8 8 0 1 0 50 58A8 8 0 1 0 50 42Z'/><path transform='translate(216 0) rotate(-90 50 50)' d='$HILAL'/><path transform='translate(323 0) rotate(90 50 50)' d='$HILAL'/><path transform='translate(430 0)' d='$HILAL'/><path class='v' transform='translate(537 0)' d='M0 0H45V100H0Z'/><path transform='translate(589 0)' d='M0 0H45V54H84V100H50A50 50 0 0 1 0 50Z'/></svg>"
+}
+
+priv fn suzgec(ad: str, sik: str, tohum: str, guc: str) -> str {
+    "<filter id='$ad' x='-12%' y='-25%' width='124%' height='150%' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='$sik' numOctaves='2' seed='$tohum' result='n'/><feDisplacementMap in='SourceGraphic' in2='n' scale='$guc' xChannelSelector='R' yChannelSelector='G'/></filter>"
+}
+
+priv fn sekmeler(no: u64, ad: str, xs: Vec<str>) -> str {
+    let h = "<div role='tablist' id='sk-$no' data-t='sekme-$no' aria-label='$ad'>"
+    let i: u64 = 0
+    for x in xs {
+        h.push("<button role='tab' data-b='sekme-$no' data-i='$i' aria-selected='${i == 0}' tabindex='${if i == 0 { "0" } else { "-1" }}'>$x</button>")
+        i += 1
+    }
+    h.push("</div>")
+    h
+}
+
+priv fn bant(id: str, baslik: str, ray: str, govde: str) -> str {
+    "<section class='bant' id='$id'><div class='ray'><h2>$baslik</h2>$ray</div><div class='govde'>$govde</div></section>\n"
+}
+
+priv fn dene(ne: str, yap: str) -> str { "<p class='dene'>$ne <span>$yap</span></p>" }
+
+priv fn komut(i: u64, soz: str) -> str {
+    "<button class='komut${if i == 0 { "" } else { " kapali" }}' id='kur-$i' data-b='kopya' data-i='$i'><span>$soz</span><em class='kopya'><span>kopyala</span></em></button>"
+}
+
+priv fn bas() -> str {
+    let h = r#"<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<title>COUNCIL</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content='#0a0a0a'>
+<meta name="description" content="Bütün yapay zekâ yardımcıların için tek hafıza. Bir kere söyle, hepsi bilsin.">
+<link rel="icon" href="simge.svg"><link rel="apple-touch-icon" href="simge-telefon.png"><link rel="stylesheet" href="yazi.css"><link rel="stylesheet" href="stil.css"></head>
+<body>
+<!-- Bu sayfayı kaynak/sayfa/main.blood bastı. Elle değiştirme, kaynak/kur.sh ile yeniden üret. -->
+<svg class="suzgec" aria-hidden="true">"#
+    h.push(suzgec("murekkep", ".025 .0325", "3", "1.9"))
+    h.push(suzgec("damga1", ".055 .085", "7", "3.4"))
+    h.push(suzgec("damga2", ".055 .085", "19", "3.4"))
+    h.push(suzgec("damga3", ".055 .085", "31", "3.4"))
+    h.push(suzgec("damga4", ".055 .085", "43", "3.4"))
+    h.push("</svg>\n<div class='doku' aria-hidden='true'></div>\n")
+    h.push("<div class='kose'><a href='$GIT/releases'>sürüm notları</a><i></i><button id='ses' data-b='ses' aria-pressed='true' aria-label='Ses' title='Ses'><svg viewBox='0 0 16 16' width='15' height='15' fill='none' stroke='currentColor' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round'><path d='M2.5 6.2h2.6l3.4-2.8v9.2L5.1 9.8H2.5z'/><path class='dalga' d='M10.8 5.9a2.8 2.8 0 0 1 0 4.2M12.7 4.2a5.2 5.2 0 0 1 0 7.6'/></svg></button></div>\n<main>\n")
+    h
+}
+
+priv fn acilis() -> str {
+    let h = "<header class='acilis' id='ust'><div class='duman' aria-hidden='true'><canvas id='cv-duman' data-s='0'></canvas></div>\n"
+    h.push("<div class='logo'><button id='fis' data-b='fis' aria-label='COUNCIL logosuna not at'>${logo()}<svg class='not' viewBox='0 -1 673 102' aria-hidden='true'><clipPath id='yuva'><path d='M256 -200H276V46A10 7.5 0 0 1 256 46Z'/></clipPath><g clip-path='url(#yuva)'><rect x='260.5' width='11' height='42' rx='1.5'/></g></svg></button></div>\n")
+    h.push("<h1 class='gizli'>COUNCIL: bütün yapay zekâ yardımcıların için tek hafıza</h1>\n<div class='giris'>\n")
+    h.push("<p class='soz'>bütün yapay zekâ yardımcıların için <a class='damga' href='#tek'>tek hafıza</a>.<br><a class='damga' href='#tekrar'>bir kere söyle</a>, <a class='damga' href='#cihaz'>her cihazda</a> bilinsin, <a class='damga' href='#ogrenir'>düzeltince öğrensin</a>.<br>notların kimseye kilitli değil. hepsi <a class='damga' href='#hatirlar'>düz yazı dosyası</a>.</p>\n")
+    h.push("<p class='uyari'><b>erken sürüm.</b> eklentiler hazırlanıyor, uygulamalar yolda. notlara şifre yazma.</p>\n")
+    h.push(sekmeler(0, "Kurulum yolu", ["yardımcı", "terminal"]))
+    h.push(komut(0, "Şu yönergeyi oku ve COUNCIL'i kur: <u>$HAM/INSTALL.md</u>"))
+    h.push(komut(1, "curl -fsSL <u>$HAM/install.sh</u> | sh"))
+    h.push("<div class='eylem'><a class='yildiz' href='$GIT'><canvas id='cv-yildiz' data-s='1' aria-hidden='true'></canvas>GitHub'da yıldızla<small>MIT</small></a><a class='cikis' href='$GIT#readme'>nasıl çalışır $OK</a></div>\n</div></header>\n")
+    h
+}
+
+priv fn cubuklar() -> str {
+    let h = "<div class='olcu'><div class='bas'><span id='olcu-bas'></span><span class='iki'><b>COUNCIL</b><span>tek tek<i> (100%)</i></span></span><span></span><span class='sag'>COUNCIL</span><span class='sag'>tek tek</span></div>"
+    for i in 0u64..3 {
+        h.push("<div id='cu$i'><span class='ad'></span><span class='cub'><canvas data-s='${i + 2}' aria-hidden='true'></canvas></span><span class='az'></span><span class='sag coun'>1 kere</span><span class='sag oteki'></span></div>")
+    }
+    h.push("</div>")
+    h
+}
+
+priv fn agac() -> str {
+    let h = "<div class='cizim agac' id='agac'><svg aria-hidden='true'></svg>"
+    h.push("<button id='ag-soz' disabled tabindex='-1'><b>senin sözün</b></button>")
+    let i: u64 = 0
+    for a in ["hitap", "uzunluk", "tarih"] {
+        h.push("<button id='ag-$a' data-b='kural' data-i='$i'><b>$a</b></button>")
+        i += 1
+    }
+    for (a, s) in [("mektup", "mektup"), ("eposta", "e-posta"), ("ozet", "haftalık özet")] { h.push("<button id='ag-$a' disabled tabindex='-1'><b>$s</b></button>") }
+    for (a, s) in [("m2", "yarınki mektup"), ("e2", "yarınki e-posta"), ("o2", "pazar özeti")] { h.push("<button id='ag-$a' disabled tabindex='-1'><b>$s</b><small>yenilendi</small></button>") }
+    h.push("</div>")
+    h
+}
+
+priv fn bolumler() -> str {
+    let h = bant("tekrar", "tekrar yok", "<p><span class='damga pul' id='kat'>8×</span> <span id='kat-soz'>daha az anlatırsın. sekiz yardımcın varsa adını bir kere söylersin.</span></p>",
+        "<div class='ust'>${sekmeler(1, "Neye göre", ["yardımcı", "cihaz", "sohbet"])}</div>${cubuklar()}")
+    let cek = ""
+    let i: u64 = 0
+    for a in ["sen", "kurallar", "projeler", "günlük"] {
+        cek.push("<button data-b='cekmece' data-i='$i' tabindex='-1' aria-label='$a çekmecesi'></button>")
+        i += 1
+    }
+    h.push(bant("hatirlar", "hatırlar", "<p><code>COUNCIL</code> seni düz yazı notlarda tutar. her bilginin bir çekmecesi vardır.</p><p>notları sen de açıp okursun, istersen elinle değiştirirsin.</p>",
+        "<div class='ust'>${sekmeler(2, "Çekmeceler", ["sen", "kurallar", "projeler", "günlük"])}</div>${dene("bir kart dolabı.", "bir çekmece aç.")}<div class='ikili'><div class='cizim dolap' id='dolap' data-s='5'><canvas aria-hidden='true'></canvas><svg aria-hidden='true'></svg>$cek</div><div class='okuma' id='okuma' aria-live='polite'></div></div><div class='kaynak' id='k-dolap'></div>"))
+    let adim = ""
+    for k in 0u64..5 { adim.push("<button data-b='adim' data-i='$k' style='left:${k * 25}%' aria-label='${k + 1}. adım'></button>") }
+    h.push(bant("cakismaz", "çakışmaz", "<p>iki yardımcı aynı nota yazmak isterse biri bekler. sırası gelince önce son hâli okur, sonra yazar.</p>",
+        "<div class='ust'>${sekmeler(3, "Hangi yol", ["sırasız", "sırayla"])}<button class='yap' data-b='kalem-yeniden'>yeniden</button></div>${dene("iki kalem, tek alışveriş notu.", "iki yolu karşılaştır.")}<div class='cizim kalemler' id='kalemler' data-s='6'><canvas id='kagit' aria-hidden='true'></canvas><svg id='kagit-yazi' aria-hidden='true'></svg><canvas id='kalem' aria-hidden='true'></canvas><svg id='kalem-ad' aria-hidden='true'></svg></div><div class='cizgi' id='cizgi'><i></i>$adim</div><p class='sonuc' id='kalem-sonuc' aria-live='polite'></p><div class='kaynak' id='k-kalem'></div>"))
+    h.push(bant("cihaz", "her cihazda", "<p>tarayıcıdaki, bilgisayardaki ve telefondaki yardımcın aynı deftere bakar. birine söylediğin öbürlerinde de durur.</p><a class='cikis' href='$GIT/releases'>son sürüm $OK</a>",
+        "<div class='ust'>${sekmeler(4, "Cihaz", ["tarayıcı", "macOS", "telefon"])}</div>${dene("küçük bir defter.", "yeni bir söz yaz ya da bir satıra dokun.")}<div class='pencereli'><div class='kaynak' id='k-defter'></div><div class='pencere' id='pencere' data-o='web'><header><i><span></span></i><b></b><i></i></header><ul class='defter' id='defter'></ul><form class='yaz' id='yaz'><input id='yeni-soz' maxlength='60' autocomplete='off' placeholder='yeni bir söz yaz' aria-label='Yeni söz'><button>yaz</button></form></div></div>"))
+    h.push(bant("baglanir", "bağlanır", "<p>yardımcın nerede çalışırsa çalışsın, sormadan önce COUNCIL'e bakar.</p><p><code>yeni cihaz</code> sıfırdan başlamaz. bir kere bağlarsın, bildikleri gelir.</p>",
+        "<div class='ust'>${sekmeler(5, "Durum", ["aynı gün", "yeni cihaz"])}</div>${dene("sabah söyledin, akşam sordun.", "iki durumu karşılaştır.")}<div class='telli' id='telli'><div class='kaynak' id='k-tel'></div><div class='cihazlar'><div><canvas id='cv-tel' data-s='7' aria-hidden='true'></canvas><p>telefon<small>sabah 09:12</small></p></div><div><canvas id='cv-dizustu' data-s='8' aria-hidden='true'></canvas><p>bilgisayar<small id='dizustu-alt'>akşam 19:40</small></p></div></div><svg aria-hidden='true'></svg></div>"))
+    h.push(bant("ogrenir", "bir düzeltme yeter", "<p>yanlışı bir kere düzeltirsin. kural olur, o kurala bakan her iş yenilenir.</p>",
+        "<div class='ust'>${sekmeler(6, "Kural", ["hitap", "uzunluk", "tarih"])}</div>${dene("üç kural, üç iş.", "bir kurala dokun.")}<p class='sonuc ara' id='kural-sonuc' aria-live='polite'></p>${agac()}<div class='kaynak fark' id='k-kural'></div>"))
+    let no = ""
+    for k in 0u64..14 { no.push("<b${if k == 0 || k == 13 { " class='dis'" } else { "" }}>$k</b>") }
+    h.push(bant("geriye", "geriye bakar", "<p>günlük her gün biraz uzar. <code>mart</code> dediğinde o ayın sayfası açılır.</p><p>yaşanmamış ayı uydurmaz.</p>",
+        "${dene("bir yılın günlüğü.", "işareti sürükle.")}<div class='aylar' id='aylar' data-s='9' data-p='aylar' data-t='aylar' tabindex='0' role='slider' aria-label='Ay' aria-valuemin='0' aria-valuemax='13' aria-valuenow='3'><canvas aria-hidden='true'></canvas><div class='no'><i class='im'></i>$no</div><div class='alt'><span>önce</span><span>kayıtlı aylar</span><span>sonra</span></div></div><p class='sonuc ara' id='ay-sonuc' aria-live='polite'></p><div class='kaynak' id='k-ay'></div>"))
+    let kim = ""
+    let c: u64 = 0
+    for a in ["telefon", "bilgisayar", "tarayıcı"] {
+        kim.push("<button data-b='sohbet' data-i='$c' aria-label='$a: yeni sohbet'>$a</button>")
+        c += 1
+    }
+    h.push(bant("tek", "tek hafıza", "<p>her sohbet ay'a bir iz bırakır. nerede konuşursan konuş, hepsi aynı ay'da durur.</p><p>ay'da rüzgâr esmez. sen silmedikçe iz kalır.</p>",
+        "${dene("her gece gördüğün ay.", "bir cihaza ya da ay'a dokun, iz kalsın.")}<div class='cizim kamer' id='kamer' data-s='10' data-p='kamer'><canvas aria-hidden='true'></canvas>$kim</div><p class='sonuc ara' id='kamer-sonuc' aria-live='polite'></p><div class='kaynak' id='k-tek'></div>"))
+    let sira = ""
+    let y: u64 = 30
+    for a in ["arayan", "yazan", "çizen", "denetleyen"] {
+        sira.push("<div style='top:${y}px'><b>$a</b><span></span></div>")
+        y += 52
+    }
+    h.push(bant("birlikte", "birlikte çalışır", "<p>bir işi birkaç yardımcıya böl. kim ne yaptı, hepsi aynı notta durur.</p><p>biri yarıda kalırsa öbürü nottan okuyup sürdürür.</p>",
+        "<div class='ust'>${sekmeler(7, "Çalışma yolu", ["hep birden", "sırayla", "biri düşerse"])}</div>${dene("dört kâğıt uçak, tek iş.", "bir yol seç, kalksınlar.")}<p class='sonuc' id='ucak-soz'></p><div class='kuyruk' id='ucaklar' data-s='11'><canvas aria-hidden='true'></canvas>$sira</div><p class='sonuc ara sonuk' id='ucak-sonuc' aria-live='polite'></p><div class='kaynak' id='k-ucak'></div>"))
+    h.push(bant("arar", "arar", "<p>bütün notları yutmaz. sorduğun sözün geçtiği yeri bulur, yalnız orayı okur.</p>",
+        "<div class='ust'>${sekmeler(8, "Aranan söz", ["bisiklet", "tatil", "şifre"])}<button class='yap' data-b='arar-yeniden'>yeniden</button></div>${dene("üç ayın notu, karanlıkta.", "feneri gezdir.")}<div class='duvar' id='fener' data-s='12' data-p='fener'><canvas aria-hidden='true'></canvas><div class='notlar los'></div><div class='notlar isik' aria-hidden='true'></div></div><p class='sonuc ara' id='arar-sonuc' aria-live='polite'></p><div class='kaynak' id='k-arar'></div>"))
+    h
+}
+
+/// Ay'da iz bırakan işlevi asıl kaynaktan okur: sayfadaki kod her zaman çalışan kodun kendisidir.
+priv fn kod_parcasi() -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let m = std.sys.Fs.read_text("../canli/bolumler.blood")?
+    let a = m.find("priv fn iz_birak(") ?? 0
+    let b = m.find_from("\n}\n", a) ?? a
+    let s = m[a..b + 2].clone().replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    s = s.replace("priv fn ", "<i class='k'>priv fn</i> ").replace("needs ", "<i class='k'>needs</i> ").replace("    if ", "    <i class='k'>if</i> ").replace("mut ", "<i class='k'>mut</i> ")
+    for t in ["Durum", "f32", "u64", "Js", "Iz"] { s = s.replace(t, "<i class='t'>$t</i>") }
+    let h = ""
+    for x in s.split("\n") { h.push("<div>$x</div>") }
+    h
+}
+
+priv fn son(kod: str) -> str {
+    let h = bant("dil", "blood ile yazıldı", "<p>bu sitenin dili <a class='damga' href='https://blood-lang.org'>Blood</a>. metni, hafızası ve hareketi bu dille yazıldı.</p><p>görünümü de Blood'un açık kaynaklı sitesinden esinlendi.</p><a class='cikis' href='https://blood-lang.org'>blood-lang.org $OK</a>",
+        "${dene("bu sayfanın kendi kodu.", "yukarıda ay'a bir sohbet düşünce burası çalışır.")}<div class='kaynak kod'>$kod</div>")
+    h.push("</main>\n<footer><a href='#ust' aria-label='Başa dön'>${logo()}</a><p>©2026 COUNCIL · <a href='$GIT/releases'>sürüm notları</a> · <a href='$GIT'>github</a> · <a href='$GIT/blob/main/INSTALL.md'>kurulum</a> · <a href='lisanslar.txt'>lisanslar</a> · <a href='https://blood-lang.org'>Blood diliyle yazıldı</a></p></footer>\n<script src='kopru.js'></script>\n</body></html>\n")
+    h
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let h = bas()
+    h.push(acilis())
+    h.push(bolumler())
+    h.push(son(kod_parcasi()?))
+    std.sys.Stdio.write_out(std.bytes.of_str(h).view_of())?
+    0
+}

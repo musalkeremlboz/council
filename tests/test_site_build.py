@@ -32,6 +32,7 @@ SAYFA_DOSYALARI = {
     ("hafiza", "tr"): "hafiza/index.html",
     ("hafiza", "en"): "en/memory/index.html",
 }
+KABUKLU = {k: v for k, v in SAYFA_DOSYALARI.items() if k != ("ana", "tr")}   # pages in the shared shell; site/ana brings its own
 
 
 @pytest.fixture(scope="module")
@@ -76,7 +77,7 @@ def test_hreflang_pairs(cikti):
 
 
 def test_language_switch_goes_to_same_page(cikti):
-    for (ad, dil), dosya in SAYFA_DOSYALARI.items():
+    for (ad, dil), dosya in KABUKLU.items():
         diger = "en" if dil == "tr" else "tr"
         html = _oku(cikti, dosya)
         baglantilar = re.findall(rf'<a href="([^"]+)" hreflang="{diger}" lang="{diger}">', html)
@@ -174,7 +175,7 @@ def test_asset_folder_layout(cikti):
     for yol in ("css/tokens.css", "css/council.css", "css/site.css", "css/yorunge.css", "font/CouncilHalka.woff2",
                 "font/OFL-DMSans.txt", "logo/favicon.svg", "logo/council-ikon-180.png", "simge/hafiza.svg", "simge/telefon.svg",
                 "simge/bilgisayar.svg", "js/sahne/yazi-kur.js", "js/sahne/ortak.js", "js/denetim.js", "js/site.js",
-                "js/yorunge.js", "js/yorunge-cizim.js", "js/yorunge-hesap.js", "js/golgeler.js", "js/kareler-tr.js", "js/kareler-en.js",
+                "js/yorunge.js", "js/yorunge-cizim.js", "js/yorunge-hesap.js", "js/golgeler.js", "js/kareler-en.js", *(f"ana/{ad}" for ad in build.ANA_TR_DOSYALARI),
                 "glifler.json"):
         assert (varlik / yol).is_file(), yol
     for yok in ("font/build_font.py", "font/glifler.json",
@@ -184,7 +185,7 @@ def test_asset_folder_layout(cikti):
 
 
 def test_orbit_assets_only_on_home(cikti):
-    for (ad, dil), dosya in SAYFA_DOSYALARI.items():
+    for (ad, dil), dosya in KABUKLU.items():
         html = _oku(cikti, dosya)
         assert ("css/yorunge.css" in html) == (ad == "ana"), dosya
         assert "yorunge.js" not in html   # site.js imports it where the canvas is
@@ -210,7 +211,7 @@ def test_shaders_reach_the_drawing_code(cikti):
 def test_still_frames(cikti):
     """Eight frames for wide and for tall screens in each language, written with that language's example sentence."""
     (varlik,) = (cikti / "varlik").iterdir()
-    for dil in build.DILLER:
+    for dil in build.YORUNGE_DILLERI:
         kareler = _js_nesnesi(varlik / "js" / f"kareler-{dil}.js")
         assert set(kareler) == {"yatay", "dikey"}
         for yon, satir in (("yatay", 73), ("dikey", 89)):
@@ -237,7 +238,7 @@ def test_glyph_subset_covers_the_built_text(cikti):
 
 
 def test_relative_asset_links(cikti):
-    for (ad, _), dosya in SAYFA_DOSYALARI.items():
+    for (ad, _), dosya in KABUKLU.items():
         html = _oku(cikti, dosya)
         etiketler = [m.group(0) for m in re.finditer(r"<(?:link|script|img|source)\b[^>]*>", html)]
         kaynaklar = []
@@ -263,7 +264,7 @@ def _ust(html: str) -> str:
 def test_header_layout(cikti):
     """The wordmark linking home on the left; the products, the other language and the setup link on the right."""
     urunler = json.loads((KOK / "site" / "veri" / "urunler.json").read_text(encoding="utf-8"))
-    for (ad, dil), dosya in SAYFA_DOSYALARI.items():
+    for (ad, dil), dosya in KABUKLU.items():
         m, html = build.metin_yukle()[dil], _oku(cikti, dosya)
         ust = _ust(html)
         diger = "en" if dil == "tr" else "tr"
@@ -297,7 +298,7 @@ def test_wordmark_derived_from_logo_source():
 
 
 def test_shell_header_and_footer(cikti):
-    for (ad, dil), dosya in SAYFA_DOSYALARI.items():
+    for (ad, dil), dosya in KABUKLU.items():
         html = _oku(cikti, dosya)
         assert html.count("data-yazi-kur") >= 2 or ad == "ana", dosya   # header wordmark + page heading
         assert re.search(rf'<html lang="{dil}" data-theme="dark">', html), dosya   # the whole site is one night sky
@@ -317,7 +318,7 @@ def test_shell_header_and_footer(cikti):
 
 # Home page: the ASCII orbit (six scenes over one canvas, then the plain part)
 
-ANA = {"tr": "index.html", "en": "en/index.html"}
+ANA = {"en": "en/index.html"}   # the orbit; the Turkish home page has its own design and its own test below
 SLOGAN = {"tr": "Tek hafıza, her yardımcı.", "en": "One memory, every agent."}
 KUR_CUMLESI = {
     "tr": "Şu yönergeyi oku ve COUNCIL'i kur:\nhttps://raw.githubusercontent.com/musalkeremlboz/council/main/INSTALL.md",
@@ -342,6 +343,23 @@ def _bolum(html: str, acilis: str) -> str:
 def _duz(html: str) -> str:
     """Text of a fragment with tags dropped and whitespace folded."""
     return " ".join(html_lib.unescape(re.sub(r"<[^>]+>", " ", html)).split())
+
+
+def test_turkish_home_is_its_own_page(cikti):
+    html = _oku(cikti, "index.html")
+    (varlik,) = (cikti / "varlik").iterdir()
+    adresler = re.findall(r"""<(?:link|script|a|img)\b[^>]*?\b(?:href|src)=["'](varlik/[^"']+)["']""", html)
+    assert {a.split("/", 2)[2] for a in adresler} == {f"ana/{ad}" for ad in build.ANA_TR_DOSYALARI if ad != "site.wasm"}
+    assert all((cikti / a).is_file() for a in adresler)
+    # the web server hands only /varlik/ and the page addresses to the site, so nothing may be asked for next to the page
+    kopru = (varlik / "ana" / "kopru.js").read_text(encoding="utf-8")
+    assert re.findall(r"fetch\((.*?)\)", kopru) == ["new URL('site.wasm',D.currentScript.src"]
+    assert (varlik / "ana" / "site.wasm").read_bytes() == (build.ANA_TR / "site.wasm").read_bytes()
+    assert html.count("<h1") == 1 and "main/INSTALL.md" in html and "main/install.sh" in html
+    for og in ("title", "description", "url", "image", "locale"):
+        assert re.search(rf'<meta property="og:{og}" content="[^"]+">', html), og
+    for parca in re.findall(r"""<a\b[^>]*?href=["']#([^"']+)["']""", html):
+        assert re.search(rf"""\bid=["']{re.escape(parca)}["']""", html), parca
 
 
 def test_home_scenes_then_the_plain_part(cikti):
@@ -511,7 +529,7 @@ def test_home_weight_budget(cikti):
         yuk += [p.read_bytes() for p in sorted(varlik.rglob("*")) if p.suffix in (".css", ".js", ".json") and not p.name.startswith("kareler-") and p.relative_to(varlik).as_posix() not in gomulu]
         toplam = sum(map(boy, yuk))
         assert toplam <= 250 * 1024, (dosya, toplam)
-    for dil in build.DILLER:
+    for dil in build.YORUNGE_DILLERI:
         assert boy((varlik / "js" / f"kareler-{dil}.js").read_bytes()) <= 60 * 1024, dil
 
 

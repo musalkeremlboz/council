@@ -14,7 +14,8 @@ python site/kare.py               # canlı sahneden durağan kareleri ve paylaş
 |---|---|
 | `build.py` | Üretici. Sayfaları doldurur, varlıkları kopyalar, glif alt kümesini yazar. |
 | `sablon/sayfa.html` | Sayfa kabuğu (`string.Template`, `$` yer tutucuları): başlık, açıklama, dil eşleri, `<main>`. Üst şeridi ve alt bilgiyi `build.py` üretir; bütün sayfalar koyudur. |
-| `sablon/ana.html` | Ana sayfanın gövdesi: tek tuval üstünde altı sahne (`giris`, `sabah`, `aksam`, `gokyuzu`, `sonme`, `kurulum`), ardından düz bölüm (`komut`, `yardimcilar`, `yol-haritasi`). Tekrarlanan satırlar `build.py` içinde üretilir. |
+| `ana/` | Türkçe ana sayfa: siyah kırmızı, kendi tasarımıyla. Metin, durum ve hareket Blood diliyle yazıldı (`ana/kaynak/`, `kur.sh` ile `index.html` ve `site.wasm` üretilir; Blood 0.0.28 ve `wasm-ld` ister). `build.py` dosyalarını `varlik/<özet>/ana/` altına koyar, başlık ve paylaşım satırlarını ekler. ASCII Yörünge bugün yalnız İngilizce ana sayfada (`YORUNGE_DILLERI`). |
+| `sablon/ana.html` | İngilizce ana sayfanın gövdesi: tek tuval üstünde altı sahne (`giris`, `sabah`, `aksam`, `gokyuzu`, `sonme`, `kurulum`), ardından düz bölüm (`komut`, `yardimcilar`, `yol-haritasi`). Tekrarlanan satırlar `build.py` içinde üretilir. |
 | `sablon/yorunge.css`, `sablon/yorunge.js` | Ana sayfanın biçemi ve betiği; yalnız orada yüklenir (`yorunge.js`'i `site.js`, `#uzay` tuvali varsa içe aktarır). Kaydırma altı sahneyi gezdirir, ziyaretçinin cümlesi uzayı yazar. Sahneleri sabitleyen ve gizleyen her kural kökteki `yorunge-js` sınıfının altındadır; betik yüklenmezse bölümler alt alta okunur. |
 | `sablon/yorunge-cizim.js`, `sablon/golge/*.glsl` | Uzayı WebGL2 ile çizer, sonra her hücreyi bir harfe çevirir. Gölgelendiriciler (ekran kartında çalışan küçük programlar) derlemede yorumsuz `js/golgeler.js` olur. |
 | `sablon/yorunge-hesap.js` | Kameranın ve gök cisimlerinin yeri; yalnız hesap, `node` ile denenir. |

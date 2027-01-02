@@ -1,0 +1,6 @@
+Package {
+    name: "council"
+    version: "0.1.0"
+    entry: "council.main"
+    ffi: Ffi { symbols: ["js_*", "bl_*"], common: Link { ld_flags: ["--allow-undefined"] } }
+}

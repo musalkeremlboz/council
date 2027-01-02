@@ -1,0 +1,214 @@
+/// Tarayıcının çağırdığı kapılar. Durum Blood'da kalır, dışarıya yalnız numarası verilir.
+namespace council
+
+priv fn kur(mut d: Durum) needs { Js } {
+    for c in 0..CIZIM_SAYISI { Js.golge(c, std.bytes.of_str(golge_metni(c)).view_of()) }
+    oz("#ses", "aria-pressed", if d.sesli { "true" } else { "false" })
+    duvar_kur()
+    for i in 0u64..9 { sekme_git(mut d, i, 0, true) }
+    ay_sec(mut d, 3, true)
+    if d.sakin { for i in 0u64..3 { iz_birak(mut d, i, KAM_ILK[i]) } } else { kamer_soz(d) }
+}
+
+/// Görünen ve değişen sahneleri çizer. Duran sahne yeniden çizilmez.
+priv fn kare(mut d: Durum, dt: f32) needs { Js } {
+    for i in 0u64..9 { sekme_kare(mut d.sek[i], i) }
+    acilis_kare(mut d, dt)
+    if d.tel_bekle >= 0.0 {
+        d.tel_bekle -= dt
+        if d.tel_bekle < 0.0 && !d.dar { teller() }
+    }
+    for i in 0u64..13 {
+        let canli = i != S_DOLAP && i != S_TEL && i != S_DIZUSTU && i != S_AY
+        if !d.s[i].gor || !(d.s[i].kirli || canli && !d.sakin) { continue }
+        d.s[i].kirli = false
+        d.s[i].t += dt
+        let t = d.s[i].t
+        let suruyor = false
+        match i {
+            0 => duman_kare(mut d, t, dt),
+            1 => {
+                d.yildiz = yak(d.yildiz, d.yildiz_h, 5.0, dt)
+                ciz(C_CIHAZ, "#cv-yildiz", 1.0, t, [2.0, 1.0, 0.0, 0.0])
+            },
+            2 | 3 | 4 => {
+                let j = i - S_CUBUK
+                d.cub[j] = if d.sakin { d.cub_h[j] } else { yak(d.cub[j], d.cub_h[j], 7.0, dt) }
+                ciz(C_CUBUK, "#cu$j canvas", 1.0, t, [d.cub[j], j.to_f32() + 5.0, 0.0, 0.0])
+            },
+            5 => suruyor = dolap_kare(mut d, dt),
+            6 => kalem_kare(mut d, t, dt),
+            7 => suruyor = cihaz_kare(mut d, 0, dt),
+            8 => suruyor = cihaz_kare(mut d, 1, dt),
+            9 => suruyor = ay_kare(mut d, dt),
+            10 => kamer_kare(mut d, t, dt),
+            11 => ucak_kare(mut d, t, dt),
+            _ => fener_kare(mut d, t, dt),
+        }
+        if suruyor { d.s[i].kirli = true }
+    }
+}
+
+priv fn tik(mut d: Durum, ad: str, i: u64) needs { Js } {
+    if ad.starts_with("sekme-") {
+        let no = (ad.byte(6) - 48).to_u64()
+        if no < 9 && i < SEKME_ADET[no] { sekme_git(mut d, no, i, false) }
+        return
+    }
+    if ad == "ses" {
+        d.sesli = !d.sesli
+        oz("#ses", "aria-pressed", if d.sesli { "true" } else { "false" })
+        Js.sakla(std.bytes.of_str("council-ses").view_of(), std.bytes.of_str(if d.sesli { "1" } else { "0" }).view_of())
+        ses(d.sesli, .Tik)
+    } else if ad == "fis" {
+        not_at(mut d, true)
+    } else if ad == "kopya" {
+        Js.kopyala(std.bytes.of_str("#kur-$i>span").view_of(), i.to_u32())
+    } else if ad == "cekmece" && i < 4 {
+        sekme_git(mut d, SK_DOLAP, i, false)
+    } else if ad == "kural" && i < 3 {
+        sekme_git(mut d, SK_KURAL, i, false)
+    } else if ad == "adim" && i < 5 {
+        ses(d.sesli, .Tik)
+        d.kal_ses = true
+        kalem_bas(mut d, i.to_f32(), i.to_f32() + 0.98)
+    } else if ad == "kalem-yeniden" {
+        ses(d.sesli, .Tik)
+        d.kal_ses = true
+        kalem_bas(mut d, 0.0, 5.0)
+    } else if ad == "arar-yeniden" {
+        ses(d.sesli, .Tik)
+        d.fen_ilk = false
+        arar_sec(mut d, d.sek[SK_ARAR].sec, false)
+    } else if ad == "sohbet" && i < 3 {
+        d.kam_ses = true
+        let g = kamer_bos(mut d)
+        sohbet_at(mut d, i, g)
+    } else if ad == "satir" {
+        defter_bas(mut d, i)
+    } else if ad == "harf" {
+        ses(d.sesli, .Yaz)
+    }
+}
+
+priv fn tus(mut d: Durum, ad: str, k: i32) needs { Js } {
+    if ad == "aylar" {
+        ay_sec(mut d, if k == -100 { 1 } else if k == 100 { 12 } else { d.ay + k }, false)
+        return
+    }
+    if !ad.starts_with("sekme-") { return }
+    let no = (ad.byte(6) - 48).to_u64()
+    if no >= 9 { return }
+    let n = SEKME_ADET[no]
+    let s = d.sek[no].sec
+    let y = if k == -100 { 0 } else if k == 100 { n - 1 } else if k < 0 { (s + n - 1) % n } else { (s + 1) % n }
+    sekme_git(mut d, no, y, false)
+    Js.odak(std.bytes.of_str("#sk-$no [role=tab]:nth-child(${y + 1})").view_of())
+}
+
+priv fn isaret(mut d: Durum, ad: str, tur: u32, x: f32, y: f32) needs { Js } {
+    if ad == "aylar" {
+        if tur < 2 { ay_sec(mut d, std.f32.floor(x / olc("#aylar")[2] * 14.0).to_i32(), false) }
+    } else if ad == "kamer" {
+        kamer_isaret(mut d, tur, x, y)
+    } else if ad == "fener" {
+        d.fen_ilk = false
+        fener_isaret(mut d, tur, x, y)
+    }
+}
+
+@export("bl_basla") pub fn bl_basla(sakin: u32, sesli: u32, en: f32) -> u64 needs { Js } {
+    let d = Durum { sakin: sakin != 0, sesli: sesli != 0, en, dar: en <= 760.0, iz: Vec.new<Iz>(), tas: Vec.new<Tas>(), defter: [
+        Soz { m: "toplantı perşembeye alındı", nerede: "telefon", bitti: false },
+        Soz { m: "bisiklet tamirde", nerede: "telefon", bitti: true },
+        Soz { m: "domates fidesi al", nerede: "bilgisayar", bitti: false },
+    ] }
+    kur(mut d)
+    std.hot.box_new<Durum>(move d)
+}
+
+@export("bl_kare") pub fn bl_kare(h: u64, z: f64) needs { Js } {
+    let .Some(d) = std.hot.try_box_take<Durum>(h) else { return }
+    let dt = ((z - d.son) / 1000.0).to_f32()
+    d.son = z
+    kare(mut d, kis(dt, 0.0, 0.05))
+    let _ = std.hot.try_box_put<Durum>(h, move d)
+}
+
+@export("bl_boyut") pub fn bl_boyut(h: u64, en: f32) needs { Js } {
+    let .Some(d) = std.hot.try_box_take<Durum>(h) else { return }
+    d.en = en
+    d.dar = en <= 760.0
+    for i in 0u64..9 {
+        sekme_olc(mut d.sek[i], i)
+        d.sek[i].l = d.sek[i].hl
+        d.sek[i].r = d.sek[i].hr
+        sekme_koy(d.sek[i], i)
+    }
+    for i in 0u64..13 { d.s[i].kirli = true }
+    agac_ciz(d)
+    d.tel_bekle = 0.05
+    if d.fen_t < 0.0 && !d.fen_el { fener_don(mut d) }
+    let _ = std.hot.try_box_put<Durum>(h, move d)
+}
+
+@export("bl_gor") pub fn bl_gor(h: u64, i: u32, gor: u32, oran: f32) {
+    let .Some(d) = std.hot.try_box_take<Durum>(h) else { return }
+    let k = i.to_u64()
+    if k < 13 {
+        d.s[k].gor = gor != 0
+        d.s[k].kirli = true
+        // ilk kez iyice görününce baştan oynar
+        if oran >= 0.5 {
+            if k == S_KALEM && d.kal_ilk { d.kal_ilk = false; d.kal_t = 0.0; d.kal_adim = 99 }
+            if k == S_UCAK && d.uc_ilk { d.uc_ilk = false; d.uc_z = 0.0; d.uc_bit = false }
+            if k == S_KAMER && d.sohbet == 0 && d.tas.len() == 0 && d.kam_ilk < 0.0 { d.kam_ilk = 0.0 }
+            if k == S_FENER && d.fen_ilk { d.fen_ilk = false; d.fen_t = 0.0 }
+        }
+    }
+    let _ = std.hot.try_box_put<Durum>(h, move d)
+}
+
+@export("bl_kaydir") pub fn bl_kaydir(h: u64, y: f32) needs { Js } {
+    let .Some(d) = std.hot.try_box_take<Durum>(h) else { return }
+    if std.f32.abs(y - d.kaydir) > 6.0 {
+        sinif(".kose", "cekil", y > d.kaydir && y > 160.0)
+        d.kaydir = y
+    }
+    let _ = std.hot.try_box_put<Durum>(h, move d)
+}
+
+@export("bl_tik") pub fn bl_tik(h: u64, ad: [u8], i: u32) needs { Js } {
+    let .Some(d) = std.hot.try_box_take<Durum>(h) else { return }
+    tik(mut d, metin(ad), i.to_u64())
+    let _ = std.hot.try_box_put<Durum>(h, move d)
+}
+
+@export("bl_tus") pub fn bl_tus(h: u64, ad: [u8], k: i32) needs { Js } {
+    let .Some(d) = std.hot.try_box_take<Durum>(h) else { return }
+    tus(mut d, metin(ad), k)
+    let _ = std.hot.try_box_put<Durum>(h, move d)
+}
+
+@export("bl_isaret") pub fn bl_isaret(h: u64, ad: [u8], tur: u32, x: f32, y: f32) needs { Js } {
+    let .Some(d) = std.hot.try_box_take<Durum>(h) else { return }
+    isaret(mut d, metin(ad), tur, x, y)
+    let _ = std.hot.try_box_put<Durum>(h, move d)
+}
+
+@export("bl_soz") pub fn bl_soz(h: u64, m: [u8]) needs { Js } {
+    let .Some(d) = std.hot.try_box_take<Durum>(h) else { return }
+    defter_ekle(mut d, metin(m).trim())
+    let _ = std.hot.try_box_put<Durum>(h, move d)
+}
+
+@export("bl_kopya") pub fn bl_kopya(h: u64, i: u32, oldu: u32) needs { Js } {
+    let .Some(d) = std.hot.try_box_take<Durum>(h) else { return }
+    yaz("#kur-$i .kopya", "<span>kopyala</span><span class='damga'>${if oldu != 0 { "kopyalandı" } else { "seçildi" }}</span>")
+    ses(d.sesli, .Vur)
+    let _ = std.hot.try_box_put<Durum>(h, move d)
+}
+
+priv fn metin(b: [u8]) -> str { std.text.from_utf8_slice(b) ?? "" }
+
+pub fn main() -> u8 { 0 }

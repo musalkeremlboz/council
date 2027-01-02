@@ -1,0 +1,6 @@
+Package {
+    name: "sayfa"
+    version: "0.1.0"
+    entry: "sayfa.main"
+    caps: [.Fs, .Stdio]
+}

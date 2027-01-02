@@ -33,6 +33,8 @@ HALLER = ({"s": 0}, {"s": 0, "gun": True}, {"s": 1, "gun": True}, {"s": 2, "gun"
           {"s": 4, "gun": True}, {"s": 5, "gun": True}, {"s": 4, "gun": True, "sonsun": True})   # yorunge.js: goster()
 PAYLAS_BICEM = ".s-ust nav, #gun-alt, #degis { visibility: hidden } .s-logo svg { block-size: 26px } .s-ust { padding: 26px 40px } .sahne.sahne--giris { padding-block-start: 164px } #cumle.cumle { font-size: 82px; max-inline-size: none }"
 
+PAYLAS_BICEM_TR = ".kose, .uyari, .giris > :not(.soz), main > :not(.acilis), footer { display: none !important } .acilis { min-height: 630px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center } .soz { font-size: 30px !important }"
+
 
 class Tarayici:
     """One headless Chrome tab driven over the DevTools protocol. Unlike brand/denetle.py it uses the graphics card, runs
@@ -184,7 +186,7 @@ def sahne_ac(t: Tarayici, adres: str) -> None:
 
 def kareler(t: Tarayici, adres: str) -> None:
     build.KARELER.mkdir(parents=True, exist_ok=True)
-    for dil in build.DILLER:
+    for dil in build.YORUNGE_DILLERI:
         for bicim, (g, y, sutun) in BICIMLER.items():
             t.olcu(g, y)
             sahne_ac(t, adres + build.SAYFALAR["ana"][dil])
@@ -196,7 +198,13 @@ def kareler(t: Tarayici, adres: str) -> None:
 
 
 def paylas(t: Tarayici, adres: str) -> None:
-    for dil in build.DILLER:
+    t.olcu(1200, 630)   # the Turkish home page has its own design: its opening screen as it is
+    t.ac(adres)
+    t.bekle("document.documentElement.classList.contains('canli')", 60)
+    t.js(f"document.head.insertAdjacentHTML('beforeend', {json.dumps('<style>' + PAYLAS_BICEM_TR + '</style>')})")
+    time.sleep(3)
+    t.goruntu(build.CIKTI / "paylas-tr.png")
+    for dil in build.YORUNGE_DILLERI:
         t.olcu(1200, 630)
         sahne_ac(t, adres + build.SAYFALAR["ana"][dil])
         hal = {"s": 0, "gun": True, "cumle": build.metin_yukle()[dil]["site"]["slogan"]}

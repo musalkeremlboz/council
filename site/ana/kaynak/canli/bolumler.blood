@@ -1,0 +1,1071 @@
+/// Sayfanın bölümleri: her birinin metni, durumu ve bir karelik hareketi.
+namespace council
+
+priv const S_DUMAN: u64 = 0
+priv const S_YILDIZ: u64 = 1
+priv const S_CUBUK: u64 = 2
+priv const S_DOLAP: u64 = 5
+priv const S_KALEM: u64 = 6
+priv const S_TEL: u64 = 7
+priv const S_DIZUSTU: u64 = 8
+priv const S_AY: u64 = 9
+priv const S_KAMER: u64 = 10
+priv const S_UCAK: u64 = 11
+priv const S_FENER: u64 = 12
+
+@derive(Copy) pub struct Sahne { gor: bool = false, kirli: bool = true, t: f32 = 0.0 }
+@derive(Copy) pub struct Sekme { sec: u64 = 0, l: f32 = 0.0, r: f32 = 0.0, hl: f32 = 0.0, hr: f32 = 0.0, vl: f32 = 0.0, vr: f32 = 0.0, don: bool = false }
+@derive(Copy) pub struct Uc { x: f32 = 0.0, y: f32 = 0.0, a: f32 = 0.0, w: f32 = 1.0 }
+/// Ay'daki iz: yönü, hangi cihazdan geldiği, yaşı (saniye). Taş: yoldaki sohbet.
+@derive(Copy) pub struct Iz { g: [f32; 3], kim: u64, yas: f32 }
+@derive(Copy) pub struct Tas { g: [f32; 3], kim: u64, no: u64, b: f32, kavis: f32, soluk: f32, indi: bool }
+pub struct Soz { m: str, nerede: str, bitti: bool }
+
+pub struct Durum {
+    sakin: bool
+    sesli: bool
+    dar: bool
+    en: f32
+    zar: u32 = 2463534242
+    son: f64 = 0.0
+    kaydir: f32 = 0.0
+    s: [Sahne; 13] = [Sahne {}, Sahne {}, Sahne {}, Sahne {}, Sahne {}, Sahne {}, Sahne {}, Sahne {}, Sahne {}, Sahne {}, Sahne {}, Sahne {}, Sahne {}]
+    sek: [Sekme; 9] = [Sekme {}, Sekme {}, Sekme {}, Sekme {}, Sekme {}, Sekme {}, Sekme {}, Sekme {}, Sekme {}]
+    // açılış
+    dal: [f32; 3] = [120.0, 300.0, 9.0]
+    vurus: f32 = 0.9
+    vurus_sesli: bool = false
+    dalga: f32 = -1.0
+    yildiz: f32 = 0.0
+    yildiz_h: f32 = 0.0
+    // tekrar yok
+    cub: [f32; 3] = [1.0, 1.0, 1.0]
+    cub_h: [f32; 3] = [0.5, 0.25, 0.125]
+    // hatırlar
+    cek: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    // çakışmaz
+    kal: [Uc; 2] = [Uc {}, Uc {}]
+    kal_t: f32 = 0.0
+    kal_bit: f32 = 5.0
+    kal_adim: u64 = 99
+    kal_yazi: str = ""
+    kal_ses: bool = false
+    kal_ilk: bool = true
+    // her cihazda
+    defter: Vec<Soz>
+    // bağlanır
+    tel_y: [f32; 2] = [0.0, 0.0]
+    tel_bekle: f32 = -1.0
+    // geriye bakar
+    ay: i32 = -1
+    ay_m: f32 = 3.0
+    ay_bu: f32 = 0.0
+    // tek hafıza
+    don: [[f32; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    wx: f32 = 0.0
+    wy: f32 = 0.0
+    iz: Vec<Iz>
+    tas: Vec<Tas>
+    sohbet: u64 = 0
+    tas_no: u64 = 0
+    kam_bas: bool = false
+    kam_yol: f32 = 0.0
+    kam_x: f32 = 0.0
+    kam_y: f32 = 0.0
+    kam_ilk: f32 = -1.0
+    kam_ses: bool = false
+    // birlikte çalışır
+    uc_z: f32 = 0.0
+    uc_ilk: bool = true
+    uc_ses: bool = false
+    uc_soz: [u8; 4] = [9, 9, 9, 9]
+    uc_bit: bool = false
+    // arar
+    fen: [f32; 2] = [200.0, 120.0]
+    fen_h: [f32; 2] = [200.0, 120.0]
+    fen_g: f32 = 0.0
+    fen_t: f32 = -1.0
+    fen_el: bool = false
+    fen_ilk: bool = true
+    fen_bul: [bool; 9] = [false, false, false, false, false, false, false, false, false]
+}
+
+// ---- Sekmeler: seçili sözün altındaki kırmızı çizgi iki yaylı uçla kayar ----
+
+priv const SK_KUR: u64 = 0
+priv const SK_TEKRAR: u64 = 1
+priv const SK_DOLAP: u64 = 2
+priv const SK_KALEM: u64 = 3
+priv const SK_PENCERE: u64 = 4
+priv const SK_TEL: u64 = 5
+priv const SK_KURAL: u64 = 6
+priv const SK_UCAK: u64 = 7
+priv const SK_ARAR: u64 = 8
+priv const SEKME_ADET: [u64; 9] = [2, 3, 4, 2, 3, 2, 3, 3, 3]
+
+priv fn sekme_olc(mut s: Sekme, no: u64) needs { Js } {
+    for j in 0..SEKME_ADET[no] {
+        let q = "#sk-$no [role=tab]:nth-child(${j + 1})"
+        let o = olc(q)
+        stil(q, "--o", px(o[0]))
+        if j == s.sec {
+            s.hl = o[0]
+            s.hr = o[0] + o[2]
+        }
+    }
+}
+
+priv fn sekme_koy(s: Sekme, no: u64) needs { Js } {
+    stil("#sk-$no", "--l", px(s.l))
+    stil("#sk-$no", "--r", px(s.r))
+}
+
+priv fn sekme_kare(mut s: Sekme, no: u64) needs { Js } {
+    if !s.don { return }
+    s.vl = (s.vl + (s.hl - s.l) * 0.16) * 0.66
+    s.vr = (s.vr + (s.hr - s.r) * 0.16) * 0.66
+    s.l += s.vl
+    s.r += s.vr
+    let kalan = std.f32.abs(s.hl - s.l) + std.f32.abs(s.hr - s.r) + std.f32.abs(s.vl) + std.f32.abs(s.vr)
+    if kalan < 0.3 {
+        s.l = s.hl
+        s.r = s.hr
+        s.don = false
+    }
+    sekme_koy(s, no)
+}
+
+priv fn sekme_git(mut d: Durum, no: u64, i: u64, ilk: bool) needs { Js } {
+    d.sek[no].sec = i
+    for j in 0..SEKME_ADET[no] {
+        let q = "#sk-$no [role=tab]:nth-child(${j + 1})"
+        oz(q, "aria-selected", if j == i { "true" } else { "false" })
+        oz(q, "tabindex", if j == i { "0" } else { "-1" })
+    }
+    sekme_olc(mut d.sek[no], no)
+    if ilk || d.sakin {
+        d.sek[no].l = d.sek[no].hl
+        d.sek[no].r = d.sek[no].hr
+        let s = d.sek[no]
+        sekme_koy(s, no)
+    } else {
+        d.sek[no].don = true
+    }
+    if !ilk { ses(d.sesli, .Tik) }
+    match no {
+        0 => kur_sec(i),
+        1 => tekrar_sec(mut d, i),
+        2 => dolap_sec(mut d, i),
+        3 => kalem_sec(mut d, i, ilk),
+        4 => pencere_sec(mut d, i),
+        5 => tel_sec(mut d, i),
+        6 => kural_sec(mut d, i),
+        7 => ucak_sec(mut d, i, ilk),
+        _ => arar_sec(mut d, i, ilk),
+    }
+}
+
+priv fn kur_sec(i: u64) needs { Js } {
+    for j in 0u64..2 { sinif("#kur-$j", "kapali", j != i) }
+}
+
+// ---- Açılış: not U harfinin yarığına düşer, değdiği an duman dalgalanır ----
+
+priv fn not_at(mut d: Durum, sesli: bool) needs { Js } {
+    if d.sakin {
+        ses(d.sesli && sesli, .Vur)
+        return
+    }
+    tekrar("#fis", "at")
+    d.dalga = 0.45
+    d.vurus_sesli = sesli
+}
+
+priv fn acilis_kare(mut d: Durum, dt: f32) needs { Js } {
+    if d.vurus > 0.0 {
+        d.vurus -= dt
+        if d.vurus <= 0.0 && d.kaydir < 200.0 { not_at(mut d, false) }
+    }
+    if d.dalga > 0.0 {
+        d.dalga -= dt
+        if d.dalga <= 0.0 {
+            d.dal[2] = 0.0
+            ses(d.sesli && d.vurus_sesli, .Vur)
+        }
+    }
+}
+
+priv fn duman_kare(mut d: Durum, t: f32, dt: f32) needs { Js } {
+    d.dal[2] += dt
+    if d.dal[2] >= 2.5 || d.dal[2] <= dt {
+        let f = olc("#fis")
+        let c = olc("#cv-duman")
+        d.dal[0] = f[4] - c[4] + f[6] * 0.395
+        d.dal[1] = f[5] - c[5] + f[7] * 0.5
+    }
+    ciz(C_DUMAN, "#cv-duman", 0.5, t + 4.0, [d.dal[0], d.dal[1], d.dal[2], 0.0])
+}
+
+// ---- Tekrar yok: her yardımcıya ayrı ayrı anlatmak yerine bir kere ----
+
+priv const TEK_BAS: [str; 3] = ["kaç yardımcın var", "kaç cihazın var", "kaç yeni sohbet"]
+priv const TEK_AD: [[str; 3]; 3] = [["iki yardımcı", "dört yardımcı", "sekiz yardımcı"], ["telefon, bilgisayar", "tablet de varsa", "iş bilgisayarı da"], ["bir hafta", "bir ay", "bir yıl"]]
+priv const TEK_SAYI: [[u32; 3]; 3] = [[2, 4, 8], [2, 3, 4], [5, 20, 240]]
+priv const TEK_SOZ: [str; 3] = ["daha az anlatırsın. sekiz yardımcın varsa adını bir kere söylersin.", "daha az anlatırsın. dört cihazda da aynı şeyi baştan kurmazsın.", "daha az anlatırsın. her gün yeni sohbet açsan da kendini bir kere tanıtırsın."]
+
+priv fn tekrar_sec(mut d: Durum, i: u64) needs { Js } {
+    yaz("#olcu-bas", TEK_BAS[i])
+    for j in 0u64..3 {
+        let n = TEK_SAYI[i][j]
+        d.cub_h[j] = 1.0 / n.to_f32()
+        d.s[S_CUBUK + j].kirli = true
+        yaz("#cu$j .ad", TEK_AD[i][j])
+        yaz("#cu$j .az", "$n× daha az")
+        yaz("#cu$j .oteki", "$n kere")
+    }
+    yaz("#kat", "${TEK_SAYI[i][2]}×")
+    yaz("#kat-soz", TEK_SOZ[i])
+}
+
+// ---- Hatırlar: kart dolabı ----
+
+priv const CEKMECE: [str; 4] = ["sen", "kurallar", "projeler", "günlük"]
+
+priv fn dolap_json(i: u64) -> Vec<str> {
+    match i {
+        0 => ["core.md", "{", r#"  "ad": "Deniz","#, r#"  "dil": "Türkçe","#, r#"*  "cevaplar": "kısa ve net""#, "}"],
+        1 => ["rules.md", "{", r#"  "hitap": "Ayşe Hanım","#, r#"*  "tarih": "gün, ay, yıl","#, r#"  "uzunluk": "tek sayfa""#, "}"],
+        2 => ["projects/bahce.md", "{", r#"  "iş": "balkon bahçesi","#, r#"  "durum": "toprak alındı","#, r#"*  "sıradaki": "domates fidesi""#, "}"],
+        _ => ["log/2026-03.md", "{", r#"  "gün": "12 mart","#, r#"*  "bisiklet": "tamirde","#, r#"  "kim yazdı": "telefon""#, "}"],
+    }
+}
+
+priv fn dolap_kaynak(i: u64) -> Vec<str> {
+    match i {
+        0 => [r#"{f:council_read}{p:(}{s:"core.md"}{p:)}"#, "{k:#} Sen", "{p:-} ad{p::} Deniz", "{p:-} dil{p::} Türkçe", "{p:-} cevaplar{p::} {m:kısa ve net}  {n:bir kere söyledin}"],
+        1 => [r#"{f:council_rule}{p:(}{s:"tarihi gün, ay, yıl diye yaz"}{p:)}"#, "{k:#} Kurallar", r#"{p:-} {t:03.03} mektuplarda {s:"Ayşe Hanım"} diye hitap et"#, "{p:-} {t:11.03} {m:tarihi gün, ay, yıl} diye yaz  {n:bir düzeltmeden öğrendi}"],
+        2 => [r#"{f:council_read}{p:(}{s:"projects/bahce.md"}{p:)}"#, "{k:#} Balkon bahçesi", "{p:-} karar{p::} saksılar güneye dizilecek", "{p:-} durum{p::} toprak alındı", "{p:-} sıradaki{p::} {m:domates fidesi}  {n:kaldığın yer}"],
+        _ => [r#"{f:council_log}{p:(}{s:"bisiklet tamire verildi"}{p:)}"#, "{k:#} Mart 2026", "{p:-} {t:09.03} toprak alındı", "{p:-} {t:12.03} {m:bisiklet tamire verildi}  {n:telefondan yazıldı}"],
+    }
+}
+
+priv fn dolap_sec(mut d: Durum, i: u64) needs { Js } {
+    d.s[S_DOLAP].kirli = true
+    let h = ""
+    let ilk = true
+    for x in dolap_json(i) {
+        if ilk {
+            h.push("<p class='yol'>dosya: <b>$x</b></p>")
+            ilk = false
+        } else if x.starts_with("*") {
+            h.push("<div class='kir'>${kacir(x[1..x.len()].clone())}</div>")
+        } else {
+            h.push("<div>${kacir(x)}</div>")
+        }
+    }
+    yaz("#okuma", h)
+    kaynak("#k-dolap", dolap_kaynak(i))
+}
+
+priv fn ic_carp(a: [f32; 3], b: [f32; 3]) -> f32 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
+priv fn dis_carp(a: [f32; 3], b: [f32; 3]) -> [f32; 3] { [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] }
+priv fn birim(a: [f32; 3]) -> [f32; 3] {
+    let l = std.f32.sqrt(ic_carp(a, a))
+    [a[0] / l, a[1] / l, a[2] / l]
+}
+
+/// Çekmecenin önündeki noktanın ekrandaki yeri; gölgelendiricideki kamerayla aynı hesap.
+priv fn dolap_yer(x: f32, y: f32, z: f32, en: f32, boy: f32) -> (f32, f32) {
+    let w = birim([3.08, -2.76, -6.45])
+    let u = birim(dis_carp(w, [0.0, 1.0, 0.0]))
+    let v = dis_carp(u, w)
+    let q: [f32; 3] = [x + 3.1, y - 2.7, z - 6.9]
+    let uz = ic_carp(q, w)
+    ((en + ic_carp(q, u) / uz * 3.55 * boy) / 2.0, (boy - ic_carp(q, v) / uz * 3.55 * boy) / 2.0)
+}
+
+priv const CEK_UZUN: [f32; 4] = [3.0, 8.0, 8.0, 6.0]
+
+priv fn dolap_kare(mut d: Durum, dt: f32) -> bool needs { Js } {
+    let sec = d.sek[SK_DOLAP].sec
+    let suruyor = false
+    for i in 0u64..4 {
+        let h: f32 = if i == sec { 1.0 } else { 0.0 }
+        let y = yak(d.cek[i], h, 8.4, dt)
+        d.cek[i] = if d.sakin || std.f32.abs(h - y) < 0.003 { h } else { y }
+        if d.cek[i] != h { suruyor = true }
+    }
+    ciz(C_DOLAP, "#dolap canvas", if d.dar { 0.85 } else { 1.0 }, 0.0, [d.cek[0], d.cek[1], d.cek[2], d.cek[3]])
+    let o = olc("#dolap")
+    let en = o[2]
+    let boy = o[3]
+    let s = ""
+    for i in 0u64..4 {
+        let sol = i % 2 == 0
+        let ust = i < 2
+        let gx: f32 = if sol { -0.745 } else { 0.745 }
+        let gy: f32 = if ust { 0.49 } else { -0.49 }
+        let gz = 0.95 + d.cek[i] * 1.15
+        let (x, y) = dolap_yer(gx, gy + 0.12, gz, en, boy)
+        let (bx, by) = dolap_yer(gx, gy, gz, en, boy)
+        let c = if i == sec { "var(--kirmizi)" } else { "var(--gd6d3cc)" }
+        let ty = boy * (if ust { if sol { 0.1f32 } else { 0.07 } } else { if sol { 0.93 } else { 0.9 } })
+        let uz = CEK_UZUN[i] * 9.3 + 8.0
+        let x0 = if sol { uz } else { en - uz }
+        let egik = std.f32.abs(ty - y) * 0.55
+        let kx = if sol { std.f32.max(uz + 14.0, x - egik) } else { std.f32.min(en - uz - 14.0, x + egik) }
+        stil("#dolap button:nth-of-type(${i + 1})", "left", px(bx))
+        stil("#dolap button:nth-of-type(${i + 1})", "top", px(by))
+        let yol = "M${n1(x0)} ${n1(ty)}H${n1(kx)}L${n1(x)} ${n1(y)}"
+        s.push("<path d='$yol' fill='none' stroke='var(--zemin)' stroke-width='4.5'/><path d='$yol' fill='none' stroke='$c' stroke-width='1.6'/>")
+        if i == sec {
+            s.push("<g transform='translate(${n1(x)} ${n1(y)})' fill='none'><circle r='15' stroke='var(--zemin)' stroke-width='5'/><circle r='15' stroke='$c' stroke-width='2.4'/><path d='M-21 0h9M12 0h9M0 -21v9M0 12v9' stroke='$c' stroke-width='2.4'/></g>")
+        }
+        s.push("<circle cx='${n1(x)}' cy='${n1(y)}' r='${if i == sec { "4" } else { "5" }}' fill='$c' stroke='var(--zemin)' stroke-width='2'/>")
+        s.push("<text x='${if sol { "0".clone() } else { n1(en) }}' y='${n1(ty + 5.0)}' text-anchor='${if sol { "start" } else { "end" }}' class='${if i == sec { "acik" } else { "" }}'>${CEKMECE[i]}</text>")
+    }
+    yaz("#dolap svg", s)
+    suruyor
+}
+
+// ---- Çakışmaz: iki kalem, tek kâğıt ----
+
+priv const KALEM_DAMGA: [[str; 5]; 2] = [["", "", "", "", "süt silindi"], ["", "", "", "", "ikisi de duruyor"]]
+priv const KALEM_SOZ: [[str; 5]; 2] = [
+    ["telefon notu açtı. kalemi elinde.", "bilgisayar da aynı notu açtı. iki kalem, tek satır.", "telefon “süt” yazıyor.", "bilgisayar aynı satırın üstüne “ekmek” yazıyor.", "ikisi birden yazdı. son yazan, öncekinin sözünü sildi."],
+    ["telefon notu açtı. kalem onda.", "bilgisayar geldi. kalemi kâğıttan uzak, bekliyor.", "telefon “süt” yazıp çekiliyor.", "sıra bilgisayarda. önce son hâli okuyor: “süt”.", "bilgisayar “ekmek”i altına ekledi. hiçbir söz kaybolmadı."],
+]
+priv const KALEM_DURUM: [[[str; 2]; 5]; 2] = [
+    [["açık", ""], ["açık", "açık"], ["yazıyor", "açık"], ["açık", "yazıyor"], ["bitti", "bitti"]],
+    [["açık", ""], ["açık", "bekliyor"], ["yazıyor", "bekliyor"], ["bitti", "okuyor"], ["bitti", "yazıyor"]],
+]
+
+priv fn kalem_bas(mut d: Durum, t: f32, bit: f32) needs { Js } {
+    d.kal_t = if d.sakin { std.f32.max(bit, 4.99) } else { t }
+    d.kal_bit = bit
+    d.kal_adim = 99
+    d.s[S_KALEM].kirli = true
+}
+
+priv fn kalem_sec(mut d: Durum, i: u64, ilk: bool) needs { Js } {
+    d.kal_ses = !ilk
+    kalem_bas(mut d, 0.0, 5.0)
+    let m: Vec<str> = if i == 1 {
+        [r#"{k:iş} {s:"alışveriş notu"} {p:(}telefon{p:,} bilgisayar{p:)}"#, "    sıra{p::} {m:bir yazar, biri bekler}", "    {k:oku}   son hâl", "    {k:yaz}   altına ekle", "{p:→} süt{p:,} ekmek"]
+    } else {
+        [r#"{k:iş} {s:"alışveriş notu"} {p:(}telefon{p:,} bilgisayar{p:)}"#, "    sıra{p::} {m:yok}  {nu:ikisi birden açık}", "    {k:yaz}   aynı satıra", "{p:→} ekmek"]
+    }
+    kaynak("#k-kalem", m)
+}
+
+/// Kalem ucunun gideceği yer, kâğıdın ortasına göre.
+priv fn kalem_hedef(yol: u64, a: u64, i: u64, p0: f32, p1: f32) -> Uc {
+    let tel_acik = Uc { x: -66.0, y: -12.0, a: 3.64, w: 1.0 }
+    let pc_acik = Uc { x: 14.0, y: -12.0, a: -0.5, w: 1.0 }
+    let tel_kenar = Uc { x: -136.0, y: 74.0, a: 4.39, w: 1.6 }
+    let pc_kenar = Uc { x: 136.0, y: 74.0, a: -1.25, w: 1.6 }
+    let yok = Uc { x: 330.0, y: 60.0, a: -0.9, w: 2.0 }
+    if i == 0 {
+        if a == 2 { return Uc { x: -70.0 + 43.0 * p0, y: -6.0 + 5.0 * std.f32.sin(p0 * 34.0), a: 3.64, w: if p0 >= 1.0 { 1.0 } else { 0.0 } } }
+        if yol == 1 && a >= 3 { return tel_kenar }
+        if a == 4 { return tel_kenar }
+        if a == 3 { return Uc { x: -62.0, y: -20.0, a: 3.78, w: 1.0 } }
+        return tel_acik
+    }
+    if a == 0 { return yok }
+    if yol == 1 {
+        if a < 3 { return pc_kenar }
+        if a == 3 { return Uc { x: -16.0, y: -14.0, a: -0.5, w: 1.0 } }
+        return Uc { x: -70.0 + 72.0 * p1, y: 28.0 + 5.0 * std.f32.sin(p1 * 52.0), a: -0.5, w: if p1 >= 1.0 { 1.0 } else { 0.0 } }
+    }
+    if a == 3 { return Uc { x: -70.0 + 72.0 * p1, y: -6.0 + 5.0 * std.f32.sin(p1 * 52.0), a: -0.5, w: if p1 >= 1.0 { 1.0 } else { 0.0 } } }
+    if a == 4 { return pc_kenar }
+    pc_acik
+}
+
+priv fn kalem_kare(mut d: Durum, t: f32, dt: f32) needs { Js } {
+    let yol = d.sek[SK_KALEM].sec
+    if d.kal_t < d.kal_bit { d.kal_t = std.f32.min(d.kal_bit, d.kal_t + dt / 1.45) }
+    let a: u64 = std.num.min(4, std.f32.floor(d.kal_t + 0.01).to_u64())
+    let ilk = d.kal_adim == 99
+    if a != d.kal_adim {
+        d.kal_adim = a
+        for i in 0u64..5 {
+            sinif("#cizgi button:nth-of-type(${i + 1})", "gecti", i <= a)
+            sinif("#cizgi button:nth-of-type(${i + 1})", "su", i == a)
+        }
+        damgali("#kalem-sonuc", KALEM_DAMGA[yol][a], KALEM_SOZ[yol][a])
+        if a == 4 && d.kal_ses { ses(d.sesli, .Vur) }
+    }
+    stil("#cizgi i", "width", "${n1(std.f32.min(4.0, d.kal_t) * 25.0)}%")
+    let p0 = kis((d.kal_t - 2.05) * 1.35, 0.0, 1.0)
+    let p1 = if yol == 1 { kis((d.kal_t - 4.1) * 1.3, 0.0, 1.0) } else { kis((d.kal_t - 3.05) * 1.3, 0.0, 1.0) }
+    let o = olc("#kalemler")
+    let ol = o[3] / 300.0
+    let dw = o[2] / ol
+    let orta = dw / 2.0
+    for i in 0u64..2 {
+        let h = kalem_hedef(yol, a, i, p0, p1)
+        let hiz: f32 = if h.w == 0.0 { 26.0 } else { 7.0 }
+        let e = d.kal[i]
+        if d.sakin || ilk && a == 0 && d.kal_t < 0.05 {
+            d.kal[i] = h
+        } else {
+            d.kal[i] = Uc { x: yak(e.x, h.x, hiz, dt), y: yak(e.y, h.y, hiz, dt), a: yak(e.a, h.a, 7.0, dt), w: yak(e.w, h.w, 12.0, dt) }
+        }
+    }
+    // kâğıt hafif eğik durur; uçlar da onunla döner
+    let u: [f32; 12] = [ol, dw, orta, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    for i in 0u64..2 {
+        let k = d.kal[i]
+        let sal = if d.sakin { 0.0f32 } else { std.f32.sin(t * 1.7 + i.to_f32() * 2.0) * 2.2 * k.w }
+        let kx = k.x
+        let ky = k.y - 9.0 * k.w + sal
+        u[4 + i * 4] = orta + kx + ky * 0.045
+        u[5 + i * 4] = 160.0 + ky - kx * 0.045
+        u[6 + i * 4] = k.a
+        u[7 + i * 4] = k.w
+    }
+    let kes: f32 = if d.dar { 0.9 } else { 1.0 }
+    ciz(C_KAGIT, "#kagit", kes, t, u)
+    ciz(C_KALEM, "#kalem", kes, t, u)
+    let sil = if yol == 0 { 1.0 - 0.45 * p1 - 0.47 * kis((d.kal_t - 4.0) * 2.5, 0.0, 1.0) } else { 1.0f32 }
+    let y2: str = if yol == 1 { "33" } else { "-1" }
+    let y = "<g transform='scale(${std.text.fmt_f32_fixed(ol, 3)}) translate(${n1(orta)} 160) rotate(-2.58)'><text x='-74' y='-69' class='baslik'>alışveriş</text><text x='-72' y='-35'>domates</text><clipPath id='y0'><rect x='-80' y='-32' width='${n1(8.0 + 44.0 * p0)}' height='46'/></clipPath><clipPath id='y1'><rect x='-80' y='-32' width='${n1(8.0 + 74.0 * p1)}' height='80'/></clipPath><text x='-72' y='-1' clip-path='url(#y0)' opacity='${std.text.fmt_f32_fixed(sil, 2)}'>süt</text><text x='-72' y='$y2' class='kirmizi' clip-path='url(#y1)'>ekmek</text></g>"
+    if y != d.kal_yazi {
+        yaz("#kagit-yazi", y)
+        d.kal_yazi = move y
+    }
+    // adlar ve kaleme giden ince çizgi
+    let s = ""
+    for i in 0u64..2 {
+        let bitti = a == 4 && (yol == 0 || p1 >= 1.0)
+        let dr = if bitti { "bitti" } else { KALEM_DURUM[yol][a][i] }
+        if dr.is_empty() { continue }
+        let ax = (u[4 + i * 4] + 172.0 * std.f32.cos(u[6 + i * 4])) * ol
+        let ay = (u[5 + i * 4] + 172.0 * std.f32.sin(u[6 + i * 4])) * ol
+        let x: f32 = if i == 0 { 34.0 } else { o[2] - 46.0 }
+        if ay > 26.0 { s.push("<path d='M${n1(x)} 24V${n1(std.f32.max(26.0, ay - 12.0))}L${n1(ax)} ${n1(ay)}' fill='none' stroke='var(--kirmizi)' stroke-width='1.6'/>") }
+        let renk = if dr == "yazıyor" || dr == "açık" { "var(--parlak)" } else { "var(--g8a8a8a)" }
+        s.push("<text x='${if i == 0 { "0".clone() } else { n1(o[2]) }}' y='14' text-anchor='${if i == 0 { "start" } else { "end" }}'>${if i == 0 { "telefon" } else { "bilgisayar" }}: <tspan fill='$renk'>$dr</tspan></text>")
+    }
+    yaz("#kalem-ad", s)
+}
+
+// ---- Her cihazda: çalışan küçük defter ----
+
+priv const PENCERE_TUR: [str; 3] = ["web", "mac", "tel"]
+priv const PENCERE_AD: [str; 3] = ["council · defter", "Defter", "defter"]
+priv const PENCERE_CIHAZ: [str; 3] = ["tarayıcı", "bilgisayar", "telefon"]
+
+priv fn defter_ciz(d: Durum, yeni: bool) needs { Js } {
+    let n = d.defter.len()
+    let bas = if n > 5 { n - 5 } else { 0 }
+    let u = ""
+    let k = satir("{k:#} Defter")
+    k.push(satir(""))
+    let biten: u64 = 0
+    for i in 0..n {
+        let bitti = d.defter[i].bitti
+        if bitti { biten += 1 }
+        if i < bas { continue }
+        let m = kacir(d.defter[i].m)
+        let c = kacir(d.defter[i].nerede)
+        let son = i + 1 == n
+        u.push("<li class='${if yeni && son { "don" } else { "" }}'><button data-b='satir' data-i='$i' aria-pressed='$bitti'><span>$m</span><small>$c</small></button></li>")
+        k.push("<div><span class='p'>- [</span>${if bitti { "<span class='k'>x</span>" } else { " " }}<span class='p'>] </span><span class='${if son { "m" } else { "" }}'>$m</span>${if son { "  " } else { "" }}<span class='n'>$c</span></div>")
+    }
+    k.push(satir(""))
+    k.push(satir("{p:$n satır, $biten tanesi bitti}"))
+    k.push(satir("{p:aynı dosya, üç cihaz}"))
+    yaz("#defter", u)
+    yaz("#k-defter", k)
+}
+
+priv fn pencere_sec(mut d: Durum, i: u64) needs { Js } {
+    oz("#pencere", "data-o", PENCERE_TUR[i])
+    yaz("#pencere header b", PENCERE_AD[i])
+    yaz("#pencere header i span", if i == 0 { "‹ ›" } else { "" })
+    defter_ciz(d, false)
+}
+
+priv fn defter_ekle(mut d: Durum, m: str) needs { Js } {
+    if m.is_empty() { return }
+    let nerede = PENCERE_CIHAZ[d.sek[SK_PENCERE].sec].clone()
+    d.defter.push(Soz { m: m.clone(), nerede, bitti: false })
+    ses(d.sesli, .Vur)
+    defter_ciz(d, true)
+}
+
+priv fn defter_bas(mut d: Durum, i: u64) needs { Js } {
+    if i >= d.defter.len() { return }
+    d.defter[i].bitti = !d.defter[i].bitti
+    ses(d.sesli, .Tik)
+    defter_ciz(d, false)
+    Js.odak(std.bytes.of_str("#defter button[data-i='$i']").view_of())
+}
+
+// ---- Bağlanır: söz ile cihaz arasında tel ----
+
+priv fn tel_sec(mut d: Durum, i: u64) needs { Js } {
+    let m: Vec<str> = if i == 0 {
+        ["{f:sabah}", r#"    {k:sen}  {s:"toplantı perşembeye alındı"} {a:}"#, "    {k:not}  takvim{p::} perşembe", "", "{f:akşam}", r#"    {k:sen}  {s:"bu hafta ne var?"}"#, "    {k:bak}  {m:takvim} {b:}", "    {p:→} perşembe toplantın var", "", "telefona söylediğini", "bilgisayardaki yardımcın bildi."]
+    } else {
+        ["{f:eski telefon}", "    {k:not}  iki yıllık hafıza {a:}", "", "{f:yeni bilgisayar}", "    {k:bağla}  {m:bir kere} {b:}", r#"    {k:sen}  {s:"en son neredeydik?"}"#, "    {p:→} balkon bahçesi, sırada fide", "", "tanışma yok, baştan anlatma yok."]
+    }
+    kaynak("#k-tel", m)
+    yaz("#dizustu-alt", if i == 0 { "akşam 19:40" } else { "ilk gün" })
+    d.tel_y = [0.0, 0.0]
+    d.s[S_TEL].kirli = true
+    d.s[S_DIZUSTU].kirli = true
+    yaz("#telli>svg", "")
+    d.tel_bekle = 0.26
+}
+
+priv fn teller() needs { Js } {
+    let a = olc("#telli")
+    let s = ""
+    for i in 0u64..2 {
+        let r = olc(if i == 0 { "#k-tel .a" } else { "#k-tel .b" })
+        let c = olc(if i == 0 { "#cv-tel" } else { "#cv-dizustu" })
+        let x = r[4] + r[6] - a[4] + 2.0
+        let y = r[5] + r[7] / 2.0 - a[5]
+        let hx = c[4] - a[4] + c[6] * (if i == 0 { 0.29f32 } else { 0.12 })
+        let hy = c[5] - a[5] + c[7] * (if i == 0 { 0.5f32 } else { 0.62 })
+        let m = std.f32.max(30.0, (hx - x) * 0.7)
+        s.push("<path d='M${n1(x)} ${n1(y)}C${n1(x + m)} ${n1(y)} ${n1(hx - m * 0.5)} ${n1(hy)} ${n1(hx)} ${n1(hy)}' fill='none' stroke='var(--kirmizi)' stroke-width='2.4' filter='url(#murekkep)' pathLength='1' stroke-dasharray='1' class='akan' style='animation-delay:${i * 260}ms'/><circle cx='${n1(x)}' cy='${n1(y)}' r='2.6' fill='var(--kirmizi)'/><circle cx='${n1(hx)}' cy='${n1(hy)}' r='6' fill='var(--zemin)' stroke='var(--cizgi)' stroke-width='2'/><circle cx='${n1(hx)}' cy='${n1(hy)}' r='3' fill='var(--parlak)'/>")
+    }
+    yaz("#telli>svg", s)
+}
+
+priv fn cihaz_kare(mut d: Durum, i: u64, dt: f32) -> bool needs { Js } {
+    let y = d.tel_y[i] + dt * (if i == 0 { 9.6f32 } else { 7.8 })
+    d.tel_y[i] = if d.sakin || y > 14.0 { 14.0 } else { y }
+    ciz(C_CIHAZ, if i == 0 { "#cv-tel" } else { "#cv-dizustu" }, 1.0, 0.0, [i.to_f32(), d.tel_y[i], 0.0, 0.0])
+    d.tel_y[i] < 14.0
+}
+
+// ---- Bir düzeltme yeter: kural ağacı ----
+
+priv const AGAC_ID: [str; 10] = ["soz", "hitap", "uzunluk", "tarih", "mektup", "eposta", "ozet", "m2", "e2", "o2"]
+priv const AGAC_X: [f32; 10] = [0.0, 0.2, 0.2, 0.2, 0.5, 0.5, 0.5, 0.78, 0.78, 0.78]
+priv const AGAC_Y: [f32; 10] = [1.0, 0.0, 1.0, 2.0, 0.15, 1.0, 1.9, 0.15, 1.0, 1.9]
+priv const AGAC_KENAR: [(u64, u64); 12] = [(0, 1), (0, 2), (0, 3), (1, 4), (1, 5), (2, 5), (2, 6), (3, 4), (3, 6), (4, 7), (5, 8), (6, 9)]
+priv const KURAL_SOZ: [str; 3] = ["mektup ve e-posta yenilendi. özet hiç değişmedi.", "e-posta ve özet yenilendi. mektup hiç değişmedi.", "mektup ve özet yenilendi. e-posta hiç değişmedi."]
+priv const KURAL_AD: [str; 3] = ["hitap", "uzunluk", "tarih"]
+priv const KURAL_ESKI: [str; 3] = ["Merhaba değerli müşterimiz,", "üç sayfa, uzun girişli", "2026-03-12"]
+priv const KURAL_YENI: [str; 3] = ["Merhaba Ayşe Hanım,", "tek sayfa, önce sonuç", "12 Mart 2026"]
+
+priv fn agac_ciz(d: Durum) needs { Js } {
+    let sec = d.sek[SK_KURAL].sec + 1
+    let o = olc("#agac")
+    let en = o[2]
+    let boy = o[3]
+    let dk = en < 620.0
+    yaz("#ag-ozet b", if dk { "özet" } else { "haftalık özet" })
+    let et: [bool; 10] = [false, false, false, false, false, false, false, false, false, false]
+    et[sec] = true
+    for (p, q) in AGAC_KENAR { if et[p] { et[q] = true } }
+    let yer: [[f32; 3]; 10] = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+    for i in 0u64..10 {
+        let q = "#ag-${AGAC_ID[i]}"
+        let x = if !dk { AGAC_X[i] } else if i < 4 { 0.0 } else if i < 7 { 0.36 } else { 0.67 }
+        let y = if dk && i == 0 { -0.42 } else { AGAC_Y[i] }
+        stil(q, "left", px(x * en))
+        stil(q, "top", px((if dk { 0.24f32 } else { 0.14 }) * boy + y * boy * (if dk { 0.34f32 } else { 0.36 })))
+        stil(q, "font-size", if dk { "12px" } else { "" })
+        oz(q, "class", if i == sec { "secili" } else if et[i] { "etkin" } else if i < 4 { "" } else { "soluk" })
+        let r = olc(q)
+        yer[i] = [r[0], r[1], r[2]]
+    }
+    let alt = ""
+    let ust = ""
+    let i: u64 = 0
+    for (p, q) in AGAC_KENAR {
+        i += 1
+        if dk && p == 0 { continue }
+        let x1 = yer[p][0] + yer[p][2] + 4.0
+        let y1 = yer[p][1]
+        let x2 = yer[q][0] - 9.0
+        let y2 = yer[q][1]
+        let m = (x2 - x1) * 0.5
+        let ak = et[p]
+        let c = if ak { "var(--kirmizi)" } else if p == 0 && q == sec { "var(--ga2a2a2)" } else { "var(--g3c3c3c)" }
+        let e: f32 = if i % 2 == 0 { 5.0 } else { -5.0 }
+        let g = "<g fill='none' stroke='$c' stroke-linecap='round' filter='url(#murekkep)'><path d='M${n1(x1)} ${n1(y1)}C${n1(x1 + m)} ${n1(y1 + e)} ${n1(x2 - m)} ${n1(y2 - e * 0.7)} ${n1(x2)} ${n1(y2)}' stroke-width='${if ak { "2.6" } else { "1.4" }}'/><path d='M${n1(x2 - 7.0)} ${n1(y2 - 4.5)}L${n1(x2)} ${n1(y2)}L${n1(x2 - 7.0)} ${n1(y2 + 4.5)}' stroke-width='${if ak { "2.2" } else { "1.3" }}'/></g>"
+        if ak { ust.push(g) } else { alt.push(g) }
+    }
+    alt.push(ust)
+    yaz("#agac svg", alt)
+}
+
+priv fn kural_sec(mut d: Durum, i: u64) needs { Js } {
+    agac_ciz(d)
+    damgali("#kural-sonuc", KURAL_AD[i], KURAL_SOZ[i])
+    yaz("#k-kural", "<div><span class='k'>kural</span>  ${KURAL_AD[i]}</div><div class='eksi'><span class='p'>-</span> ${KURAL_ESKI[i]}</div><div class='arti'><span class='p'>+</span> ${KURAL_YENI[i]}</div>")
+    tekrar("#k-kural", "don")
+}
+
+// ---- Geriye bakar: on iki ay ----
+
+priv const AY_BOY: [f32; 12] = [0.42, 0.6, 0.95, 0.5, 0.72, 1.1, 0.62, 0.36, 0.86, 1.25, 1.0, 0.68]
+priv const AY_AD: [str; 12] = ["ocak", "şubat", "mart", "nisan", "mayıs", "haziran", "temmuz", "ağustos", "eylül", "ekim", "kasım", "aralık"]
+priv const AY_BUYUK: [str; 12] = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
+priv const AY_KAYIT: [u32; 12] = [11, 9, 23, 12, 18, 31, 15, 6, 22, 37, 28, 17]
+priv const AY_OLAY: [str; 12] = ["bahçe için plan yapıldı", "mektuplarda hitap düzeltildi", "bisiklet tamire verildi", "tatil temmuza alındı", "bisiklet geri geldi", "sunum üç kere değişti", "tatil, on gün", "saksılar yer değiştirdi", "okul işleri başladı", "toplantılar perşembeye alındı", "kış lastikleri takıldı", "yılın özeti çıkarıldı"]
+
+priv fn ay_sec(mut d: Durum, n: i32, sessiz: bool) needs { Js } {
+    let i: i32 = if n < 0 { 0 } else if n > 13 { 13 } else { n }
+    if i == d.ay { return }
+    d.ay = i
+    d.s[S_AY].kirli = true
+    sinif("#aylar .no b", "su", false)
+    sinif("#aylar .no b:nth-of-type(${i + 1})", "su", true)
+    stil("#aylar .im", "transform", "translateX(${i * 100}%)")
+    oz("#aylar", "aria-valuenow", "$i")
+    if !sessiz { ses(d.sesli, .Tik) }
+    let dosya = "{f:council_read}{p:(}{s:\"log/2026-${if i < 10 { "0" } else { "" }}$i.md\"}{p:)}"
+    if i == 0 || i == 13 {
+        let ad = if i == 0 { "daha tanışmadınız" } else { "daha yaşanmadı" }
+        oz("#aylar", "aria-valuetext", ad)
+        damgali("#ay-sonuc", ad, if i == 0 { "bu tarihten önce kayıt yok." } else { "on üçüncü ay yok. olmayanı uydurmaz, yok der." })
+        kaynak("#k-ay", [dosya, "{p:→} {m:böyle bir not yok}"])
+        return
+    }
+    let k = (i - 1).to_u64()
+    oz("#aylar", "aria-valuetext", AY_AD[k])
+    damgali("#ay-sonuc", AY_AD[k], "${AY_KAYIT[k]} kayıt. ilk sırada: ${AY_OLAY[k]}.")
+    kaynak("#k-ay", [dosya, "{k:#} ${AY_BUYUK[k]} 2026", "{p:-} {m:${AY_OLAY[k]}}", "{p:- ve ${AY_KAYIT[k] - 1} satır daha}"])
+}
+
+priv fn ay_kare(mut d: Durum, dt: f32) -> bool needs { Js } {
+    let h = d.ay.to_f32()
+    let m = yak(d.ay_m, h, 13.0, dt)
+    d.ay_m = if d.sakin || std.f32.abs(h - m) < 0.01 { h } else { m }
+    d.ay_bu = if d.sakin { 1.0 } else { std.f32.min(1.0, d.ay_bu + dt * 2.7) }
+    let k = 1.0 - d.ay_bu
+    let u: Vec<f32> = [d.ay_m, 1.0 - k * k * k, 0.0, 0.0]
+    for b in AY_BOY { u.push(b) }
+    ciz(C_AY, "#aylar canvas", 1.0, 0.0, u.view_of())
+    d.ay_m != h || d.ay_bu < 1.0
+}
+
+// ---- Tek hafıza: gökteki ay. Her sohbet cihazından kalkar, düştüğü yerde izi kalır ----
+
+// telefon, bilgisayar, tarayıcı: sözün harf sayısı, taş onun bittiği yerden kalkar
+priv const KAM_AD: [str; 3] = ["telefon     ", "bilgisayar  ", "tarayıcı    "]
+priv const KAM_HARF: [f32; 3] = [7.0, 10.0, 8.0]
+priv const KAM_UC_Y: [f32; 3] = [0.17, 0.52, 0.86]
+priv const KAM_KAVIS: [f32; 3] = [-46.0, 20.0, 44.0]
+priv const KAM_ILK: [[f32; 3]; 3] = [[-0.5, 0.42, 0.757], [-0.24, -0.16, 0.957], [0.12, -0.6, 0.791]]
+priv const KAM_SOZ: [str; 9] = ["tarihi gün, ay, yıl yaz", "domates fidesi al", "tatil temmuza alındı", "hitap: Ayşe Hanım", "bisiklet tamirde", "cevaplar kısa ve net", "toplantı perşembede", "saksılar güneye dizildi", "sunum üç sayfa oldu"]
+priv const IZ_COK: u64 = 40
+
+priv fn carp(a: [[f32; 3]; 3], b: [[f32; 3]; 3]) -> [[f32; 3]; 3] {
+    let c: [[f32; 3]; 3] = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+    for i in 0u64..3 {
+        for j in 0u64..3 { c[i][j] = a[i][0] * b[0][j] + a[i][1] * b[1][j] + a[i][2] * b[2][j] }
+    }
+    c
+}
+
+/// Ay'ı ekrana göre `x` ve `y` eksenlerinde biraz daha döndürür, sonra satırları yeniden dikler.
+priv fn cevir(m: [[f32; 3]; 3], ax: f32, ay: f32) -> [[f32; 3]; 3] {
+    let (sx, cx) = std.f32.sin_cos(ax)
+    let (sy, cy) = std.f32.sin_cos(ay)
+    let r = carp([[1.0, 0.0, 0.0], [0.0, cx, 0.0 - sx], [0.0, sx, cx]], m)
+    let q = carp([[cy, 0.0, sy], [0.0, 1.0, 0.0], [0.0 - sy, 0.0, cy]], r)
+    let a = birim(q[0])
+    let c = birim(dis_carp(a, q[1]))
+    [a, dis_carp(c, a), c]
+}
+
+/// Ay'ın ortası ve yarıçapı, sahnenin içinde.
+priv fn kamer_yer(d: Durum) -> (f32, f32, f32) needs { Js } {
+    let o = olc("#kamer")
+    let r = std.f32.min(o[3] * 0.44, o[2] * (if d.dar { 0.3f32 } else { 0.26 }))
+    (if d.dar { o[2] - r - 2.0 } else { o[2] * 0.64 }, o[3] * 0.5, r)
+}
+
+/// Son üç iz. Daha düşmemiş olanın satırı soluk durur.
+priv fn kamer_soz(d: Durum) needs { Js } {
+    let n = d.sohbet
+    yaz("#kamer-sonuc", if n < 3 { "sohbetler yolda." } else if n == 3 { "3 sohbet, hepsi aynı ay'da." } else { "$n sohbet oldu, hepsi aynı ay'da." })
+    let bas = if n < 3 { 0u64 } else { n - 3 }
+    let h = ""
+    for k in bas..bas + 3 {
+        let var = k < n
+        let kim = if var { d.iz[k % IZ_COK].kim } else { k }
+        let ad = KAM_AD[kim]
+        let soz = KAM_SOZ[k % 9]
+        h.push(satir(if !var { "{p:iz  $ad$soz}" } else if k + 1 == n { "{k:iz}  {t:$ad}{f:$soz}" } else { "{k:iz}  {t:$ad}$soz" }))
+    }
+    h.push(satir("{p:→} {m:COUNCIL}"))
+    yaz("#k-tek", h)
+}
+
+priv fn sohbet_at(mut d: Durum, kim: u64, g: [f32; 3]) needs { Js } {
+    if d.sakin {
+        iz_birak(mut d, kim, g)
+    } else if d.tas.len() < 13 {
+        d.tas_no += 1
+        d.tas.push(Tas { g, kim, no: d.tas_no, b: 0.0, kavis: KAM_KAVIS[kim] * (0.7 + 0.6 * zar(mut d.zar)), soluk: 1.0, indi: false })
+        ses(d.sesli && d.kam_ses, .Sar)
+    }
+    d.s[S_KAMER].kirli = true
+}
+
+priv fn iz_birak(mut d: Durum, kim: u64, g: [f32; 3]) needs { Js } {
+    let iz = Iz { g, kim, yas: 0.0 }
+    if d.iz.len() < IZ_COK { d.iz.push(iz) } else { d.iz[d.sohbet % IZ_COK] = iz }
+    d.sohbet += 1
+    ses(d.sesli && d.kam_ses, .Vur)
+    kamer_soz(d)
+}
+
+/// Ekrandaki yerin ay üstündeki yönü; ay çevrilmiş olsa da iz doğru yere düşer.
+priv fn kamer_yon(d: Durum, x: f32, y: f32) -> [f32; 3] {
+    let z = std.f32.sqrt(std.f32.max(0.0, 1.0 - x * x - y * y))
+    let g: [f32; 3] = [0.0, 0.0, 0.0]
+    for i in 0u64..3 { g[i] = d.don[0][i] * x + d.don[1][i] * y + d.don[2][i] * z }
+    birim(g)
+}
+
+/// Cihazın adına basınca: aydınlık yüzde, öbür izlere en uzak boş yer.
+priv fn kamer_bos(mut d: Durum) -> [f32; 3] {
+    let en_iyi: f32 = -1.0
+    let s = kamer_yon(d, -0.3, 0.2)
+    for i in 0u64..8 {
+        let a = zar(mut d.zar) * 6.28
+        let (sn, cs) = std.f32.sin_cos(a)
+        let u = std.f32.sqrt(zar(mut d.zar)) * 0.66
+        let g = kamer_yon(d, cs * u - 0.14, sn * u + 0.06)
+        let yakin: f32 = 2.0
+        for z in d.iz { yakin = std.f32.min(yakin, 1.0 - ic_carp(z.g, g)) }
+        for z in d.tas { yakin = std.f32.min(yakin, 1.0 - ic_carp(z.g, g)) }
+        if yakin > en_iyi {
+            en_iyi = yakin
+            s = g
+        }
+    }
+    s
+}
+
+priv fn kamer_kare(mut d: Durum, t: f32, dt: f32) needs { Js } {
+    let (cx, cy, r) = kamer_yer(d)
+    let boy = olc("#kamer")[3]
+    // ilk görünüşte üç sohbet art arda yola çıkar
+    if d.kam_ilk >= 0.0 {
+        let once = d.kam_ilk
+        d.kam_ilk += dt
+        for i in 0u64..3 {
+            let an = 0.15 + i.to_f32() * 0.55
+            if once < an && d.kam_ilk >= an { sohbet_at(mut d, i, KAM_ILK[i]) }
+        }
+        if d.kam_ilk > 2.0 { d.kam_ilk = -1.0 }
+    }
+    // el çekilince yavaşlar, sonra hafifçe salınır: gerçek ay da böyle sallanır
+    if !d.kam_bas && !d.sakin {
+        d.wx = yak(d.wx, 0.02 * std.f32.cos(t * 0.23), 1.8, dt)
+        d.wy = yak(d.wy, 0.036 * std.f32.cos(t * 0.3), 1.8, dt)
+        d.don = cevir(d.don, d.wx * dt, d.wy * dt)
+    }
+    let k: u64 = 0
+    while k < d.tas.len() {
+        d.tas[k].b += dt * 1.05
+        let q = d.tas[k]
+        if q.b >= 1.0 {
+            if !q.indi {
+                d.tas[k].indi = true
+                iz_birak(mut d, q.kim, q.g)
+            }
+            // cihazın son yolu soluk kalır; ay dönüp izi arkaya alınca kaybolur
+            let son = true
+            for z in d.tas { if z.kim == q.kim && z.no > q.no && z.indi { son = false } }
+            d.tas[k].soluk = yak(q.soluk, if son { 0.42 * kis(ic_carp(d.don[2], q.g) * 4.0, 0.0, 1.0) } else { 0.0 }, 2.4, dt)
+            if !son && d.tas[k].soluk < 0.02 {
+                d.tas[k] = d.tas[d.tas.len() - 1]
+                let _ = d.tas.pop() ?? q
+                continue
+            }
+        }
+        k += 1
+    }
+    let u: Vec<f32> = [cx, cy, r, d.iz.len().to_f32()]
+    for s in d.don {
+        for x in s { u.push(x) }
+        u.push(0.0)
+    }
+    u.push(d.tas.len().to_f32())
+    for i in 0u64..3 { u.push(0.0) }
+    for i in 0..d.iz.len() {
+        d.iz[i].yas = if d.sakin { 9.0 } else { std.f32.min(9.0, d.iz[i].yas + dt) }
+        for x in d.iz[i].g { u.push(x) }
+        u.push(d.iz[i].yas)
+    }
+    for q in d.tas {
+        let p = std.f32.min(1.0, q.b)
+        u.push(KAM_HARF[q.kim] * (if d.dar { 8.5f32 } else { 9.1 }) + 12.0)
+        u.push(boy * KAM_UC_Y[q.kim])
+        u.push(cx + ic_carp(d.don[0], q.g) * r)
+        u.push(cy - ic_carp(d.don[1], q.g) * r)
+        u.push(p * (0.35 + 0.65 * p))
+        u.push(q.kavis)
+        u.push(q.soluk)
+        u.push(0.0)
+    }
+    ciz(C_KAMER, "#kamer canvas", if d.dar { 0.9 } else { 1.0 }, t, u.view_of())
+}
+
+priv fn kamer_isaret(mut d: Durum, tur: u32, x: f32, y: f32) needs { Js } {
+    match tur {
+        0 => {
+            d.kam_bas = true
+            d.kam_yol = 0.0
+        },
+        1 => {
+            if !d.kam_bas { return }
+            let dx = x - d.kam_x
+            let dy = y - d.kam_y
+            d.kam_yol += uza(dx, dy)
+            if d.kam_yol > 5.0 {
+                // yüzey parmağın altında kalır
+                let (_, _, r) = kamer_yer(d)
+                d.don = cevir(d.don, dy / r, dx / r)
+                d.wx = kis(dy * 0.15, -2.0, 2.0)
+                d.wy = kis(dx * 0.15, -2.0, 2.0)
+            }
+            d.s[S_KAMER].kirli = true
+        },
+        2 => {
+            if d.kam_bas && d.kam_yol <= 5.0 { kamer_dokun(mut d, x, y) }
+            d.kam_bas = false
+        },
+        3 => d.kam_bas = false,
+        _ => {},
+    }
+    d.kam_x = x
+    d.kam_y = y
+}
+
+/// Ay'a dokununca sohbet en yakın cihazdan kalkar ve tam o noktaya düşer.
+priv fn kamer_dokun(mut d: Durum, x: f32, y: f32) needs { Js } {
+    let (cx, cy, r) = kamer_yer(d)
+    let qx = (x - cx) / r
+    let qy = (cy - y) / r
+    if uza(qx, qy) > 0.97 { return }
+    let o = y / (cy * 2.0)
+    d.kam_ses = true
+    let g = kamer_yon(d, qx, qy)
+    sohbet_at(mut d, if o < 0.36 { 0 } else if o < 0.69 { 1 } else { 2 }, g)
+}
+
+// ---- Birlikte çalışır: dört kâğıt uçak ----
+
+priv const UCAK_SOZ: [str; 3] = ["dördü aynı anda kalkar. iş en uzun süren kadar sürer.", "biri konmadan öbürü kalkmaz. her biri öncekinin notunu okur.", "çizen yarıda düştü. yazan nottan okuyup sürdürdü."]
+priv const UCAK_BIT: [str; 3] = ["bitti. dört parça tek notta.", "bitti. her adım öncekinin üstüne kondu.", "bitti. yarım kalan iş baştan başlamadı."]
+priv const UCAK_ARA: [[(f32, f32); 4]; 3] = [[(0.0, 3.0), (0.0, 4.6), (0.0, 3.8), (0.0, 2.4)], [(0.0, 1.5), (1.5, 3.1), (3.1, 4.5), (4.5, 5.6)], [(0.0, 2.6), (0.0, 2.8), (0.0, 1.7), (0.0, 2.2)]]
+priv const UCAK_SON: [f32; 3] = [4.6, 5.6, 5.0]
+priv const UCAK_DURUM: [str; 6] = ["bekliyor", "yolda", "kondu", "düştü", "çizenin işini sürdürüyor", "ikisini de bitirdi"]
+priv const UCAK_KISA: [str; 6] = ["bekliyor", "yolda", "kondu", "düştü", "sürdürüyor", "ikisi de bitti"]
+priv const UCAK_SINIF: [str; 6] = ["", "", "iyi", "kotu", "", "iyi"]
+
+priv fn ucak_sec(mut d: Durum, i: u64, ilk: bool) needs { Js } {
+    d.uc_z = if d.sakin { 9.0 } else { 0.0 }
+    d.uc_ses = !ilk
+    d.uc_bit = false
+    d.uc_soz = [9, 9, 9, 9]
+    d.s[S_UCAK].kirli = true
+    yaz("#ucak-soz", UCAK_SOZ[i])
+    yaz("#ucak-sonuc", "çalışıyorlar.")
+    let m: Vec<str> = match i {
+        0 => [r#"{k:iş} {s:"davetiye"}"#, r#"    arayan       {s:"adresleri bul"}"#, r#"    {m:yazan}        {s:"metni yaz"}  {n:en uzun süren}"#, r#"    çizen        {s:"resmi çiz"}"#, r#"    denetleyen   {s:"yazımı denetle"}"#, "{p:→} notes{p:/}davetiye.md"],
+        1 => [r#"{k:iş} {s:"davetiye"}"#, r#"    arayan       {s:"adresleri bul"}"#, "    yazan        {m:arayandan sonra}", "    çizen        {m:yazandan sonra}", "    denetleyen   {m:en son}"],
+        _ => [r#"{k:iş} {s:"davetiye"}"#, r#"    çizen        {s:"resmi çiz"}  {nu:yarıda kaldı}"#, r#"    {k:not}          {s:"çerçeve bitti, renkler kaldı"}"#, "    yazan        {m:kaldığı yerden sürdürdü}"],
+    }
+    kaynak("#k-ucak", m)
+}
+
+priv fn ucak_kare(mut d: Durum, t: f32, dt: f32) needs { Js } {
+    let yol = d.sek[SK_UCAK].sec
+    d.uc_z = std.f32.min(9.0, d.uc_z + dt)
+    let z = d.uc_z
+    let en = olc("#ucaklar")[2]
+    let u: Vec<f32> = [30.0, 52.0, if d.dar { en * 0.31 } else { std.f32.max(en * 0.15, 118.0) }, en * (if d.dar { 0.66f32 } else { 0.72 })]
+    for i in 0u64..4 {
+        let (a, b) = UCAK_ARA[yol][i]
+        let p = kis((z - a) / (b - a), 0.0, 1.0)
+        let dr: f32 = 0.0
+        let iz: f32 = if z >= a { 1.0 } else { 0.0 }
+        let eg: f32 = 0.0
+        let soz: u64 = if z < a { 0 } else if p < 1.0 { 1 } else { 2 }
+        if yol == 2 && i == 2 {
+            p *= 0.46
+            if z >= b {
+                dr = 2.0
+                soz = 3
+                eg = kis((z - b) * 4.0, 0.0, 1.0) * 0.95
+            }
+        }
+        if yol == 2 && i == 1 && z > 2.8 {
+            let e = kis((z - 2.8) / 2.2, 0.0, 1.0)
+            soz = if e < 1.0 { 4 } else { 5 }
+            if e < 1.0 { p = 0.46 + 0.54 * e }
+        }
+        if d.uc_soz[i] != soz.to_u8() {
+            d.uc_soz[i] = soz.to_u8()
+            yaz("#ucaklar div:nth-of-type(${i + 1}) span", if d.dar { UCAK_KISA[soz] } else { UCAK_DURUM[soz] })
+            oz("#ucaklar div:nth-of-type(${i + 1}) span", "class", UCAK_SINIF[soz])
+            if d.uc_ses && soz > 1 && soz != 4 { ses(d.sesli, if soz == 3 { .Vur } else { .Tik }) }
+        }
+        u.push(1.0 - std.f32.pow(1.0 - p, 1.25))
+        u.push(dr)
+        u.push(iz)
+        u.push(eg)
+    }
+    if z >= UCAK_SON[yol] && !d.uc_bit {
+        d.uc_bit = true
+        yaz("#ucak-sonuc", UCAK_BIT[yol])
+    }
+    ciz(C_UCAK, "#ucaklar canvas", 1.0, t, u.view_of())
+}
+
+// ---- Arar: karanlık duvarda el feneri ----
+
+priv const NOT_TARIH: [str; 9] = ["03.03", "09.03", "12.03", "04.04", "11.04", "23.04", "02.05", "14.05", "28.05"]
+priv const NOT_SOZ: [str; 9] = ["Ayşe Hanım diye hitap et", "toprak alındı", "<b class='k2'>bisiklet</b> tamire verildi", "<b class='k3'>tatil</b> temmuza alındı", "saksılar güneye dizildi", "sunum üç sayfa oldu", "<b class='k6'>bisiklet</b> geri geldi", "domates fidesi ekildi", "toplantı perşembeye alındı"]
+priv const ARA_SOZ: [str; 3] = ["bisiklet", "tatil", "şifre"]
+priv const ARA_VAR: [[bool; 9]; 3] = [[false, false, true, false, false, false, true, false, false], [false, false, false, true, false, false, false, false, false], [false, false, false, false, false, false, false, false, false]]
+priv const TARA_HIZ: f32 = 2.5
+
+priv fn duvar_kur() needs { Js } {
+    let h = ""
+    for i in 0u64..9 { h.push("<p><i>${NOT_TARIH[i]}</i> ${NOT_SOZ[i]}</p>") }
+    yaz("#fener .notlar", h)
+}
+
+priv fn arar_sec(mut d: Durum, i: u64, ilk: bool) needs { Js } {
+    for k in 0u64..9 { d.fen_bul[k] = false }
+    sinif("#fener .notlar b", "bul", false)
+    d.fen_t = 0.0
+    d.fen_el = false
+    d.s[S_FENER].kirli = true
+    let m: Vec<str> = match i {
+        0 => [r#"{f:council_search}{p:(}{m:"bisiklet"}{p:)}"#, "{t:log/2026-03.md}  bisiklet tamire verildi", "{t:log/2026-05.md}  bisiklet geri geldi"],
+        1 => [r#"{f:council_search}{p:(}{m:"tatil"}{p:)}"#, "{t:log/2026-04.md}  tatil temmuza alındı"],
+        _ => [r#"{f:council_search}{p:(}{m:"şifre"}{p:)}"#, "{p:→} {t:sonuç yok}"],
+    }
+    kaynak("#k-arar", m)
+    if d.sakin || ilk { arar_soz(i) } else { yaz("#arar-sonuc", "arıyor.") }
+}
+
+priv fn arar_soz(i: u64) needs { Js } {
+    match i {
+        0 => damgali("#arar-sonuc", "2 yerde", "geçiyor. yalnız o satırlar okunur, gerisi karanlıkta kalır."),
+        1 => damgali("#arar-sonuc", "1 yerde", "geçiyor. yalnız o satır okunur, gerisi karanlıkta kalır."),
+        _ => damgali("#arar-sonuc", "yok", "notlarda böyle bir söz geçmiyor. şifreler nota yazılmaz."),
+    }
+}
+
+/// Notun ya da içindeki sözün ortası, duvara göre.
+priv fn not_yeri(i: u64, soz: bool) -> (f32, f32) needs { Js } {
+    let k = olc("#fener")
+    let o = olc(if soz { "#fener .los .k$i" } else { "#fener .los p:nth-child(${i + 1})" })
+    (o[4] - k[4] + o[6] / 2.0, o[5] - k[5] + o[7] / 2.0)
+}
+
+priv fn fener_kare(mut d: Durum, t: f32, dt: f32) needs { Js } {
+    let ne = d.sek[SK_ARAR].sec
+    let o = olc("#fener")
+    let en = o[2]
+    let boy = o[3]
+    let r: f32 = if d.dar { 62.0 } else { 88.0 }
+    let guc: f32 = 1.0
+    if d.fen_t >= 0.0 && !d.fen_el {
+        // ışık notları sırayla dolaşır
+        d.fen_t = if d.sakin { 99.0 } else { d.fen_t + dt * TARA_HIZ }
+        let son = d.fen_t >= 9.3
+        if !son {
+            let k = std.num.min(8, std.f32.floor(d.fen_t).to_u64())
+            // aranan söz bu nottaysa ışık doğrudan sözün üstünde durur
+            let (x, y) = not_yeri(k, ARA_VAR[ne][k])
+            d.fen_h = [x, y]
+        } else {
+            d.fen_t = -1.0
+            arar_soz(ne)
+            fener_don(mut d)
+            fener_hepsi(mut d, ne)
+            if d.sakin { d.fen = d.fen_h }
+        }
+    }
+    if d.fen_t < 0.0 && !d.fen_el && ne == 2 { guc = 0.34 }
+    let hiz: f32 = if d.fen_el { 22.0 } else { 8.0 }
+    d.fen[0] = yak(d.fen[0], d.fen_h[0], hiz, dt)
+    d.fen[1] = yak(d.fen[1], d.fen_h[1], hiz, dt)
+    d.fen_g = if d.sakin { guc } else { yak(d.fen_g, guc, 5.0, dt) }
+    for k in 0u64..9 {
+        if !ARA_VAR[ne][k] || d.fen_bul[k] { continue }
+        let (x, y) = not_yeri(k, true)
+        if uza(x - d.fen[0], y - d.fen[1]) < r * 0.8 {
+            fener_bul(mut d, k)
+            if !d.fen_ilk { ses(d.sesli, .Tik) }
+        }
+    }
+    let sal: f32 = if d.sakin { 0.0 } else { std.f32.sin(t * 1.3) * 1.8 }
+    // tuval duvardan her yana taşar; ışık halkası hiçbir kenarda kesilmez
+    let tuval = olc("#fener canvas")
+    let pay = 0.0 - tuval[0]
+    let payy = 0.0 - tuval[1]
+    let x = kis(d.fen[0] + sal, r - pay + 2.0, en + pay - r - 2.0)
+    let y = std.f32.max(d.fen[1] + sal * 0.6, r - payy + 2.0)
+    stil("#fener", "--x", px(x))
+    stil("#fener", "--y", px(y))
+    stil("#fener", "--g", std.text.fmt_f32_fixed(d.fen_g, 2))
+    // gövdenin arkası 72 piksel: dik dursa da alta sığar
+    ciz(C_FENER, "#fener canvas", 1.0, t, [pay + en * 0.5 + (en * 0.5 - x) * 0.55, payy + boy - 78.0, pay + x, payy + y, r, d.fen_g, 0.0, 0.0])
+}
+
+priv fn fener_bul(mut d: Durum, k: u64) needs { Js } {
+    d.fen_bul[k] = true
+    sinif("#fener .k$k", "bul", true)
+}
+
+priv fn fener_hepsi(mut d: Durum, ne: u64) needs { Js } {
+    for k in 0u64..9 { if ARA_VAR[ne][k] { fener_bul(mut d, k) } }
+}
+
+/// Aranan söz varsa ışık ilk bulunana döner, yoksa duvarın ortasında kalır.
+priv fn fener_don(mut d: Durum) needs { Js } {
+    let ne = d.sek[SK_ARAR].sec
+    for k in 0u64..9 {
+        if ARA_VAR[ne][k] {
+            let (x, y) = not_yeri(k, true)
+            d.fen_h = [x, y]
+            return
+        }
+    }
+    let (x, y) = not_yeri(4, false)
+    d.fen_h = [x, y]
+}
+
+priv fn fener_isaret(mut d: Durum, tur: u32, x: f32, y: f32) needs { Js } {
+    if tur == 5 || tur == 2 || tur == 3 {
+        if d.fen_el {
+            d.fen_el = false
+            if d.fen_t < 0.0 { fener_don(mut d) }
+        }
+        return
+    }
+    // ışık ararken fareye kapılmaz; basıp sürükleyince el fenere geçer
+    if tur == 4 && d.fen_t >= 0.0 { return }
+    if d.fen_t >= 0.0 {
+        d.fen_t = -1.0
+        let ne = d.sek[SK_ARAR].sec
+        arar_soz(ne)
+        fener_hepsi(mut d, ne)
+    }
+    let o = olc("#fener")
+    d.fen_el = true
+    d.fen_h = [x, std.f32.min(y, o[3] - 186.0)]
+    d.s[S_FENER].kirli = true
+}
