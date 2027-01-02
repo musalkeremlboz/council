@@ -1,8 +1,8 @@
 /// Python'un date.fromisoformat ve datetime.fromisoformat okuyuşu ile çağıranın verdiği saat.
 namespace ogrenme
 
-/// Mikrosaniye olarak an; `dilimli` değilse saat dilimi yazılmamıştır ve dilimli bir anla karşılaştırılamaz
-@derive(Copy) pub struct An { us: i64, dilimli: bool }
+/// Mikrosaniye olarak an ve saat diliminin kayması; `dilimli` değilse saat dilimi yazılmamıştır ve dilimli bir anla karşılaştırılamaz
+@derive(Copy) pub struct An { us: i64, dilimli: bool, kayma: i64 = 0 }
 
 priv fn sayisi(b: [u8], i: u64, n: u64) -> Option<i64> {
     if i + n > b.len() { return .None }
@@ -139,7 +139,7 @@ pub fn an_oku(s: str) -> Option<An> {
             let sn = f[0] * 3600 + f[1] * 60 + f[2]
             if artik || sn >= 86400 { return .None }
             let kayma = if sn == 0 { 0i64 } else { sn * 1000000 + f[3] }
-            return .Some(An { us: if b[z] == 43u8 { us - kayma } else { us + kayma }, dilimli: true })
+            return .Some(An { us: if b[z] == 43u8 { us - kayma } else { us + kayma }, dilimli: true, kayma: if b[z] == 43u8 { kayma } else { 0 - kayma } })
         }
     }
     .None

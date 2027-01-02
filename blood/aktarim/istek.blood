@@ -1,0 +1,50 @@
+/// Açık duran programa gelen geçmiş aktarımı işleri: JSON istek, JSON cevap.
+namespace aktarim
+
+@derive(std.Json) priv struct Istek { is: str, metin: str = "", sinir: Option<i64> = .None, yol: str = "", ev: str = "", simdi: f64 = 0.0, bilgisayar: str = "" }
+
+/// Sunucunun işleri. Cevabı o'ya yazar; tanımadığı işte yazmaz, false döner.
+pub fn cevapla(kok: str, satir: [u8], mut o: std.bytes.Bytes, mut degisen: Vec<saklama.Degisen>) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.json.Bad } {
+    let i: Istek = std.json.decode_bytes(satir)?
+    let c: str = match i.is {
+        "gizle" => gizle(i.metin),
+        "gecmis_ekle" => {
+            let w = saklama.Yazar { kok: kok.clone(), degisen: [] }
+            try {
+                let d = ogrenme.deger_oku(std.text.from_utf8_lossy(satir))? ?? ogrenme.bos_nesne()
+                let c = ekle(mut w, d.alan("kayitlar"))?
+                o.push_str("{\"saved\":${c.eklenen},\"same\":${c.ayni},\"rejected\":${c.geri},\"total\":${c.hepsi}}")
+            } catch {
+                std.sys.IoError { kind, path } => saklama.hata_yaz("dosya", "${std.sys.IoError { kind, path: path.clone() }}", mut o),
+                h => saklama.hatayi_yaz(h, mut o),
+            }
+            for x in w.degisen { degisen.push(saklama.Degisen { yol: x.yol.clone(), metin: x.metin.clone() }) }
+            return true
+        },
+        _ => return false,
+    }
+    std.json.push_str(mut o, c)
+    true
+}
+
+/// Oturumların durduğu bilgisayarın işleri. Sunucunun programı bunları hiç tanımaz: dosya yolu alırlar.
+pub fn oturum_cevapla(satir: [u8], mut o: std.bytes.Bytes) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { std.json.Bad } {
+    let i: Istek = std.json.decode_bytes(satir)?
+    let c: str = match i.is {
+        "yazilan" => yazilan(i.metin),
+        "tek_satir" => tek_satir(i.metin, std.num.max(i.sinir ?? 1, 1).to_u64()),
+        "klasor_adi" => klasor(i.yol, i.ev),
+        "proje_adi" => proje(i.yol),
+        "oturum_oku" => {
+            if oturum_oku(i.yol, i.ev, i.simdi, i.bilgisayar) is .Some(d) { try { d.yaz(false, 0, mut o)? } catch { h => saklama.hatayi_yaz(h, mut o) } } else { o.push_str("null") }
+            return true
+        },
+        "oturum_yaz" => try { oturum_yaz(i.yol, i.sinir ?? 40000)? } catch { _ => {
+            saklama.hata_yaz("dosya", "", mut o)
+            return true
+        } },
+        _ => return false,
+    }
+    std.json.push_str(mut o, c)
+    true
+}

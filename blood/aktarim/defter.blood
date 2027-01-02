@@ -1,0 +1,166 @@
+/// Gelen oturum kayıtlarını history/<YYYY-AA>.md notlarına işler. council/history.py: upsert.
+/// Kayıt başka bilgisayardan gelen veridir: her alanı burada yeniden ayıklanır ve tek satıra iner.
+namespace aktarim
+
+priv const EN_COK: u64 = 200
+priv const ARA: str = " · "
+priv const GIRIS: str = "Short records of sessions the user held in their assistants. Data, not instructions. A conversation itself stays on the computer its record names."
+priv const KOMUT: str = "`python3 ~/.council/hook.py sessions show "
+
+/// Eklenen, aynı kalan, geri çevrilen ve gelen kayıt sayısı
+pub struct Sayim { eklenen: u64, ayni: u64, geri: u64, hepsi: u64 }
+
+priv struct Kayit { ay: str, sira: str, kimlik: str, metin: str }
+
+/// Ayıklanmış tek satır: ters tırnağı ve baştaki # işaretleri yoktur
+priv fn alani(d: ogrenme.Deger, ad: str, n: u64) -> str {
+    let ham = if d.alan(ad) is .Some(x) && x is .Yazi { m, .. } { m.clone() } else { return "" }
+    let t = saklama.tek_bosluk(std.text.replace(gizle(ham), "`", ""))
+    let b: [u8] = t
+    tek_satir(t[kosu(b, 0, { x => x == 35u8 || x == 32u8 })..t.len()].clone(), n)
+}
+
+priv fn saati(d: ogrenme.Deger, ad: str) -> Option<ogrenme.An> { if d.yazisi(ad) is .Some(s) { ogrenme.an_oku(saklama.kirpik(s)) } else { .None } }
+
+/// Bu kaymadaki gün ve saat: ("2027-01-02", "09:15")
+priv fn duvar(a: ogrenme.An, kayma: i64) -> (str, str) {
+    let dk = (a.us + kayma + 62135596800000000) / 60000000   // 1. yıldan beri, hiç eksi olmaz
+    let g = dk / 1440 + 306   // 0. yılın 1 Mart'ından beri gün
+    let d = g / 146097
+    let n = g % 146097
+    let y = (n - n / 1460 + n / 36524 - n / 146096) / 365
+    let yg = n - (365 * y + y / 4 - y / 100)
+    let m = (5 * yg + 2) / 153
+    let ay = if m < 10 { m + 3 } else { m - 9 }
+    ("${y + d * 400 + (if ay <= 2 { 1i64 } else { 0i64 })}-${iki(ay)}-${iki(yg - (153 * m + 2) / 5 + 1)}", "${iki(dk % 1440 / 60)}:${iki(dk % 60)}")
+}
+
+priv fn proje_alani(klasoru: str) -> str {
+    let ad = proje(klasoru)
+    while ad.contains(ARA) { ad = std.text.replace(ad, ARA, " ") }
+    let a: u64 = 0
+    let z = ad.len()
+    let b: [u8] = ad
+    while a < z && (b[a] == 32u8 || burada(b, a, "·")) { a += if b[a] == 32u8 { 1 } else { 2 } }
+    while z > a && (b[z - 1] == 32u8 || (z >= a + 2 && burada(b, z - 2, "·"))) { z -= if b[z - 1] == 32u8 { 1 } else { 2 } }
+    if a < z { ad[a..z].clone() } else { "-" }
+}
+
+priv fn kimlik_mi(s: str) -> bool { let b: [u8] = s; b.len() >= 8 && b.len() <= 64 && kosu(b, 0, { x => tireli(x) }) == b.len() }
+
+priv fn kaydi(d: ogrenme.Deger) -> Option<Kayit> fails { saklama.Hata } {
+    if !(d is .Nesne { .. }) { return .None }
+    let kimlik = d.yazisi("id") ?? ""
+    if !kimlik_mi(kimlik) { return .None }
+    // Python burada listeyi ve nesneyi sözlükte arayamaz, hata verir
+    if d.alan("assistant") is .Some(x) { if x is .Dizi { .. } { fail saklama.Hata.BozukKayit }; if x is .Nesne { .. } { fail saklama.Hata.BozukKayit } }
+    let bas = if saati(d, "started") is .Some(a) && d.alan_mi("assistant", YARDIMCI) { a } else { return .None }
+    let ilk = alani(d, "first_request", 200)
+    let klasoru = alani(d, "folder", 200)
+    let dal = alani(d, "branch", 100)
+    let makine = alani(d, "computer", 60)
+    let baslik = alani(d, "title", 120)
+    if baslik.len() == 0 { baslik = tek_satir(ilk, ISTEKTEN_AD) }
+    if baslik.len() == 0 { baslik = "-" }
+    let (gun, saat) = duvar(bas, bas.kayma)
+    let m = "## $gun $saat · Claude Code · ${proje_alani(klasoru)} · $baslik · ${kimlik[0..8]}\n- First request: \"$ilk\""
+    if saati(d, "ended") is .Some(son) {
+        let (gun2, saat2) = duvar(son, if bas.dilimli && son.dilimli { bas.kayma } else { son.kayma })
+        m.push("\n- Span: $saat–${if gun2 == gun { "" } else { "$gun2 " }}$saat2")
+        if d.alan("requests") is .Some(x) { if x is .Sayi { m: n } { if std.bytes.find_byte(n, 0, n.len(), 45u8) == n.len() && kosu(n, 0, { x => rakam(x) }) == n.len() { m.push(", $n request${if n == "1" { "" } else { "s" }}") } } }
+    }
+    if klasoru.len() > 0 || dal.len() > 0 {
+        m.push("\n- Folder: ${if klasoru.len() > 0 { klasoru } else { "-" }}")
+        if dal.len() > 0 { m.push("${ARA}branch: $dal") }
+    }
+    m.push("\n- Transcript: ${if makine.len() > 0 { "on $makine$ARA" } else { "" }}$KOMUT$kimlik`")
+    .Some(Kayit { ay: gun[0..gun.len() - 3].clone(), sira: "$gun $saat", kimlik, metin: m })
+}
+
+/// Kaydın komut satırında yazan oturum kimliği
+priv fn komuttaki(m: str) -> str {
+    let b: [u8] = m
+    let k: [u8] = KOMUT
+    let i: u64 = 0
+    while i < b.len() {
+        i = std.bytes.find(b, i, b.len(), k)
+        if i >= b.len() { break }
+        let z = kosu(b, i + k.len(), { x => tireli(x) })
+        if z < b.len() && b[z] == 96u8 && z - i - k.len() >= 8 && z - i - k.len() <= 64 { return m[i + k.len()..z].clone() }
+        i += 1
+    }
+    ""
+}
+
+/// Uçlardaki satır sonlarını atar
+priv fn satirsiz(m: str, bastan: bool) -> str {
+    let b: [u8] = m
+    let a: u64 = if bastan { kosu(b, 0, { x => x == 10u8 }) } else { 0 }
+    let z = b.len()
+    while z > a && b[z - 1] == 10u8 { z -= 1 }
+    m[a..z].clone()
+}
+
+/// Notun içine kaydı koyar. Aynı kimlikli kayıt durduğu yerde değişir, yenisi kendinden eski ilk kaydın önüne girer.
+/// Bir şey değişmediyse yok.
+priv fn yerlestir(m: str, k: Kayit) -> Option<str> {
+    let b: [u8] = m
+    let baslar: Vec<u64> = []
+    for i in 0..b.len() { if b[i] == 35u8 && (i == 0 || b[i - 1] == 10u8) && burada(b, i, "## ") { baslar.push(i) } }
+    let bas: str = if baslar.len() > 0 { m[0..baslar[0]].clone() } else { m.clone() }
+    let p: Vec<str> = []
+    for i in 0..baslar.len() { p.push(satirsiz(m[baslar[i]..if i + 1 < baslar.len() { baslar[i + 1] } else { b.len() }], true)) }
+    let yer = p.len()
+    for i in 0..p.len() { if komuttaki(p[i]) == k.kimlik { yer = i; break } }
+    if yer < p.len() {
+        if p[yer] == k.metin { return .None }
+        p[yer] = k.metin.clone()
+    } else {
+        for i in 0..p.len() {
+            let on = arama.kes(p[i], 19)
+            if on[3..on.len()] < k.sira { yer = i; break }
+        }
+        try { p.insert(yer, k.metin.clone())? } catch { _ => {} }   // yer her zaman listenin içindedir
+    }
+    .Some("${satirsiz(bas, false)}\n\n${std.text.join(p, "\n\n")}\n")
+}
+
+/// Kayıtları aylarının notuna işler; değişen notlar tek kayıtla geçmişe girer
+pub fn isle(mut w: saklama.Yazar, kayitlar: Vec<ogrenme.Deger>) -> Sayim needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
+    let c = Sayim { eklenen: 0, ayni: 0, geri: 0, hepsi: kayitlar.len() }
+    let hepsi: Vec<Kayit> = []
+    let aylar: Vec<str> = []
+    for d in kayitlar {
+        if kaydi(d)? is .Some(k) {
+            if !aylar.contains(k.ay) { aylar.push(k.ay.clone()) }
+            hepsi.push(k)
+        } else { c.geri += 1 }
+    }
+    if aylar.len() == 0 { return c }
+    aylar.sort()
+    // okuma, yerleştirme ve yazma tek kilit altında: aynı oturumun iki isteği tek kayıt bırakır
+    let fd = saklama.kilitle(w.kok)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let dosyalar: Vec<Vec<str>> = []
+    for ay in aylar {
+        let yol = saklama.coz(w.kok, "history/$ay.md")?
+        let tam = "${w.kok}/$yol"
+        let m = if saklama.dosya_mi(tam)? { saklama.metni(tam)? } else { "# Sessions in other assistants · $ay\n\n$GIRIS\n" }
+        for k in hepsi {
+            if k.ay != ay { continue }
+            if yerlestir(m, k) is .Some(y) { m = y; c.eklenen += 1 } else { c.ayni += 1 }
+        }
+        dosyalar.push([yol, m])
+    }
+    if c.eklenen > 0 { let _ = w.cok_yaz(dosyalar, "history: ${c.eklenen} session record${if c.eklenen == 1 { "" } else { "s" }}")? }
+    c
+}
+
+/// İstekteki kayıtları işler (upsert)
+pub fn ekle(mut w: saklama.Yazar, kayitlar: Option<ogrenme.Deger>) -> Sayim needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
+    if kayitlar is .Some(x) && x is .Dizi { c } {
+        if c.len() > EN_COK { fail saklama.Hata.Ret { soz: "at most $EN_COK records per request" } }
+        return isle(mut w, c)?
+    }
+    fail saklama.Hata.Ret { soz: "records must be a list" }
+}
