@@ -1,6 +1,6 @@
 namespace arama
 
-priv fn kucuk() -> Dizin {
+priv fn ornek() -> Dizin {
     let y: Vec<str> = Vec.new()
     let m: Vec<str> = Vec.new()
     y.push("bahce.md")
@@ -35,29 +35,80 @@ test "not başlıklarından bölünür" {
 }
 
 test "ek almış ve türkçe karaktersiz söz bulunur" {
-    let d = kucuk()
-    let h = d.ara("domatesleri", 8)
+    let d = ornek()
+    let h = d.ara("domatesleri", Secenek {}, { _ => false })
     assert h.len() == 1
     assert d.yollar[d.parcalar[h[0].parca.to_u64()].yol.to_u64()] == "bahce.md"
-    assert d.ara("BISIKLET", 8).len() == 2
+    assert d.ara("BISIKLET", Secenek {}, { _ => false }).len() == 2
 }
 
 test "seçilmiş not iş günlüğünün üstündedir" {
-    let d = kucuk()
-    let h = d.ara("bisiklet", 8)
+    let d = ornek()
+    let h = d.ara("bisiklet", Secenek {}, { _ => false })
     assert d.yollar[d.parcalar[h[0].parca.to_u64()].yol.to_u64()] == "sen.md"
 }
 
 test "eşanlamlı söz sonuca eklenir, sözlüğün kendisi gelmez" {
-    let d = kucuk()
-    let h = d.ara("iş", 8)
+    let d = ornek()
+    let h = d.ara("iş", Secenek {}, { _ => false })
     assert h.len() == 1
     assert h[0].kim == "memur"
 }
 
 test "boş soru ve boş klasör sorun çıkarmaz" {
-    let d = kucuk()
-    assert d.ara("", 8).len() == 0
+    let d = ornek()
+    assert d.ara("", Secenek {}, { _ => false }).len() == 0
     let b = Dizin.kur(Vec.new(), Vec.new())
-    assert b.ara("bisiklet", 8).len() == 0
+    assert b.ara("bisiklet", Secenek {}, { _ => false }).len() == 0
+}
+
+test "tek not, dışarıda bırakılan klasör ve gizlenen not" {
+    let d = ornek()
+    assert d.ara("bisiklet", Secenek { icinde: "log/" }, { _ => false }).len() == 1
+    assert d.ara("bisiklet", Secenek { disinda: "log/" }, { _ => false }).len() == 1
+    let h = d.ara("bisiklet", Secenek { kac: 1 }, { y => y == "sen.md" })
+    assert d.yollar[d.parcalar[h[0].parca.to_u64()].yol.to_u64()] == "log/2026-05.md"
+}
+
+test "tek not değişir, silinir, geri gelir" {
+    let d = ornek()
+    let once = d.boy()
+    d.guncelle("bahce.md", "# Bahçe\n\nKiraz dikildi.\n")
+    assert d.boy() == once - 1
+    assert d.ara("domates", Secenek {}, { _ => false }).len() == 0
+    assert d.ara("kirazlar", Secenek {}, { _ => false }).len() == 1
+    d.sil("bahce.md")
+    assert d.ara("kiraz", Secenek {}, { _ => false }).len() == 0
+    d.sil("bahce.md")
+    d.guncelle("yeni.md", "Kiraz\n")
+    assert d.ara("kiraz", Secenek {}, { _ => false }).len() == 1
+}
+
+test "yeniden yazılan not eşit puanlıların sonuna geçer" {
+    let d = Dizin.new()
+    for y in ["a.md", "b.md"] { d.guncelle(y, "kiraz\n") }
+    d.guncelle("a.md", "kiraz\n")
+    let h = d.ara("kiraz", Secenek {}, { _ => false })
+    assert d.yollar[d.parcalar[h[0].parca.to_u64()].yol.to_u64()] == "b.md"
+}
+
+test "konusuz soru yalnız istenince aranmaz" {
+    assert kokler("bunu nasıl", true).len() == 0
+    assert kokler("bunu nasıl", false).len() == 2
+}
+
+test "geçmeyen söz, karşılama ve kısaltma" {
+    let d = ornek()
+    let g = d.gecmeyen("Domatesler ve Karpuzlar", 8)
+    assert g.len() == 1
+    assert g[0] == "Karpuzlar"
+    let k = d.karsilar("bisiklet karpuz", ["bisikletim", "çay"])
+    assert k[0].0 == 1
+    assert k[0].1 > 0.0 && k[0].1 < 0.5
+    assert k[1].0 == 0
+    assert ozetle("bir iki üç dört beş", "dört", 8) == "… ç dört b …"
+}
+
+test "sigma sözcük sonunda değişir" {
+    assert sadele("ΟΔΟΣ ΣΑΣ.") == "οδος σας."
 }
