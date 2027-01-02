@@ -45,7 +45,7 @@ def esit(ad, f, is_, /, yazar=False, **g):
     except StoreError as e: a = {'hata': 'çakışma' if isinstance(e, S.Conflict) else 'ret', 'soz': str(e)}
     except (KeyError, TypeError, AttributeError, RecursionError, UnicodeEncodeError): a = {'hata': 'bozuk kayıt'}   # elle bozulmuş durum dosyası
     except UnicodeDecodeError: a = {'hata': 'bozuk yazı'}
-    except ValueError: a = {'hata': 'sıfırlı yol'}
+    except ValueError as e: a = {'hata': 'sıfırlı yol' if 'null' in str(e) else 'bozuk kayıt'}
     except RuntimeError: a = {'hata': 'döngü'}
     except OSError: a = {'hata': 'dosya'}
     if yazar:

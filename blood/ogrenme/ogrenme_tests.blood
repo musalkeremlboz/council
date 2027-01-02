@@ -73,3 +73,11 @@ test "elle yazılmış saatler Python gibi okunur" {
     assert us("2026-W44-10:00Z") == us("2026-10-26T10:00:00+00:00")
     assert us("2024-02-29") > 0 && us("2026-02-29") == -1 && us("2025-W53-1T10:00Z") == -1 && us("2026-11-01T10:00:00+24:00") == -1
 }
+
+test "kısaltılan satır sözünü korur" {
+    let e = "Raporu asla salı göndermeyin; tablo `aylik.csv` dosyasından gelir, grafik elle çizilir"
+    assert sorunu(e, "Raporu salı göndermeyin; tablo `aylik.csv`, grafik elle") == ""
+    assert sorunu(e, "Raporu salı gönder; tablo `aylik.csv`, grafik elle").starts_with("the old line says")
+    assert sorunu(e, "Raporu salı göndermeyin; tablo, grafik elle") == "lost `aylik.csv`"
+    assert sorunu(e, "Raporu salı göndermeyin; `aylik.csv` dosyası").starts_with("nothing is left of")
+}

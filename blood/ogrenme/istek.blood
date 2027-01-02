@@ -39,11 +39,15 @@ namespace ogrenme
     hedef: str = ""
     acik: bool = false
     gun: f64 = 7.0
+    /// kisalt: [sıra, yeni söz]
+    satirlar: Vec<Vec<str>> = []
+    /// kisalt_duyuru: time.time()
+    saniye: f64 = 0.0
 }
 
 /// Yazan işler ve becerilere dokunanlar
-priv const YAZAN: [str; 16] = ["isaretle", "geri_uygula", "geri_ac", "beceri_yaz", "kural_ekle", "geri_al", "geri_bildir", "gosterildi", "acildi", "inceleme_istendi", "depoya_kaldir", "beceri_birlestir", "depodan_getir", "kritik_yap", "raf_supur", "raf_gunluk"]
-priv const BECERI_ISI: [str; 8] = ["beceri_yaz", "geri_al", "depoya_kaldir", "beceri_birlestir", "depodan_getir", "kritik_yap", "raf_supur", "raf_gunluk"]
+priv const YAZAN: [str; 18] = ["isaretle", "geri_uygula", "geri_ac", "beceri_yaz", "kural_ekle", "geri_al", "geri_bildir", "gosterildi", "acildi", "inceleme_istendi", "depoya_kaldir", "beceri_birlestir", "depodan_getir", "kritik_yap", "raf_supur", "raf_gunluk", "kisalt", "kisalt_duyuru"]
+priv const BECERI_ISI: [str; 9] = ["beceri_yaz", "geri_al", "depoya_kaldir", "beceri_birlestir", "depodan_getir", "kritik_yap", "raf_supur", "raf_gunluk", "kisalt"]
 
 priv fn uyanlari_yaz(c: Vec<Uyan>, mut o: std.bytes.Bytes) {
     o.push_str("[")
@@ -117,6 +121,8 @@ priv fn oku_isi(kok: str, i: Istek, mut o: std.bytes.Bytes) -> bool needs { std.
         },
         "raf_dolu" => std.json.push_str(mut o, raf_dolu(kok, i.yol, i.kac)?),
         "gittigi" => if gittigi(kok, i.yol)? is .Some(y) { std.json.push_str(mut o, y) } else { o.push_str("null") },
+        "kisalt_ipucu" => std.json.push_str(mut o, kisalt_ipucu(kok, i.yol, i.metin)?),
+        "satir_sorunu" => std.json.push_str(mut o, sorunu(i.metin, i.sonraki)),
         "raf_raporu" => o.push_str(raf_raporu(kok, an_denetle(i.an)?)?),
         "ozeti" => o.push_str(ozeti(kok, an_denetle(i.an)?, i.gun)?),
         "yeniden_kullanim" => o.push_str(yeniden_kullanim(kok, an_denetle(i.an)?)?),
@@ -131,6 +137,11 @@ priv fn yaz_isi(mut w: saklama.Yazar, i: Istek, mut o: std.bytes.Bytes) needs { 
         "geri_uygula" => { o.push_str(geri_uygula(mut w, i.tur, i.yol, i.neden, saklama.saat_denetle(i.saat)?)?); return },
         "geri_ac" => {
             if geri_ac(mut w, i.yol, i.neden, saklama.saat_denetle(i.saat)?) is .Some(y) { std.json.push_str(mut o, y) } else { o.push_str("null") }
+            return
+        },
+        "kisalt_duyuru" => {
+            let m: str = try { kisalt_duyurusu(w.kok, i.saniye)? } catch { _ => "" }   // oturum başı yazısı her durumda verilmeli
+            std.json.push_str(mut o, m)
             return
         },
         _ => {},
@@ -160,6 +171,7 @@ priv fn yaz_isi(mut w: saklama.Yazar, i: Istek, mut o: std.bytes.Bytes) needs { 
         "beceri_birlestir" => o.push_str(birlestir_beceri(mut w, s, i.yollar, i.hedef, i.neden)?),
         "depodan_getir" => o.push_str(depodan_getir(mut w, s, i.yollar)?),
         "kritik_yap" => o.push_str(kritik_yap(mut w, i.yollar, i.acik)?),
+        "kisalt" => o.push_str(kisalt(mut w, s, i.yol, i.satirlar, i.kod)?),
         "raf_supur" => {
             let (_, c) = supur(mut w, s)?
             o.push_str(std.json.encode<Vec<str>>(c))
