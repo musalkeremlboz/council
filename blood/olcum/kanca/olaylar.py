@@ -10,6 +10,7 @@ def an(sn): return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=sn))
 def yaz(y, b): y.parent.mkdir(parents=True, exist_ok=True); y.write_bytes(b if isinstance(b, bytes) else b.encode())
 def satirlar(x): return b'\n'.join(s if isinstance(s, bytes) else json.dumps(s, ensure_ascii=r.random() < .5).encode() for s in x) + b'\n'
 V = []; ORAN = float(os.environ.get('ORAN', '.55'))   # denemelerin ne kadarı çalışsın
+BASLADI = time.time()
 def v(ad, olay, adimlar=None, ayar=None, yanit=(200, '{"context": ""}'), dosya=None, env=None, aktarim=False, bekle=0, kayit=None, proje=False, bag=None):
     V.append(dict(ad=ad, olay=olay, ayar=ayar, yanit=yanit, dosya=dosya or {}, env=env or {}, aktarim=aktarim, bekle=bekle, kayit=kayit, proje=proje, bag=bag or {}, adimlar=adimlar or []))
 
@@ -145,10 +146,13 @@ def kos(i, c):
             except ValueError: o = ('BOZUK', p.stdout[:300].decode(errors='replace'))
             cik.append((o, p.returncode, p.stderr.decode(errors='replace')[-300:]))
         time.sleep(c['bekle']); ds = {}
+        try: verilen = json.loads(c['dosya'].get('.council/state/history.json', '{}')); verilen = verilen if isinstance(verilen, dict) else {}
+        except ValueError: verilen = {}
         for f in sorted(st.glob('*')):
             b = f.read_bytes()
             if f.name == 'history.json':
-                try: b = json.loads(b); [b.__setitem__(k, 'şimdi') for k in ('synced', 'unsupported') if b.get(k, 0) > time.time() - 60 and b[k] is not True]
+                # kancanın yeni yazdığı saat iki tarafta farklıdır; verilen saat değişmediyse olduğu gibi karşılaştırılır
+                try: b = json.loads(b); [b.__setitem__(k, 'şimdi') for k in ('synced', 'unsupported') if b.get(k, 0) > BASLADI and b[k] != verilen.get(k) and b[k] is not True]
                 except (ValueError, TypeError, AttributeError): pass
             ds[f.name] = b
         c_.append((cik, ds, sure, str(h)))
