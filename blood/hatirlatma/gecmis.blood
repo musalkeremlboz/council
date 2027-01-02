@@ -1,0 +1,184 @@
+/// Başka yardımcılarda tutulan oturumların kayıtlarını okur. council/history.py: count, start_section.
+/// Kayıt yazma (upsert) gizli söz ayıklamasıyla birlikte gelecek.
+namespace hatirlatma
+
+priv const SATIR: u64 = 5
+priv const GUN: i64 = 14
+priv const HARF: u64 = 700
+priv const DIPNOT: str = "(full conversation of one: the command in its record, on the computer it ran on; older ones: search with path=\"history/\")"
+priv const ARA: str = " · "
+
+priv struct Kayit { an: i64, gun: str, kim: str, proje: str, baslik: str, kod: str, yol: str }
+
+/// Rakamların sayı değeri (her alfabede onluk dizi sıfırla başlar); rakam olmayan varsa -1
+priv fn sayi(s: str) -> i64 {
+    let b: [u8] = s
+    if b.len() == 0 { return -1 }
+    let t: i64 = 0
+    let i: u64 = 0
+    while i < b.len() {
+        let h = arama.harf(b, i)
+        if !arama.rakam_mi(h.c) { return -1 }
+        let k: u32 = 0
+        while arama.rakam_mi(h.c - k - 1) { k += 1 }
+        t = t * 10 + (k % 10).to_i64()
+        i += h.n
+    }
+    t
+}
+
+priv fn ay_boyu(y: i64, a: i64) -> i64 {
+    if a == 2 { if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) { 29 } else { 28 } } else if a == 4 || a == 6 || a == 9 || a == 11 { 30 } else { 31 }
+}
+
+/// 1. yılın başından beri dakika
+priv fn dakika(y: i64, a: i64, g: i64, s: i64, d: i64) -> i64 {
+    let o = y - 1
+    let n = o * 365 + o / 4 - o / 100 + o / 400 + g - 1
+    for k in 1i64..a { n += ay_boyu(y, k) }
+    (n * 24 + s) * 60 + d
+}
+
+/// Değeri en çok `en` olan, bir ya da iki haneli alan. İlk hane 0-9'dur; ikincisi yalnız `onlar`dan birinin ardında, tek
+/// hane de yalnız `onlar`da 0 varsa başka alfabeden olabilir (strptime böyle okur).
+priv fn alan(s: str, en: i64, onlar: str) -> i64 {
+    let b: [u8] = s
+    let n = s.char_count()
+    if n == 0 || n > 2 { return -1 }
+    if b.len() != n {
+        if n == 2 && b[0] >= 128u8 { return -1 }
+        if !onlar.contains(if n == 2 { s[0..1].clone() } else { "0" }) { return -1 }
+    }
+    let v = sayi(s)
+    if v > en { -1 } else { v }
+}
+
+priv struct Zaman { y: i64, a: i64, g: i64, s: i64, d: i64 }
+
+/// strptime("%Y-%m-%d %H:%M"): "2026-1-2  9:05" de geçer
+priv fn zaman(s: str) -> Option<Zaman> {
+    let b: [u8] = s
+    let p = std.text.split(s, "-")
+    if p.len() != 3 || p[0].char_count() != 4 { return .None }
+    let y = sayi(p[0])
+    let a = alan(p[1], 12, "")
+    if y < 1 || a < 1 { return .None }
+    let k: [u8] = p[2]
+    let i: u64 = if k.len() > 0 && k[0] == 32u8 { 1 } else { 0 }
+    let z = i
+    while z < k.len() && arama.bosluk(k, z, k.len()) == 0 { z += arama.harf(k, z).n }
+    let t = z
+    while t < k.len() {
+        let n = arama.bosluk(k, t, k.len())
+        if n == 0 { break }
+        t += n
+    }
+    if t == z { return .None }
+    let gun = p[2][i..z].clone()
+    let g = alan(gun, 31, "12")
+    if g < 1 || g > ay_boyu(y, a) || (i == 1 && gun.len() != 1) { return .None }
+    let kalan = p[2][t..k.len()].clone()
+    let c = std.text.split(kalan, ":")
+    if c.len() != 2 { return .None }
+    let s = alan(c[0], 23, "01")
+    let d = alan(c[1], 59, "012345")
+    if s < 0 || d < 0 { return .None }
+    .Some(Zaman { y, a, g, s, d })
+}
+
+priv fn iki(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+priv fn kayitlar(m: str, yol: str, mut c: Vec<Kayit>) {
+    let b: [u8] = m
+    for s in arama.satirlar(b, 0, b.len()) {
+        if s.z - s.a < 4 || !burada(b, s.a, "## ") { continue }
+        let satir = m[s.a + 3..s.z].clone()
+        let p = std.text.split(satir, ARA)
+        if p.len() < 5 { continue }
+        if zaman(saklama.kirpik(p[0])) is .Some(t) {
+            let baslik: str = ""
+            for i in 3..p.len() - 1 {
+                if i > 3 { baslik.push(ARA) }
+                baslik.push(p[i])
+            }
+            c.push(Kayit {
+                an: dakika(t.y, t.a, t.g, t.s, t.d), gun: "${iki(t.g)}.${iki(t.a)} ${iki(t.s)}:${iki(t.d)}",
+                kim: if saklama.kirpik(p[1]) == "Claude Code" { "claude-code" } else { "" }, proje: p[2].clone(), baslik,
+                kod: saklama.kirpik(p[p.len() - 1]), yol: yol.clone(),
+            })
+        }
+    }
+}
+
+priv fn satiri(k: Kayit, baslik: str) -> str {
+    "- ${k.gun}$ARA${if k.kim == "claude-code" { "Claude Code" } else { "?" }}$ARA${k.proje}$ARA$baslik$ARA${k.kod}"
+}
+
+priv fn bolumu(yol: str, satirlar: Vec<str>) -> str { "[Other assistants' sessions$ARA$yol]\n${std.text.join(satirlar, "\n")}\n$DIPNOT\n" }
+
+/// Okunamayan not atlanır; yalnız dönen bağlantı hatadır
+priv fn notu(kok: str, yol: str) -> Option<str> needs { std.sys.Fs } fails { saklama.Hata } {
+    let n = try { saklama.oku(kok, yol)? } catch {
+        saklama.Hata.Dongu => fail saklama.Hata.Dongu,
+        saklama.Hata.SifirliYol => fail saklama.Hata.SifirliYol,
+        _ => return .None,
+    }
+    .Some(n.metin.clone())
+}
+
+/// Geçmiş notlarındaki kayıt sayısı
+pub fn gecmis_say(kok: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
+    let n: u64 = 0
+    for y in saklama.liste(kok, "history/")? {
+        if notu(kok, y)? is .Some(m) {
+            let b: [u8] = m
+            for s in arama.satirlar(b, 0, b.len()) { if burada(b, s.a, "## ") { n += 1 } }
+        }
+    }
+    n
+}
+
+/// Oturum başında gösterilen son kayıtlar; yoksa boş. `kim` soran yardımcıdır, kendi kayıtları gösterilmez. `gosterilen`
+/// kartı zaten gösterilmiş oturumlar. `saat` yerel saattir: "2027-01-02 09:15", ardından saniyesi de gelebilir.
+pub fn gecmis_bolumu(kok: str, kim: str, gosterilen: Vec<str>, saat: str) -> str needs { std.sys.Fs } fails { saklama.Hata } {
+    let b: [u8] = saat
+    let son = std.num.min(b.len(), 16u64)
+    for i in son..b.len() { if !rakam(b[i]) && b[i] != 58u8 && b[i] != 46u8 { fail saklama.Hata.Ret { soz: "saat gerekli: 2027-01-02 09:15" } } }
+    let simdi: Option<Zaman> = if b.len() > 16 && b[16] != 58u8 { .None } else if saat.is_char_boundary(son) { zaman(saat[0..son]) } else { .None }
+    if simdi is .Some(t) {
+        // dakikadan sonrası sıfır değilse sınırdaki dakika dışarıda kalır
+        let taban = dakika(t.y, t.a, t.g, t.s, t.d) - GUN * 1440
+        for i in son..b.len() { if b[i] >= 49u8 && b[i] <= 57u8 {
+            taban += 1
+            break
+        } }
+        let c: Vec<Kayit> = []
+        let (oy, oa) = if t.a == 1 { (t.y - 1, 12i64) } else { (t.y, t.a - 1) }
+        for ay in ["${t.y}-${iki(t.a)}", "$oy-${iki(oa)}"] {
+            let yol = "history/$ay.md"
+            if notu(kok, yol)? is .Some(m) { kayitlar(m, yol, mut c) }
+        }
+        c.retain { k => k.an >= taban && !(kim.len() > 0 && k.kim == kim) && !gosterilen.contains(k.kod) }
+        if c.len() == 0 { return "" }
+        // en yenisi önce; aynı dakikadakiler nottaki sırayla
+        c.sort_by({ a, b => if a.an > b.an { .Less } else if a.an < b.an { .Greater } else { .Equal } })
+        c.truncate(SATIR)
+        let satirlar: Vec<str> = []
+        for k in c { satirlar.push(satiri(k, k.baslik)) }
+        let tek = 0u64
+        while satirlar.len() > 0 {
+            let m = bolumu(c[0].yol, satirlar)
+            tek = m.char_count()
+            if tek <= HARF { return m }
+            satirlar.truncate(satirlar.len() - 1)
+        }
+        // tek satır bile uzun: başlığı kısalır, satır düşmez
+        let n = c[0].baslik.char_count()
+        if n + HARF < tek + 2 { return "" }
+        let boy = n + HARF - tek
+        let baslik = saklama.tek_bosluk(c[0].baslik)
+        if baslik.char_count() > boy { baslik = "${arama.kes(baslik, boy - 1)}…" }
+        return bolumu(c[0].yol, [satiri(c[0], baslik)])
+    }
+    fail saklama.Hata.Ret { soz: "saat gerekli: 2027-01-02 09:15" }
+}

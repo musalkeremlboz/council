@@ -6,10 +6,12 @@ priv const ESANLAM_EK: u64 = 3
 /// gecmeyen en çok bu kadar farklı söze bakar: yapıştırılmış bir sayfa yüzlerce aramaya dönmesin
 priv const EN_COK_BAKILAN: u64 = 40
 
-/// Konu söylemeyen sözcükler ve istek sözcükleri, sade yazılışla
-priv const BOS: str = " ve veya ile bir bu su o da de mi mu ne nasil neden niye nicin kac hangi hangisi icin gibi ama fakat cok daha en ben sen biz siz onlar bana beni benim var yok evet hayir tamam olur sonra simdi her hic ki ise kadar gore neler nerede neydi nedir midir ya the a of to in is bunu bunun buna bunlar bunlari sunu sunun onu onun ona sey seyi seyler istiyorum istiyoruz istiyor isterim yapabilir yapabiliriz yapabilirim yapabilirsin edebilir edebiliriz olabilir lazim gerek gerekiyor gerekir misin misiniz musun musunuz miyim miyiz peki ayrica yani zaten lutfen sana bize size seni bizi diye "
+/// Konu söylemeyen sözcükler, sade yazılışla
+priv const BOS: str = " ve veya ile bir bu su o da de mi mu ne nasil neden niye nicin kac hangi hangisi icin gibi ama fakat cok daha en ben sen biz siz onlar bana beni benim var yok evet hayir tamam olur sonra simdi her hic ki ise kadar gore neler nerede neydi nedir midir ya the a of to in is "
+/// İstek sözcükleri
+priv const DOLGU: str = " bunu bunun buna bunlar bunlari sunu sunun onu onun ona sey seyi seyler istiyorum istiyoruz istiyor isterim yapabilir yapabiliriz yapabilirim yapabilirsin edebilir edebiliriz olabilir lazim gerek gerekiyor gerekir misin misiniz musun musunuz miyim miyiz peki ayrica yani zaten lutfen sana bize size seni bizi diye "
 
-priv fn bos_mu(s: str) -> bool { BOS.contains(" $s ") }
+priv fn bos_mu(s: str) -> bool { BOS.contains(" $s ") || DOLGU.contains(" $s ") }
 
 /// Küçük harf ve Türkçesiz yazılış: council/index.py içindeki fold
 pub fn sadele(q: str) -> str {
@@ -70,7 +72,7 @@ priv fn uzun_sozcukler(q: str) -> Vec<str> {
 }
 
 /// İlk n harf
-priv fn kes(s: str, n: u64) -> str {
+pub fn kes(s: str, n: u64) -> str {
     let b: [u8] = s
     let i: u64 = 0
     let k: u64 = 0
@@ -85,6 +87,18 @@ priv fn kes(s: str, n: u64) -> str {
 pub fn kok(s: str) -> str {
     let n = s.char_count()
     if n < 6 { s.clone() } else { kes(s, std.num.min(6u64, std.num.max(5u64, n - 3))) }
+}
+
+/// Kural ve becerileri karşılaştıran gövdeler (build_query, content_only). Kökten uzundur, istek sözcükleri düşmez.
+pub fn govdeler(q: str) -> Vec<str> {
+    let c: Vec<str> = []
+    for w in uzun_sozcukler(q) {
+        if BOS.contains(" $w ") { continue }
+        let n = w.char_count()
+        let k = if n < 6 { w.clone() } else { kes(w, std.num.max(5u64, n - 3)) }
+        if !c.contains(k) { c.push(k) }
+    }
+    c
 }
 
 /// Aranan söz dizinin gözüyle sözcüklere ayrılır: alt çizgi ayraçtır, é ile e aynıdır

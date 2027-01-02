@@ -1,0 +1,188 @@
+/// Beceri notunu alanlarına ayırır. council/learn.py: find_secret, parse_skill, as_skill.
+namespace hatirlatma
+
+pub struct Beceri { baslik: str, ne_zaman: str, durum: str, adimlar: str, kaynak: str }
+
+priv fn buyuk(x: u8) -> bool { x >= 65u8 && x <= 90u8 }
+priv fn rakam(x: u8) -> bool { x >= 48u8 && x <= 57u8 }
+priv fn harf_rakam(x: u8) -> bool { buyuk(x) || rakam(x) || (x >= 97u8 && x <= 122u8) }
+priv fn tireli(x: u8) -> bool { harf_rakam(x) || x == 95u8 || x == 45u8 }
+
+/// i'den başlayıp `olur` diyen baytların bittiği yer
+priv fn kosu(b: [u8], i: u64, olur: |u8| -> bool) -> u64 {
+    let z = i
+    while z < b.len() && olur(b[z]) { z += 1 }
+    z
+}
+
+priv fn burada(b: [u8], i: u64, s: str) -> bool {
+    let a: [u8] = s
+    if i + a.len() > b.len() { return false }
+    for j in 0..a.len() { if b[i + j] != a[j] { return false } }
+    true
+}
+
+/// i'den önceki harfin başı
+priv fn onceki(b: [u8], i: u64) -> u64 {
+    let j = i - 1
+    while j > 0 && b[j] >= 128u8 && b[j] < 192u8 { j -= 1 }
+    j
+}
+
+/// Önünde sözcük harfi ya da tire yok: (?<![\w-])
+priv fn serbest(b: [u8], i: u64) -> bool {
+    if i == 0 { return true }
+    let c = arama.harf(b, onceki(b, i)).c
+    c != 45 && !arama.sozcuk_harfi(c)
+}
+
+/// `bas` ve ardından `olur` diyen en az `en_az` bayt
+priv fn anahtar(b: [u8], i: u64, bas: str, en_az: u64, olur: |u8| -> bool) -> bool {
+    burada(b, i, bas) && serbest(b, i) && kosu(b, i + bas.len(), olur) - i - bas.len() >= en_az
+}
+
+/// Python'un IGNORECASE ile aynı saydığı harfler: ı ve İ i'dir, ſ s'dir, K (kelvin) k'dir, Ş ş'dir. ö ise o değildir.
+priv fn katla(c: u32) -> u32 {
+    if c >= 65 && c <= 90 { c + 32 } else if c == 305 || c == 304 { 105 } else if c == 383 { 115 } else if c == 8490 { 107 } else if c == 350 { 351 } else { c }
+}
+
+/// s (küçük harfli) burada geçiyorsa bittiği yer, geçmiyorsa 0
+priv fn sozcuk_sonu(b: [u8], i: u64, s: str) -> u64 {
+    let a: [u8] = s
+    let j: u64 = 0
+    let z = i
+    while j < a.len() {
+        if z >= b.len() { return 0 }
+        let x = arama.harf(a, j)
+        let y = arama.harf(b, z)
+        if katla(y.c) != x.c { return 0 }
+        j += x.n
+        z += y.n
+    }
+    z
+}
+
+/// "password: abc123": içinde rakam olan, en az altı harflik değer
+priv fn atama(b: [u8], i: u64) -> bool {
+    for s in ["password", "passwd", "parola", "şifre", "sifre", "secret", "token", "api_key", "api-key", "apikey"] {
+        let z = sozcuk_sonu(b, i, s)
+        if z == 0 { continue }
+        let z = kosu(b, z, { x => x == 32u8 || x == 9u8 })
+        if z >= b.len() || (b[z] != 58u8 && b[z] != 61u8) { continue }
+        let z = kosu(b, z + 1, { x => x == 32u8 || x == 9u8 })
+        let n: u64 = 0
+        let rakamli = false
+        while z < b.len() && arama.bosluk(b, z, b.len()) == 0 {
+            let h = arama.harf(b, z)
+            if arama.rakam_mi(h.c) { rakamli = true }
+            n += 1
+            z += h.n
+        }
+        if rakamli && n >= 6 { return true }
+    }
+    false
+}
+
+/// i'de "://" var: önünde bir düzen adı, arkasında "ad:parola@" duruyor mu
+priv fn adreste(b: [u8], i: u64) -> bool {
+    let onde = false
+    let j = i
+    while j > 0 && !onde {
+        let k = onceki(b, j)
+        let c = katla(arama.harf(b, k).c)
+        let harf = c >= 97 && c <= 122
+        if !harf && !(c >= 48 && c <= 57) && c != 43 && c != 46 && c != 45 { break }
+        if harf && (k == 0 || !arama.sozcuk_harfi(arama.harf(b, onceki(b, k)).c)) { onde = true }
+        j = k
+    }
+    if !onde { return false }
+    let z = i + 3
+    let a = z
+    while z < b.len() && b[z] != 47u8 && b[z] != 58u8 && b[z] != 64u8 && arama.bosluk(b, z, b.len()) == 0 { z += 1 }
+    if z == a || z >= b.len() || b[z] != 58u8 { return false }
+    z += 1
+    let p = z
+    while z < b.len() && b[z] != 47u8 && b[z] != 64u8 && arama.bosluk(b, z, b.len()) == 0 { z += 1 }
+    z > p && z < b.len() && b[z] == 64u8
+}
+
+/// Gizli söze benzeyen ilk şeyin adı, yoksa boş
+pub fn gizli_soz(m: str) -> str {
+    let b: [u8] = m
+    // bulunanların en küçük sıralısı: Python kalıpları bu sırayla dener
+    let ad = ["private key", "API token", "GitHub token", "Notion token", "Slack token", "AWS key", "bearer token", "JWT", "Google API key", "password in a URL", "password or key assignment"]
+    let en = ad.len()
+    for i in 0..b.len() {
+        let x = b[i]
+        if x >= 128u8 && x < 192u8 { continue }
+        let k = ad.len()
+        if x == 45u8 && burada(b, i, "-----BEGIN ") {
+            let z = kosu(b, i + 11, { x => buyuk(x) || x == 32u8 })
+            if z - i >= 22 && burada(b, z - 11, "PRIVATE KEY-----") { k = 0 }
+        } else if x == 115u8 && anahtar(b, i, "sk-", 20, { x => tireli(x) }) { k = 1 } else if x == 103u8 {
+            for s in ["ghp_", "gho_", "ghu_", "ghs_", "ghr_"] { if anahtar(b, i, s, 20, { x => harf_rakam(x) }) { k = 2 } }
+        } else if x == 110u8 && anahtar(b, i, "ntn_", 30, { x => harf_rakam(x) }) { k = 3 } else if x == 120u8 {
+            for s in ["xoxb-", "xoxa-", "xoxp-", "xoxr-", "xoxs-"] { if anahtar(b, i, s, 10, { x => harf_rakam(x) || x == 45u8 }) { k = 4 } }
+        } else if x == 65u8 {
+            if anahtar(b, i, "AKIA", 16, { x => buyuk(x) || rakam(x) }) { k = 5 } else if anahtar(b, i, "AIza", 35, { x => tireli(x) }) { k = 8 }
+        } else if x == 66u8 && burada(b, i, "Bearer") {
+            let z = i + 6
+            while z < b.len() {
+                let n = arama.bosluk(b, z, b.len())
+                if n == 0 { break }
+                z += n
+            }
+            if z > i + 6 && kosu(b, z, { x => tireli(x) || x == 46u8 || x == 126u8 || x == 43u8 || x == 47u8 || x == 61u8 }) - z >= 20 { k = 6 }
+        } else if x == 101u8 && burada(b, i, "eyJ") && serbest(b, i) {
+            let z = kosu(b, i + 3, { x => tireli(x) })
+            if z - i >= 8 && z < b.len() && b[z] == 46u8 {
+                let y = kosu(b, z + 1, { x => tireli(x) })
+                if y - z >= 6 && y < b.len() && b[y] == 46u8 && kosu(b, y + 1, { x => tireli(x) }) - y >= 6 { k = 7 }
+            }
+        } else if x == 58u8 && burada(b, i, "://") && adreste(b, i) { k = 9 }
+        if k > 10 && en > 10 && atama(b, i) { k = 10 }
+        en = std.num.min(en, k)
+    }
+    if en < ad.len() { ad[en].clone() } else { "" }
+}
+
+/// Satırda `bas` varsa kalanı, uçları kırpılmış
+priv fn kalani(b: [u8], s: arama.Ara, bas: str) -> Option<str> {
+    if s.z - s.a < bas.len() || !burada(b, s.a, bas) { return .None }
+    let y = arama.kirp(b, s.a + bas.len(), s.z)
+    .Some(std.text.from_utf8_lossy(b[y.a..y.z]))
+}
+
+/// "## Steps" gibi bölüm satırı; sonunda yalnız boşluk ve sekme olabilir
+priv fn bolum_mu(b: [u8], s: arama.Ara, ad: str) -> bool {
+    burada(b, s.a, ad) && s.a + ad.len() <= s.z && kosu(b, s.a + ad.len(), { x => x == 32u8 || x == 9u8 }) >= s.z
+}
+
+/// Beceri sayılan notun alanları; eksik, durumu yanlış ya da gizli söz taşıyan not sıradan nottur
+pub fn beceri_oku(m: str) -> Option<Beceri> {
+    let b: [u8] = m
+    let c = Beceri { baslik: "", ne_zaman: "", durum: "", adimlar: "", kaynak: "" }
+    let yer: u64 = 0   // hangi bölümdeyiz: 0 baş, 1 Steps, 2 Pitfalls, 3 Learned from
+    let bas: u64 = 0
+    let ss = arama.satirlar(b, 0, b.len())
+    for i in 0..=ss.len() {
+        let son = i == ss.len()
+        let yeni = if son { 4u64 } else if bolum_mu(b, ss[i], "## Steps") { 1u64 } else if bolum_mu(b, ss[i], "## Pitfalls") { 2u64 } else if bolum_mu(b, ss[i], "## Learned from") { 3u64 } else { 0u64 }
+        if yeni > 0 {
+            let y = arama.kirp(b, bas, if son { b.len() } else { ss[i].a })
+            if yer == 1 { c.adimlar = m[y.a..y.z].clone() } else if yer == 3 { c.kaynak = m[y.a..y.z].clone() }
+            if son { break }
+            yer = yeni
+            bas = ss[i].z
+            continue
+        }
+        if i == 0 { if kalani(b, ss[i], "# ") is .Some(x) { c.baslik = x } }
+        if yer == 0 {
+            if kalani(b, ss[i], "- **When:**") is .Some(x) { c.ne_zaman = x }
+            if kalani(b, ss[i], "- **Status:**") is .Some(x) { c.durum = x }
+        }
+    }
+    if c.baslik.len() == 0 || c.ne_zaman.len() == 0 || c.adimlar.len() == 0 || c.kaynak.len() == 0 { return .None }
+    if c.durum != "candidate" && c.durum != "established" && c.durum != "retired" { return .None }
+    if gizli_soz(m).len() > 0 { .None } else { .Some(c) }
+}

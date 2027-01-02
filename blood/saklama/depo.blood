@@ -36,7 +36,7 @@ pub fn tirnakla(s: str) -> str {
     c
 }
 
-priv fn kirpik(s: str) -> str { let b: [u8] = s; let k = arama.kirp(b, 0, b.len()); s[k.a..k.z].clone() }
+pub fn kirpik(s: str) -> str { let b: [u8] = s; let k = arama.kirp(b, 0, b.len()); s[k.a..k.z].clone() }
 priv fn bastaki_bolu(s: str) -> str {
     let b: [u8] = s
     let i: u64 = 0
