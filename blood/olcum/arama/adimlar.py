@@ -22,7 +22,7 @@ asil.os = Os()
 SOZ = '''bahçe bahce domates fide sulama çiçek bisiklet tamir kitap raf okuma yazar şiir yağmur güneş deniz iskele çay ekmek İstanbul
 ISPARTA Iğdır ŞEKER küçük mavi iş görev memur vazife araba oto binek araç karar plan liste tarih proje sunucu bağlantı
 bağlantısı bağlanmasını anahtar arama dizin bunu istiyorum lazım nasıl ve bir da the garden water bike note_query _gizli a_b __ x9 42
-café cafe naïve ΛΟΓΟΣ λόγος λογος ΟΔΟΣ Ünal'ın 🥑 kitap🥑raf 🍅 漢字 क्ष Ǆ ŉ ẞ Å ﬁ ½ ² ა Ა Ꭰ ꭰ'''.split()
+café cafe naïve ΛΟΓΟΣ λόγος λογος ΟΔΟΣ Ünal'ın 🥑 kitap🥑raf 🍅 漢字 क्ष Ǆ ŉ ẞ Å ﬁ ½ ² ა Ა Ꭰ ꭰ xιy x\u1fbey \U000F02D7kapı kapı \U000F02D7 \U00032000a \ue0b0raf'''.split()
 EK = ['', '', '', '', 'lar', 'da', 'ın', 'ları', 'lerimiz', '\u0301', 'Σ', '.Σ', "'den"]
 def soz(): return r.choice(SOZ) + r.choice(EK)
 def cumle(n=9): return ' '.join(soz() for _ in range(r.randint(1, n)))
@@ -30,10 +30,10 @@ def metin():
     s = ''
     for _ in range(r.choice([0, 1, 1, 2, 4, 9])):
         if r.random() < .5: s += '#' * r.randint(1, 5) + ' ' + cumle(3) + r.choice(['\n', '\n\n', '\r\n'])
-        s += r.choice([lambda: cumle(20) + '\n', lambda: ''.join(f'- {cumle()}\n' for _ in range(r.choice([2, 30]))), lambda: cumle(200) + '\n', lambda: '```\n# ' + cumle() + '\n```\n'])()
+        s += r.choice([lambda: cumle(20) + '\n', lambda m=r.choice(['-', '-', '1.', '٣)', '१.', '１)', '²)']): ''.join(f'{m} {cumle()}\n' for _ in range(r.choice([2, 30]))), lambda: cumle(200) + '\n', lambda: '```\n# ' + cumle() + '\n```\n'])()
     return s
 KISA = ['# Bahçe\n\ndomates fide\n', 'bisiklet tamir\n', '# İş\n\ngörev karar\n', '']   # eşit puanlı notlar çoğalsın
-def esanlam(): return '# Eş\n' + ''.join('- ' + ' = '.join(r.choice(['iş', 'memur', 'görev', 'vazife', 'araba', 'oto', 'binek araç', 'café', 'kitap', 'çay', 'a_b', 'ΛΟΓΟΣ']) for _ in range(r.randint(1, 4))) + '\n' for _ in range(r.randint(0, 5)))
+def esanlam(): return '# Eş\n' + ''.join(r.choice(['- ', '- ', '١. ']) + ' = '.join(r.choice(['iş', 'memur', 'görev', 'vazife', 'araba', 'oto', 'binek araç', 'café', 'kitap', 'çay', 'a_b', 'ΛΟΓΟΣ']) for _ in range(r.randint(1, 4))) + '\n' for _ in range(r.randint(0, 5)))
 KLASOR = ['', 'log/', 'log/', 'knowledge/', 'projects/a/', 'projects/a/skills/', 'projects/ab/', 'history/', '.gizli/', 'Ş/']
 def yeni_yol(): return r.choice(KLASOR) + r.choice(['n', 'ş', 'N', '.n', '_']) + str(r.randint(0, 25)) + r.choice(['.md'] * 9 + ['.txt'])
 def icerik(y): return esanlam() if y == asil.SYNONYMS_NOTE else r.choice(KISA) if r.random() < .5 else metin()
@@ -100,6 +100,15 @@ for adim in range(ADIM):
     for _ in range(3): ara()
     yan()
     if len(farkli) > 20: break
+# klasör okunamayınca Python hata verir, dizin durur; Blood da aynı
+K.rename(B / 'adim2'); K.write_text('klasör değil')
+try: ix.sync(K); a = 'hata yok'
+except NotADirectoryError: a = 'hata'
+esit('klasör okunamıyor', a, 'hata' if isinstance(x := sor('esitle'), dict) and 'hata' in x else x, '')
+K.unlink(); (B / 'adim2').rename(K); esit('boy', ix.size(), sor('boy'), 'okunamayan klasörden sonra')
+# 32 KB'tan uzun sözcük
+ix.update_file(asil.SYNONYMS_NOTE, m := '- kuş = ab ' + 'z' * 33000); sor('guncelle', yol=asil.SYNONYMS_NOTE, metin=m); ix.update_file('uzun.md', m := 'ab ' + 'z' * 33001); sor('guncelle', yol='uzun.md', metin=m)
+esit('uzun sözcük', [h['path'] for h in ix.search('kuş', synonyms=True)], [h[0] for h in sor('ara', q='kuş', esanlam=True)], '')
 p.stdin.close(); p.wait()
 print(f'tohum {TOHUM} · adım {adim + 1} · ' + ' · '.join(f'{k} {n} (boş olmayan {dolu[k]})' for k, n in say.items()) + ' · aramaların ' + ', '.join(f'{dolu[k]} tanesi {k}' for k in ('eşit puanlı', 'eşanlamlı', 'gizlisi olan', 'süzülen')) + f' · farklı {len(farkli)}')
 for ad, g, a, b in farkli[:5]: print('  ', ad, repr(g)[:300], '\n      Python', repr(a)[:500], '\n      Blood ', repr(b)[:500])

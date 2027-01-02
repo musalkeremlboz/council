@@ -24,6 +24,8 @@ HATA = [
     ('gizli klasöre giriliyor', 'klasor.blood', 'if e.name.starts_with(".") { continue }', ''),
     ('değişen dosya okunmuyor', 'klasor.blood', 'eski == damga', 'eski.no == damga.no'),
     ('satır sonu çevrilmiyor', 'klasor.blood', 'if !m.contains("\\r") { return m }', 'if m.len() > 0 { return m }'),
+    ('yabancı rakam madde sayılmıyor', 'parca.blood', 'if !rakam_mi(h.c) { break }', 'if h.c > 127 || !rakam_mi(h.c) { break }'),
+    ('uzun sözcük kesilmiyor', 'dizin.blood', 'if soz.len() <= 32768 { return }', 'if soz.len() > 0 { return }'),
 ]
 def dene(i):
     ad, dosya, eski, yeni = HATA[i]; k = T / str(i); shutil.copytree(KAYNAK, k / 'arama'); f = k / 'arama' / dosya; m = f.read_text()

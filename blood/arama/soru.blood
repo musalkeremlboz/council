@@ -97,6 +97,7 @@ priv fn aranan(s: str, acik: bool) -> Aranan {
         let h = if i < b.len() { harf(b, i) } else { Harf { c: 32, n: 1 } }
         let c = sade(h.c)
         if c > 1 { let _ = w.push_scalar(c) } else if c == 0 && w.len() > 0 {
+            soz_kes(mut w)
             p.push(std.text.from_utf8_lossy(w.view_of()))
             w.clear()
         }

@@ -28,6 +28,7 @@ BLOOD=$PWD/blood/derleyici/blood sh blood/dene.sh kanca      # yalnız Mac
 ## Bilinen farklar
 
 - Arama dizini bellekte durur, her açılışta klasörden yeniden kurulur (Python diskte saklar). Puanı tam eşit notların sırası yazılış sırasıdır: ilk kuruluşta Blood ada göre, Python işletim sisteminin verdiği sıraya göre yazar; yeniden açılınca Python eski sırayı hatırlar, Blood hatırlamaz.
+- Adı UTF-8 olmayan dosyada Python'un eşitlemesi hata verip durur, Blood o dosyayı atlar. Sıfır karakteri içeren yol (diskte olamaz) süzmede farklı davranır.
 - Arama harfleri Python 3.12'nin tanıdığı gibi tanır; daha yeni bir Python'un sonradan eklenen harflerinde fark çıkabilir.
 - Mesajdaki yarım emoji (`\ud83d` tek başına) Blood'da � olarak gider.
 - Kanca mesajda 7 saniyede vazgeçer (Python 8'de, uygulama onu daha önce kapatır) ve başka adrese yönlendirilirse gitmez.

@@ -184,7 +184,13 @@ priv fn dinle_komutu(kok: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.s
         gelen.consume(z + 1)
         bakilan = 0
         let o = std.bytes.Bytes.new()
-        d.cevapla(kok, move i, mut o)?
+        // okunamayan klasör programı durdurmaz: dizin olduğu gibi kalır, sonraki istek cevaplanır
+        try { d.cevapla(kok, move i, mut o)? } catch { e => {
+            o.clear()
+            o.push_str("{\"hata\":")
+            std.json.push_str(mut o, "$e")
+            o.push_str("}")
+        } }
         o.push_str("\n")
         std.sys.Stdio.write_out(o.view_of())?
     }

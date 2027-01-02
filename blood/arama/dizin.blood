@@ -160,6 +160,7 @@ priv fn Dizin.sozleri_oku(mut d: Dizin, metin: str, parca: u32, mut soz: Vec<u8>
         let c = sade(h.c)
         if c == 0 {
             if soz.len() > 0 {
+                soz_kes(mut soz)
                 let s = if d.sozler.lookup_bytes(soz.view_of()) is .Some(v) { v } else {
                     let yeni = d.yerler.len().to_u32()
                     d.sozler.insert(std.text.from_utf8_lossy(soz.view_of()), yeni)
@@ -175,6 +176,14 @@ priv fn Dizin.sozleri_oku(mut d: Dizin, metin: str, parca: u32, mut soz: Vec<u8>
         }
         i += h.n
     }
+}
+
+/// FTS5 32 KB'tan uzun sözcüğün kalanını atar
+pub fn soz_kes(mut soz: Vec<u8>) {
+    if soz.len() <= 32768 { return }
+    let z: u64 = 32768
+    while (soz[z] & 192u8) == 128u8 { z -= 1 }
+    soz.truncate(z)
 }
 
 /// Yeni sözcükleri abece sırasına katar. Bu sırada "bisik" ile başlayan bütün sözcükler tek bir aralıktır.
