@@ -22,6 +22,7 @@ HATA = [
     ('dosyanın girintisi yanlış', J, 'satir_basi(dosyaya, n + 1, mut o)\n                c[i]', 'satir_basi(dosyaya, n + 2, mut o)\n                c[i]'),
     ('boşa giden bağlantı dosya sanılıyor', I, 'std.sys.Fs.stat_follow_os(', 'std.sys.Fs.stat_os('),
     ('bozuk parça hata vermiyor', I, 'if x is .Dizi { .. } || x is .Nesne { .. } { fail saklama.Hata.BozukKayit }', ''),
+    ('yarım harfli yol aranıyor', I, 'if yarim { fail saklama.Hata.BozukKayit }', 'let _ = yarim'),
     ('üç öğeli parça sayılıyor', I, 'c.len() == 2 && simdi', 'c.len() >= 2 && simdi'),
     ('nesne parça sayılmıyor', I, 'a.len() == 2 && simdi', 'false && simdi'),
     ('boş bölüm adı boş yazı sayılıyor', I, '{ d.yazi_mi(s) } else { s.len() == 0 }', '{ d.yazi_mi(s) || (s.len() == 0 && !d.dolu()) } else { s.len() == 0 }'),
