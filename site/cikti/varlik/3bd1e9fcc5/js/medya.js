@@ -18,7 +18,7 @@ const HAL = {
 const SIRA = ["now", "next", "wish", "paused", "done", "dropped"], EKLE = ["wish", "next", "now"];
 /** Which words tell where a work stands. */
 const soz = (w) => (w.online ? "online" : w.kind === "film" ? "film" : TUR[w.kind][2]), halAdi = (w) => HAL[soz(w)][w.is] || HAL[TUR[w.kind][2]][w.is];
-const HESAP = { steam: "Profil adresin ya da adın", riot: "Riot adın, örnek: Ad#TR1" };
+const HESAP = { steam: "Profil sayfanın adresi", riot: "Riot adın, örnek: Ad#TR1" };
 const SES = [["good", "Beğendiklerim"], ["bad", "Beğenmediklerim"], ["text", "Yorumum"]], ODUL_ON = 12, ENBUYUK = 1600;
 /** A picture of the owner made small enough to send: no side longer than ENBUYUK, as JPEG, without where it was taken. */
 async function kucult(dosya) {
@@ -279,10 +279,10 @@ export const medya = ({ el, dugme, kutu, kapakResmi, degistiyse, puan, gunAy, is
     if (dahasi) { dahasi.dataset.k = "odul-hepsi"; dahasi.addEventListener("click", () => { hepOdul = true; ciz(); }); }
     return l.length > 0 && bolum(`Başarımlar ${kac} / ${hepsi.length}`, cubuk(kac / hepsi.length), el("ul", "medliste medodul", ...l.map((x) => {
       const bilgi = el("div", "medyazi", el("b", "", x.name), el("span", "", [x.text, x.share && `%${sayi(x.share)}`].filter(Boolean).join(" · ")));
-      if (a.told) return el("li", `medsat${x.won ? "" : " medyok"}`, kapakResmi("", x.icon, "medkucuk medkare"), bilgi, x.won && el("span", "medgun", x.at ? gunYil(x.at) : isaret("tik")));   // the account says it
+      if (a.told) return el("li", `medsat ${x.won ? "medkazan" : "medyok"}`, kapakResmi("", x.icon, "medkucuk medkare"), bilgi, x.won && el("span", "medgun", x.at ? gunYil(x.at) : isaret("tik")));   // the account says it
       const t = dugme(`medtik${x.won ? " on" : ""}`, x.won ? isaret("tik") : "", `${x.name}${x.won ? ", kazanıldı" : ""}`);
       t.setAttribute("aria-pressed", String(x.won)); t.dataset.k = `o-${x.id}`; t.addEventListener("click", () => yap(t, "won", w, { prize: x.id }).then((o) => { if (o) { x.won = !x.won; ciz(); } }));
-      return el("li", `medsat${x.won ? " medgecti" : ""}`, kapakResmi("", x.icon, "medkucuk medkare"), bilgi, t);
+      return el("li", `medsat${x.won ? " medgecti medkazan" : ""}`, kapakResmi("", x.icon, "medkucuk medkare"), bilgi, t);
     })), dahasi);
   }
   function sayfalar(w) {

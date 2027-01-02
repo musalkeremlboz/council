@@ -132,13 +132,13 @@ def ac(tarayici, adres):  # noqa: F811
     looked at in the look they were first drawn for; every other look has test_site_temalar.py."""
     betikler = []
 
-    def _ac(w, durum, en=420, azalt=False, sahte=None, gizli=False, kok=".sahne, .med", tema="notion"):
+    def _ac(w, durum, en=420, azalt=False, sahte=None, gizli=False, kok=".sahne, .med", tema="notion", boy=None):
         if gizli:   # a tab in the background still gets one picture
             betikler.append(tarayici.komut("Page.addScriptToEvaluateOnNewDocument", source="Object.defineProperty(document, 'hidden', { get: () => true })")["identifier"])
         betik = sahte or f"globalThis.fetch = async () => new Response(JSON.stringify({{ state: {json.dumps(durum)} }}), {{ status: 200 }})"
         betikler.append(tarayici.komut("Page.addScriptToEvaluateOnNewDocument", source=betik)["identifier"])
         tarayici.hatalar.clear()
-        tarayici.olcu(en, BOY.get(w.split("&")[0], 340 if w.split("&")[0] in YENILER else 320), azalt=azalt)
+        tarayici.olcu(en, boy or BOY.get(w.split("&")[0], 340 if w.split("&")[0] in YENILER else 320), azalt=azalt)
         tarayici.ac(f"{adres}hafiza/tus/?w={w}{f"&tema={tema}" if tema and "tema=" not in w else ""}&n={time.monotonic()}#k=deneme")
         tarayici.bekle(f"!!document.querySelector({json.dumps(kok)})?.offsetHeight")
         return tarayici
@@ -909,3 +909,15 @@ def test_an_account_is_connected_and_its_key_leaves_the_page(ac):
     assert t.js("__giden[0]") == {"action": "connect", "place": "riot", "who": "Ad#TR1", "key": "uydurma-anahtar"}
     t.bekle("[...document.querySelectorAll('.medform input')].every((i) => !i.value)", 5)
     assert t.js("document.querySelector('.medform input[type=password]') !== null") and hatasiz(t) == []
+
+
+@chrome
+@pytest.mark.parametrize("tema", ("notion", "karbon"))
+def test_in_a_tall_panel_the_answer_stands_beside_what_was_pressed(ac, tema):
+    """The frame of all works is taller than a screen: at its foot nobody saw why an account was not connected."""
+    t = ac("medya", None, en=940, boy=1800, tema=tema, sahte="""globalThis.fetch = async (u, o) => o?.method === "POST" && !String(u).endsWith("/theme")
+      ? new Response(JSON.stringify({ error: "Böyle bir hesap bulunamadı." }), { status: 400 }) : new Response(JSON.stringify({ state: %s }), { status: 200 });""" % json.dumps(MEDYA))
+    t.js("(async () => { %s document.querySelector('[data-k=tur-hesap]').click(); await bekle(100); const k = [...document.querySelectorAll('.medform input')]; yaz(k[0], 'ornek'); yaz(k[1], 'uydurma-anahtar-0'); const b = bul('button', 'Bağla'); b.focus(); b.click(); })()" % YAZ)
+    t.bekle("document.getElementById('haber').textContent.includes('bulunamadı')", 5)
+    fark = t.js("document.getElementById('haber').getBoundingClientRect().top - [...document.querySelectorAll('button')].find((b) => b.textContent === 'Bağla').getBoundingClientRect().bottom")
+    assert 0 <= fark < 200
