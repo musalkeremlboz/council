@@ -3,7 +3,7 @@ yakalanmalı. Parçaların hata_koy.py'si kullanır. BLOOD derleyiciyi gösterir
 import concurrent.futures as cf, os, pathlib, queue, shutil, subprocess, sys, tempfile
 B = pathlib.Path(__file__).resolve().parents[1]; PARCALAR = ('arama', 'saklama', 'program'); ISCI = 3
 def dene(hatalar, parca, komut, cevre=lambda k: {}):
-    """hatalar: (ad, dosya, eski, yeni). komut(program) karşılaştırmayı, cevre(klasör) ek ortam değişkenlerini verir."""
+    """hatalar: (ad, dosya, eski, yeni). komut(program, dosya) karşılaştırmayı, cevre(klasör) ek ortam değişkenlerini verir."""
     T = pathlib.Path(tempfile.mkdtemp()); yerler = queue.Queue(); hatalar = [h for h in hatalar if len(sys.argv) < 2 or sys.argv[1] in h[0]]
     for i in range(ISCI):   # kopyalar yeniden kullanılır: derleyici yalnız değişeni derler
         k = T / str(i); k.mkdir(); (k / 'workspace.blood').write_text('Workspace { members: ["arama", "program", "saklama"] }\n'); yerler.put(k)
@@ -15,7 +15,7 @@ def dene(hatalar, parca, komut, cevre=lambda k: {}):
             f.write_text(m.replace(eski, yeni)); p.unlink(missing_ok=True)
             d = subprocess.run([os.environ.get('BLOOD', 'blood'), 'build', '--release', '-o', str(p)], cwd=k / 'program', capture_output=True, text=True)
             if d.returncode: return ad, 'DERLENMEDİ: ' + (d.stdout + d.stderr)[-500:]
-            d = subprocess.run([sys.executable, *komut(str(p))], env={**os.environ, 'ILK_FARKTA_DUR': '1', **cevre(k)}, capture_output=True, text=True)
+            d = subprocess.run([sys.executable, *komut(str(p), dosya)], env={**os.environ, 'ILK_FARKTA_DUR': '1', **cevre(k)}, capture_output=True, text=True)
             return ad, 'yakalandı' if d.returncode == 1 and ('· farklı' in d.stdout or 'Blood durdu' in d.stderr) else 'KAÇTI ' + d.stderr[-300:]
         finally: f.write_text(m); yerler.put(k)
     with cf.ThreadPoolExecutor(ISCI) as ex: R = list(ex.map(bir, hatalar))

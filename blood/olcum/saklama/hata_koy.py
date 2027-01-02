@@ -1,8 +1,8 @@
-"""Karşılaştırma kör mü? Blood kodunun geçici kopyasına bilerek birer hata koyar; karsilastir.py her birini yakalamalı.
+"""Karşılaştırma kör mü? Blood kodunun geçici kopyasına bilerek birer hata koyar; karsilastir.py (yazmada yazma.py) her birini yakalamalı.
 hata_koy.py   [AD]   (BLOOD derleyiciyi gösterir; AD yalnız adında bu geçenleri dener)"""
 import pathlib, sys
 B = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(B.parent)); import hatali
-D, N = 'depo.blood', 'bolum.blood'
+D, N, Y = 'depo.blood', 'bolum.blood', 'yazma.blood'
 HATA = [
     ('gizli yol geçiyor', D, 'adlar.any({ a => a.starts_with(".") })', 'adlar.any({ a => a == ".." })'),
     ('klasör dışına çıkılıyor', D, 'if !tam.starts_with("$kok/")', 'if false'),
@@ -42,5 +42,27 @@ HATA = [
     ('# işaretleri aranıyor', N, 'b[i] == 35u8 { i += 1 }', 'b[i] == 1u8 { i += 1 }'),
     ('yolun sonu aranmıyor', N, 'in 0u64..3 {\n        for', 'in 0u64..2 {\n        for'),
     ('alt başlıklar taşıyor', N, 'bs[j].duzey <= bs[i].duzey', 'bs[j].duzey < bs[i].duzey'),
+    ('not doğrudan yazılıyor', Y, 'let gecici = "$klasor/.${tam[n + 1..tam.len()]}.tmp"', 'let gecici = tam.clone()'),
+    ('kilit alınmıyor', Y, 'std.sys.Fs.lock(fd, .Exclusive)?', ''),
+    ('dosya izni dar', Y, '.Truncate, 438', '.Truncate, 384'),
+    ('özet kodu sorulmuyor', Y, 'if kod != simdi {', 'if false {'),
+    ('olmayan nota kodla yazılıyor', Y, 'else if kod.len() > 0 { fail', 'else if false { fail'),
+    ('düzenlemede kod sorulmuyor', Y, 'kod.len() > 0 && kod != ozet_kodu(m)', 'false'),
+    ('iki kez geçen söz değişiyor', Y, 'if p.len() != 2', 'if p.len() < 2'),
+    ('taşıma var olanı eziyor', Y, 'if durur("${w.kok}/$z")? { fail', 'if false { fail'),
+    ('aynı kalan not yeniden yazılıyor', Y, 'metni(tam)? == dosyalar[i][1]', 'false'),
+    ('başka hazırlanmış dosya da işleniyor', Y, '"-q", "--only", "-m"', '"-q", "--include", "-m"'),
+    ('hazırlanmış silme ikinci kez ekleniyor', Y, '!icinde(silinmis, y) || ', 'y.len() > 0 || '),
+    ('yıldızlı ad kalıp sayılıyor', Y, '"GIT_LITERAL_PATHSPECS=1"', '"GIT_LITERAL_PATHSPECS=0"'),
+    ('geçmiş hatası gizleniyor', Y, 'if kod != "0" { fail', 'if false { fail'),
+    ('silme geçmişe işlenmiyor', Y, 'yada(neden, "remove $y"), [y]', 'yada(neden, "remove $y"), []'),
+    ('silinen not dizinde kalıyor', Y, 'w.degisen.push(Degisen { yol: y.clone(), metin: .None })', ''),
+    ('on bir kart kalıyor', Y, 'KART: u64 = 10', 'KART: u64 = 11'),
+    ('arşiv ayı hep bugün', Y, 'ay = kart[3..k].clone()', 'let _ = k'),
+    ('kartın ilk saati korunmuyor', Y, 'if n > 3 { m[a + 3..a + n].clone() } else { "" }', 'saat.clone()'),
+    ('oturum adı uzun', Y, '80)', '81)'),
+    ('kart başka kartı da siliyor', Y, 'if i + 1 < baslar.len() { baslar[i + 1] } else { m.len() }\n        let n', 'm.len()\n        let n'),
+    ('günlükte olmayan bağ geçiyor', Y, 'if !dosya_mi("${w.kok}/$y")? { fail Hata.Ret { soz: "ref', 'if false { fail Hata.Ret { soz: "ref'),
+    ('konu sona ekleniyor', Y, 'if n.metin.contains(isaretci)', 'if false'),
 ]
-hatali.dene(HATA, 'saklama', lambda p: [str(B / 'karsilastir.py'), p, '7', '400'])
+hatali.dene(HATA, 'saklama', lambda p, dosya: [str(B / 'yazma.py'), p, '3', '40'] if dosya == Y else [str(B / 'karsilastir.py'), p, '7', '400'])

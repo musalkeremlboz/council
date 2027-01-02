@@ -1,8 +1,8 @@
-/// Not klasöründen okur, hiçbir şey yazmaz. council/store.py: resolve, exists, read, list, skill_paths, read_listed, sha_of.
+/// Not klasöründen okur, hiçbir şey yazmaz (yazan: yazma.blood). council/store.py: resolve, exists, read, list, skill_paths, read_listed, sha_of.
 namespace saklama
 
-/// Ret: söz yardımcıya olduğu gibi gösterilir (StoreError). Ötekiler Python'da kendi hatasını verir.
-pub enum Hata { Ret { soz: str }, BozukYazi, SifirliYol, Dongu }
+/// Ret, Cakisma: söz yardımcıya olduğu gibi gösterilir (StoreError, Conflict). Ötekiler Python'da kendi hatasını verir.
+pub enum Hata { Ret { soz: str }, Cakisma { soz: str }, BozukYazi, SifirliYol, Dongu }
 
 pub struct Not { yol: str, metin: str, kod: str }
 

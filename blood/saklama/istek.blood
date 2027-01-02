@@ -76,15 +76,87 @@ pub fn hata_yaz(tur: str, soz: str, mut o: std.bytes.Bytes) {
     o.push_str("}")
 }
 
+priv fn hatayi_yaz(h: Hata, mut o: std.bytes.Bytes) {
+    match h {
+        Hata.Ret { soz } => hata_yaz("ret", soz, mut o),
+        Hata.Cakisma { soz } => hata_yaz("çakışma", soz, mut o),
+        Hata.BozukYazi => hata_yaz("bozuk yazı", "", mut o),
+        Hata.SifirliYol => hata_yaz("sıfırlı yol", "", mut o),
+        Hata.Dongu => hata_yaz("döngü", "", mut o),
+    }
+}
+
 /// Cevabı ya da hatayı o'ya yazar; tanımadığı işte yazmaz, false döner. `kok` bağlantıları çözülmüş not klasörüdür.
 pub fn cevapla(kok: str, satir: [u8], mut o: std.bytes.Bytes) -> bool needs { std.sys.Fs } fails { std.json.Bad } {
     let i: Istek = std.json.decode_bytes(satir)?
     try { return yap(kok, i, mut o)? } catch {
-        Hata.Ret { soz } => hata_yaz("ret", soz, mut o),
-        Hata.BozukYazi => hata_yaz("bozuk yazı", "", mut o),
-        Hata.SifirliYol => hata_yaz("sıfırlı yol", "", mut o),
-        Hata.Dongu => hata_yaz("döngü", "", mut o),
-        e => hata_yaz("dosya", "$e", mut o),
+        std.sys.IoError { kind, path } => hata_yaz("dosya", "${std.sys.IoError { kind, path: path.clone() }}", mut o),
+        h => hatayi_yaz(h, mut o),
     }
+    true
+}
+
+/// Yazma isteği. `saat` o anki yerel saattir: "2027-01-02 09:15"
+@derive(std.Json) priv struct YazmaIstegi {
+    is: str
+    yol: str = ""
+    metin: str = ""
+    kod: str = ""
+    neden: str = ""
+    duzenler: Vec<Duzen> = []
+    hedef: str = ""
+    dosyalar: Vec<Vec<str>> = []
+    oturum: str = ""
+    baslik: str = ""
+    baglar: Vec<str> = []
+    ajan: str = ""
+    saat: str = ""
+}
+
+priv fn not_yaz(n: Not, mut o: std.bytes.Bytes) { o.push_str(std.json.encode<Vec<str>>([n.yol.clone(), n.metin.clone(), n.kod.clone()])) }
+
+priv fn saati(i: YazmaIstegi) -> str fails { Hata } {
+    let b: [u8] = i.saat
+    let kalip: [u8] = "0000-00-00 00:00"
+    let uyar = b.len() == kalip.len()
+    for j in 0..std.num.min(b.len(), kalip.len()) { if if kalip[j] == 48u8 { b[j] < 48u8 || b[j] > 57u8 } else { b[j] != kalip[j] } { uyar = false } }
+    if !uyar { fail Hata.Ret { soz: "saat gerekli: 2027-01-02 09:15" } }
+    i.saat.clone()
+}
+
+priv fn Yazar.yap(mut w: Yazar, i: YazmaIstegi, mut o: std.bytes.Bytes) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, Hata } {
+    match i.is {
+        "yaz" => not_yaz(w.yaz(i.yol, i.metin, i.kod, i.neden)?, mut o),
+        "duzenle" => not_yaz(w.duzenle(i.yol, i.duzenler, i.kod, i.neden)?, mut o),
+        "kaldir" => {
+            w.kaldir(i.yol, i.neden)?
+            o.push_str("null")
+        },
+        "tasi" => not_yaz(w.tasi(i.yol, i.hedef, i.neden)?, mut o),
+        "cok_yaz" => o.push_str(std.json.encode<Vec<str>>(w.cok_yaz(i.dosyalar, i.neden)?)),
+        "oturum" => not_yaz(w.oturum(i.oturum, i.baslik, i.metin, saati(i)?)?, mut o),
+        "gunluk" => std.json.push_str(mut o, w.gunluk(i.metin, i.baglar, i.oturum, i.ajan, saati(i)?)?),
+        _ => {
+            w.konu_ac(i.metin, i.neden)?
+            o.push_str("null")
+        },
+    }
+}
+
+/// `cevapla` gibi, yazan işler için. Kilidi kendisi alır, iş bitince bırakır. `degisen` hata olsa da diske yazılanları
+/// taşır: çağıran arama dizinine işler.
+pub fn yaz_cevapla(kok: str, satir: [u8], mut o: std.bytes.Bytes, mut degisen: Vec<Degisen>) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.json.Bad } {
+    let i: YazmaIstegi = std.json.decode_bytes(satir)?
+    if !icinde(["yaz", "duzenle", "kaldir", "tasi", "cok_yaz", "oturum", "gunluk", "konu_ac"], i.is) { return false }
+    let w = Yazar { kok: kok.clone(), degisen: [] }
+    try {
+        let fd = kilitle(kok)?
+        defer std.sys.Fs.close_quiet(move fd)
+        w.yap(i, mut o)?
+    } catch {
+        std.sys.IoError { kind, path } => hata_yaz("dosya", "${std.sys.IoError { kind, path: path.clone() }}", mut o),
+        h => hatayi_yaz(h, mut o),
+    }
+    for x in w.degisen { degisen.push(Degisen { yol: x.yol.clone(), metin: x.metin.clone() }) }
     true
 }
