@@ -1,0 +1,43 @@
+namespace saklama
+
+test "bölümler yan yana konunca notun kendisi çıkar" {
+    let m = "giriş\r\n# A\nbir\u{85}## B\n```\n# değil\n```\n#\n"
+    let c = bolumler(m)
+    assert c.len() == 4
+    assert c[2].baslik == "A > B"
+    assert c[3].baslik == ""
+    let t: str = ""
+    for b in c { t.push(m[b.yer.a..b.yer.z]) }
+    assert t == m
+}
+
+test "bölüm adının yazılışı önemsiz, altları ayrı sayılır" {
+    let m = "# Bahçe\n## Sulama\nher sabah\n### Damla\n## ŞİFRE\n"
+    if bolum_bul(m, "## sulama") is .Some(b) {
+        assert b.bolum.baslik == "Bahçe > Sulama"
+        assert b.altlar.len() == 1
+    } else { assert false }
+    assert bolum_bul(m, "bahce > sifre").is_some()
+    assert bolum_bul(m, "yok").is_none()
+}
+
+test "tarihli kayıtlar" {
+    assert yenisi_sonda("- 2026-01-02 a\n- 2026-01-03 b\n")
+    assert !yenisi_sonda("# 2026-01-03\n# 2026-01-02\n")
+    assert !yenisi_sonda("düz yazı\n")
+}
+
+test "uzun metin kayıpsız bölünür" {
+    let m: str = ""
+    for i in 0u64..3000 { m.push("- madde $i şöyle\n") }
+    let c = parcalar(m)
+    assert c.len() > 1
+    let t: str = ""
+    for p in c { t.push(m[p.a..p.z]) }
+    assert t == m
+}
+
+test "özet kodu ve tırnak" {
+    assert ozet_kodu("") == "e3b0c44298fc1c14"
+    assert tirnakla("a'b\n\u{200b}") == "\"a'b\\n\\u200b\""
+}

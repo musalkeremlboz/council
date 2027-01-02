@@ -50,6 +50,7 @@ s += "\n" + dizi("BUYUK", [a for a, _ in kucuk], "u32", "council/index.py içind
 s += "\n" + dizi("KUCUK", [b for _, b in kucuk], "u32", "Aynı sırada, dönüştükleri")
 s += "\n" + dizi("HARFLI", araliklar(lambda x: tur(x) == 1), "u32", "Büyüğü küçüğü olan harfler: Σ bunlardan sonra sözcük sonundaysa ς olur")
 s += "\n" + dizi("ATLANIR", araliklar(lambda x: tur(x) == 2), "u32", "Σ'nın komşusuna bakılırken üstünden atlananlar")
+s += "\n" + dizi("YAZILMAZ", araliklar(lambda x: not x.isprintable()), "u32", "Python'un repr'de kaçış dizisine çevirdikleri (ASCII dışı), aynı düzende")
 s += """
 /// Sıralı dizide c'den büyük olmayan kaç sayı var
 priv fn kacinci(t: [u32], c: u32) -> u64 {
@@ -74,6 +75,9 @@ pub fn kucuk(c: u32) -> u32 {
     let i = kacinci(BUYUK, c)
     if i > 0 && BUYUK[i - 1] == c { KUCUK[i - 1] } else { c }
 }
+
+/// Python'un repr'de olduğu gibi yazdığı harf mi
+pub fn yazilir_mi(c: u32) -> bool { if c < 128 { c >= 32 && c < 127 } else { kacinci(YAZILMAZ, c) % 2 == 0 } }
 
 /// 1 büyüğü küçüğü olan harf, 2 Σ için üstünden atlanan, 0 ikisi de değil
 pub fn harf_turu(c: u32) -> u32 {

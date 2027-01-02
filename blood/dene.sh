@@ -1,8 +1,8 @@
 #!/bin/sh
-# Bir parçayı derler, kendi denetimlerini çalıştırır, Python'daki aslıyla karşılaştırır: dene.sh arama | kanca
+# Bir parçayı derler, kendi denetimlerini çalıştırır, Python'daki aslıyla karşılaştırır: dene.sh arama | saklama | kanca
 # BLOOD derleyiciyi gösterir (yoksa PATH'teki blood), PYTHON yorumlayıcıyı. Fark çıkarsa sıfırdan farklı döner.
 set -eu
-B=$(cd "$(dirname "$0")" && pwd); DEPO=$(dirname "$B"); PARCA=${1:?kullanım: dene.sh arama ya da kanca}
+B=$(cd "$(dirname "$0")" && pwd); DEPO=$(dirname "$B"); PARCA=${1:?kullanım: dene.sh arama, saklama ya da kanca}
 BLOOD=${BLOOD:-blood}; PYTHON=${PYTHON:-python3}; export PYTHONDONTWRITEBYTECODE=1
 T=$(mktemp -d); SUNUCU=
 temizle() {
@@ -12,6 +12,8 @@ temizle() {
 trap temizle EXIT
 cd "$B/$PARCA"
 "$BLOOD" test
+# arama ve saklama tek açık programın içindedir
+[ "$PARCA" = kanca ] || cd "$B/program"
 "$BLOOD" build --release -o "$T/$PARCA"
 case $PARCA in
   arama)
@@ -21,6 +23,9 @@ case $PARCA in
     "$PYTHON" "$B/olcum/arama/boz.py" "$T/arama"
     "$PYTHON" "$B/olcum/arama/adimlar.py" "$T/arama"
     BLOOD=$(command -v "$BLOOD") "$PYTHON" "$B/olcum/arama/hata_koy.py" ;;
+  saklama)
+    for TOHUM in 1 2 3; do "$PYTHON" "$B/olcum/saklama/karsilastir.py" "$T/saklama" "$TOHUM" 400; done
+    BLOOD=$(command -v "$BLOOD") "$PYTHON" "$B/olcum/saklama/hata_koy.py" ;;
   kanca)
     KAPI=${KAPI:-8797}
     cp "$B"/olcum/kanca/*.py "$DEPO/council/hook.py" "$DEPO/council/transfer.py" "$T/"

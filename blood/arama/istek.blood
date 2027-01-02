@@ -1,0 +1,76 @@
+/// Açık duran programa gelen arama işleri: JSON istek, JSON cevap.
+namespace arama
+
+pub fn Dizin.bulgu_yaz(d: Dizin, h: Bulgu, mut o: std.bytes.Bytes) {
+    let p = h.parca.to_u64()
+    o.push_str("[")
+    std.json.push_str(mut o, d.yollar[d.parcalar[p].yol.to_u64()])
+    o.push_str(",")
+    std.json.push_str(mut o, d.parcalar[p].baslik)
+    o.push_str(",")
+    std.json.push_str(mut o, d.parcalar[p].metin)
+    o.push_str(",${std.text.fmt_f64_fixed(h.puan, 6)},")
+    std.json.push_str(mut o, h.kim)
+    o.push_str("]")
+}
+
+/// Her satır bir istek: `is` işin adı, kalanı o işin girdisi
+@derive(std.Json) priv struct Istek {
+    is: str
+    q: str = ""
+    kac: u64 = 8
+    yalniz_konu: bool = false
+    esanlam: bool = false
+    icinde: str = ""
+    disinda: str = ""
+    gizli: Vec<str> = []
+    yol: str = ""
+    metin: str = ""
+    metinler: Vec<str> = []
+    artimli: bool = false
+}
+
+/// Cevabı o'ya yazar; tanımadığı işte yazmaz, false döner
+pub fn Dizin.cevapla(mut d: Dizin, kok: str, satir: [u8], mut o: std.bytes.Bytes) -> bool needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    let i: Istek = std.json.decode_bytes(satir)?
+    match i.is {
+        "ara" => {
+            let gizli: Set<str> = Set.new()
+            for y in i.gizli { let _ = gizli.insert(y.clone()) }
+            let s = Secenek { kac: i.kac, yalniz_konu: i.yalniz_konu, esanlam: i.esanlam, icinde: i.icinde.clone(), disinda: i.disinda.clone() }
+            o.push_str("[")
+            for h in d.ara(i.q, s, { y => gizli.contains(y) }) {
+                if o.len() > 1 { o.push_str(",") }
+                d.bulgu_yaz(h, mut o)
+            }
+            o.push_str("]")
+        },
+        "karsilar" => {
+            o.push_str("[")
+            for k in d.karsilar(i.q, i.metinler) {
+                if o.len() > 1 { o.push_str(",") }
+                o.push_str("[${k.0},${std.text.fmt_f64_fixed(k.1, 15)}]")
+            }
+            o.push_str("]")
+        },
+        "gecmeyen" => o.push_str(std.json.encode<Vec<str>>(d.gecmeyen(i.q, i.kac))),
+        "ozetle" => std.json.push_str(mut o, ozetle(i.metin, i.q, i.kac)),
+        "boy" => o.push_str("${d.boy()}"),
+        "guncelle" => {
+            d.guncelle(i.yol, i.metin)
+            o.push_str("null")
+        },
+        "sil" => {
+            d.sil(i.yol)
+            o.push_str("null")
+        },
+        "esitle" => o.push_str("${d.esitle(kok, i.artimli)?}"),
+        "geride" => o.push_str("${d.geride(kok)?}"),
+        "unut" => {
+            d.unut()
+            o.push_str("null")
+        },
+        _ => return false,
+    }
+    true
+}

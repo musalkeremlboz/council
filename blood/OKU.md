@@ -4,7 +4,9 @@ COUNCIL'in Python parçaları burada, aynı davranışla, [Blood](https://blood-
 
 | Parça | Klasör | Aslı | Durum |
 |---|---|---|---|
-| Not araması | `arama/` | `council/index.py` | `Index` sınıfının aramaları ve `excerpt` aynı: süzme, gizleme, eşanlamlı, karşılama, geçmeyen söz, tek notu yenileme, klasörle eşitleme. Notu bölüm bölüm okuyan işler (`sections`, `outline`, `parts`, `find_section`) ve becerilerin `build_query`'si henüz yok |
+| Not araması | `arama/` | `council/index.py` | `Index` sınıfının aramaları ve `excerpt` aynı: süzme, gizleme, eşanlamlı, karşılama, geçmeyen söz, tek notu yenileme, klasörle eşitleme. Becerilerin `build_query`'si henüz yok |
+| Notları okuma | `saklama/` | `council/store.py`, `council/index.py` | Yalnız okur: yol denetimi, notu ve özet kodunu verme, not ve beceri listesi, bölümler, kısa başlık listesi, uzun metni parçalama, bölüm bulma. Yazma, git geçmişi ve notun son değiştiği gün (`updated`) henüz yok. Harf tablolarını `arama/`dan alır |
+| Program | `program/` | | Python'un yanında açık duracak tek program: `program dinle KLASÖR` satır satır JSON istek alır, `arama/` ve `saklama/` cevaplar. Henüz kullanımda değil |
 | Kanca | `kanca/` | `council/hook.py` | Beş olay aynı. Geçmiş aktarımı (`transfer.py`), Antigravity, `sessions` ve `connect` için işi `~/.council/hook.py`'ye devreder. Mac'in vekil sunucu ayarını okuduğu için yalnız Mac'te derlenir |
 
 ## Çalıştırma
@@ -12,10 +14,11 @@ COUNCIL'in Python parçaları burada, aynı davranışla, [Blood](https://blood-
 ```sh
 sh blood/derleyici.sh blood/derleyici                        # Blood 0.0.28'i indirir, sağlamasına bakar
 BLOOD=$PWD/blood/derleyici/blood sh blood/dene.sh arama      # derle, denetle, Python ile karşılaştır
+BLOOD=$PWD/blood/derleyici/blood sh blood/dene.sh saklama
 BLOOD=$PWD/blood/derleyici/blood sh blood/dene.sh kanca      # yalnız Mac
 ```
 
-`dene.sh` fark bulursa hata koduyla biter. Aynısı GitHub'da `.github/workflows/blood.yml` ile çalışır. Aramada `adimlar.py` iki tarafa aynı işleri sırayla yaptırır (yaz, sil, eşitle, ara), `hata_koy.py` Blood koduna bilerek hata koyup bunun yakalandığını gösterir. Karşılaştırmada uydurma notlar ve bu bilgisayarda açılan sahte bir sunucu kullanılır; gerçek hafızaya gidilmez.
+`dene.sh` fark bulursa hata koduyla biter. Aynısı GitHub'da `.github/workflows/blood.yml` ile çalışır. Aramada `adimlar.py`, okumada `karsilastir.py` iki tarafa aynı işleri sırayla yaptırır (yaz, sil, eşitle, ara, oku, böl), `hata_koy.py` Blood koduna bilerek hata koyup bunun yakalandığını gösterir. Karşılaştırmada uydurma notlar ve bu bilgisayarda açılan sahte bir sunucu kullanılır; gerçek hafızaya gidilmez.
 
 ## Kurallar
 
@@ -27,7 +30,7 @@ BLOOD=$PWD/blood/derleyici/blood sh blood/dene.sh kanca      # yalnız Mac
 
 ## Köprü: Python, Blood'u nasıl çağırır
 
-Karar (Kerem, 2 Ocak 2027): yanında açık duran **program**. Blood'da bir hata çıkınca sunucu ayakta kalır, program yeniden açılır. İki yol aynı arama koduyla denendi: yanında açık duran **program** (`arama dinle`) ve aynı süreçte **kütüphane**. 500 uydurma not, 300 soru, buluttaki Linux makinesi:
+Karar (Kerem, 2 Ocak 2027): yanında açık duran **program**. Blood'da bir hata çıkınca sunucu ayakta kalır, program yeniden açılır. İki yol aynı arama koduyla denendi: yanında açık duran **program** (`program dinle`) ve aynı süreçte **kütüphane**. 500 uydurma not, 300 soru, buluttaki Linux makinesi:
 
 | | Bugünkü Python | Program | Kütüphane |
 |---|---|---|---|
@@ -45,9 +48,12 @@ Yinelemek (`BLOOD` derleyicinin tam yolu): `python3.12 blood/olcum/kopru/hazirla
 ## Bilinen farklar
 
 - Arama dizini bellekte durur, her açılışta klasörden yeniden kurulur (Python diskte saklar). Puanı tam eşit notların sırası yazılış sırasıdır: ilk kuruluşta Blood ada göre, Python işletim sisteminin verdiği sıraya göre yazar; yeniden açılınca Python eski sırayı hatırlar, Blood hatırlamaz.
+- Adı UTF-8 olmayan dosya ya da klasör Blood'un not ve beceri listesinde hiç görünmez, içindekiler de; Python listeler. Hafıza klasörünün kendi yolu UTF-8 değilse liste boş çıkar.
+- 950'den uzun bağlantı zincirinde Blood "döngü" der; Python da yaklaşık aynı yerde vazgeçer, sınırı o anki çağrı derinliğine göre oynar.
 - Adı UTF-8 olmayan dosyada Python'un eşitlemesi hata verip durur, Blood o dosyayı atlar. Sıfır karakteri içeren yol (diskte olamaz) süzmede farklı davranır.
 - Arama harfleri Python 3.12'nin tanıdığı gibi tanır; daha yeni bir Python'un sonradan eklenen harflerinde fark çıkabilir.
-- Mesajdaki yarım emoji (`\ud83d` tek başına) Blood'da � olarak gider.
+- Mesajdaki ya da metindeki yarım emoji (`\ud83d` tek başına) Blood'da � olur; Python özet kodunda hata verir. Dosyadan okunan notta olamaz.
+- Notları okumada Python'un `StoreError` sözleri harfi harfine aynıdır; bozuk yazı, açılamayan dosya, dönen bağlantı ve yoldaki sıfır karakteri için yalnız hatanın türü aynıdır. Yol kuralları Python 3.12'ninkidir.
 - Kanca mesajda 7 saniyede vazgeçer (Python 8'de, uygulama onu daha önce kapatır) ve başka adrese yönlendirilirse gitmez.
 - Kayıtta bozuk harf varsa Python durur, Blood sürdürür.
 

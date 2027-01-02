@@ -131,7 +131,7 @@ pub fn madde_boyu(b: [u8], s: Ara) -> u64 {
 }
 
 /// Aralıktaki harf sayısı (bayt değil)
-priv fn harf_say(b: [u8], a: u64, z: u64) -> u64 {
+pub fn harf_say(b: [u8], a: u64, z: u64) -> u64 {
     let n: u64 = 0
     for i in a..z { if (b[i] & 192u8) != 128u8 { n += 1 } }
     n

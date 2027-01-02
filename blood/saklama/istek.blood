@@ -1,0 +1,90 @@
+/// Açık duran programa gelen okuma işleri: JSON istek, JSON cevap.
+namespace saklama
+
+/// `is` işin adı, kalanı o işin girdisi
+@derive(std.Json) priv struct Istek { is: str, yol: str = "", metin: str = "", aranan: str = "" }
+
+priv fn satir_yaz(c: Vec<Satir>, mut o: std.bytes.Bytes) {
+    o.push_str("[")
+    for i in 0..c.len() {
+        o.push_str(if i == 0 { "[" } else { ",[" })
+        std.json.push_str(mut o, c[i].baslik)
+        o.push_str(",${c[i].duzey},${c[i].boy}]")
+    }
+    o.push_str("]")
+}
+
+priv fn bolum_yaz(m: str, b: Bolum, mut o: std.bytes.Bytes) {
+    o.push_str("[")
+    std.json.push_str(mut o, b.baslik)
+    o.push_str(",${b.duzey},")
+    std.json.push_str(mut o, m[b.yer.a..b.yer.z])
+    o.push_str("]")
+}
+
+priv fn yap(kok: str, i: Istek, mut o: std.bytes.Bytes) -> bool needs { std.sys.Fs } fails { std.sys.IoError, Hata } {
+    match i.is {
+        "var" => o.push_str("${var_mi(kok, i.yol)?}"),
+        "oku" => {
+            let n = oku(kok, i.yol)?
+            o.push_str(std.json.encode<Vec<str>>([n.yol, n.metin, n.kod]))
+        },
+        // yalnız az önce listelenen yollar için: yol denetlenmez
+        "listeden" => std.json.push_str(mut o, metni("$kok/${i.yol}")?),
+        "liste" => o.push_str(std.json.encode<Vec<str>>(liste(kok, i.yol)?)),
+        "beceriler" => o.push_str(std.json.encode<Vec<str>>(beceriler(kok)?)),
+        "kod" => std.json.push_str(mut o, ozet_kodu(i.metin)),
+        "bolumler" => {
+            o.push_str("[")
+            for b in bolumler(i.metin) {
+                if o.len() > 1 { o.push_str(",") }
+                bolum_yaz(i.metin, b, mut o)
+            }
+            o.push_str("]")
+        },
+        "basliklar" => satir_yaz(basliklar(i.metin), mut o),
+        "kisa" => {
+            let (c, kalan) = kisa_basliklar(i.metin)
+            o.push_str("[")
+            satir_yaz(c, mut o)
+            o.push_str(",$kalan]")
+        },
+        "yenisi_sonda" => o.push_str("${yenisi_sonda(i.metin)}"),
+        "parcalar" => {
+            let c: Vec<str> = []
+            for p in parcalar(i.metin) { c.push(i.metin[p.a..p.z].clone()) }
+            o.push_str(std.json.encode<Vec<str>>(c))
+        },
+        "bolum_bul" => {
+            if bolum_bul(i.metin, i.aranan) is .Some(b) {
+                o.push_str("[")
+                bolum_yaz(i.metin, b.bolum, mut o)
+                o.push_str(",")
+                o.push_str(std.json.encode<Vec<str>>(b.altlar))
+                o.push_str("]")
+            } else { o.push_str("null") }
+        },
+        _ => return false,
+    }
+    true
+}
+
+pub fn hata_yaz(tur: str, soz: str, mut o: std.bytes.Bytes) {
+    o.clear()
+    o.push_str("{\"hata\":\"$tur\",\"soz\":")
+    std.json.push_str(mut o, soz)
+    o.push_str("}")
+}
+
+/// Cevabı ya da hatayı o'ya yazar; tanımadığı işte yazmaz, false döner. `kok` bağlantıları çözülmüş not klasörüdür.
+pub fn cevapla(kok: str, satir: [u8], mut o: std.bytes.Bytes) -> bool needs { std.sys.Fs } fails { std.json.Bad } {
+    let i: Istek = std.json.decode_bytes(satir)?
+    try { return yap(kok, i, mut o)? } catch {
+        Hata.Ret { soz } => hata_yaz("ret", soz, mut o),
+        Hata.BozukYazi => hata_yaz("bozuk yazı", "", mut o),
+        Hata.SifirliYol => hata_yaz("sıfırlı yol", "", mut o),
+        Hata.Dongu => hata_yaz("döngü", "", mut o),
+        e => hata_yaz("dosya", "$e", mut o),
+    }
+    true
+}

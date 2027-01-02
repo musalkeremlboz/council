@@ -1,7 +1,7 @@
 """Karşılaştırma kör mü? Blood aramasının geçici kopyasına bilerek birer hata koyar; adimlar.py her birini yakalamalı.
-hata_koy.py   (BLOOD derleyiciyi, ARAMA geçici klasörü gösterir)"""
-import concurrent.futures as cf, os, pathlib, shutil, subprocess, sys
-B = pathlib.Path(__file__).resolve().parent; KAYNAK = B.parents[1] / 'arama'; T = pathlib.Path(os.environ['ARAMA']) / 'hatali'
+hata_koy.py [AD]   (BLOOD derleyiciyi gösterir; AD yalnız adında bu geçenleri dener)"""
+import pathlib, sys
+B = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(B.parent)); import hatali
 HATA = [
     ('tek nota göre süzülmüyor', 'dizin.blood', '!yol.starts_with(s.icinde) || ', ''),
     ('dışarıda bırakılan klasör bırakılmıyor', 'dizin.blood', 's.disinda.len() > 0 && yol.starts_with(s.disinda)', 'false'),
@@ -27,18 +27,7 @@ HATA = [
     ('yabancı rakam madde sayılmıyor', 'parca.blood', 'if !rakam_mi(h.c) { break }', 'if h.c > 127 || !rakam_mi(h.c) { break }'),
     ('uzun sözcük kesilmiyor', 'dizin.blood', 'if soz.len() <= 32768 { return }', 'if soz.len() > 0 { return }'),
 ]
-def dene(i):
-    ad, dosya, eski, yeni = HATA[i]; k = T / str(i); shutil.copytree(KAYNAK, k / 'arama'); f = k / 'arama' / dosya; m = f.read_text()
-    if m.count(eski) != 1: return ad, f'BAYAT: değiştirilecek yer {m.count(eski)} kez var'
-    f.write_text(m.replace(eski, yeni)); (k / 'eski').symlink_to(B.parents[2])
-    d = subprocess.run([os.environ.get('BLOOD', 'blood'), 'build', '--release', '-o', str(k / 'program')], cwd=k / 'arama', capture_output=True, text=True)
-    if d.returncode: return ad, 'DERLENMEDİ: ' + (d.stdout + d.stderr)[-400:]
-    d = subprocess.run([sys.executable, str(B / 'adimlar.py'), str(k / 'program'), '5', '1500'], env={**os.environ, 'ARAMA': str(k)}, capture_output=True, text=True)
-    return ad, 'yakalandı' if d.returncode == 1 and ('· farklı' in d.stdout or 'Blood durdu' in d.stderr) else 'KAÇTI ' + d.stderr[-300:]
-if __name__ == '__main__':
-    shutil.rmtree(T, ignore_errors=True)
-    with cf.ThreadPoolExecutor(3) as ex: R = list(ex.map(dene, range(len(HATA))))
-    n = sum(s == 'yakalandı' for _, s in R); print(f'bilerek konan {len(R)} hatanın {n} tanesi yakalandı')
-    for ad, s in R:
-        if s != 'yakalandı': print('  ', ad, '·', s)
-    shutil.rmtree(T); sys.exit(n != len(R))
+def cevre(k):
+    if not (k / 'eski').exists(): (k / 'eski').symlink_to(B.parents[2])
+    return {'ARAMA': str(k)}
+hatali.dene(HATA, 'arama', lambda p: [str(B / 'adimlar.py'), p, '5', '1500'], cevre)
