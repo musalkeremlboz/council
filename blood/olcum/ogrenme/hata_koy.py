@@ -4,7 +4,7 @@ import pathlib, sys
 B = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(B.parent)); import hatali
 I, G, D, J = 'isaret.blood', 'geri.blood', 'gosteri.blood', 'deger.blood'
 Z, F = 'soz.blood', 'raf.blood'
-Y, C, N, M = 'beceri.blood', 'sayac.blood', 'duzen.blood', 'gun.blood'   # bunları ogren.py dener; sondaki söz hangi grubunun yakalayacağı
+Y, C, N, M = 'beceri.blood', 'sayac.blood', 'duzen.blood', 'gun.blood'; S = 'kisalt.blood'   # bunları ogren.py, kisalt'ı kisa.py dener; sondaki söz hangi grubunun yakalayacağı
 HATA = [
     ('özet kodu kırpılmadan', I, 'saklama.ozet_kodu(saklama.kirpik(m))', 'saklama.ozet_kodu(m)'),
     ('başlık karşılaştırılmıyor', I, 'c[0].yazi_mi(s.baslik) && ', ''),
@@ -192,9 +192,43 @@ HATA = [
     ('dilim ters yönde', M, 'if b[z] == 43u8 { us - kayma }', 'if b[z] == 43u8 { us + kayma }', 'zaman'),
     ('arkada kalan harf geçiyor', M, 'if artik || sn', 'if sn', 'zaman'),
     ('24 saatlik dilim geçiyor', M, 'sn >= 86400', 'sn > 86400', 'zaman'),
+    ('kapalı konular da sayılıyor', S, '{ return m[0..n].clone() }', '{ n += 0 }', 'not'),
+    ('Closedx de kapatıyor', S, ' && !sozcuklu(harfler(s[9..s.len()]), 0)', '', 'not'),
+    ('hedef paylaşılmıyor', S, 'cok * benim.to_f64() / tasan.to_f64()', 'cok', 'kenar'),
+    ('ortak boy payı bir fazla', S, 'HEPSI: f64 = 5985.0', 'HEPSI: f64 = 5986.0', 'kenar'),
+    ('proje kuralı 6001', S, 'n > hedef && buyudu(durum', 'n > hedef + 1 && buyudu(durum', 'kenar'),
+    ('kısa satır da sunuluyor', S, 'SATIR_EN_AZ: u64 = 80', 'SATIR_EN_AZ: u64 = 79', 'kenar'),
+    ('iki kat satır sunuluyor', S, 'SUNULAN: u64 = 3', 'SUNULAN: u64 = 2', 'not'),
+    ('çit içi sunuluyor', S, 'if cit || !govde', 'if !govde', 'not'),
+    ('alıntı satırı sunuluyor', S, ' || su_mu(h, i, 62) { continue }', ' { continue }', 'not'),
+    ('becerinin başı sunuluyor', S, 'if cit || !govde ||', 'if cit ||', 'kenar'),
+    ('saatli tarih başa katılmıyor', S, 'su_mu(h, j + 3, 58) && rakamda(h, j + 4, 2) { j += 6 }', 'su_mu(h, j + 3, 58) && rakamda(h, j + 4, 2) { j += 0 }', 'not'),
+    ('numaralı madde tanınmıyor', S, '{ z += 1 } else { z = i }', '{ z = i } else { z = i }', 'not'),
+    ('kayıp kod söylenmiyor', S, 'if c.len() > 0 { return "lost', 'if false { return "lost', 'satir'),
+    ('kapanmamış bağ korunuyor', S, 'su_mu(h, j, 93) && su_mu(h, j + 1, 93) { z', 'su_mu(h, j, 93) { z', 'satir'),
+    ('yeni sayı geçiyor', S, 'c.retain { s => !icinde(eskiler, s) }', 'c.clear()', 'satir'),
+    ('olumsuzluk kaybolabiliyor', S, 'if degil_var(', 'if false && degil_var(', 'satir'),
+    ('yapma olumsuz sayılmıyor', S, 'if k + 2 == w.len() { return true }', '', 'satir'),
+    ('yalnız olumsuz sayılmıyor', S, 'durur(w, 0, "yalniz") > 0 || ', '', 'satir'),
+    ('kısa kökte mez', S, 'for k in 2..w.len() {', 'for k in 1..w.len() {', 'satir'),
+    ('kaybolan nokta söylenmiyor', S, 'if giden.len() > 0 {', 'if false {', 'satir'),
+    ('ayraç içi de aranıyor', S, 'noktalar(cikarilmis(es, aralar(es)))', 'noktalar(es)', 'satir'),
+    ('orta nokta ayırmıyor', S, 'su_mu(h, i + 1, 183) || ', '', 'satir'),
+    ('çoğu yabancı söz geçiyor', S, '* 0.6 {', '* 0.5 {', 'satir'),
+    ('dörtte birden kısa geçiyor', S, '* 0.25 {', '* 0.2 {', 'satir'),
+    ('kesinti payı onda bir', S, 'EN_AZ_KESINTI: f64 = 0.05', 'EN_AZ_KESINTI: f64 = 0.1', 'kenar'),
+    ('yüzde on büyümeden isteniyor', S, 'BUYUDU: f64 = 1.10', 'BUYUDU: f64 = 1.09', 'kenar'),
+    ('iki saat dolmadan soruluyor', S, 'ELINDE: f64 = 7200.0', 'ELINDE: f64 = 7199.0', 'bozuk'),
+    ('özet kodu aranmıyor', S, 'if kod != n.kod {', 'if false {', 'kenar'),
+    ('sır yazılıyor', S, 'if bozuldu || hatirlatma.gizli_soz(std.text.join(yeniler, "\\n")).len() > 0', 'if bozuldu', 'kenar'),
+    ('gelen madde işareti yineleniyor', S, 'if isaret.len() > 0 && yeni.starts_with(isaret)', 'if false', 'kenar'),
+    ('arşive yenisi yazılıyor', S, 'eskiler.push(b.clone())', 'eskiler.push(a.clone())', 'not'),
+    ('kısalan boy anımsanmıyor', S, 'animsa(kok, yol, kalan)?', '', 'not'),
+    ('geri alınan boy anımsanmıyor', S, '{ animsa(w.kok, yol, k)? }', '{ let _ = k }', 'not'),
+    ('yinelenen satırda geri alınıyor', S, 'if kac != 1 {', 'if kac == 0 {', 'kenar'),
 ]
 if sys.argv[1:] in (['oku'], ['yazma']):   # GitHub'da iki ayrı işte
     HATA = [h for h in HATA if (len(h) > 4) == (sys.argv[1] == 'yazma')]; del sys.argv[1]
-hatali.dene(HATA, 'ogrenme', lambda p, dosya, *grup: [str(B / 'ogren.py'), p, '1', '300' if grup == ('zaman',) else '60', *grup] if grup else
+hatali.dene(HATA, 'ogrenme', lambda p, dosya, *grup: [str(B / 'kisa.py'), p, '1', '100', *grup] if dosya == S else [str(B / 'ogren.py'), p, '1', '300' if grup == ('zaman',) else '60', *grup] if grup else
     [str(B / 'raf.py'), p, '3', '150', *(['raf'] if dosya == F else [])] if dosya in (Z, F) else
     [str(B / 'karsilastir.py'), p, '3', *(['8', 'isaret'] if dosya in (I, J) else ['25', 'geri'])])

@@ -47,6 +47,7 @@ case $PARCA in
     hepsi 1 120 bicim deger dolu & BIR=$!
     hepsi 1 300 zaman gorulus yerlesme ters gunler tasima & IKI=$!
     hepsi 2 100 bozuk rastgele
+    "$PYTHON" "$B/olcum/ogrenme/kisa.py" "$T/$PARCA" 1 200
     wait "$BIR"
     wait "$IKI"
     BLOOD=$(command -v "$BLOOD") "$PYTHON" "$B/olcum/ogrenme/hata_koy.py" yazma ;;

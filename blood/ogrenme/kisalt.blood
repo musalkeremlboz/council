@@ -1,0 +1,460 @@
+/// Her oturumun okuduğu notlar büyümesin: uzun satırları bulur, yardımcının kısalttığı satırı denetleyip yerine koyar.
+/// Eski satırlar shortened/ altında durur, geri alma yerlerine koyar. council/shorten.py. Kilitler çağırandadır.
+namespace ogrenme
+
+priv const BASLANGIC: [str; 3] = ["core.md", "rules.md", "threads.md"]
+/// council/context.py: START_BUDGET * TARGETS (9000 harfin 0.30, 0.20, 0.20'si) ve üçünün birlikte inmesi gereken boy
+priv const PAY: [u64; 3] = [2700, 1800, 1800]
+priv const HEPSI: f64 = 5985.0
+priv const KURAL_UZUN: u64 = 6000
+priv const SATIR_EN_AZ: u64 = 80
+priv const SUNULAN: u64 = 3
+priv const EN_AZ_KESINTI: f64 = 0.05
+priv const BUYUDU: f64 = 1.10
+priv const ELINDE: f64 = 7200.0
+
+priv fn bas_mi(yol: str) -> bool { BASLANGIC.any({ x => x == yol }) }
+priv fn boy(m: str) -> u64 { saklama.kirpik(m).char_count() }
+
+/// Konular notunun "## Closed" satırından öncesi
+priv fn acik_kisim(m: str) -> str {
+    let n: u64 = 0
+    for s in bolunmus(m, "\n") {
+        if s.starts_with("## Closed") && !sozcuklu(harfler(s[9..s.len()]), 0) { return m[0..n].clone() }
+        n += s.len() + 1
+    }
+    m.clone()
+}
+priv fn bas_boyu(yol: str, m: str) -> u64 { if yol == "threads.md" { boy(acik_kisim(m)) } else { boy(m) } }
+
+/// Üç not birlikte payını aşınca her biri kendi fazlası oranında kısalır
+priv fn bas_hedefi(kok: str, yol: str, n: u64) -> u64 needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
+    let toplam: u64 = 0
+    let tasan: u64 = 0
+    let benim: u64 = 0
+    for i in 0..3u64 {
+        let y = BASLANGIC[i].clone()
+        let k: u64 = if !saklama.var_mi(kok, y)? { 0 } else { bas_boyu(y, saklama.oku(kok, y)?.metin) }
+        if y == yol { k = n }
+        let f = if k > PAY[i] { k - PAY[i] } else { 0 }
+        toplam += k
+        tasan += f
+        if y == yol { benim = f }
+    }
+    let cok = toplam.to_f64() - HEPSI
+    if cok <= 0.0 || benim == 0 { return n }
+    n - std.f64.to_u64(std.num.min(benim.to_f64(), cok * benim.to_f64() / tasan.to_f64()))
+}
+
+/// Boyu izlenen notun (boyu, hedefi)
+priv fn olcusu(kok: str, yol: str, m: str) -> Option<(u64, u64)> needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
+    if bas_mi(yol) {
+        let n = bas_boyu(yol, m)
+        return .Some((n, bas_hedefi(kok, yol, n)?))
+    }
+    if beceri_mi(yol) {
+        if beceri_olarak(yol, m) is .Some(b) { return .Some((b.adimlar.char_count() + b.tuzaklar.char_count() + b.kaynak.char_count(), UZUN)) }
+        return .None
+    }
+    if yol.starts_with("projects/") && yol.ends_with("/rules.md") { return .Some((boy(m), KURAL_UZUN)) }
+    .None
+}
+
+priv fn rakamda(h: [u32], i: u64, n: u64) -> bool {
+    if i + n > h.len() { return false }
+    for k in i..i + n { if !arama.rakam_mi(h[k]) { return false } }
+    true
+}
+priv fn bosluktan(h: [u32], i: u64) -> u64 {
+    let z = i
+    while z < h.len() && bosluk_mu(h[z]) { z += 1 }
+    z
+}
+priv fn su_mu(h: [u32], i: u64, c: u32) -> bool { i < h.len() && h[i] == c }
+
+/// Satırın başındaki madde işareti ve tarihler nerede biter
+priv fn bas_isareti(h: [u32]) -> u64 {
+    let i = bosluktan(h, 0)
+    let z = i
+    if i < h.len() && (h[i] == 45 || h[i] == 42 || h[i] == 43) { z = i + 1 } else {
+        while z < h.len() && arama.rakam_mi(h[z]) { z += 1 }
+        if z > i && (su_mu(h, z, 46) || su_mu(h, z, 41)) { z += 1 } else { z = i }
+    }
+    if z > i && bosluktan(h, z) > z { i = bosluktan(h, z) }
+    loop {
+        if !(rakamda(h, i, 4) && su_mu(h, i + 4, 45) && rakamda(h, i + 5, 2) && su_mu(h, i + 7, 45) && rakamda(h, i + 8, 2)) { return i }
+        let j = i + 10
+        if su_mu(h, j, 47) && rakamda(h, j + 1, 2) && su_mu(h, j + 3, 45) && rakamda(h, j + 4, 2) { j += 6 } else if su_mu(h, j, 32) && rakamda(h, j + 1, 2) && su_mu(h, j + 3, 58) && rakamda(h, j + 4, 2) { j += 6 }
+        if !su_mu(h, j, 58) || bosluktan(h, j + 1) == j + 1 { return i }
+        i = bosluktan(h, j + 1)
+    }
+}
+
+/// Kısaltılabilecek satır: sırası, olduğu gibi kalan başı, sözleri
+priv struct Uzun { no: u64, bas: str, soz: str }
+priv fn uzunlar(yol: str, m: str) -> Vec<Uzun> {
+    let c: Vec<Uzun> = []
+    let cit = false
+    let govde = !beceri_mi(yol)
+    let no: u64 = 0
+    for s in bolunmus(if yol == "threads.md" { acik_kisim(m) } else { m.clone() }, "\n") {
+        no += 1
+        let h = harfler(s)
+        let i = bosluktan(h, 0)
+        if su_mu(h, i, 96) && su_mu(h, i + 1, 96) && su_mu(h, i + 2, 96) { cit = !cit; continue }
+        govde = govde || s.starts_with("## ")
+        if cit || !govde || su_mu(h, i, 35) || su_mu(h, i, 124) || su_mu(h, i, 62) { continue }
+        let z = bas_isareti(h)
+        if h.len() - z < SATIR_EN_AZ { continue }
+        let son = h.len()
+        while son > z && bosluk_mu(h[son - 1]) { son -= 1 }
+        c.push(Uzun { no, bas: yaziya(h[0..z]), soz: yaziya(h[z..son]) })
+    }
+    c
+}
+
+/// Sözü değişmeyecek parçalar: `kod`, adres, [[bağ]]
+priv fn korunanlar(h: [u32]) -> Vec<(u64, u64)> {
+    let c: Vec<(u64, u64)> = []
+    let i: u64 = 0
+    while i < h.len() {
+        let z: u64 = 0
+        if h[i] == 96 {
+            let j = i + 1
+            while j < h.len() && h[j] != 96 && h[j] != 10 { j += 1 }
+            if j > i + 1 && su_mu(h, j, 96) { z = j + 1 }
+        } else if h[i] == 91 && su_mu(h, i + 1, 91) {
+            let j = i + 2
+            while j < h.len() && h[j] != 93 && h[j] != 10 { j += 1 }
+            if j > i + 2 && su_mu(h, j, 93) && su_mu(h, j + 1, 93) { z = j + 2 }
+        } else if h[i] == 104 {
+            let j = std.num.max(durur(h, i, "http://"), durur(h, i, "https://"))
+            let k = j
+            while k < h.len() && !bosluk_mu(h[k]) && h[k] != 60 && h[k] != 62 && h[k] != 34 && h[k] != 41 && h[k] != 93 && h[k] != 96 { k += 1 }
+            if j > 0 && k > j { z = k }
+        }
+        if z > 0 { c.push((i, z)); i = z } else { i += 1 }
+    }
+    c
+}
+/// Ayraç ve tırnak içindekiler: bunlar gidebilir
+priv fn aralar(h: [u32]) -> Vec<(u64, u64)> {
+    let c: Vec<(u64, u64)> = []
+    let i: u64 = 0
+    while i < h.len() {
+        let j = i + 1
+        let son: u32 = if h[i] == 40 { 41 } else if h[i] == 34 { 34 } else if h[i] == 8220 { 8221 } else { 0 }
+        if son > 0 {
+            while j < h.len() && h[j] != son && (if son == 41 { h[j] != 40 } else { h[j] != 10 }) { j += 1 }
+            if su_mu(h, j, son) { c.push((i, j + 1)); i = j + 1; continue }
+        }
+        i += 1
+    }
+    c
+}
+/// Parçaların yerine birer boşluk
+priv fn cikarilmis(h: [u32], p: Vec<(u64, u64)>) -> Vec<u32> {
+    let c: Vec<u32> = []
+    let i: u64 = 0
+    for (a, z) in p {
+        for k in i..a { c.push(h[k]) }
+        c.push(32)
+        i = z
+    }
+    for k in i..h.len() { c.push(h[k]) }
+    c
+}
+priv fn sayilar(m: str) -> Vec<str> {
+    let h = harfler(m)
+    let c: Vec<str> = []
+    let i: u64 = 0
+    while i < h.len() {
+        let z = i
+        while z < h.len() && arama.rakam_mi(h[z]) { z += 1 }
+        if z > i { c.push(yaziya(h[i..z])); i = z } else { i += 1 }
+    }
+    c
+}
+
+/// "değil", "yok", "asla", "-mez" gibi bir söz; `genis` ise emrin olumsuzu ("yapma") ve "yalnız" da sayılır
+priv fn degil_mi(w: [u32], genis: bool) -> bool {
+    for s in ["degil", "yok", "hic", "yasak"] { if durur(w, 0, s) > 0 { return true } }
+    for s in ["asla", "not", "never", "no", "none", "without"] { if durur(w, 0, s) == w.len() { return true } }
+    if genis {
+        if durur(w, 0, "yalniz") > 0 || durur(w, 0, "only") == w.len() || durur(w, 0, "sadece") == w.len() { return true }
+    }
+    for k in 2..w.len() {
+        if w[k] != 109 || k + 1 >= w.len() || (w[k + 1] != 97 && w[k + 1] != 101) { continue }
+        if su_mu(w, k + 2, 122) { return true }
+        if !genis { continue }
+        if k + 2 == w.len() { return true }
+        for s in ["yan", "yin", "yaniz", "yiniz", "sin", "dan", "den"] { if durur(w, k + 2, s) == w.len() { return true } }
+    }
+    false
+}
+priv fn degil_var(h: [u32], genis: bool) -> bool {
+    let i: u64 = 0
+    while i < h.len() {
+        if h[i] == 110 && (su_mu(h, i + 1, 39) || su_mu(h, i + 1, 8217)) && su_mu(h, i + 2, 116) && !sozcuklu(h, i + 3) { return true }
+        if sozcuklu(h, i) && (i == 0 || !sozcuklu(h, i - 1)) {
+            let z = i
+            while sozcuklu(h, z) { z += 1 }
+            if degil_mi(h[i..z], genis) { return true }
+        }
+        i += 1
+    }
+    false
+}
+
+/// Noktalama ile ayrılmış, boş olmayan parçalar
+priv fn noktalar(h: [u32]) -> Vec<str> {
+    let c: Vec<str> = []
+    let bas: u64 = 0
+    let i: u64 = 0
+    while i < h.len() {
+        let z: u64 = 0
+        let bos = i + 1 < h.len() && bosluk_mu(h[i + 1])
+        if h[i] == 44 || h[i] == 59 || h[i] == 58 { if bos { z = i + 2 } } else if h[i] == 46 || h[i] == 33 || h[i] == 63 {
+            if bos { z = i + 2 } else if i + 1 == h.len() { z = i + 1 }
+        } else if bosluk_mu(h[i]) && (su_mu(h, i + 1, 183) || su_mu(h, i + 1, 8211) || su_mu(h, i + 1, 8212)) && i + 2 < h.len() && bosluk_mu(h[i + 2]) { z = i + 3 }
+        if z > 0 {
+            c.push(saklama.kirpik(yaziya(h[bas..i])))
+            bas = z
+            i = z
+        } else { i += 1 }
+    }
+    c.push(saklama.kirpik(yaziya(h[bas..h.len()])))
+    c.retain { s => s.len() > 0 }
+    c
+}
+priv fn gecer(s: str, c: Vec<str>) -> bool { c.any({ x => hatirlatma.tutar(s, x) }) }
+
+/// `yeni` neden `eski`nin yerine geçemez; geçebilirse boş
+pub fn sorunu(eski: str, yeni: str) -> str {
+    if yeni.len() == 0 || yeni.contains("\n") { return "one line, not empty" }
+    let n = yeni.char_count()
+    if n >= eski.char_count() { return "not shorter than it was" }
+    if n.to_f64() < eski.char_count().to_f64() * 0.25 { return "too little is left of it" }
+    let e = harfler(eski)
+    let y = harfler(yeni)
+    let ep = korunanlar(e)
+    let c: Vec<str> = []
+    for (a, z) in ep {
+        let k = yaziya(e[a..z])
+        if !yeni.contains(k) && !icinde(c, k) { c.push(k) }
+    }
+    if c.len() > 0 { return "lost ${std.text.join(c, ", ")}" }
+    let eskiler = sayilar(eski)
+    c = sayilar(yeni)
+    c.retain { s => !icinde(eskiler, s) }
+    if c.len() > 0 { return "a number the old line does not have: ${std.text.join(c, ", ")}" }
+    let es = cikarilmis(e, ep)
+    let yalin = yaziya(cikarilmis(y, korunanlar(y)))
+    if degil_var(harfler(arama.sadele(yaziya(es))), false) && !degil_var(harfler(arama.sadele(yalin)), true) { return "the old line says what not to do or what is not so; the new one must say it too" }
+    let kalan = arama.govdeler(yeni)
+    let f = harfler(arama.sadele(yeni))
+    let i: u64 = 0
+    while i < f.len() {
+        let z = i
+        while sozcuklu(f, z) { z += 1 }
+        if z > i { kalan.push(yaziya(f[i..z])); i = z } else { i += 1 }
+    }
+    let giden: Vec<str> = []
+    for p in noktalar(cikarilmis(es, aralar(es))) {
+        let w = arama.govdeler(p)
+        if w.len() > 0 && !w.any({ s => gecer(s, kalan) }) { giden.push(p.clone()) }
+    }
+    if giden.len() > 0 { return "nothing is left of: ${std.text.join(giden, "; ")}" }
+    let sozler = arama.govdeler(yalin)
+    let asil = arama.govdeler(eski)
+    let tutan: u64 = 0
+    for s in sozler { if gecer(s, asil) { tutan += 1 } }
+    if sozler.len() > 0 && tutan.to_f64() < sozler.len().to_f64() * 0.6 { return "mostly words the old line does not have: say the same thing, shorter" }
+    ""
+}
+
+/// learning.json'daki kendi bölümü; eksikse tamamlanmış
+priv fn kendi(d: Deger) -> Deger {
+    let o = d.nesnesi("shorten")
+    let sol = o.nesnesi("left")
+    o.koy("left", sol)
+    o
+}
+/// Python'un int ya da float saydığı değer
+priv fn sayi_degeri(d: Option<Deger>) -> Option<f64> {
+    if d is .Some(x) { match x {
+        .Mantik { v } => return .Some(if v { 1.0 } else { 0.0 }),
+        .Sayi { m } => return .Some(if m == "NaN" { std.num.parse_f64("nan") ?? 0.0 } else if m == "Infinity" { std.num.parse_f64("inf") ?? 0.0 } else if m == "-Infinity" { std.num.parse_f64("-inf") ?? 0.0 } else { std.num.parse_f64(m) ?? 0.0 }),
+        _ => {},
+    } }
+    .None
+}
+/// Bir kez kısaltılmış not ancak belirgin büyüyünce yeniden istenir
+priv fn buyudu(d: Deger, yol: str, n: u64) -> bool {
+    if sayi_degeri(kendi(d).nesnesi("left").alan(yol)) is .Some(k) { n.to_f64() > k * BUYUDU } else { true }
+}
+priv fn animsa(kok: str, yol: str, n: u64) needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
+    let d = durum_oku(kok)?
+    let o = kendi(d)
+    let sol = o.nesnesi("left")
+    sol.koy(yol, Deger.Sayi { m: "$n" })
+    o.koy("left", sol)
+    d.koy("shorten", o)
+    durum_yaz(kok, d)?
+}
+
+/// Oturum başında: boyunu aşmış notları kısaltması istenen yardımcıya söylenecek söz. İki saatte bir oturuma söylenir.
+pub fn kisalt_duyurusu(kok: str, simdi: f64) -> str needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
+    let c: Vec<str> = []
+    for y in BASLANGIC {
+        let d = durum_oku(kok)?
+        let olcu: Option<(u64, u64)> = try { olcusu(kok, y, saklama.oku(kok, y)?.metin)? } catch {
+            saklama.Hata.Ret { .. } => .None,
+            saklama.Hata.Cakisma { .. } => .None,
+            e => fail e,
+        }
+        if olcu is .Some((n, hedef)) { if n > hedef && buyudu(d, y, n) { c.push("$y is $n chars (goal $hedef)") } }
+    }
+    if c.len() == 0 { return "" }
+    let d = durum_oku(kok)?
+    let o = kendi(d)
+    if sayi_degeri(o.alan("asked")) is .Some(t) { if simdi - t >= 0.0 && simdi - t < ELINDE { return "" } }
+    o.koy("asked", Deger.Sayi { m: kesirli(simdi) })
+    d.koy("shorten", o)
+    durum_yaz(kok, d)?
+    "${std.text.join(c, "; ")}. Every session starts with these notes. When the user's own request is done, and before your last answer, shorten them yourself: council_shorten(path) gives the lines to rewrite. Do not ask the user and do not offer it; end your reply with the `display` line it returns."
+}
+
+/// Uzun bir beceriyi ya da proje kurallarını açana söylenecek söz
+pub fn kisalt_ipucu(kok: str, yol: str, m: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
+    if bas_mi(yol) { return "" }
+    if olcusu(kok, yol, m)? is .Some((n, hedef)) {
+        if n > hedef && buyudu(durum_oku(kok)?, yol, n) { return "This note is long ($n chars, goal $hedef). Once you have used it, shorten it with council_shorten(path). Do not ask the user about it." }
+    }
+    ""
+}
+
+/// Yazının gösterdiği satır; rakam olmayan bir şey varsa 0
+priv fn sirasi(m: str) -> u64 {
+    let h = harfler(saklama.kirpik(m))
+    let t: u64 = 0
+    for c in h {
+        if !arama.rakam_mi(c) { return 0 }
+        let k: u32 = 0
+        while arama.rakam_mi(c - k - 1) { k += 1 }   // her alfabede onluk dizi sıfırla başlar
+        t = std.num.min(t * 10 + (k % 10).to_u64(), 1000000000)
+    }
+    t
+}
+
+priv fn sunulan(n: saklama.Not, boyu: u64, hedef: u64, c: Vec<Uzun>) -> str {
+    let bas = "{\"path\":${std.json.encode<str>(n.yol)},\"sha\":\"${n.kod}\",\"chars\":$boyu,\"goal\":$hedef"
+    if boyu <= hedef { return "$bas,\"notice\":\"This note is within its size: nothing to do.\"}" }
+    let sira: Vec<(u64, u64)> = []
+    for i in 0..c.len() { sira.push((i, c[i].soz.char_count())) }
+    sira.sort_by({ a, b => if a.1 > b.1 { .Less } else if a.1 < b.1 { .Greater } else if a.0 < b.0 { .Less } else { .Greater } })
+    let gerek = ((boyu - hedef) * SUNULAN).to_i64()
+    let verilen: Vec<u64> = []
+    for (i, k) in sira {
+        if gerek <= 0 { break }
+        verilen.push(i)
+        gerek -= k.to_i64()
+    }
+    verilen.sort()
+    let s: Vec<str> = []
+    for i in verilen { s.push("\"${c[i].no}\":${std.json.encode<str>(c[i].soz)}") }
+    let soz = "Take ${boyu - hedef} characters off, or as many as you can without losing meaning. Send back the lines you rewrite as {number: new text} with this sha. Say the same thing in fewer words, in the note's language: no new facts; keep every point (each thing in a list too), `code`, link and note path, and every \"not\". Bullets and dates stay by themselves, and lines you leave out stay as they are. The old lines are kept, so quotes and background may go."
+    "$bas,\"lines\":{${std.text.join(s, ",")}},\"notice\":${std.json.encode<str>(soz)}}"
+}
+
+/// Satır verilmezse kısaltılacakları sunar; verilirse hepsi uygunsa yazar. `satirlar`: [sıra, yeni söz]
+pub fn kisalt(mut w: saklama.Yazar, i: Is, verilen: str, satirlar: Vec<Vec<str>>, kod: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
+    let kok = w.kok.clone()
+    let n = saklama.oku(kok, verilen)?
+    let yol = n.yol.clone()
+    let (boyu, hedef) = if olcusu(kok, yol, n.metin)? is .Some(x) { x } else { fail ret("only core.md, rules.md, threads.md, a project's rules.md and skills have a size to keep") }
+    let c = uzunlar(yol, n.metin)
+    if satirlar.len() == 0 { return sunulan(n, boyu, hedef, c) }
+    if kod != n.kod { fail ret("$yol is not at this sha (it is ${n.kod}): call council_shorten(path) again") }
+    let s = bolunmus(n.metin, "\n")
+    let yanlis: Vec<str> = []
+    let ciftler: Vec<(str, str)> = []
+    for x in satirlar {
+        if x.len() != 2 { fail ret("lines: number and text are needed") }
+        let no = sirasi(x[0])
+        let yer = c.len()
+        for k in 0..c.len() { if c[k].no == no { yer = k } }
+        let neden: str = "not a line that may be rewritten"
+        if yer < c.len() {
+            let bas = c[yer].bas.clone()
+            let yeni = saklama.kirpik(x[1])
+            let isaret = saklama.kirpik(bas)
+            if isaret.len() > 0 && yeni.starts_with(isaret) { yeni = saklama.kirpik(yeni[isaret.len()..yeni.len()]) }
+            neden = sorunu(c[yer].soz, yeni)
+            if neden.len() == 0 {
+                ciftler.push(("$bas$yeni", s[no - 1].clone()))
+                s[no - 1] = "$bas$yeni"
+            }
+        }
+        if neden.len() > 0 { yanlis.push("${std.json.encode<str>(x[0])}:${std.json.encode<str>(neden)}") }
+    }
+    if yanlis.len() > 0 { return "{\"error\":\"nothing written: some lines may not stand for the old ones\",\"lines\":{${std.text.join(yanlis, ",")}}}" }
+    let metin = std.text.join(s, "\n")
+    let yeniler: Vec<str> = []
+    let eskiler: Vec<str> = []
+    let cift: Vec<Deger> = []
+    for (a, b) in ciftler {
+        yeniler.push(a.clone())
+        eskiler.push(b.clone())
+        cift.push(Deger.Dizi { c: [yazi(a), yazi(b)] })
+    }
+    let kalan: u64 = 0
+    let bozuldu = true
+    if olcusu(kok, yol, metin)? is .Some((k, _)) { kalan = k; bozuldu = false }
+    if bozuldu || hatirlatma.gizli_soz(std.text.join(yeniler, "\n")).len() > 0 { fail ret("refused: the note would no longer be what it is, or holds what looks like a secret") }
+    let yeter = boyu.to_f64() * (1.0 - EN_AZ_KESINTI)
+    if kalan > hedef && kalan.to_f64() > yeter {
+        return "{\"error\":${std.json.encode<str>("nothing written: $boyu chars would become $kalan, the goal is $hedef. Rewrite more of the lines; ${std.f64.to_u64(yeter)} will do if less would lose meaning")}}"
+    }
+    let ay = arama.kes(i.an, 7)
+    let arsiv = "shortened/$ay.md"
+    let once: str = if saklama.var_mi(kok, arsiv)? { saklama.oku(kok, arsiv)?.metin } else { "# Lines before they were shortened, $ay\n" }
+    while once.ends_with("\n") { once = once[0..once.len() - 1].clone() }
+    let _ = w.cok_yaz([[yol.clone(), metin.clone()], [arsiv.clone(), "$once\n\n## ${i.gun()} ${i.an[11..16]} · $yol\n\n${std.text.join(eskiler, "\n")}\n"]], "shorten $yol")?
+    let k = i.kayit("shortened", yol)
+    k.koy("pairs", Deger.Dizi { c: cift })
+    k.koy("session", yazi(i.kisa()))
+    k.koy("undone", Deger.Mantik { v: false })
+    kaydet(kok, k, "")?
+    animsa(kok, yol, kalan)?
+    "{\"path\":${std.json.encode<str>(yol)},\"sha\":\"${saklama.ozet_kodu(metin)}\",\"chars\":$kalan,\"was\":$boyu,\"goal\":$hedef,\"old_lines\":\"$arsiv\",\"display\":${std.json.encode<str>(gosteri_satiri("shortened", "$yol · $boyu → $kalan", gosteri_dili(n.metin), ""))},\"notice\":${std.json.encode<str>("Shortened $yol; $GOSTER")}}"
+}
+
+/// unlearn, son öğrenme kısaltma ise: her eski satır, yerine geçen satırın yerine döner; kalan değişiklikler durur
+priv fn kisaltmayi_geri_al(mut w: saklama.Yazar, yol: str, ciftler: Vec<Deger>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
+    let n = saklama.oku(w.kok, yol)?
+    let s = bolunmus(n.metin, "\n")
+    for x in ciftler {
+        let yeni = cifti(x)?.0
+        let kac: u64 = 0
+        if yeni is .Yazi { m, yarim } { if !yarim { for t in s { if t == m { kac += 1 } } } }
+        if kac != 1 { fail ret("$yol changed since it was shortened; not undoing it. The old lines are in shortened/") }
+    }
+    let bozuk = false
+    for x in ciftler {
+        let (yeni, eski) = cifti(x)?
+        let yer = s.len()
+        for j in 0..s.len() { if yer == s.len() && s[j] == yeni.soz() { yer = j } }
+        if yer == s.len() { fail saklama.Hata.BozukKayit }
+        if eski is .Yazi { m, yarim } { s[yer] = m.clone(); bozuk = bozuk || yarim } else { bozuk = true }
+    }
+    if bozuk { fail saklama.Hata.BozukKayit }
+    let metin = std.text.join(s, "\n")
+    let _ = w.yaz(yol, metin, n.kod, "undo shorten: $yol")?
+    if olcusu(w.kok, yol, metin)? is .Some((k, _)) { animsa(w.kok, yol, k)? }   // kullanıcı bu boyda istiyor: büyümeden yeniden istenmez
+    cevap([("undone", "shortened"), ("path", yol.clone()), ("display", gosteri_satiri("undone", yol, gosteri_dili(metin), "")), ("notice", "The old lines are back in $yol; $GOSTER")])
+}
+priv fn cifti(x: Deger) -> (Deger, Deger) fails { saklama.Hata } {
+    if x is .Dizi { c } { if c.len() == 2 { return (c[0].clone(), c[1].clone()) } }
+    fail saklama.Hata.BozukKayit
+}

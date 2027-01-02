@@ -4,9 +4,9 @@ name: blood
 on:
   push:
     branches: [blood]  # a working branch is checked through its pull request
-    paths: ["blood/**", "council/hook.py", "council/transfer.py", "council/index.py", "council/store.py", "council/learn.py", "council/similar.py", "council/history.py", "council/flags.py", "council/recall.py", "council/librarian.py", ".github/workflows/blood.yml"]
+    paths: ["blood/**", "council/hook.py", "council/transfer.py", "council/index.py", "council/store.py", "council/learn.py", "council/similar.py", "council/history.py", "council/flags.py", "council/recall.py", "council/librarian.py", "council/shorten.py", "council/context.py", ".github/workflows/blood.yml"]
   pull_request:
-    paths: ["blood/**", "council/hook.py", "council/transfer.py", "council/index.py", "council/store.py", "council/learn.py", "council/similar.py", "council/history.py", "council/flags.py", "council/recall.py", "council/librarian.py", ".github/workflows/blood.yml"]
+    paths: ["blood/**", "council/hook.py", "council/transfer.py", "council/index.py", "council/store.py", "council/learn.py", "council/similar.py", "council/history.py", "council/flags.py", "council/recall.py", "council/librarian.py", "council/shorten.py", "council/context.py", ".github/workflows/blood.yml"]
 
 permissions:
   contents: read

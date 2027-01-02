@@ -464,6 +464,11 @@ pub fn geri_al(mut w: saklama.Yazar, i: Is) -> str needs { std.sys.Fs, std.sys.P
     let tur = e.yazisi("kind") ?? ""
     if tur == "skill_retired" { if e.alan("moved") is .Some(m) { if m is .Dizi { c } { return kaldirmayi_geri_al(mut w, i, c)? } } }
     let yol = e.yazisi("path") ?? ""
+    if tur == "shortened" && e.yazisi("path").is_some() { if e.alan("pairs") is .Some(p) { if p is .Dizi { c } {
+        let cevabi = kisaltmayi_geri_al(mut w, yol, c)?
+        geri_alindi(kok, e, "")?
+        return cevabi
+    } } }
     if e.yazisi("path").is_none() || (tur != "rule" && tur != "skill_edit" && tur != "skill_new") { fail ret("the latest ledger entry is damaged or of an unknown kind; not undoing anything") }
     let n: Option<saklama.Not> = if saklama.var_mi(kok, yol)? { .Some(saklama.oku(kok, yol)?) } else { .None }
     let konu: str = ""
