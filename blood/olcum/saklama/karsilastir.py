@@ -93,7 +93,7 @@ for y in ('b/g.md', 'b/h.md', 'd1.md', 'd2.md', 'd1.md/x.md', 'skills/bag.md', '
 esit('beceriler', P.skill_paths, 'beceriler'); esit('liste', P.list, 'liste'); shutil.rmtree(K); K.mkdir()
 uc = lambda n: 'x' * n + ' '
 for m in ['- 2026-01-02 09:15 a\n- 2026-01-02 10:15 b\n', '- 2026-01-02 09:15 a\n- 2026-01-02 b\n', *(f'{g}' + f'## {"b" * 60}\nc\n' * 99 for g in ('# A\n' * 4, '# A\n' * 5)),
-          *(''.join(f'# {"b" * k}\n' for _ in range(51)) for k in (59, 60, 61)), 'kelime ' * 4000, ('x' * 1999 + '\n') * 9, *((uc(n) + 'y' * 4000 + ' é' * 2500) * 3 for n in (2999, 3000, 3001, 5998, 5999, 6000))]: metni_sor(m)
+          *(''.join(f'# {"b" * k}\n' for _ in range(51)) for k in (59, 60, 61)), 'kelime ' * 4000, ('x' * 1999 + '\n') * 9, ('x' * 900 + '\r\n') * 20, *((uc(n) + 'y' * 4000 + ' é' * 2500) * 3 for n in (2999, 3000, 3001, 5998, 5999, 6000))]: metni_sor(m)
 
 for adim in range(ADIM):
     for _ in range(r.choice([1, 1, 4])): diske()
