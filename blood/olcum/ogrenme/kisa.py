@@ -86,17 +86,21 @@ def kenarlar():
         for y in NOT[:3]: kisalt(y)
         duyur(); duyur()
     # boylar: 80 harflik satır, 3000 ve 6000 harflik not, yüzde beş kesinti
-    koy('projects/bahce/rules.md', '\n'.join('- ' + 'a' * n for n in (78, 79, 80, 81)) + '\n' + 'b' * 6100); kisalt('projects/bahce/rules.md')
+    koy('projects/bahce/rules.md', '\n'.join('- ' + 'a' * n for n in (78, 79, 80, 81)) + '\n' + ('b' * 70 + '\n') * 90); kisalt('projects/bahce/rules.md')   # kısa satırlar açığı kapatmaz, sunulabilecek her satır sunulur
     for n in (5999, 6000, 6001, 6002, 6300, 6400):
         y = 'projects/bahce/rules.md'; koy(y, f'- önce {uzun} (bu da)\n- {uzun} (bu sözler gidebilir)\n' + 'c' * n); koy(y, (KA / y).read_text()[:n]); ipucu(y); c = kisalt(y)
-        ilk = (KA / y).read_text(); kod = S.sha_of(ilk)
-        for s in ({'1': uzun[:-20]}, {'2': uzun}, {'1': 'önce ' + uzun, '2': uzun}, {'2': '- ' + uzun, '02': uzun[:-15]}, {' 2 ': uzun}, {'٢': uzun}, {'3': uzun}, {'0': uzun}, {'-1': uzun}, {'x': uzun}, {'': uzun}, {'99999999999999999999999': uzun}, {'2': uzun + ' sk-' + 'a' * 25}): kisalt(y, s, kod); al(); koy(y, ilk)
+        durum_koy('{}'); ipucu(y); ilk = (KA / y).read_text(); kod = S.sha_of(ilk)
+        for s in ({'1': uzun[:-20]}, {'2': uzun}, {'1': 'önce ' + uzun, '2': uzun}, {'2': '- ' + uzun, '02': uzun[:-15]}, {' 2 ': uzun}, {'٢': uzun}, {'3': uzun}, {'0': uzun}, {'-1': uzun}, {'x': uzun}, {'': uzun}, {'99999999999999999999999': uzun}, {'2': uzun[:-15] + ' sk-' + 'a' * 25}): kisalt(y, s, kod); al(); koy(y, ilk)
         kisalt(y, {'2': uzun}, ''); kisalt(y, {'2': uzun}, 'yanlis')
+    for k in ('\x1f1', '1\x1c', '0' * 4301 + '1'):   # Python beklenmeyen hata verir, Blood satır saymaz; ikisi de yazmaz
+        m = disk(A); c = sor('kisalt', yol=y, satirlar=[[k, 'önce ' + uzun]], kod=kod, saat='2026-11-03 09:05', **ikiz.ek); say['ters sıra'] += 1
+        if 'error' not in c or disk(B) != m: fark('ters sıra', k[:9], 'yazılmaz', c)
+    for b in ('## Closed', '## Closed x', '## Closedx', '## Closed_', '## Closed-', '## Closedé', '##  Closed', ' ## Closed'): koy('threads.md', f'- {uzun}\n' * 90 + b + f'\n- kapalı {uzun}\n' * 5); durum_koy('{}'); kisalt('threads.md')
     # bir kez kısalan not ancak yüzde on büyüyünce istenir; kısalınca hedefe varan kısa kesinti de olur
     for oran in (1000, 1099, 1100, 1101, 1200): koy(y, 'd' * 7 * oran); durum_koy(json.dumps({'shorten': {'left': {y: 7000}}})); ipucu(y)
-    y = 'skills/uzun.md'; koy(y, f"# Uzun\n\n- **When:** {uzun} {uzun}\n- **Status:** candidate\n\n## Steps\n1. {uzun} (bu kısım gidebilir)\n\n## Learned from\n{'e' * 2950}\n"); c = kisalt(y); kisalt(y, {n: uzun for n in c['lines'] if n != '12'} or {'1': 'x'}, c['sha'])
+    y = 'skills/uzun.md'; koy(y, f"# Uzun\n\n- **When:** {uzun} {uzun}\n- **Status:** candidate\n\n## Steps\n1. {uzun} (bu kısım gidebilir)\n\n## Learned from\n{('e' * 70 + chr(10)) * 42}\n"); c = kisalt(y); kisalt(y, {n: uzun for n in c['lines'] if n != '12'} or {'1': 'x'}, c['sha'])
     al(); koy(y, (KA / y).read_text().replace('1. ', '2. ')); al()
-    y = 'projects/bahce/rules.md'; koy(y, f'- {uzun} (gidebilir)\n' + 'g' * 7000); durum_koy('{}'); c = kisalt(y); kisalt(y, {'1': uzun}, c['sha']); koy(y, f'- {uzun}\n' + (KA / y).read_text()); al()
+    y = 'projects/bahce/rules.md'; koy(y, f'- {uzun} (gidebilir)\n' + 'g' * (5990 - len(uzun))); durum_koy('{}'); c = kisalt(y); kisalt(y, {'1': uzun}, c['sha']); koy(y, f'- {uzun}\n' + (KA / y).read_text()); al()
     # oturumun sırası, kısaltmanın beceri işleriyle karışması
     koy('core.md', (uzun + ' (arka plan)\n') * 50 + '- son satır ' + uzun + ' (gidebilir)'); c = kisalt('core.md'); kisalt('core.md', {'51': 'son satır ' + uzun}, c['sha'], 'o1'); yap('kural', lambda: O.add_rule('kısa kural'), 'kural_ekle', metin='kısa kural'); al('o1'); al(); al()
 

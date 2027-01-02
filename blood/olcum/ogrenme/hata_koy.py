@@ -193,7 +193,7 @@ HATA = [
     ('arkada kalan harf geçiyor', M, 'if artik || sn', 'if sn', 'zaman'),
     ('24 saatlik dilim geçiyor', M, 'sn >= 86400', 'sn > 86400', 'zaman'),
     ('kapalı konular da sayılıyor', S, '{ return m[0..n].clone() }', '{ n += 0 }', 'not'),
-    ('Closedx de kapatıyor', S, ' && !sozcuklu(harfler(s[9..s.len()]), 0)', '', 'not'),
+    ('Closedx de kapatıyor', S, ' && !sozcuklu(harfler(s[9..s.len()]), 0)', '', 'kenar'),
     ('hedef paylaşılmıyor', S, 'cok * benim.to_f64() / tasan.to_f64()', 'cok', 'kenar'),
     ('ortak boy payı bir fazla', S, 'HEPSI: f64 = 5985.0', 'HEPSI: f64 = 5986.0', 'kenar'),
     ('proje kuralı 6001', S, 'n > hedef && buyudu(durum', 'n > hedef + 1 && buyudu(durum', 'kenar'),

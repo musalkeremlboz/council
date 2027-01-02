@@ -336,7 +336,10 @@ pub fn kisalt_ipucu(kok: str, yol: str, m: str) -> str needs { std.sys.Fs } fail
 
 /// Yazının gösterdiği satır; rakam olmayan bir şey varsa 0
 priv fn sirasi(m: str) -> u64 {
+    // Python'un int()'i bu boşlukları ve 4300 basamaktan uzununu kabul etmez, hata verir; yazılmaması aynıdır
+    if harfler(m).any({ c => c >= 28 && c <= 31 }) { return 0 }
     let h = harfler(saklama.kirpik(m))
+    if h.len() > 4300 { return 0 }
     let t: u64 = 0
     for c in h {
         if !arama.rakam_mi(c) { return 0 }
