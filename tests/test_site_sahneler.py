@@ -563,6 +563,12 @@ def test_a_day_of_a_habit_is_ticked_where_it_stands(ac):
     assert hatasiz(t) == []
 
 
+def test_every_picture_of_what_is_given_up_is_drawn():
+    adlar = set(re.findall(r'"(b-[a-z]+)"', (TUS / "sahne-birak.js").read_text(encoding="utf-8")))
+    cizilen = set(re.findall(r'^  "(b-[a-z]+)": ', (TUS / "karbon" / "sekil.js").read_text(encoding="utf-8"), re.M))
+    assert "b-tirnak" in adlar and adlar == cizilen
+
+
 @chrome
 def test_what_is_given_up_stands_in_the_same_frame_as_the_habits(ac):
     """Two words beside the name turn one into the other, each with its own answer; a slip is told, and can be taken back where it

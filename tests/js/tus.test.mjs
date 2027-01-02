@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { anahtar, baslik, panelAdi, sahneDosyasi } from "../../site/tus/tus.js";
 import { bilinenSimge, gunAy, gunYazi, haftaGunu, renkNo, saatDk, say, sinirla, tl, yay } from "../../site/tus/sahne-kit.js";
 import { haftalar } from "../../site/tus/yolculuk.js";
+import { birakResmi } from "../../site/tus/sahne-birak.js";
 import { ayGunleri } from "../../site/tus/sahne-takvim.js";
 import { sureYazi } from "../../site/tus/sahne-oyun.js";
 import { isim, olcu } from "../../site/tus/sahne-antrenman.js";
@@ -120,4 +121,8 @@ test("an amount as it is written here", () => {
 test("only the panels of the owner's own rows can be edited", () => {
   assert.ok(["habit", "quit", "wait", "doing", "dates", "pay", "people", "market"].every(duzenlenir));
   assert.ok(["memory", "month", "budget", "constructor"].every((x) => !duzenlenir(x)));
+});
+
+test("what is given up has its own picture by a word in its name, and a knot when none is known", () => {
+  for (const [ad, resim] of [["Tırnak Yemek", "b-tirnak"], ["TIRNAK YEMEK", "b-tirnak"], ["Sigara", "b-sigara"], ["Gece tatlısı", "b-tatli"], ["Erteleme", "b-dugum"]]) assert.equal(birakResmi(ad), resim, ad);
 });

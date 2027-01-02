@@ -4,7 +4,7 @@ import { EK, GUNLER, bos, buyuk, cizim, dugme, el, simge, soz, yeniSatir } from 
 
 /** Which thing stands for it, by a word in its name. */
 const RESIM = [[/sigara|tütün|puro|nargile|vape|[iı]qos|nikotin/, "b-sigara"], [/telefon|ekran|[iı]nsta|tiktok|twitter|youtube|reels|sosyal|kaydır/, "b-telefon"], [/alkol|içki|bira(?!z)|şarap|rakı/, "b-icki"],
-  [/tatlı|şeker|çikolata|abur|cips|fast|hamur|atıştır/, "b-tatli"], [/kahve|kola|enerji|gazoz|asit/, "b-bardak"], [/kumar|bahis|iddaa|şans oyun/, "b-zar"], [/oyun/, "oyun"], [/alışveriş|harca|sipariş/, "market"]];
+  [/tatlı|şeker|çikolata|abur|cips|fast|hamur|atıştır/, "b-tatli"], [/kahve|kola|enerji|gazoz|asit/, "b-bardak"], [/kumar|bahis|iddaa|şans oyun/, "b-zar"], [/oyun/, "oyun"], [/alışveriş|harca|sipariş/, "market"], [/tırnak|parmak/, "b-tirnak"]];
 export const birakResmi = (ad) => RESIM.find(([r]) => r.test(ad.toLocaleLowerCase("tr")))?.[1] || "b-dugum";
 
 /** How much of the thing is gone: the first days show most. */
