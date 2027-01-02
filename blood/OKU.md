@@ -62,7 +62,7 @@ Yinelemek (`BLOOD` derleyicinin tam yolu): `python3.12 blood/olcum/kopru/hazirla
 - Arama dizini bellekte durur, her açılışta klasörden yeniden kurulur (Python diskte saklar). Puanı tam eşit notların sırası yazılış sırasıdır: ilk kuruluşta Blood ada göre, Python işletim sisteminin verdiği sıraya göre yazar; yeniden açılınca Python eski sırayı hatırlar, Blood hatırlamaz.
 - Adı UTF-8 olmayan dosya ya da klasör Blood'un not ve beceri listesinde hiç görünmez, içindekiler de; Python listeler. Hafıza klasörünün kendi yolu UTF-8 değilse liste boş çıkar.
 - Birleşmiş "token:token:…" dizisi gizli söz aramasını iki tarafta da yavaşlatır: 80 KB'lık böyle bir metin Blood'da 2,0 sn, Python'da 5,5 sn sürdü.
-- `flags.json` elle bozulur da bir kaydın `path` alanı silinirse Python bütün işaretlerde hata verir, Blood yalnız o kaydı atlar.
+- Elle bozulmuş `flags.json`: eşi olmayan yarım harfin (`\ud83d` gibi) yerinde Blood'un cevabında � durur; ikisi de onu dosyaya geri yazmaz, hata verir. Python 1000 kattan derin iç içe dosyayı yaklaşık 1500'e kadar okur, Blood hata verir; ikisinde de dosya olduğu gibi kalır.
 - Konuyu geri getirme, üstündeki konu yüzünden reddedilince Blood yalnız hata yazısını verir; Python'daki `Covered.parent` alanı ayrıca gelmez.
 - 950'den uzun bağlantı zincirinde Blood "döngü" der; Python da yaklaşık aynı yerde vazgeçer, sınırı o anki çağrı derinliğine göre oynar.
 - Adı UTF-8 olmayan dosyada Python'un eşitlemesi hata verip durur, Blood o dosyayı atlar. Sıfır karakteri içeren yol (diskte olamaz) süzmede farklı davranır.

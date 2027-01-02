@@ -5,8 +5,8 @@ namespace ogrenme
 priv const DOSYA: str = "flags.json"
 priv const NEDEN: u64 = 300
 
-/// Okunmuş işaret. `deger` dosyadaki hâlidir, tanınmayan alanlar kaybolmaz.
-priv struct Isaret { deger: std.json.Value, yol: str, bolum: str, tur: str, neden: str, tarih: str, parcalar: Vec<Parca> }
+/// Okunmuş işaret. `deger` dosyadaki hâlidir, tanınmayan alanlar kaybolmaz; `parcalar` onun parts alanı.
+priv struct Isaret { deger: Deger, parcalar: Vec<Deger> }
 @derive(std.Eq) priv struct Parca { baslik: str, kod: str }
 
 priv fn kodu(m: str) -> str { saklama.ozet_kodu(saklama.kirpik(m)) }
@@ -20,170 +20,153 @@ priv fn parcalari(m: str) -> Vec<Parca> {
     c
 }
 
-priv fn ayni(a: Parca, b: Parca) -> bool { a.baslik == b.baslik && a.kod == b.kod }
-
-priv fn yazi(v: std.json.Value, ad: str) -> Option<str> {
-    if v is .Object { keys, values } { for i in 0..keys.len() { if keys[i] == ad { if values[i] is .Str { value } { return .Some(value.clone()) } } } }
-    .None
-}
-
-priv fn isaret_oku(v: std.json.Value) -> Option<Isaret> {
-    let c: Vec<Parca> = []
-    let var = false
-    if v is .Object { keys, values } { for i in 0..keys.len() { if keys[i] == "parts" { if values[i] is .List { items } {
-        var = true
-        for j in 0..items.len() { if items[j] is .List { items } { if items.len() == 2 { if items[0] is .Str { value } {
-            let baslik = value.clone()
-            if items[1] is .Str { value } { c.push(Parca { baslik, kod: value.clone() }) }
-        } } } }
-    } } } }
-    if !var { return .None }
-    if yazi(v, "path") is .Some(yol) {
-        return .Some(Isaret { yol, bolum: yazi(v, "section") ?? "", tur: yazi(v, "kind") ?? "", neden: yazi(v, "why") ?? "", tarih: yazi(v, "at") ?? "", parcalar: c, deger: v.clone() })
+/// Kayıttaki parça şu anki bölümlerden biri mi. Python'un hata verdiği parçada (sayı, iç içe liste) hata verir.
+priv fn uyar_mi(simdi: Vec<Parca>, p: Deger) -> bool fails { saklama.Hata } {
+    match p {
+        .Dizi { c } => {
+            for x in c { if x is .Dizi { .. } || x is .Nesne { .. } { fail saklama.Hata.BozukKayit } }
+            c.len() == 2 && simdi.any { s => c[0].yazi_mi(s.baslik) && c[1].yazi_mi(s.kod) }
+        },
+        .Nesne { a, .. } => a.len() == 2 && simdi.any { s => a[0] == s.baslik && a[1] == s.kod },
+        .Yazi { .. } => false,
+        _ => fail saklama.Hata.BozukKayit,
     }
-    .None
+}
+priv fn Isaret.alan(i: Isaret, ad: str) -> Deger fails { saklama.Hata } {
+    if i.deger.alan(ad) is .Some(d) { return d }
+    fail saklama.Hata.BozukKayit
 }
 
 /// Hafıza klasörünün yanındaki veri klasöründe bir dosya
 priv fn veride(kok: str, ad: str) -> str { "${kok[0..saklama.ust_boyu(kok)]}/$ad" }
+/// Python'un exists'i: bağlantının gösterdiği yerde dosya var mı
+priv fn var_mi(yer: str) -> bool needs { std.sys.Fs } {
+    try { let _ = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(yer))?; true } catch { _ => false }
+}
 
 /// Okunamayan dosya işaret yokmuş gibidir
-priv fn isaretleri_oku(kok: str) -> Vec<Isaret> needs { std.sys.Fs } {
+priv fn isaretleri_oku(kok: str) -> Vec<Isaret> needs { std.sys.Fs } fails { saklama.Hata } {
     let c: Vec<Isaret> = []
     let yer = veride(kok, DOSYA)
     // yedeğinden geri kurulan hafızada yalnız yedeğin taşıdığı kopya vardır
-    if !(std.sys.Fs.exists(yer) ?? false) { yer = "$kok/.council/$DOSYA" }
-    let v: std.json.Value = try { std.json.decode(std.sys.Fs.read_text(yer)?)? } catch { _ => return c }
-    if v is .List { items } { for j in 0..items.len() { if isaret_oku(items[j]) is .Some(i) { c.push(i) } } }
+    if !var_mi(yer) { yer = "$kok/.council/$DOSYA" }
+    let m: str = try { std.sys.Fs.read_text(yer)? } catch { _ => return c }
+    if deger_oku(m)? is .Some(d) { if d is .Dizi { c: hepsi } { for x in hepsi {
+        if x.alan("parts") is .Some(p) { if p is .Dizi { c: parcalar } { c.push(Isaret { deger: x.clone(), parcalar: parcalar.clone() }) } }
+    } } }
     c
 }
 
-priv fn bosluklar(n: u64, mut o: std.bytes.Bytes) {
-    o.push_str("\n")
-    for _ in 0..n { o.push_str(" ") }
-}
-
-/// Python'un json.dumps(indent=1) yazışı
-priv fn deger_yaz(v: std.json.Value, n: u64, mut o: std.bytes.Bytes) {
-    match v {
-        .List { items } => if items.len() == 0 { o.push_str("[]") } else {
-            o.push_str("[")
-            for i in 0..items.len() {
-                if i > 0 { o.push_str(",") }
-                bosluklar(n + 1, mut o)
-                deger_yaz(items[i], n + 1, mut o)
-            }
-            bosluklar(n, mut o)
-            o.push_str("]")
-        },
-        .Object { keys, values } => if keys.len() == 0 { o.push_str("{}") } else {
-            o.push_str("{")
-            for i in 0..keys.len() {
-                if i > 0 { o.push_str(",") }
-                bosluklar(n + 1, mut o)
-                std.json.push_str(mut o, keys[i])
-                o.push_str(": ")
-                deger_yaz(values[i], n + 1, mut o)
-            }
-            bosluklar(n, mut o)
-            o.push_str("}")
-        },
-        .Str { value } => std.json.push_str(mut o, value),
-        _ => o.push_str(std.json.encode<std.json.Value>(v)),
+/// İşaretlerin dosyadaki hâli, her biri yalnız `parcalar` ile
+priv fn hepsini_yaz(c: Vec<Isaret>, dosyaya: bool) -> str fails { saklama.Hata } {
+    let d: Vec<Deger> = []
+    for i in c {
+        let x = i.deger.clone()
+        x.koy("parts", Deger.Dizi { c: i.parcalar.clone() })
+        d.push(x)
     }
-}
-
-/// İşaretin dosyadaki hâli, yalnız `parcalar` ile
-priv fn Isaret.json(i: Isaret) -> std.json.Value {
-    let p = std.bytes.Bytes.new()
-    p.push_str("[")
-    for k in 0..i.parcalar.len() {
-        if k > 0 { p.push_str(",") }
-        p.push_str(std.json.encode<Vec<str>>([i.parcalar[k].baslik.clone(), i.parcalar[k].kod.clone()]))
-    }
-    p.push_str("]")
     let o = std.bytes.Bytes.new()
-    o.push_str("{")
-    if i.deger is .Object { keys, values } { for k in 0..keys.len() {
-        if k > 0 { o.push_str(",") }
-        std.json.push_str(mut o, keys[k])
-        o.push_str(":")
-        if keys[k] == "parts" { o.push_bytes(p.view_of()) } else { o.push_str(std.json.encode<std.json.Value>(values[k])) }
-    } }
-    o.push_str("}")
-    std.json.decode_bytes(o.view_of()) ?? std.json.Value.Null
+    Deger.Dizi { c: d }.yaz(dosyaya, 0, mut o)?
+    std.text.from_utf8_lossy(o.view_of())
 }
 
-priv fn hepsi_json(c: Vec<Isaret>) -> std.json.Value {
-    let o: str = "["
-    for i in 0..c.len() {
-        if i > 0 { o.push(",") }
-        o.push(std.json.encode<std.json.Value>(c[i].json()))
-    }
-    o.push("]")
-    std.json.decode(o) ?? std.json.Value.Null
-}
-
-priv fn isaretleri_yaz(kok: str, c: Vec<Isaret>) needs { std.sys.Fs } fails { std.sys.IoError } {
-    let o = std.bytes.Bytes.new()
-    deger_yaz(hepsi_json(c), 0, mut o)
-    o.push_str("\n")
-    saklama.yerine_koy(veride(kok, DOSYA), std.text.from_utf8_lossy(o.view_of()))?
+priv fn isaretleri_yaz(kok: str, c: Vec<Isaret>) needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
+    saklama.yerine_koy(veride(kok, DOSYA), "${hepsini_yaz(c, true)?}\n")?
 }
 
 /// En az bir bölümü değişmemiş işaretler, yalnız o bölümleriyle
 priv fn gecerliler(kok: str) -> Vec<Isaret> needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
     let c: Vec<Isaret> = []
     let bilinen: std.Map<str, Vec<Parca>> = std.Map.new()
-    let hepsi = isaretleri_oku(kok)
-    for i in mut hepsi {
-        if !bilinen.contains(i.yol) {
-            let p: Vec<Parca> = try { parcalari(saklama.oku(kok, i.yol)?.metin) } catch { saklama.Hata.Ret { .. } => [], _ => ? }
-            bilinen.insert(i.yol.clone(), p)
+    for i in isaretleri_oku(kok)? {
+        if i.alan("path")? is .Yazi { m: yol, .. } {
+            if !bilinen.contains(yol) {
+                let p: Vec<Parca> = try { parcalari(saklama.oku(kok, yol)?.metin) } catch { saklama.Hata.Ret { .. } => [], _ => ? }
+                bilinen.insert(yol.clone(), p)
+            }
+            let kalan: Vec<Deger> = []
+            if bilinen.get_view(yol) is .Some(simdi) { if simdi.len() > 0 {
+                for p in i.parcalar { if uyar_mi(simdi, p)? { kalan.push(p.clone()) } }
+            } }
+            if kalan.len() > 0 { c.push(Isaret { deger: i.deger.clone(), parcalar: kalan }) }
+        } else if i.alan("path")?.dolu() || !(i.alan("path")? is .Bos || i.alan("path")? is .Sayi { .. } || i.alan("path")? is .Mantik { .. }) {
+            fail saklama.Hata.BozukKayit  // boş değer olmayan nottur, kaydı düşer; kalanında Python hata verir
         }
-        if bilinen.get_view(i.yol) is .Some(simdi) { i.parcalar.retain { p => simdi.any { s => ayni(s, p) } } }
-        if i.parcalar.len() > 0 { c.push(i.clone()) }
     }
     c
 }
 
 /// İşaretli bölümün yanında yardımcının gördüğü satır
-priv fn uyari(i: Isaret) -> str {
-    let tur: str = if i.tur == "wrong" { "wrong" } else if i.tur == "stale" { "out of date" } else { i.tur.clone() }
-    let yer: str = if i.bolum.len() > 0 { " (section ${i.bolum})" } else { "" }
-    "⚠ Flagged $tur on ${arama.kes(i.tarih, 10)}$yer: ${i.neden}. Check it before relying on it; if you learn the truth, fix the note (the flag then drops)."
+priv fn uyari(i: Isaret) -> str fails { saklama.Hata } {
+    let yer: str = ""
+    if i.deger.alan("section") is .Some(b) { if b.dolu() { yer = " (section ${b.soz()})" } }
+    let t = i.alan("kind")?
+    if t is .Dizi { .. } || t is .Nesne { .. } { fail saklama.Hata.BozukKayit }
+    let tur: str = if t.yazi_mi("wrong") { "wrong" } else if t.yazi_mi("stale") { "out of date" } else { t.soz() }
+    let gun: str = match i.alan("at")? {
+        .Yazi { m, .. } => arama.kes(m, 10),
+        .Dizi { c } => {
+            let ilk: Vec<Deger> = []
+            for x in c { if ilk.len() < 10 { ilk.push(x.clone()) } }
+            Deger.Dizi { c: ilk }.soz()
+        },
+        _ => fail saklama.Hata.BozukKayit,
+    }
+    "⚠ Flagged $tur on $gun$yer: ${i.alan("why")?.soz()}. Check it before relying on it; if you learn the truth, fix the note (the flag then drops)."
 }
 
-/// Her bulgunun (yol, başlık, metin) uyarıları
-pub fn bulgu_uyarilari(kok: str, bulgular: Vec<Vec<str>>) -> Vec<Vec<str>> needs { std.sys.Fs } {
-    let isaretler = isaretleri_oku(kok)
-    let c: Vec<Vec<str>> = []
-    for b in bulgular {
-        let u: Vec<str> = []
-        if b.len() == 3 && isaretler.len() > 0 {
-            let p = Parca { baslik: b[1].clone(), kod: kodu(b[2]) }
-            for i in isaretler { if i.yol == b[0] && i.parcalar.any({ x => ayni(x, p) }) { u.push(uyari(i)) } }
-        }
-        c.push(u)
+priv fn bulgununkiler(isaretler: Vec<Isaret>, b: Vec<str>) -> Vec<str> fails { saklama.Hata } {
+    let u: Vec<str> = []
+    if b.len() != 3 { return u }
+    let kod = kodu(b[2])
+    for i in isaretler {
+        if !i.alan("path")?.yazi_mi(b[0]) { continue }
+        if i.parcalar.any({ x => if x is .Dizi { c } { c.len() == 2 && c[0].yazi_mi(b[1]) && c[1].yazi_mi(kod) } else { false } }) { u.push(uyari(i)?) }
     }
-    c
+    u
+}
+
+/// Her bulgunun (yol, başlık, metin) uyarıları. Uyarı bir ektir: bozuk kayıt yüzünden hata vermez, hepsini boş bırakır.
+pub fn bulgu_uyarilari(kok: str, bulgular: Vec<Vec<str>>) -> Vec<Vec<str>> needs { std.sys.Fs } {
+    let bos: Vec<Vec<str>> = []
+    for _ in bulgular { bos.push([]) }
+    try {
+        let isaretler = isaretleri_oku(kok)?
+        let c: Vec<Vec<str>> = []
+        for b in bulgular { c.push(bulgununkiler(isaretler, b)?) }
+        c
+    } catch { _ => bos }
 }
 
 /// Okunan notun uyarıları; `bolum` verilirse yalnız o bölümünkiler
-pub fn not_uyarilari(kok: str, yol: str, metin: str, bolum: Option<str>) -> Vec<str> needs { std.sys.Fs } {
+pub fn not_uyarilari(kok: str, yol: str, metin: str, bolum: Option<str>) -> Vec<str> needs { std.sys.Fs } fails { saklama.Hata } {
     let simdi = parcalari(metin)
     if bolum is .Some(b) { simdi.retain { p => p.baslik == b } }
+    let uyan: Vec<Isaret> = []
+    for i in isaretleri_oku(kok)? {
+        if !i.alan("path")?.yazi_mi(yol) { continue }
+        for p in i.parcalar { if uyar_mi(simdi, p)? { uyan.push(i.clone()); break } }
+    }
     let c: Vec<str> = []
-    for i in isaretleri_oku(kok) { if i.yol == yol && i.parcalar.any({ x => simdi.any { s => ayni(s, x) } }) { c.push(uyari(i)) } }
+    for i in uyan { c.push(uyari(i)?) }
     c
 }
+
+priv fn tarihi(i: Isaret) -> str { if i.deger.alan("at") is .Some(d) { if d is .Yazi { m, .. } { return m.clone() } }; "" }
 
 /// Geçerli işaretler; `sirali` ise eskisi önce
 pub fn isaret_listesi(kok: str, sirali: bool) -> str needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
     let c = gecerliler(kok)?
-    if sirali { c.sort_by({ a, b => std.text.cmp(a.tarih, b.tarih) }) }
-    std.json.encode<std.json.Value>(hepsi_json(c))
+    if sirali && c.len() > 1 {
+        // Python yazı olmayan tarihi yazıyla sıralayamaz
+        for i in c { if i.deger.alan("at") is .Some(d) { if !(d is .Yazi { .. }) { fail saklama.Hata.BozukKayit } } }
+        c.sort_by({ a, b => std.text.cmp(tarihi(a), tarihi(b)) })
+    }
+    hepsini_yaz(c, false)?
 }
+
+/// Kaydın alanı bu yazı mı; olmayan alan boş yazıdır
+priv fn alani_mi(i: Isaret, ad: str, s: str) -> bool { if i.deger.alan(ad) is .Some(d) { d.yazi_mi(s) } else { s.len() == 0 } }
 
 /// Notu ya da bir bölümünü işaretler (wrong, stale), clear işareti kaldırır. Kilit çağırandadır.
 pub fn isaretle(kok: str, yol: str, bolum: str, tur: str, neden: str, oturum: str, saat: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
@@ -199,7 +182,7 @@ pub fn isaretle(kok: str, yol: str, bolum: str, tur: str, neden: str, oturum: st
         }
     }
     let c = gecerliler(kok)?
-    c.retain { i => !(i.yol == n.yol && i.bolum == baslik) }
+    c.retain { i => !alani_mi(i, "path", n.yol) || !alani_mi(i, "section", baslik) }
     let o = std.bytes.Bytes.new()
     o.push_str("{\"path\":")
     std.json.push_str(mut o, n.yol)
@@ -214,9 +197,10 @@ pub fn isaretle(kok: str, yol: str, bolum: str, tur: str, neden: str, oturum: st
     if p.len() == 0 { fail saklama.Hata.Ret { soz: "that part of the note is empty: nothing to flag" } }
     let sayi = p.len()
     let bas: str = std.text.from_utf8_lossy(o.view_of())
-    let m = "$bas,\"kind\":\"$t\",\"why\":${std.json.encode<str>(w)},\"at\":\"$saat\",\"session\":${std.json.encode<str>(arama.kes(oturum, 64))},\"parts\":[]}"
-    let i = Isaret { deger: std.json.decode(m) ?? std.json.Value.Null, yol: n.yol.clone(), bolum: baslik, tur: t.clone(), neden: w, tarih: saat.clone(), parcalar: p }
-    let u = uyari(i)
+    let d = Deger.Nesne { a: ["path", "section", "kind", "why", "at", "session", "parts"], d: [yazi(n.yol), yazi(baslik), yazi(t), yazi(w), yazi(saat), yazi(arama.kes(oturum, 64)), Deger.Bos], yarim: false }
+    let i = Isaret { deger: d, parcalar: [] }
+    for x in p { i.parcalar.push(Deger.Dizi { c: [yazi(x.baslik), yazi(x.kod)] }) }
+    let u = uyari(i)?
     c.push(i)
     isaretleri_yaz(kok, c)?
     "$bas,\"kind\":\"$t\",\"sections\":$sayi,\"warning\":${std.json.encode<str>(u)}}"

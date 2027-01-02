@@ -2,7 +2,7 @@
 namespace saklama
 
 /// Ret, Cakisma: söz yardımcıya olduğu gibi gösterilir (StoreError, Conflict). Ötekiler Python'da kendi hatasını verir.
-pub enum Hata { Ret { soz: str }, Cakisma { soz: str }, BozukYazi, SifirliYol, Dongu }
+pub enum Hata { Ret { soz: str }, Cakisma { soz: str }, BozukYazi, SifirliYol, Dongu, BozukKayit }
 
 pub struct Not { yol: str, metin: str, kod: str }
 

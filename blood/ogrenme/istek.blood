@@ -28,7 +28,7 @@ priv fn oku_isi(kok: str, i: Istek, mut o: std.bytes.Bytes) -> bool needs { std.
         "isaretler" => o.push_str(isaret_listesi(kok, false)?),
         "isaret_raporu" => o.push_str(isaret_listesi(kok, true)?),
         "bulgu_uyarilari" => o.push_str(std.json.encode<Vec<Vec<str>>>(bulgu_uyarilari(kok, i.bulgular))),
-        "not_uyarilari" => o.push_str(std.json.encode<Vec<str>>(not_uyarilari(kok, i.yol, i.metin, i.bolum))),
+        "not_uyarilari" => o.push_str(std.json.encode<Vec<str>>(not_uyarilari(kok, i.yol, i.metin, i.bolum)?)),
         "geri_ayikla" => {
             let l = liste_oku(i.metin)
             o.push_str("[")

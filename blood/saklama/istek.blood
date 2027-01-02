@@ -83,6 +83,7 @@ pub fn hatayi_yaz(h: Hata, mut o: std.bytes.Bytes) {
         Hata.BozukYazi => hata_yaz("bozuk yazı", "", mut o),
         Hata.SifirliYol => hata_yaz("sıfırlı yol", "", mut o),
         Hata.Dongu => hata_yaz("döngü", "", mut o),
+        Hata.BozukKayit => hata_yaz("bozuk kayıt", "", mut o),
     }
 }
 

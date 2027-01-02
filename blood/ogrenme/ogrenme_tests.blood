@@ -22,6 +22,18 @@ test "gösterilen satır" {
 
 test "metin değişince özet kodu değişir, uçtaki boşlukla değişmez" {
     let a = parcalari("# A\nx\n")
-    assert ayni(a[0], parcalari("# A\nx\n\n")[0])
-    assert !ayni(a[0], parcalari("# A\ny\n")[0])
+    assert a[0] == parcalari("# A\nx\n\n")[0]
+    assert a[0] != parcalari("# A\ny\n")[0]
+}
+
+priv fn cevrim(s: str) -> str fails { saklama.Hata } {
+    let o = std.bytes.Bytes.new()
+    if deger_oku(s)? is .Some(d) { d.yaz(false, 0, mut o)? } else { return "bozuk" }
+    std.text.from_utf8_lossy(o.view_of())
+}
+
+test "durum dosyası Python gibi okunup yazılır" {
+    assert cevrim("[1e5, 1E-7,-0, NaN, 1.0]")? == "[100000.0, 1e-07, 0, NaN, 1.0]"
+    assert cevrim("{\"a\":1,\"b\":2,\"a\":3}")? == "{\"a\": 3, \"b\": 2}"
+    for s in ["", "[1,]", "01", "1.", "[] x", "\"a\tb\"", "{\"a\"}", "-"] { assert cevrim(s)? == "bozuk" }
 }

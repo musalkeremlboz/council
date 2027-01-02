@@ -1,6 +1,6 @@
 """Not işaretlerini ve geri çekilmiş konuları iki eş klasörde yaptırır: birinde Python, birinde Blood. Cevap, diskteki her
 dosya ve git geçmişi aynı olmalı. Notlar uydurmadır, klasörler geçicidir.   karsilastir.py PROGRAM [TOHUM [ADIM [PARCA]]]"""
-import collections, datetime as dt, json, logging, os, pathlib, random, shutil, subprocess, sys, tempfile, threading
+import collections, datetime as dt, json, logging, os, pathlib, random, re, shutil, subprocess, sys, tempfile, threading
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
 import council.store as S; from council import flags as F, recall as R; from council.index import chunks; from council.store import StoreError
 logging.disable(logging.CRITICAL)
@@ -17,7 +17,8 @@ def sor(is_, **g):
     except BrokenPipeError: s = b''
     finally: bekci.cancel()
     if not s: sys.exit(f'Blood durdu: {is_} {str(g)[:400]}')
-    return json.loads(s)
+    try: return json.loads(s)
+    except ValueError: return {'hata': 'okunmayan cevap', 'soz': s[:300].decode(errors='replace')}
 say = collections.Counter(); farkli = []; SAYAC = [0]
 def fark(ad, g, a, b):
     farkli.append((ad, g, a, b))
@@ -30,16 +31,19 @@ def disk(d): return {str(f.relative_to(d)): (f.is_symlink(), f.stat().st_mode if
 def esit(ad, f, is_, yazar=False, **g):
     try: a = f()
     except StoreError as e: a = {'hata': 'çakışma' if isinstance(e, S.Conflict) else 'ret', 'soz': str(e)}
+    except (KeyError, TypeError, AttributeError, RecursionError, UnicodeEncodeError): a = {'hata': 'bozuk kayıt'}   # elle bozulmuş durum dosyası
     except UnicodeDecodeError: a = {'hata': 'bozuk yazı'}
     except ValueError: a = {'hata': 'sıfırlı yol'}
     except RuntimeError: a = {'hata': 'döngü'}
     except OSError: a = {'hata': 'dosya'}
-    a = json.loads(json.dumps(a)); b = sor(is_, **g, **({'saat': f'{ZAMAN[0]:%Y-%m-%d %H:%M}'} if yazar else {}))
+    if a == {'hata': 'bozuk kayıt'}: (A / '.flags.json.tmp').unlink(missing_ok=True)   # yazamayan Python geçici dosyayı bırakır
+    a = json.loads(re.sub(r'\\ud[89ab]..\\ud[c-f]..|\\ud[89a-f]..', lambda m: m[0] if len(m[0]) > 6 else '\\ufffd', json.dumps(a)))   # yarım harf Blood'da durmaz, cevapta yerine \ufffd gelir (OKU.md)
+    b = sor(is_, **g, **({'saat': f'{ZAMAN[0]:%Y-%m-%d %H:%M}'} if yazar else {}))
     if isinstance(b, dict) and b.get('hata') not in (None, 'ret', 'çakışma'): b.pop('soz')
     say[ad] += 1
     if isinstance(a, dict) and 'hata' in a: say['hata: ' + ' '.join(a.get('soz', a['hata']).split()[:3])] += 1
     elif a: say[ad + ' (boş olmayan)'] += 1
-    if a != b: fark(ad, g, a, b)
+    if a != b and json.dumps(a) != json.dumps(b): fark(ad, g, a, b)   # NaN kendine eşit değildir
     SAYAC[0] += 1
     if yazar and ('hata' not in (a or {}) or a != b or SAYAC[0] % 10 == 0):   # geri çevrilen işte on seferde bir bakılır; kalan fark sonraki bakışta görünür
         x, y = disk(A), disk(B)
@@ -86,9 +90,9 @@ def metni(y):
     except (StoreError, UnicodeDecodeError): return 'x'
 def isaret_bak():
     esit('işaretler', F.Flags(P).live, 'isaretler'); esit('işaret raporu', lambda: F.report(P), 'isaret_raporu')
-    h = [(y, b, t) for y in r.sample(YOL, 6) for b, t in chunks(metni(y))]; h += [(y, b + 'x', t) for y, b, t in h[:2]] + [(y, b, t + 'x') for y, b, t in h[:2]] + [(y, b, ' ' + t + '\n') for y, b, t in h[:3]]
+    h = [(y, b, t) for y in ['a.md', 'core.md', *r.sample(YOL, 4)] for b, t in chunks(metni(y))]; h += [(y, b + 'x', t) for y, b, t in h[:2]] + [(y, b, t + 'x') for y, b, t in h[:2]] + [(y, b, ' ' + t + '\n') for y, b, t in h[:3]]
     esit('bulgu uyarıları', lambda: (lambda w: [w.get(i, []) for i in range(len(h))])(F.flag_lines(P, [dict(path=y, heading=b, text=t) for y, b, t in h])), 'bulgu_uyarilari', bulgular=h)
-    for y in r.sample(YOL, 3):
+    for y in ['a.md', *r.sample(YOL, 2)]:
         m = metni(y); b = r.choice([None, r.choice(chunks(m))[0], 'yok']); esit('not uyarıları', lambda: [F.warning(f) for f in F.Flags(P).in_note(y, m, b)], 'not_uyarilari', yol=y, metin=m, bolum=b)
 
 for y in YOL:
@@ -119,12 +123,30 @@ if PARCA != 'geri':
     isaretle('a.md', 'İki', ' STALE ', 'x  y\n' + 'é' * 400, 'o' * 70); isaret_bak(); yaz('a.md', 'giriş\n# Bir\nx\n## İki\ny\n### Üç\nz\n## İkiz\nbaşka\n'); isaret_bak(); isaretle('a.md', 'Üç', 'wrong', 'dördüncü')
     for t, w in (('wrong', ''), ('yanlış', 'x'), ('', 'x'), ('clear', '')): isaretle('a.md', '', t, w)
     isaretle('yok.md', '', 'wrong', 'x'); isaretle('bahçe.md', '', 'wrong', 'x'); yaz('bahçe.md', ''); isaret_bak(); isaretle('bahçe.md', '', 'stale', 'boş not'); isaret_bak()
-    iyi = {'path': 'a.md', 'section': '', 'kind': 'başka', 'why': 'x', 'at': '2026-01-01 10:00', 'session': '', 'parts': [], 'ek': {'a': [1, 2.5, True, None, {}, []], 'b': '\u0001\f\b\x7f</é'}}
-    for h in ('', '{}', 'null', '[', '[]', '[1, "a", null, {"parts": 3}, {"path": "a.md", "parts": []}]', json.dumps([{**iyi, 'parts': [list(x) for x in F._parts(metni('a.md'), '')] + [[1, 2], ['a'], 'b', [], ['a', None]]}, {**iyi, 'at': '2025-01-01', 'section': 'Bir', 'parts': F._parts(metni('a.md'), 'Bir')}]), '[]\x00'):
-        for d in (A, B): (d / 'flags.json').write_text(h)
-        isaret_bak(); isaretle('core.md', '', 'stale', 'dosya bozuktu'); isaret_bak()
-    for d in (A, B): (d / 'flags.json').unlink(); (d / 'vault/.council').mkdir(exist_ok=True); (d / 'vault/.council/flags.json').write_text(json.dumps([{**iyi, 'parts': F._parts(metni('a.md'), '')}]))
-    isaret_bak(); isaretle('a.md', 'Bir', 'wrong', 'yedekten'); isaret_bak()
+    pa = lambda b='': [list(x) for x in F._parts(metni('a.md'), b)]
+    iyi = {'path': 'a.md', 'section': '', 'kind': 'başka', 'why': 'x', 'at': '2026-01-01 10:00', 'session': '', 'parts': pa(), 'ek': {'a': [1, 2.5, True, None, {}, []], 'b': '\u0001\f\b\x7f</é'}}
+    def kayitli(**k): return json.dumps([{**iyi, **k}], ensure_ascii=False)
+    def ekli(ham): return kayitli()[:-2] + ', "ek2": ' + ham + '}]'
+    def bozuk_dosya(h):   # aynı dosya ikisine; okunur, üstüne işaret konur, sonra baştan konup işaret kaldırılır
+        for t in ('stale', 'clear'):
+            for d in (A, B): (d / 'flags.json').write_bytes(h if isinstance(h, bytes) else h.encode()); (d / '.flags.json.tmp').unlink(missing_ok=True)
+            isaret_bak(); isaretle('core.md' if t == 'stale' else 'a.md', '', t, 'dosya bozuktu')
+            for d in (A, B): (d / '.flags.json.tmp').unlink(missing_ok=True)   # yazamayan Python geçici dosyayı bırakır
+    degerler = [None, 5, 0, 0.0, -2.5, True, False, '', [], {}, ['a', "b'c", None, 1e20, *range(9)], {'a': [True]}]
+    for h in ('', '{}', 'null', '[', '[]', '[1, "a", null, {"parts": 3}, {"path": "a.md", "parts": []}]', '[]\x00', '[{"parts": []}]',
+              json.dumps([{**iyi, 'parts': pa() + [[1, 2], ['a'], 'b', [], ['a', None], [*pa()[0], 'x']]}, {**iyi, 'at': '2025-01-01', 'section': 'Bir', 'parts': pa('Bir')}]),
+              *(kayitli(parts=[x, *pa()]) for x in (3, None, True, [[1], 2], [{}], {}, dict.fromkeys(pa()[0], 1), 'ab')), kayitli(path='yok.md', parts=[3]),
+              *(kayitli(**{k: v}) for k in ('path', 'section', 'kind', 'why', 'at', 'parts') for v in degerler), *(json.dumps([{k: v for k, v in iyi.items() if k != y}]) for y in iyi),
+              json.dumps([iyi, {**iyi, 'path': 'core.md', 'at': None, 'parts': F._parts(metni('core.md'), '')}]), kayitli(parts=[['Bir', pa()[0][1]], pa()[1]]), json.dumps([iyi, {**iyi, 'at': '2025'}, {**iyi, 'at': ['x']}]), kayitli(at=['é', {'a': "'"}], section=3.0),
+              kayitli()[:-2] + ', "path": "core.md"}]', '[{"path": "core.md", ' + kayitli()[2:], kayitli()[:-2] + ', "parts": []}]', '[{"parts": [], ' + kayitli()[2:], '\ufeff' + kayitli(), kayitli()[:-1] + ',]', kayitli() + ' x', '\u00a0' + kayitli(), '[\r\n\t' + kayitli()[1:] + '\r\n', kayitli().encode('utf-16'), kayitli().encode().replace(b'2026', b'\xff'),
+              *map(ekli, '01 +1 .5 1. 1.e5 1e 1e+ -  0x1 tru True nan -NaN \'a\' [1,] {"a":1,} {"a"} {1:2} [1 "a "\\x" "\\u00G1" "\\u+123" "\\u12" "a\tb" '.split(' ') + ['"a\tb"', '"a\nb"', '{,}', '[,]', '1 2', '5' * 4301, '-' + '5' * 4301]),
+              *map(ekli, ['NaN', 'Infinity', '[-Infinity]', '1e400', '-1e400', '-0', '-0.0', '0e5', '1E+2', '1e-7', '-1.50e-10', '1e15', '1e16', '123456789012345678.5', '1e-4', '1e-5', '5e-324', '1' * 30, '5' * 4300, '-' + '5' * 4300, '"\\ud83d"', '"\\udc00\\ud83d"', '"\\ud83d\\u0041"', '"\\ud83d\\udc4d"', '{"\\ud83d": 1}', '"\\u0000\\/\\u2028\\u00E9\x7f"', '{"a": 1, "b": 2, "a": {"": []}}', '[' * 900 + ']' * 900, '{"a":' * 900 + '1' + '}' * 900, '[' * 100000 + ']' * 100000, str([r.uniform(-1, 1) * 10 ** r.randint(-30, 30) for _ in range(300)])])): bozuk_dosya(h)
+    def yedek(baglanti=None):
+        for d in (A, B):
+            (d / 'flags.json').unlink(); (d / 'vault/.council').mkdir(exist_ok=True); (d / 'vault/.council/flags.json').write_text(kayitli())
+            if baglanti: (d / 'flags.json').symlink_to(baglanti)
+        isaret_bak(); isaretle('a.md', 'Bir', 'wrong', 'yedekten'); isaret_bak()
+    yedek(); yedek('yok.json'); yedek('flags.json')   # dosya yok; boşa giden bağlantı; kendine dönen bağlantı
 
 for adim in range(ADIM):
     if farkli[5:]: break

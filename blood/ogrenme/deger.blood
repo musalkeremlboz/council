@@ -1,0 +1,339 @@
+/// Python'un json okuyup yazışı: durum dosyaları elle bozulmuş da olsa Python ne anlıyorsa o anlaşılır, tanınmayan alan kaybolmaz.
+/// std.json'dan farkı: NaN ve Infinity geçer, yinelenen anahtarın sonuncusu sayılır, sayı Python'un yazdığı gibi yazılır.
+namespace ogrenme
+
+/// `yarim`: yazıda eşi olmayan yarım harf (\ud83d gibi) var; Python okur ama geri yazamaz, hata verir
+pub enum Deger {
+    Bos
+    Mantik { v: bool }
+    Sayi { m: str }
+    Yazi { m: str, yarim: bool }
+    Dizi { c: Vec<Deger> }
+    Nesne { a: Vec<str>, d: Vec<Deger>, yarim: bool }
+}
+
+/// Bundan derin dosya okunmaz, üstüne de yazılmaz
+priv const DERIN: u64 = 1000
+
+priv enum Cozulmez { Bozuk, Derin }
+
+priv struct Okur { b: Vec<u8>, i: u64 }
+
+priv fn Okur.bak(o: Okur) -> u8 { if o.i < o.b.len() { o.b[o.i] } else { 0u8 } }
+priv fn Okur.atla(mut o: Okur) { while o.i < o.b.len() && (o.b[o.i] == 32u8 || (o.b[o.i] >= 9u8 && o.b[o.i] <= 10u8) || o.b[o.i] == 13u8) { o.i += 1 } }
+priv fn Okur.gecer(mut o: Okur, s: str) -> bool {
+    let n = s.len()
+    let ham: [u8] = s
+    if o.i + n > o.b.len() || o.b[o.i..o.i + n] != ham { return false }
+    o.i += n
+    true
+}
+priv fn Okur.rakamlar(mut o: Okur) -> u64 {
+    let bas = o.i
+    while o.i < o.b.len() && o.b[o.i] >= 48u8 && o.b[o.i] <= 57u8 { o.i += 1 }
+    o.i - bas
+}
+
+priv fn Okur.onalti(mut o: Okur) -> u32 fails { Cozulmez } {
+    if o.i + 4 > o.b.len() { fail Cozulmez.Bozuk }
+    let c: u32 = 0
+    for k in o.i..o.i + 4 {
+        let h = o.b[k]
+        let r: u8 = if h >= 48u8 && h <= 57u8 { h - 48u8 } else if h >= 97u8 && h <= 102u8 { h - 87u8 } else if h >= 65u8 && h <= 70u8 { h - 55u8 } else { fail Cozulmez.Bozuk }
+        c = c * 16 + r.to_u32()
+    }
+    o.i += 4
+    c
+}
+
+/// Açılış tırnağından sonrasını okur
+priv fn Okur.yazi(mut o: Okur) -> (str, bool) fails { Cozulmez } {
+    let c = std.bytes.Bytes.new()
+    let yarim = false
+    loop {
+        if o.i >= o.b.len() { fail Cozulmez.Bozuk }
+        let h = o.b[o.i]
+        o.i += 1
+        if h == 34u8 { break }
+        if h < 32u8 { fail Cozulmez.Bozuk }
+        if h != 92u8 { c.push_bytes(o.b[o.i - 1..o.i]); continue }
+        let k = o.bak()
+        o.i += 1
+        match k {
+            34u8 => c.push_str("\""),
+            92u8 => c.push_str("\\"),
+            47u8 => c.push_str("/"),
+            98u8 => c.push_str("\u{8}"),
+            102u8 => c.push_str("\u{c}"),
+            110u8 => c.push_str("\n"),
+            114u8 => c.push_str("\r"),
+            116u8 => c.push_str("\t"),
+            117u8 => {
+                let n = o.onalti()?
+                if n >= 55296 && n < 56320 && o.i + 1 < o.b.len() && o.b[o.i] == 92u8 && o.b[o.i + 1] == 117u8 {
+                    let don = o.i
+                    o.i += 2
+                    let e = o.onalti()?
+                    if e >= 56320 && e < 57344 { n = 65536 + (n - 55296) * 1024 + (e - 56320) } else { o.i = don }
+                }
+                if n >= 55296 && n < 57344 { yarim = true; n = 65533 }
+                c.push_str(std.text.from_scalar(n))
+            },
+            _ => fail Cozulmez.Bozuk,
+        }
+    }
+    (std.text.from_utf8_lossy(c.view_of()), yarim)
+}
+
+/// Kesirli sayı, Python'un repr'i gibi: 1e5 yerine 100000.0, 1e-5 yerine 1e-05
+pub fn kesirli(f: f64) -> str {
+    let s = "$f"
+    if s == "inf" { return "Infinity" }
+    if s == "-inf" { return "-Infinity" }
+    if s.contains("e") {
+        let e = s.find("e") ?? 0
+        let bas: str = s[0..e].clone()
+        let us: str = s[e + 1..s.len()].clone()
+        let isaret: str = "+"
+        if us.starts_with("-") { isaret = "-"; us = us[1..us.len()].clone() }
+        if us.len() < 2 { us = "0$us" }
+        return "${bas}e$isaret$us"
+    }
+    s
+}
+
+priv fn Okur.sayi(mut o: Okur) -> Deger fails { Cozulmez } {
+    let bas = o.i
+    if o.bak() == 45u8 { o.i += 1 }
+    let eksi = o.i > bas
+    if o.bak() == 48u8 { o.i += 1 } else if o.rakamlar() == 0 { fail Cozulmez.Bozuk }
+    let tam = o.i
+    if o.bak() == 46u8 {
+        o.i += 1
+        if o.rakamlar() == 0 { o.i = tam }
+    }
+    let son = o.i
+    if o.bak() == 101u8 || o.bak() == 69u8 {
+        o.i += 1
+        if o.bak() == 43u8 || o.bak() == 45u8 { o.i += 1 }
+        if o.rakamlar() == 0 { o.i = son }
+    }
+    let m: str = std.text.from_utf8_lossy(o.b[bas..o.i])
+    if o.i == tam {
+        // Python 4300 basamaktan uzun tam sayıyı okumaz
+        if tam - bas > (if eksi { 4301 } else { 4300 }) { fail Cozulmez.Bozuk }
+        return Deger.Sayi { m: if m == "-0" { "0" } else { m } }
+    }
+    let f: f64 = try { std.num.parse_f64(m)? } catch { _ => fail Cozulmez.Bozuk }
+    Deger.Sayi { m: kesirli(f) }
+}
+
+priv fn Okur.deger(mut o: Okur, n: u64) -> Deger fails { Cozulmez } {
+    if n > DERIN { fail Cozulmez.Derin }
+    match o.bak() {
+        34u8 => {
+            o.i += 1
+            let (m, yarim) = o.yazi()?
+            Deger.Yazi { m, yarim }
+        },
+        91u8 => {
+            let c: Vec<Deger> = []
+            o.i += 1
+            o.atla()
+            if o.gecer("]") { return Deger.Dizi { c } }
+            loop {
+                o.atla()
+                c.push(o.deger(n + 1)?)
+                o.atla()
+                if o.gecer("]") { break }
+                if !o.gecer(",") { fail Cozulmez.Bozuk }
+            }
+            Deger.Dizi { c }
+        },
+        123u8 => {
+            let a: Vec<str> = []
+            let d: Vec<Deger> = []
+            let yer: std.Map<str, u64> = std.Map.new()
+            let hepsi = false
+            o.i += 1
+            o.atla()
+            if o.gecer("}") { return Deger.Nesne { a, d, yarim: false } }
+            loop {
+                o.atla()
+                if !o.gecer("\"") { fail Cozulmez.Bozuk }
+                let (ad, yarim) = o.yazi()?
+                if yarim { hepsi = true }
+                o.atla()
+                if !o.gecer(":") { fail Cozulmez.Bozuk }
+                o.atla()
+                let v = o.deger(n + 1)?
+                if yer.get_cloned(ad) is .Some(k) { d[k] = v } else {
+                    yer.insert(ad.clone(), a.len())
+                    a.push(ad)
+                    d.push(v)
+                }
+                o.atla()
+                if o.gecer("}") { break }
+                if !o.gecer(",") { fail Cozulmez.Bozuk }
+            }
+            Deger.Nesne { a, d, yarim: hepsi }
+        },
+        _ => if o.gecer("null") { Deger.Bos } else if o.gecer("true") { Deger.Mantik { v: true } } else if o.gecer("false") { Deger.Mantik { v: false } }
+            else if o.gecer("NaN") { Deger.Sayi { m: "NaN" } } else if o.gecer("Infinity") { Deger.Sayi { m: "Infinity" } } else if o.gecer("-Infinity") { Deger.Sayi { m: "-Infinity" } }
+            else { o.sayi()? },
+    }
+}
+
+/// Yazıyı okur. Anlaşılmayan yazı `.None`; çok iç içe olan hatadır, çünkü Python da onu boş saymaz
+pub fn deger_oku(s: str) -> Option<Deger> fails { saklama.Hata } {
+    let ham: [u8] = s
+    let o = Okur { b: ham.to_vec(), i: 0 }
+    try {
+        o.atla()
+        let d = o.deger(1)?
+        o.atla()
+        if o.i < o.b.len() { return .None }
+        .Some(d)
+    } catch {
+        Cozulmez.Bozuk => .None,
+        Cozulmez.Derin => fail saklama.Hata.BozukKayit,
+    }
+}
+
+priv fn yazi_yaz(s: str, mut o: std.bytes.Bytes) {
+    let b: [u8] = s
+    let bas: u64 = 0
+    o.push_str("\"")
+    for i in 0..b.len() {
+        let h = b[i]
+        if h >= 32u8 && h != 34u8 && h != 92u8 { continue }
+        o.push_bytes(b[bas..i])
+        bas = i + 1
+        match h {
+            34u8 => o.push_str("\\\""),
+            92u8 => o.push_str("\\\\"),
+            8u8 => o.push_str("\\b"),
+            12u8 => o.push_str("\\f"),
+            10u8 => o.push_str("\\n"),
+            13u8 => o.push_str("\\r"),
+            9u8 => o.push_str("\\t"),
+            _ => {
+                let a = (h >> 4).to_u64()
+                let c = (h & 15u8).to_u64()
+                o.push_str("\\u00")
+                o.push_str("0123456789abcdef"[a..a + 1])
+                o.push_str("0123456789abcdef"[c..c + 1])
+            },
+        }
+    }
+    o.push_bytes(b[bas..b.len()])
+    o.push_str("\"")
+}
+
+priv fn satir_basi(dosyaya: bool, n: u64, mut o: std.bytes.Bytes) {
+    if !dosyaya { return }
+    o.push_str("\n")
+    for _ in 0..n { o.push_str(" ") }
+}
+
+/// Python'un json.dumps(ensure_ascii=False) yazışı. `dosyaya` ise indent=1 ve yarım harf hatadır, Python da yazamaz;
+/// değilse cevap içindir, yarım harfin yerinde � durur
+pub fn Deger.yaz(d: Deger, dosyaya: bool, n: u64, mut o: std.bytes.Bytes) fails { saklama.Hata } {
+    let ara: str = if dosyaya { "," } else { ", " }
+    match d {
+        .Bos => o.push_str("null"),
+        .Mantik { v } => o.push_str(if v { "true" } else { "false" }),
+        .Sayi { m } => o.push_str(m),
+        .Yazi { m, yarim } => {
+            if yarim && dosyaya { fail saklama.Hata.BozukKayit }
+            yazi_yaz(m, mut o)
+        },
+        .Dizi { c } => if c.len() == 0 { o.push_str("[]") } else {
+            o.push_str("[")
+            for i in 0..c.len() {
+                if i > 0 { o.push_str(ara) }
+                satir_basi(dosyaya, n + 1, mut o)
+                c[i].yaz(dosyaya, n + 1, mut o)?
+            }
+            satir_basi(dosyaya, n, mut o)
+            o.push_str("]")
+        },
+        .Nesne { a, d, yarim } => if a.len() == 0 { o.push_str("{}") } else {
+            if yarim && dosyaya { fail saklama.Hata.BozukKayit }
+            o.push_str("{")
+            for i in 0..a.len() {
+                if i > 0 { o.push_str(ara) }
+                satir_basi(dosyaya, n + 1, mut o)
+                yazi_yaz(a[i], mut o)
+                o.push_str(": ")
+                d[i].yaz(dosyaya, n + 1, mut o)?
+            }
+            satir_basi(dosyaya, n, mut o)
+            o.push_str("}")
+        },
+    }
+}
+
+pub fn Deger.alan(d: Deger, ad: str) -> Option<Deger> {
+    if d is .Nesne { a, d, .. } { for i in 0..a.len() { if a[i] == ad { return .Some(d[i].clone()) } } }
+    .None
+}
+/// Alanı yerinde değiştirir, yoksa sona ekler
+pub fn Deger.koy(mut d: Deger, ad: str, move v: Deger) {
+    match move d {
+        .Nesne { a, d: degerler, yarim } => {
+            let yer = a.len()
+            for i in 0..a.len() { if a[i] == ad { yer = i } }
+            if yer < a.len() { degerler[yer] = move v } else {
+                a.push(ad.clone())
+                degerler.push(move v)
+            }
+            d = Deger.Nesne { a: move a, d: move degerler, yarim }
+        },
+        x => d = move x,
+    }
+}
+pub fn Deger.yazi_mi(d: Deger, s: str) -> bool { if d is .Yazi { m, yarim } { !yarim && m == s } else { false } }
+pub fn yazi(s: str) -> Deger { Deger.Yazi { m: s.clone(), yarim: false } }
+
+/// Python'un doğru saydığı değer
+pub fn Deger.dolu(d: Deger) -> bool {
+    match d {
+        .Bos => false,
+        .Mantik { v } => v,
+        .Sayi { m } => m != "0" && m != "0.0" && m != "-0.0",
+        .Yazi { m, .. } => m.len() > 0,
+        .Dizi { c } => c.len() > 0,
+        .Nesne { a, .. } => a.len() > 0,
+    }
+}
+
+/// Python'un repr'i
+priv fn Deger.repr(d: Deger) -> str {
+    match d {
+        .Bos => "None",
+        .Mantik { v } => if v { "True" } else { "False" },
+        .Sayi { m } => if m == "NaN" { "nan" } else if m == "Infinity" { "inf" } else if m == "-Infinity" { "-inf" } else { m.clone() },
+        .Yazi { m, .. } => saklama.tirnakla(m),
+        .Dizi { c } => {
+            let o: str = "["
+            for i in 0..c.len() {
+                if i > 0 { o.push(", ") }
+                o.push(c[i].repr())
+            }
+            o.push("]")
+            o
+        },
+        .Nesne { a, d, .. } => {
+            let o: str = "{"
+            for i in 0..a.len() {
+                if i > 0 { o.push(", ") }
+                o.push("${saklama.tirnakla(a[i])}: ${d[i].repr()}")
+            }
+            o.push("}")
+            o
+        },
+    }
+}
+/// Python'un str'ı: yazının kendisi, kalanların repr'i
+pub fn Deger.soz(d: Deger) -> str { if d is .Yazi { m, .. } { m.clone() } else { d.repr() } }
