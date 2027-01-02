@@ -617,12 +617,13 @@ def test_on_a_phone_the_corner_is_left_to_the_page_around(ac, w):
             time.sleep(0.2)
             assert t.js("[...document.querySelectorAll('header button')].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.top < 34 && r.right > innerWidth - 112).length") == 0
             ad = {"odeme": ("ödemeler", "yaklaşan ödemeler"), "tarihler": ("tarihler", "yaklaşan tarihler"), "bekleyen": ("bekleyenler", "beni bekleyenler")}.get(w)
-            if ad:   # a long name is short on a phone, and whole again wherever there is a mouse
+            if ad:   # a long name is short on a phone, and whole again where there is room
                 gorunen = "document.getElementById('baslik').innerText.toLocaleLowerCase('tr')"
                 assert t.js(gorunen) == ad[0]
-                t.olcu(338, 360)
-                time.sleep(0.2)
-                assert t.js(gorunen) == ad[1]
+                for en, sira in ((338, 0), (354, 1)):   # as narrow as on a phone it is short with a mouse too: a page on a computer does not tell its frames it plays a phone
+                    t.olcu(en, 360)
+                    time.sleep(0.2)
+                    assert t.js(gorunen) == ad[sira]
     finally:
         t.olcu(354, 320)
 
