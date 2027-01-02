@@ -89,7 +89,7 @@ priv fn izle(move yer: str, yol: str, derin: u64, mut bilinen: Map<str, Option<s
     (yer, true)
 }
 
-priv fn ust_boyu(yer: str) -> u64 {
+pub fn ust_boyu(yer: str) -> u64 {
     let b: [u8] = yer
     let n = b.len()
     while n > 0 && b[n - 1] != 47u8 { n -= 1 }
@@ -131,7 +131,7 @@ pub fn coz(kok: str, yol: str) -> str needs { std.sys.Fs } fails { std.sys.IoErr
     duz
 }
 
-priv fn dosya_mi(tam: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn dosya_mi(tam: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
     try { std.sys.Fs.stat(tam)?.kind is .File } catch { e => if e.kind is .NotFound | .NotDir { false } else { fail e } }
 }
 

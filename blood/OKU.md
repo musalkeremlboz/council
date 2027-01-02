@@ -7,7 +7,8 @@ COUNCIL'in Python parçaları burada, aynı davranışla, [Blood](https://blood-
 | Not araması | `arama/` | `council/index.py` | `Index` sınıfının aramaları ve `excerpt` aynı: süzme, gizleme, eşanlamlı, karşılama, geçmeyen söz, tek notu yenileme, klasörle eşitleme. Becerilerin `build_query`'sinin yalnız gövdeleri var (`govdeler`) |
 | Notları okuma ve yazma | `saklama/` | `council/store.py`, `council/index.py` | Okur: yol denetimi, notu ve özet kodunu verme, not ve beceri listesi, bölümler, kısa başlık listesi, uzun metni parçalama, bölüm bulma. Yazar: yeni not, düzenleme, silme, taşıma, birkaç notu birlikte yazma, oturum kartı ve arşivi, günlük, yeni konu; kilit ve git geçmişi Python ile ortak. Yazma yalnız uydurma klasörde denendi. Henüz yok: notun son değiştiği gün (`updated`), klasörü ilk açma ve `repair`, yedekleme, `session-logs.json`, sunucunun yazmadan önce ve sonra araya giren denetimleri (`write_guard`, `validate`, `before_write`, `after_write`). Harf tablolarını `arama/`dan alır |
 | Hatırlatma (başladı) | `hatirlatma/` | `council/similar.py`, `council/history.py`, `council/learn.py` | Benzer beceri ve kural kümeleri (`groups`, `key`), başka yardımcıların kayıtlarını sayma ve oturum başı bölümü (`count`, `start_section`), bunların kullandığı gizli söz bulma ve beceri okuma (`find_secret`, `parse_skill`). Henüz yok: haftalık satır ve ekrana yazma (`weekly_line`, `render`), kayıt ekleme (`upsert`, gizli söz ayıklamasıyla birlikte), hatırlatma metninin kendisi (`council/context.py`) |
-| Program | `program/` | | Python'un yanında açık duracak tek program: `program dinle KLASÖR` satır satır JSON istek alır, `arama/`, `saklama/` ve `hatirlatma/` cevaplar. Henüz kullanımda değil |
+| Öğrenme ve düzen (başladı) | `ogrenme/` | `council/flags.py`, `council/recall.py`, `council/learn.py` | Not işaretleri (`Flags`, `flag_lines`, `report`), geri çekilmiş konular (`parse`, `entries`, `problems`, `finder`, `apply`, `reopen_if_inside`), kullanıcıya gösterilen satır (`display_line`). Henüz yok: öğrenme, kısaltma, raf düzeni; `flags.render`. Yazma yalnız uydurma klasörde denendi |
+| Program | `program/` | | Python'un yanında açık duracak tek program: `program dinle KLASÖR` satır satır JSON istek alır, `arama/`, `saklama/`, `hatirlatma/` ve `ogrenme/` cevaplar. Henüz kullanımda değil |
 | Kanca | `kanca/` | `council/hook.py` | Beş olay aynı. Geçmiş aktarımı (`transfer.py`), Antigravity, `sessions` ve `connect` için işi `~/.council/hook.py`'ye devreder. Mac'in vekil sunucu ayarını okuduğu için yalnız Mac'te derlenir |
 
 ## Çalıştırma
@@ -17,10 +18,11 @@ sh blood/derleyici.sh blood/derleyici                        # Blood 0.0.28'i in
 BLOOD=$PWD/blood/derleyici/blood sh blood/dene.sh arama      # derle, denetle, Python ile karşılaştır
 BLOOD=$PWD/blood/derleyici/blood sh blood/dene.sh saklama
 BLOOD=$PWD/blood/derleyici/blood sh blood/dene.sh hatirlatma
+BLOOD=$PWD/blood/derleyici/blood sh blood/dene.sh ogrenme
 BLOOD=$PWD/blood/derleyici/blood sh blood/dene.sh kanca      # yalnız Mac
 ```
 
-`dene.sh` fark bulursa hata koduyla biter. Aynısı GitHub'da `.github/workflows/blood.yml` ile çalışır. Aramada `adimlar.py`, okumada ve hatırlatmada `karsilastir.py`, yazmada `yazma.py` iki tarafa aynı işleri sırayla yaptırır (yaz, sil, eşitle, ara, oku, böl), `hata_koy.py` Blood koduna bilerek hata koyup bunun yakalandığını gösterir. Karşılaştırmada uydurma notlar ve bu bilgisayarda açılan sahte bir sunucu kullanılır; gerçek hafızaya gidilmez.
+`dene.sh` fark bulursa hata koduyla biter. Aynısı GitHub'da `.github/workflows/blood.yml` ile çalışır. Aramada `adimlar.py`, okumada, hatırlatmada ve öğrenmede `karsilastir.py`, yazmada `yazma.py` iki tarafa aynı işleri sırayla yaptırır (yaz, sil, eşitle, ara, oku, böl), `hata_koy.py` Blood koduna bilerek hata koyup bunun yakalandığını gösterir. Karşılaştırmada uydurma notlar ve bu bilgisayarda açılan sahte bir sunucu kullanılır; gerçek hafızaya gidilmez.
 
 ## Kurallar
 
@@ -60,6 +62,8 @@ Yinelemek (`BLOOD` derleyicinin tam yolu): `python3.12 blood/olcum/kopru/hazirla
 - Arama dizini bellekte durur, her açılışta klasörden yeniden kurulur (Python diskte saklar). Puanı tam eşit notların sırası yazılış sırasıdır: ilk kuruluşta Blood ada göre, Python işletim sisteminin verdiği sıraya göre yazar; yeniden açılınca Python eski sırayı hatırlar, Blood hatırlamaz.
 - Adı UTF-8 olmayan dosya ya da klasör Blood'un not ve beceri listesinde hiç görünmez, içindekiler de; Python listeler. Hafıza klasörünün kendi yolu UTF-8 değilse liste boş çıkar.
 - Birleşmiş "token:token:…" dizisi gizli söz aramasını iki tarafta da yavaşlatır: 80 KB'lık böyle bir metin Blood'da 2,0 sn, Python'da 5,5 sn sürdü.
+- `flags.json` elle bozulur da bir kaydın `path` alanı silinirse Python bütün işaretlerde hata verir, Blood yalnız o kaydı atlar.
+- Konuyu geri getirme, üstündeki konu yüzünden reddedilince Blood yalnız hata yazısını verir; Python'daki `Covered.parent` alanı ayrıca gelmez.
 - 950'den uzun bağlantı zincirinde Blood "döngü" der; Python da yaklaşık aynı yerde vazgeçer, sınırı o anki çağrı derinliğine göre oynar.
 - Adı UTF-8 olmayan dosyada Python'un eşitlemesi hata verip durur, Blood o dosyayı atlar. Sıfır karakteri içeren yol (diskte olamaz) süzmede farklı davranır.
 - Arama harfleri Python 3.12'nin tanıdığı gibi tanır; daha yeni bir Python'un sonradan eklenen harflerinde fark çıkabilir.

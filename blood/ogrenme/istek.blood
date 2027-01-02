@@ -1,0 +1,88 @@
+/// Açık duran programa gelen öğrenme ve düzen işleri: JSON istek, JSON cevap.
+namespace ogrenme
+
+@derive(std.Json) priv struct Istek {
+    is: str
+    yol: str = ""
+    metin: str = ""
+    bolum: Option<str> = .None
+    tur: str = ""
+    neden: str = ""
+    oturum: str = ""
+    saat: str = ""
+    yollar: Vec<str> = []
+    bulgular: Vec<Vec<str>> = []
+}
+
+priv fn kayitlari_yaz(c: Vec<Kayit>, mut o: std.bytes.Bytes) {
+    o.push_str("[")
+    for i in 0..c.len() {
+        if i > 0 { o.push_str(",") }
+        o.push_str(std.json.encode<Vec<str>>([c[i].yol.clone(), c[i].gun.clone(), c[i].neden.clone()]))
+    }
+    o.push_str("]")
+}
+
+priv fn oku_isi(kok: str, i: Istek, mut o: std.bytes.Bytes) -> bool needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
+    match i.is {
+        "isaretler" => o.push_str(isaret_listesi(kok, false)?),
+        "isaret_raporu" => o.push_str(isaret_listesi(kok, true)?),
+        "bulgu_uyarilari" => o.push_str(std.json.encode<Vec<Vec<str>>>(bulgu_uyarilari(kok, i.bulgular))),
+        "not_uyarilari" => o.push_str(std.json.encode<Vec<str>>(not_uyarilari(kok, i.yol, i.metin, i.bolum))),
+        "geri_ayikla" => {
+            let l = liste_oku(i.metin)
+            o.push_str("[")
+            kayitlari_yaz(l.cekilen, mut o)
+            o.push_str(",")
+            kayitlari_yaz(l.kalici, mut o)
+            o.push_str(",${std.json.encode<Vec<str>>(l.gecmis)},${std.json.encode<Vec<str>>(l.sorunlar)}]")
+        },
+        "geri_liste" => {
+            let l = cekilenler(kok)
+            o.push_str("[")
+            kayitlari_yaz(l.cekilen, mut o)
+            o.push_str(",")
+            kayitlari_yaz(l.kalici, mut o)
+            o.push_str("]")
+        },
+        "geri_sorunlar" => o.push_str(std.json.encode<Vec<str>>(sorunlar(kok))),
+        // her yol için onu kapsayan kaydın yolu, yoksa null
+        "geri_mi" => {
+            let l = cekilenler(kok)
+            o.push_str("[")
+            for k in 0..i.yollar.len() {
+                if k > 0 { o.push_str(",") }
+                if l.bul(i.yollar[k]) is .Some(j) { std.json.push_str(mut o, l.cekilen[j].yol) } else { o.push_str("null") }
+            }
+            o.push_str("]")
+        },
+        _ => return false,
+    }
+    true
+}
+
+priv fn yaz_isi(mut w: saklama.Yazar, i: Istek, mut o: std.bytes.Bytes) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
+    let saat = saklama.saat_denetle(i.saat)?
+    match i.is {
+        "isaretle" => o.push_str(isaretle(w.kok, i.yol, i.bolum ?? "", i.tur, i.neden, i.oturum, saat)?),
+        "geri_uygula" => o.push_str(geri_uygula(mut w, i.tur, i.yol, i.neden, saat)?),
+        _ => if geri_ac(mut w, i.yol, i.neden, saat) is .Some(y) { std.json.push_str(mut o, y) } else { o.push_str("null") },
+    }
+}
+
+/// `saklama.yaz_cevapla` gibi: tanımadığı işte yazmaz, false döner; yazan işte kilidi alır, değişenleri `degisen`e koyar
+pub fn cevapla(kok: str, satir: [u8], mut o: std.bytes.Bytes, mut degisen: Vec<saklama.Degisen>) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.json.Bad } {
+    let i: Istek = std.json.decode_bytes(satir)?
+    let w = saklama.Yazar { kok: kok.clone(), degisen: [] }
+    try {
+        if !icinde(["isaretle", "geri_uygula", "geri_ac"], i.is) { return oku_isi(kok, i, mut o)? }
+        let fd = saklama.kilitle(kok)?
+        defer std.sys.Fs.close_quiet(move fd)
+        yaz_isi(mut w, i, mut o)?
+    } catch {
+        std.sys.IoError { kind, path } => saklama.hata_yaz("dosya", "${std.sys.IoError { kind, path: path.clone() }}", mut o),
+        h => saklama.hatayi_yaz(h, mut o),
+    }
+    for x in w.degisen { degisen.push(saklama.Degisen { yol: x.yol.clone(), metin: x.metin.clone() }) }
+    true
+}
