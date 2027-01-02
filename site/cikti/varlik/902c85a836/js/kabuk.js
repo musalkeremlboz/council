@@ -1,6 +1,6 @@
 // What the page around a panel (tus.js) takes from its look: this is the one of the looks that share the scenes beside it.
-import { EK, cizim, dugme, el, simge } from "./sahne-kit.js";
-export { cizim, dugme, el, simge };
+import { EK, cizim, dugme, el, sekmeler, simge } from "./sahne-kit.js";
+export { cizim, dugme, el, sekmeler, simge };
 
 /** A look's own ways of drawing the shared parts (its ek.js). */
 export const ekle = (m) => { Object.assign(EK, m.EK); m.kur?.(); };

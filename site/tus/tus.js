@@ -7,19 +7,21 @@ import { bosken, duy, hazirla } from "./tema.js";
 import { kurSigdir } from "./sigdir.js";
 import { tazele } from "./tazele.js";
 
-const PANELLER = { su: "water", uyku: "sleep", oyun: "game", kitap: "book", aliskanlik: "habit", bekleyen: "wait", suren: "doing",
+const PANELLER = { su: "water", uyku: "sleep", oyun: "game", kitap: "book", aliskanlik: "habit", birak: "quit", bekleyen: "wait", suren: "doing",
   tarihler: "dates", takvim: "month", kisiler: "people", butce: "budget", odeme: "pay", market: "market", antrenman: "train",
   planlar: "plans", saglik: "health", hafiza: "memory", izle: "watch", podcast: "podcast", tema: "theme",
   sinav: "exam", bugun: "today", sayac: "timer", sabah: "morning", gunluk: "diary", karne: "week", borc: "debt",
   ajan: "chat", raf: "chat", sor: "chat", medya: "library" };   // raf and sor: two small boxes the talk took the place of
-const SIK = ["habit", "wait", "doing", "dates", "budget", "pay", "train", "health"];   // COUNCIL's own records: a look costs no time
-const BASLIK = { water: ["Su", "damla"], sleep: ["Uyku", "ay"], game: ["Oyunlar", "oyun"], book: ["Kitaplık", "kitapAcik"], habit: ["Alışkanlıklar", "hedef"],
+const SIK = ["habit", "quit", "wait", "doing", "dates", "budget", "pay", "train", "health"];   // COUNCIL's own records: a look costs no time
+const BASLIK = { water: ["Su", "damla"], sleep: ["Uyku", "ay"], game: ["Oyunlar", "oyun"], book: ["Kitaplık", "kitapAcik"], habit: ["Alışkanlıklar", "hedef"], quit: ["Alışkanlıklar", "hedef"],
   wait: ["Beni bekleyenler", "saat"], doing: ["Devam edenler", "oynat"], dates: ["Yaklaşan tarihler", "bayrak"], month: ["Takvim", "takvim"],
   people: ["Doğum günleri", "pastaDogum"], budget: ["Bütçe", "pasta"], pay: ["Yaklaşan ödemeler", "kart"], market: ["Market", "sepet"],
   train: ["Antrenman", "halter"], plans: ["Planlarım", "harita"], health: ["Sağlık", "kalp"], memory: ["Hafızada son değişenler", "beyin"],
   watch: ["İzleme", "film"], podcast: ["Podcast", "kulaklik"], theme: ["Tema", "firca"],
   exam: ["Sınava hazırlık", "kep"], today: ["Bugün", "yapilacak"], timer: ["Sayaç", "kumsaati"], morning: ["Sabah yoklaması", "gunes"], diary: ["Günün cümlesi", "defterim"], week: ["Haftanın karnesi", "cubuk"], debt: ["Borçlarım", "zincir"],
   chat: ["Ajanım", "sohbet"], library: ["Medya", "film"] };
+
+const IKIZ = [["aliskanlik", "Yap"], ["birak", "Bırak"]];   // two panels in one frame: what stands beside the name turns from one to the other
 
 export const panelAdi = (arama) => PANELLER[new URLSearchParams(arama).get("w")] || null;
 
@@ -32,7 +34,7 @@ export function baslik(arama) {
 /** The file that draws a panel; a look with scenes of its own has them in its folder, but the choice of the look and the talk are one for all. */
 export function sahneDosyasi(arama, kendi = "./") {
   const w = new URLSearchParams(arama).get("w");
-  return !panelAdi(arama) ? null : w === "tema" ? "./sahne-tema.js" : panelAdi(arama) === "chat" ? "./sahne-ajan.js" : w === "aliskanlik" ? `${kendi}yolculuk.js` : `${kendi}sahne-${w}.js`;
+  return !panelAdi(arama) ? null : w === "tema" ? "./sahne-tema.js" : panelAdi(arama) === "chat" ? "./sahne-ajan.js" : w === "birak" ? "./sahne-birak.js" : w === "aliskanlik" ? `${kendi}yolculuk.js` : `${kendi}sahne-${w}.js`;
 }
 
 export function anahtar(diyez) {
@@ -42,14 +44,16 @@ export function anahtar(diyez) {
 
 const yeniNo = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
-function baslat(ana, { kendi = "./" }, { cizim, dugme, el, simge, uyari, yerles }) {
-  const haber = document.getElementById("haber"), ad = panelAdi(location.search), k = anahtar(location.hash);
+function baslat(ana, { kendi = "./" }, { cizim, dugme, el, sekmeler, simge, uyari, yerles }) {
+  const haber = document.getElementById("haber"), k = anahtar(location.hash);
+  let ad = panelAdi(location.search);
   const bekleyen = {};   // request ids of presses whose answer never came
-  const dosya = sahneDosyasi(location.search, kendi);
   let yol = null, sahne = null;   // the panel's own drawing, brought in only for it
   const yan = document.getElementById("yan"), kalem = document.getElementById("duzenle"), geri = document.getElementById("geri");
   const eskiler = new URLSearchParams(location.search).get("gorunum") === "gecmis";   // the past half year: only to look at
   let duzen = null, duzenle = null;   // the open form for its rows (duzenle.js), and the file that makes one
+  const cift = !eskiler && sekmeler && IKIZ.some(([w]) => PANELLER[w] === ad) ? sekmeler(IKIZ, degis) : null, oteki = {};   // oteki: what the half that is not shown had
+  if (cift) yan.append(cift.kok);
   let durum = null, gec = false, mesgul = false, bagli = true, sira = 0, sus = 0, cevap = 0;
   document.body.dataset.w = ad || "";
   const bas_ = baslik(location.search), ust = document.getElementById("baslik");
@@ -135,6 +139,20 @@ function baslat(ana, { kendi = "./" }, { cizim, dugme, el, simge, uyari, yerles 
     return oldu;
   }
 
+  /** Brings in the file that draws the panel of an address. */
+  function getir(w) {
+    const bu = ad;
+    if (!yol) import(sahneDosyasi(`?w=${w}`, kendi)).then((m) => { if (bu !== ad) return; yol = m; if (durum) ciz(); }).catch(() => soyle("Çizim yüklenemedi. Sayfayı yenile.", true));
+  }
+  /** Turns to the other half of the frame; each keeps its drawing and its last answer. */
+  function degis(w) {
+    if (mesgul || PANELLER[w] === ad) return;
+    oteki[ad] = { yol, sahne, durum };
+    ad = PANELLER[w]; ({ yol = null, sahne = null, durum = null } = oteki[ad] || {});
+    duzen = null; sira++; clearTimeout(cevap); document.body.dataset.w = ad;
+    soyle(""); getir(w); ciz(); yenile();
+  }
+
   function sahneCiz() {
     if (!yol) return [iskelet];
     if (yol.gecmis && eskiler) return [yol.gecmis(durum)];
@@ -176,7 +194,8 @@ function baslat(ana, { kendi = "./" }, { cizim, dugme, el, simge, uyari, yerles 
     kalem.hidden = !(acik && durum.edit);
     kalem.textContent = duzen ? "Bitti" : "Düzenle";
     geri.hidden = !(acik && durum.undo);
-    yan.hidden = !acik || Boolean(duzen);
+    yan.hidden = !(acik || (cift && k && bagli)) || Boolean(duzen);
+    cift?.ver(IKIZ.find(([w]) => PANELLER[w] === ad)[0]);
     if (durum && !ana.classList.contains("duruldu")) setTimeout(() => ana.classList.add("duruldu"), 1500);   // what grows in does it once
     if (odak) ana.querySelector(`[data-k="${CSS.escape(odak)}"]`)?.focus({ preventScroll: true });
     sigdir();
@@ -188,7 +207,7 @@ function baslat(ana, { kendi = "./" }, { cizim, dugme, el, simge, uyari, yerles 
   bosken(rahat);
   tazele(rahat);
   if (!ad || !k) return;
-  import(dosya).then((m) => { yol = m; if (durum) ciz(); }).catch(() => soyle("Çizim yüklenemedi. Sayfayı yenile.", true));
+  getir(new URLSearchParams(location.search).get("w"));
   yenile();
   setTimeout(() => { gec = true; if (!durum) ciz(); }, 5000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) yenile(); });

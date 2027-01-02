@@ -20,6 +20,7 @@ test("every panel has a file of its own, whatever else the address says", () => 
   assert.equal(sahneDosyasi("?w=su"), "./sahne-su.js");
   assert.equal(sahneDosyasi("?w=su&gorunum=tus"), "./sahne-su.js");
   assert.equal(sahneDosyasi("?w=aliskanlik&gorunum=gecmis"), "./yolculuk.js");
+  assert.equal(sahneDosyasi("?w=birak", "./ascii/"), "./sahne-birak.js");   // every look shows it with the shared scene
   assert.equal(sahneDosyasi("?w=../x"), null);
 });
 
@@ -107,12 +108,16 @@ test("a birthday may have no year, and two digits are a year gone by", () => {
   assert.equal(tarihYaz(""), "");
 });
 
+test("the day something was given up lies behind", () => {
+  for (const [y, iso] of [["25.12", "2026-12-25"], ["2 ocak", "2027-01-02"], ["3.1", "2026-01-03"], ["29.2", "2024-02-29"], ["1.1.27", "2027-01-01"]]) assert.equal(tarihOku(y, "2027-01-02", false, true), iso, y);
+});
+
 test("an amount as it is written here", () => {
   for (const [y, n] of [["450", 450], ["1.250,50", 1250.5], ["1.250", 1250], ["12.345.678", 12345678], ["12,5", 12.5], ["12.5", 12.5]]) assert.equal(tutarOku(y), n, y);
   for (const y of ["", "-5", "1,2,3", "on", "1.25.0"]) assert.equal(tutarOku(y), null, y);
 });
 
 test("only the panels of the owner's own rows can be edited", () => {
-  assert.ok(["habit", "wait", "doing", "dates", "pay", "people", "market"].every(duzenlenir));
+  assert.ok(["habit", "quit", "wait", "doing", "dates", "pay", "people", "market"].every(duzenlenir));
   assert.ok(["memory", "month", "budget", "constructor"].every((x) => !duzenlenir(x)));
 });

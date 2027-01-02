@@ -4,7 +4,7 @@ import { AYLAR, dugme, el, gunParca, kutu, simge, tl } from "./sahne-kit.js";
 
 // a cell: its icon, its name, what its box takes and an example of it
 const HUCRE = { next: ["yazi", "Sıradaki adım", "text", "Boş"], note: ["yazi", "Not", "text", "Boş"], date: ["gun", "Tarih", "decimal", "gün.ay.yıl"], amount: ["sayi", "Tutar", "decimal", "Boş"], count: ["sayi", "Adet", "numeric", "1"] };
-const PANEL = { habit: [], wait: ["next", "date"], doing: ["next", "date"], dates: ["date", "note"], pay: ["amount", "date"], people: ["date"], market: ["count"] };
+const PANEL = { habit: [], quit: ["date"], wait: ["next", "date"], doing: ["next", "date"], dates: ["date", "note"], pay: ["amount", "date"], people: ["date"], market: ["count"] };
 const YILSIZ = 1904;   // a birthday whose year is not known, kept in a year that has a 29 February
 const iki = (n) => String(n).padStart(2, "0");
 
@@ -17,15 +17,15 @@ export function tarihYaz(iso) {
   return `${iki(g)}.${iki(a + 1)}${y < 1905 ? "" : `.${y}`}`;
 }
 
-/** "16.1.2027", "16/1", "16 ocak" as "2027-01-16", or null. Without a year: a birthday of no known year, else the next such day. */
-export function tarihOku(yazi, bugun, dogum = false) {
+/** "16.1.2027", "16/1", "16 ocak" as "2027-01-16", or null. Without a year: a birthday of no known year, the last such day (`gecmis`), else the next one. */
+export function tarihOku(yazi, bugun, dogum = false, gecmis = false) {
   const m = /^(\d{1,2})[\s./,-]+(\d{1,2}|\p{L}{3,})(?:[\s./,-]+(\d{4}|\d{2}))?\.?$/u.exec(yazi.trim().toLocaleLowerCase("tr"));
   if (!m) return null;
   const g = Number(m[1]), a = /\d/.test(m[2]) ? Number(m[2]) : AYLAR.findIndex((x) => x.toLocaleLowerCase("tr").startsWith(m[2])) + 1, [by] = gunParca(bugun);
   const iso = (y) => `${y}-${iki(a)}-${iki(g)}`, var_ = (y) => { const d = new Date(Date.UTC(y, a - 1, g)); return a > 0 && d.getUTCMonth() === a - 1 && d.getUTCDate() === g; };
   if (m[3]) { let y = Number(m[3]); if (m[3].length === 2) y += dogum && y > by % 100 ? 1900 : 2000; return var_(y) ? iso(y) : null; }
   if (dogum) return var_(YILSIZ) ? iso(YILSIZ) : null;
-  for (let y = by; y < by + 5; y++) if (var_(y) && iso(y) >= bugun) return iso(y);
+  for (let y = by, n = 0; n < 5; n++, y += gecmis ? -1 : 1) if (var_(y) && (gecmis ? iso(y) <= bugun : iso(y) >= bugun)) return iso(y);
   return null;
 }
 
@@ -50,7 +50,7 @@ export function duzenle({ ad, bas, soyle, kapat }) {
       const y = i.value.trim();
       if (y === yazilan(x, alan).trim()) continue;
       if (!y) { if (alan !== "count") out[alan] = alan === "amount" ? 0 : ""; continue; }
-      out[alan] = alan === "date" ? tarihOku(y, d.today || new Date().toLocaleDateString("sv"), ad === "people") : alan === "amount" ? tutarOku(y) : alan === "count" ? (/^\d{1,2}$/.test(y) ? Number(y) : null) : y;
+      out[alan] = alan === "date" ? tarihOku(y, d.today || new Date().toLocaleDateString("sv"), ad === "people", ad === "quit") : alan === "amount" ? tutarOku(y) : alan === "count" ? (/^\d{1,2}$/.test(y) ? Number(y) : null) : y;
       if (out[alan] === null) return soyle(alan === "date" ? "Tarihi 16.01.2027 gibi yaz." : "Bir sayı yaz.", true), null;
     }
     return out;
@@ -66,7 +66,7 @@ export function duzenle({ ad, bas, soyle, kapat }) {
     const isim = kutu("Ad"), kutular = {}, yaz = dugme("dg", x ? "Kaydet" : "Ekle"), don = dugme("dg acik", "Vazgeç"), sil = x && dugme("dg acik sil", "Sil", `${x.name}: sil`);
     isim.className = "duzad"; isim.maxLength = 200; isim.value = x?.name || "";
     const satirlar = alanlar.map((alan) => {
-      const [sim, isim_, tur, ornek] = HUCRE[alan], i = kutular[alan] = kutu(isim_, tur);
+      const [sim, isim__, tur, ornek] = HUCRE[alan], isim_ = ad === "quit" ? "Başlangıç" : isim__, i = kutular[alan] = kutu(isim_, tur);
       i.placeholder = ornek; i.maxLength = 300; i.value = x ? yazilan(x, alan) : "";
       return el("label", "alan", el("span", "alanad", simge(sim), isim_), i);
     });

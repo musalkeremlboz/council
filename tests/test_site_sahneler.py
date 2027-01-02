@@ -24,9 +24,11 @@ def isler(*adlar):
 
 
 ALIS = [{"id": f"h{i}", "name": a, "total": 10 * i, "streak": i, "best": i, "done": i == 1, "week": [j < 2 or (j == 2 and i == 1) for j in range(7)], "days": [g(0)]} for i, a in enumerate(("Yürüyüş", "Kitap", "Gitar"))]
+BIRAK = [{"id": f"q{i}", "name": a, "since": g(-s), "streak": n, "best": b, "total": t, "week": [i != 1, i != 2, True, None, None, None, None]} for i, (a, s, n, b, t) in enumerate((("Sigara", 40, 12, 17, 38), ("Instagram", 9, 2, 6, 8), ("Tırnak yemek", 70, 1, 60, 65)))]
 KALITE, ETKEN = ["Harika", "İyi", "Orta", "Kötü"], ["Kahve", "Ekran", "Yürüyüş"]
 DOLU = {
     "aliskanlik": {"today": g(0), "weekday": 2, "goal": 60, "full": False, "habits": ALIS, "undo": False},
+    "birak": {"today": g(0), "weekday": 2, "goal": 60, "full": False, "quits": BIRAK, "undo": False},
     "su": {"total": 900, "goal": 2400, "drinks": [], "kinds": ["water", "tea", "coffee"], "undo": True, "week": [{"date": g(i - 6), "ml": 300 * i} for i in range(7)]},
     "uyku": {"night": g(0), "bed": "23:40", "bed_ago": 600, "wake": "07:10", "wake_ago": 150, "minutes": 450, "quality": "Kötü", "factors": ["Kahve"], "options": {"quality": KALITE, "factors": ETKEN}, "next": None,
              "week": [{"date": g(i - 6), "minutes": 400 + 20 * i, "quality": "İyi"} for i in range(7)]},
@@ -49,6 +51,7 @@ DOLU = {
 }
 BOS = {
     "aliskanlik": {"today": g(0), "weekday": 2, "goal": 60, "full": False, "habits": [], "undo": False},
+    "birak": {"today": g(0), "weekday": 2, "goal": 60, "full": False, "quits": [], "undo": False},
     "su": {"total": 0, "goal": None, "drinks": [], "kinds": ["water"], "undo": False, "week": []},
     "uyku": {"night": g(0), "bed": None, "bed_ago": None, "wake": None, "wake_ago": None, "minutes": None, "quality": None, "factors": [], "options": {"quality": KALITE, "factors": ETKEN}, "next": "bed", "week": [{"date": g(i - 6), "minutes": None, "quality": None} for i in range(7)]},
     "oyun": {"games": [], "running": None, "today": 0, "undo": False}, "kitap": {"books": []},
@@ -147,7 +150,7 @@ def hatasiz(t):
 
 
 SOZ = {   # a word each full panel must show, and what an empty one says
-    "aliskanlik": ("Gitar", "Henüz alışkanlık yok"), "su": ("900", "0"), "uyku": ("23:40", "Yatıyorum"), "oyun": ("Fener Yolu", "Oynadığın oyun yok"), "kitap": ("Cam Bahçe", "Okuduğun kitap yok"),
+    "aliskanlik": ("Gitar", "Henüz alışkanlık yok"), "birak": ("Instagram", "Henüz bir şey yok"), "su": ("900", "0"), "uyku": ("23:40", "Yatıyorum"), "oyun": ("Fener Yolu", "Oynadığın oyun yok"), "kitap": ("Cam Bahçe", "Okuduğun kitap yok"),
     "bekleyen": ("Tatil gününü seç", "Seni bekleyen iş yok"), "suren": ("Fotoğraf arşivi", "Süren iş yok"), "tarihler": ("Konser", "Yaklaşan tarih yok"), "takvim": ("Mart", "Mart"),
     "kisiler": ("Bora", "Yazılı doğum günü yok"), "butce": ("6.000", "0"), "odeme": ("1.500", "Bekleyen ödeme yok"), "market": ("süt", "Alınacak bir şey yok"), "antrenman": ("Yürüyüş", "Boş gün"),
     "planlar": ("Toprak", "Yazılı plan yok"), "saglik": ("70,4", "Henüz ölçüm yok"), "hafiza": ("Toprak karışımı", "beceri"), "sinav": ("Hangisi kışın", "17"), "bugun": ("Rafı as", ""), "sayac": ("Meditasyon", ""), "sabah": ("Halsizlik", "İyi"), "gunluk": ("Kıyıda bir şarkı", ""), "karne": ("1.630 ml", ""), "borc": ("Bisiklet", "0"),
@@ -162,7 +165,7 @@ CIZIMLER = "[...document.querySelectorAll('main svg.fig, main .fig svg')]"
 @pytest.mark.parametrize("w", DOLU)
 @pytest.mark.parametrize("hal", ("full", "empty", "still", "hidden"))
 def test_every_panel_shows_its_state_inside_its_frame(ac, w, hal):
-    genis = {"bekleyen": 880, "aliskanlik": 880, "takvim": 880, "hafiza": 1080, "medya": 1080, "ajan": 880}.get(w, 310)
+    genis = {"bekleyen": 880, "aliskanlik": 880, "birak": 880, "takvim": 880, "hafiza": 1080, "medya": 1080, "ajan": 880}.get(w, 310)
     t = ac(w, (BOS if hal == "empty" else DOLU)[w], en=342 if hal == "still" else genis, azalt=hal == "still", gizli=hal == "hidden")
     t.bekle(f"document.body.innerText.includes({json.dumps(SOZ[w][hal == 'empty'])})", 5)
     assert w in CIZIMSIZ or t.js(f"{CIZIMLER}.length > 0 && {CIZIMLER}.every((s) => s.childElementCount > 0)")   # each has its drawing
@@ -173,7 +176,7 @@ def test_every_panel_shows_its_state_inside_its_frame(ac, w, hal):
 
 
 @chrome
-@pytest.mark.parametrize("w", [w for w in DOLU if w not in ("aliskanlik", *CIZIMSIZ)])
+@pytest.mark.parametrize("w", [w for w in DOLU if w not in ("aliskanlik", "birak", *CIZIMSIZ)])
 @pytest.mark.parametrize("en", (354, 897))
 def test_a_drawing_stays_off_the_words(ac, w, en):
     """The figure stands beside the name, the number and the lines under it, never behind them."""
@@ -559,6 +562,30 @@ def test_a_day_of_a_habit_is_ticked_where_it_stands(ac):
 
 
 @chrome
+def test_what_is_given_up_stands_in_the_same_frame_as_the_habits(ac):
+    """Two words beside the name turn one into the other, each with its own answer; a slip is told, and can be taken back where it
+    was pressed."""
+    bozuk = {**DOLU["birak"], "quits": [{**BIRAK[0], "streak": 0, "week": [True, True, False, None, None, None, None]}, *BIRAK[1:]]}
+    t = ac("aliskanlik", None, en=417, sahte=f"""globalThis.yazilan = []; let q = {json.dumps(DOLU["birak"])}; globalThis.fetch = async (u, o) => {{ const ad = String(u).split("/").pop(); let note;
+      if (o?.method === "POST") {{ const {{ id, ...b }} = JSON.parse(o.body); yazilan.push([ad, b]); q = b.on ? {json.dumps(bozuk)} : {json.dumps(DOLU["birak"])}; note = b.on ? "Sigara: 12 gün dayandın, yeniden başla." : "Geri alındı."; }}
+      return new Response(JSON.stringify({{ note, state: ad === "quit" ? q : ad === "habit" ? {json.dumps(DOLU["aliskanlik"])} : {{}} }}), {{ status: 200 }}); }}""")
+    adlar, sekme = "[...document.querySelectorAll('.alad .tek')].map((e) => e.textContent).join()", "[...document.querySelectorAll('header .sekme')]"
+    t.bekle(f"{adlar} === 'Yürüyüş,Kitap,Gitar'")
+    assert t.js(f"{sekme}.map((b) => [b.textContent, b.getAttribute('aria-pressed')])") == [["Yap", "true"], ["Bırak", "false"]]
+    t.js(f"{sekme}[1].click()")
+    t.bekle(f"{adlar} === 'Sigara,Instagram,Tırnak yemek' && {sekme}[1].getAttribute('aria-pressed') === 'true' && document.getElementById('baslik').textContent === 'Alışkanlıklar'")
+    ilk = "document.querySelector('.alkart')"
+    t.js(f"{ilk}.querySelector('.bitir').click()")
+    t.bekle(f"{ilk}.querySelector('.buyuk').textContent.startsWith('0') && {ilk}.querySelector('.g7.bugun').classList.contains('bozuk') && document.getElementById('haber').textContent.includes('12 gün dayandın')", 6)
+    t.js(f"{ilk}.querySelector('.bitir').click()")
+    t.bekle(f"{ilk}.querySelector('.buyuk').textContent.startsWith('12')", 6)
+    t.js(f"{sekme}[0].click()")
+    t.bekle(f"{adlar} === 'Yürüyüş,Kitap,Gitar'")
+    assert t.js("yazilan") == [["quit", {"action": "slip", "quit": "q0", "on": True}], ["quit", {"action": "slip", "quit": "q0", "on": False}]]
+    assert t.js(TASAN) == [] and hatasiz(t) == []
+
+
+@chrome
 def test_the_arrow_beside_the_name_takes_the_last_press_back(ac):
     son = json.dumps({**DOLU["su"], "total": 700, "undo": False})
     t = ac("su", None, sahte=f"""globalThis.yazilan = []; globalThis.fetch = async (u, o) => {{ if (o?.method !== "POST") return new Response(JSON.stringify({{ state: {json.dumps(DOLU["su"])} }}), {{ status: 200 }});
@@ -571,7 +598,7 @@ def test_the_arrow_beside_the_name_takes_the_last_press_back(ac):
 
 
 @chrome
-@pytest.mark.parametrize("w", ("uyku", "takvim", "antrenman", "odeme", "aliskanlik"))
+@pytest.mark.parametrize("w", ("uyku", "takvim", "antrenman", "odeme", "aliskanlik", "birak"))
 def test_on_a_phone_the_corner_is_left_to_the_page_around(ac, w):
     """Notion lays a button over the top right corner of a frame on a phone; nothing to press stands under it."""
     durum = {**DOLU[w], "undo": True, "edit": []}
@@ -768,6 +795,7 @@ BAS = {   # what is pressed, and what COUNCIL is sent for it: the same words pan
     "podcast": ('bul("header button", "Sırada").click(); await bekle(50); bul("main button", "Sıraya").click()', {"action": "queue", "item": "k1", "episode": "e1"}),
     "hafiza": ('yaz(bul("main input"), "toprak"); bul("main input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))', {"action": "search", "query": "toprak"}),
     "aliskanlik": ('bul(".g7.on").click()', {"action": "excuse", "habit": "h0", "ago": 2}),
+    "birak": ('bul(".g7.on").click()', {"action": "slip", "quit": "q0", "on": True, "ago": 2}),
     "medya": ('bul("[aria-label^=\'Kuzey Feneri: 1. sezon 5\']").click()', {"action": "seen", "item": "d", "season": 1, "number": 5}),
     "ajan": ('yaz(bul("main textarea"), "Kum Şehri oyununu ekle"); bul("[aria-label=Gönder]").click()', {"action": "send", "agent": "n", "text": "Kum Şehri oyununu ekle"}),
 }
@@ -777,7 +805,7 @@ BAS = {   # what is pressed, and what COUNCIL is sent for it: the same words pan
 @pytest.mark.parametrize("w", BAS)
 def test_each_press_says_what_the_server_understands(ac, w):
     basis, giden = BAS[w]
-    t = ac(w, None, en=880 if w in ("bekleyen", "takvim", "aliskanlik", "hafiza", "sinav", "medya", "ajan") else 417, sahte=GONDER % json.dumps(DOLU[w]))
+    t = ac(w, None, en=880 if w in ("bekleyen", "takvim", "aliskanlik", "birak", "hafiza", "sinav", "medya", "ajan") else 417, sahte=GONDER % json.dumps(DOLU[w]))
     t.js("(async () => { %s %s; })()" % (YAZ, basis))
     t.bekle("__giden.length > 0", 5)
     assert t.js("__giden[0]") == giden

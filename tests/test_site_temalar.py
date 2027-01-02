@@ -19,7 +19,7 @@ _spec.loader.exec_module(build)
 TEMALAR = build.TEMALAR
 YENI = list(TEMALAR)   # the first look has more of its own in test_site_sahneler.py
 KUCUK = {"gezegen": 260, "saat": 150, "ay": 171, "yil": 100, "geri-sayim": 170, "telefon": 195}
-GENIS = {"bekleyen": 880, "aliskanlik": 880, "takvim": 880, "hafiza": 1080, "medya": 1080, "ajan": 880}
+GENIS = {"bekleyen": 880, "aliskanlik": 880, "birak": 880, "takvim": 880, "hafiza": 1080, "medya": 1080, "ajan": 880}
 TASAN = """[...document.querySelectorAll("header, main, main > *, .tuslar > *, .dizi > *, .dg")].filter((e) => e.offsetHeight).filter((e) => { const r = e.getBoundingClientRect();
   return r.left < -1 || r.right > innerWidth + 1; }).map((e) => e.className || e.localName)"""
 

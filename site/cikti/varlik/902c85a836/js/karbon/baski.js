@@ -6,7 +6,7 @@
 let D = 0, M = 0;
 /** Puts a part in: its distance, and what it is made of (MALZEME). */
 export const koy = (d, m = 0) => { if (d < D) { D = d; M = m; } };
-const { abs, hypot, max, min, sin, cos, sqrt } = Math, TAU = Math.PI * 2;
+const { abs, floor, hypot, max, min, sin, cos, sqrt } = Math, TAU = Math.PI * 2;
 export const kure = (x, y, z, r) => hypot(x, y, z) - r;
 export const kutu = (x, y, z, a, b, c, r = 0.03) => { const p = abs(x) - a + r, q = abs(y) - b + r, s = abs(z) - c + r; return hypot(max(p, 0), max(q, 0), max(s, 0)) + min(max(p, q, s), 0) - r; };
 /** Standing on y; `h` is half its height. */
@@ -68,17 +68,18 @@ function parlaklik(o, k, r) {
   return min(1, o.L[k * 2] * (0.12 + (0.06 + 0.9 * d) * o.L[k * 2 + 1]) + 0.34 * h ** 16 * o.L[k * 2 + 1] * (o.L[k * 2] > 0.2 ? 1 : 0.35));
 }
 
-/** Prints dots on a canvas: `isik(k, i, j)` says how light one is (below 0: nothing there), `kizil(k)` whether it is red. */
-export function bas(g, k, sutun, sira, adim, isik, kizil, basili = null) {
+/** Prints dots on a canvas: `isik(k, i, j)` says how light one is (below 0: nothing there), `kizil(k)` whether it is red, `basili(i, j, k)` how much of it
+ * was printed, `kay(k)` how far it has blown away from its place. */
+export function bas(g, k, sutun, sira, adim, isik, kizil, basili = null, kay = null) {
   const r = MUREKKEP(), gece = koyu.matches, yol = [new Path2D(), new Path2D(), new Path2D()], A = adim * k;
   for (let j = 0, n = 0; j < sira; j++) for (let i = 0; i < sutun; i++, n++) {
     const l = isik(n, i, j);
     if (l < 0) continue;
-    const q = kizil?.(n), v = gece ? (q ? 0.34 + 0.66 * l : 0.035 + 0.965 * l) : q ? 0.42 + 0.58 * (1 - l) : 0.045 + 0.875 * (1 - l ** 0.78) ** 1.1;
+    const q = kizil?.(n), u = kay?.(n), v = gece ? (q ? 0.34 + 0.66 * l : 0.035 + 0.965 * l) : q ? 0.42 + 0.58 * (1 - l) : 0.045 + 0.875 * (1 - l ** 0.78) ** 1.1;
     let b = sqrt(v) * 0.655 * A;
-    if (basili) b *= basili(i, j);
+    if (basili) b *= basili(i, j, n);
     if (b < 0.22) continue;
-    const x = (i + (j % 2 ? 0.75 : 0.25)) * A, y = (j + 0.5) * A * SIRA, p = yol[q ? (gece ? l > 0.94 : l < 0.16) ? 2 : 1 : 0];
+    const x = (i + (j % 2 ? 0.75 : 0.25)) * A + (u ? u * 15 * k : 0), y = (j + 0.5) * A * SIRA - (u ? u * u * 9 * k : 0), p = yol[q ? (gece ? l > 0.94 : l < 0.16) ? 2 : 1 : 0];
     p.moveTo(x + b, y); p.arc(x, y, b, 0, TAU);
   }
   g.fillStyle = r.ak; g.fill(yol[0]); g.fillStyle = r.kirmizi; g.fill(yol[1]); g.fillStyle = r.parlak; g.fill(yol[2]);
@@ -127,22 +128,31 @@ export class Kagit {
 }
 for (const q of [koyu, sakin]) q.addEventListener("change", () => { for (const b of hepsi) b.ciz(); });
 
+/** How a thing falls apart: a dot with a low number goes first (what is up on the right, and by chance), flies a little way, and leaves a trace. */
+const UCAN = 0.13;
+const duzen = (sutun, sira) => Float32Array.from({ length: sutun * sira }, (_, n) => { const i = n % sutun, j = floor(n / sutun); return 0.5 * rast(i, j, 5) + 0.5 * (1 - 0.62 * (i / sutun) - 0.38 * (1 - j / sira)); });
+
 /** A thing of sekil.js as a print: it does its one movement when it is first seen, when the pointer comes to the panel, and now and then. */
 export class Baski extends Kagit {
-  constructor(s, sinif, { solgun = false } = {}) {
+  constructor(s, sinif, { solgun = false, eriyen = false } = {}) {
     const poz = new Map(), ben = {
       ciz: (g, k) => {
         const o = poz.get(this.simdi) || poz.get(this.son);
         if (!o) return;
         this.son = poz.has(this.simdi) ? this.simdi : this.son;
         const b = this.baski(o.sira), r = this.lamba;
+        if (eriyen) {
+          if (this.sirali?.length !== o.T.length) this.sirali = duzen(o.sutun, o.sira);
+          const e = (n) => max(0, min(1, (this.gitti * (1 + UCAN) - this.sirali[n]) / UCAN));
+          return bas(g, k, o.sutun, o.sira, ADIM, (n) => (o.T[n] ? parlaklik(o, n, r) : -1), (n) => o.T[n] === 2 && e(n) < 1, (i, j, n) => { const u = e(n); return (b ? b(i, j) : 1) * (u < 1 ? 1 - 0.6 * u : 0.4); }, (n) => { const u = e(n); return u < 1 ? u : 0; });
+        }
         bas(g, k, o.sutun, o.sira, ADIM, (n) => (o.T[n] ? parlaklik(o, n, r) : -1), solgun ? null : (n) => o.T[n] === 2, solgun ? (i, j) => 0.5 * (b ? b(i, j) : 1) : b);
       },
       olcuDegisti: () => { poz.clear(); this.iste(this.simdi); },
-      gorundu: () => { clearTimeout(this.saat); if (!this.sessiz) this.saat = setTimeout(() => this.oynat(), 900 + Math.random() * 2600); },
+      gorundu: () => { if (eriyen && !this.gorundu_) { this.gorundu_ = true; this.erit(this.hedef, true); } clearTimeout(this.saat); if (!this.sessiz) this.saat = setTimeout(() => this.oynat(), 900 + Math.random() * 2600); },
     };
     super(sinif, ben);
-    Object.assign(this, { s, poz, simdi: 0, son: 0, lamba: birim(LAMBA), sessiz: solgun || !s.kare });
+    Object.assign(this, { s, poz, gitti: 0, hedef: 0, simdi: 0, son: 0, lamba: birim(LAMBA), sessiz: solgun || !s.kare });
     if (!solgun) {
       addEventListener("pointermove", (e) => { if (!this.gorunur || e.pointerType === "touch" || sakin.matches) return; const k = this.c.getBoundingClientRect(), x = (e.clientX - k.left - k.width / 2) / innerWidth, y = (e.clientY - k.top - k.height / 2) / innerHeight; this.lamba = birim([LAMBA[0] * 0.5 + x * 1.1, LAMBA[1] * 0.7 - y * 0.8, LAMBA[2]]); if (!this.ara) this.ara = setTimeout(() => { this.ara = 0; this.ciz(); }, 45); }, { passive: true });
       document.documentElement.addEventListener("pointerleave", () => { this.lamba = birim(LAMBA); this.ciz(); });
@@ -162,6 +172,14 @@ export class Baski extends Kagit {
     this.oyunda = true; clearTimeout(this.saat);
     const n = this.s.kare, adim = (i) => { const t = performance.now(); this.iste(i % n, () => { this.simdi = i % n; this.ciz(); if (i < n) setTimeout(() => adim(i + 1), max(0, (this.s.hiz || POZ) - (performance.now() - t))); else { this.oyunda = false; this.saat = setTimeout(() => this.oynat(), 9000 + Math.random() * 9000); } }); };
     adim(1);
+  }
+  /** Falls apart as far as `hedef` (0 whole, 1 only its trace); `bastan` makes it whole first. */
+  erit(hedef, bastan = false) {
+    this.hedef = hedef; clearTimeout(this.eriyor);
+    if (!this.gorundu_) return;
+    const a = bastan ? 0 : this.gitti, t0 = performance.now() + (bastan ? 420 : 0), ms = bastan ? 1700 : 700;
+    const adim = () => { const t = sakin.matches ? 1 : max(0, min(1, (performance.now() - t0) / ms)); this.gitti = a + (hedef - a) * (1 - (1 - t) ** 3); this.ciz(); if (t < 1) this.eriyor = setTimeout(adim, 33); };
+    adim();
   }
   /** Another thing in the same place. */
   degis(s) { if (s === this.s) return; this.s = s; this.simdi = this.son = 0; this.poz.clear(); this.oyunda = false; this.sessiz = !s.kare; this.iste(0); }

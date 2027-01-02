@@ -86,7 +86,12 @@ function cizim(ad, sinif) {
   const once = ad.endsWith("-once"), s = SEKIL[once ? ad.slice(0, -5) : ad] || SEKIL.is;
   return new Baski(s, sinif, { solgun: once }).c;
 }
-export const EK = { cizim, bardak, gece, kamer, gezegen };
+/** A thing that goes away: `ver(n)` how much of it is gone; `bastan` shows it whole once more. */
+function eriyen(ad) {
+  const b = new Baski(SEKIL[ad] || SEKIL["b-dugum"], "", { eriyen: true });
+  return { kok: b.c, ver: (n, bastan) => b.erit(n, bastan) };
+}
+export const EK = { cizim, eriyen, bardak, gece, kamer, gezegen };
 
 /** Patterns the sheet paints with: the red of a print that did not take everywhere, and rows of white dots. */
 function desenler() {
