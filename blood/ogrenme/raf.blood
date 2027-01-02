@@ -162,7 +162,7 @@ priv fn Kumesi.tutar(k: Kumesi, s: str) -> bool {
 }
 
 /// Virgülden sonra üç basamağa yuvarlar; tam ortadaki çift basamağa gider, Python'un round'u gibi
-priv fn uce_yuvarla(x: f64) -> f64 {
+pub fn uce_yuvarla(x: f64) -> f64 {
     let k = std.f64.to_u64(std.f64.floor(x * 1000.0))
     // çarpmanın kendi yuvarlaması komşu sayıya kaydırmış olabilir
     while k > 0 && binde(k, "") > x { k -= 1 }
@@ -253,7 +253,7 @@ priv fn listelenir(yol: str) -> bool {
 }
 
 /// Python'un splitlines'ı
-priv fn satirlara(m: str) -> Vec<str> {
+pub fn satirlara(m: str) -> Vec<str> {
     let b: [u8] = m
     let c: Vec<str> = []
     let i: u64 = 0

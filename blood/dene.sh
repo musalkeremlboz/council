@@ -1,8 +1,8 @@
 #!/bin/sh
-# Bir parçayı derler, kendi denetimlerini çalıştırır, Python'daki aslıyla karşılaştırır: dene.sh arama | saklama | hatirlatma | ogrenme | ogrenme-yazma | kanca
+# Bir parçayı derler, kendi denetimlerini çalıştırır, Python'daki aslıyla karşılaştırır: dene.sh arama | saklama | hatirlatma | ogrenme | ogrenme-yazma | baglam | kanca
 # BLOOD derleyiciyi gösterir (yoksa PATH'teki blood), PYTHON yorumlayıcıyı. Fark çıkarsa sıfırdan farklı döner.
 set -eu
-B=$(cd "$(dirname "$0")" && pwd); DEPO=$(dirname "$B"); PARCA=${1:?kullanım: dene.sh arama, saklama, hatirlatma, ogrenme, ogrenme-yazma ya da kanca}
+B=$(cd "$(dirname "$0")" && pwd); DEPO=$(dirname "$B"); PARCA=${1:?kullanım: dene.sh arama, saklama, hatirlatma, ogrenme, ogrenme-yazma, baglam ya da kanca}
 BLOOD=${BLOOD:-blood}; PYTHON=${PYTHON:-python3}; export PYTHONDONTWRITEBYTECODE=1
 T=$(mktemp -d); SUNUCU=
 temizle() {
@@ -12,7 +12,7 @@ temizle() {
 trap temizle EXIT
 cd "$B/${PARCA%-yazma}"
 "$BLOOD" test
-# arama, saklama, hatirlatma ve ogrenme tek açık programın içindedir
+# arama, saklama, hatirlatma, ogrenme ve baglam tek açık programın içindedir
 [ "$PARCA" = kanca ] || cd "$B/program"
 "$BLOOD" build --release -o "$T/$PARCA"
 case $PARCA in
@@ -51,6 +51,18 @@ case $PARCA in
     wait "$BIR"
     wait "$IKI"
     BLOOD=$(command -v "$BLOOD") "$PYTHON" "$B/olcum/ogrenme/hata_koy.py" yazma ;;
+  baglam)
+    hepsi() {   # tohum, adım, gruplar: sırayla
+      TOHUM=$1; ADIM=$2; shift 2
+      for GRUP; do "$PYTHON" "$B/olcum/baglam/karsilastir.py" "$T/baglam" "$TOHUM" "$ADIM" "$GRUP" || return 1; done
+    }
+    hepsi 1 150 mesaj buyuk sinir & BIR=$!
+    hepsi 1 150 basla suzme ders hafta & IKI=$!
+    hepsi 1 60 gun bolme sinirlar oturum
+    hepsi 2 100 mesaj buyuk basla
+    wait "$BIR"
+    wait "$IKI"
+    BLOOD=$(command -v "$BLOOD") "$PYTHON" "$B/olcum/baglam/hata_koy.py" ;;
   kanca)
     KAPI=${KAPI:-8797}
     cp "$B"/olcum/kanca/*.py "$DEPO/council/hook.py" "$DEPO/council/transfer.py" "$T/"

@@ -17,7 +17,7 @@ priv fn bas_mi(yol: str) -> bool { BASLANGIC.any({ x => x == yol }) }
 priv fn boy(m: str) -> u64 { saklama.kirpik(m).char_count() }
 
 /// Konular notunun "## Closed" satırından öncesi
-priv fn acik_kisim(m: str) -> str {
+pub fn acik_kisim(m: str) -> str {
     let n: u64 = 0
     for s in bolunmus(m, "\n") {
         if s.starts_with("## Closed") && !sozcuklu(harfler(s[9..s.len()]), 0) { return m[0..n].clone() }

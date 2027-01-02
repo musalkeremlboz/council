@@ -49,7 +49,7 @@ namespace ogrenme
 priv const YAZAN: [str; 18] = ["isaretle", "geri_uygula", "geri_ac", "beceri_yaz", "kural_ekle", "geri_al", "geri_bildir", "gosterildi", "acildi", "inceleme_istendi", "depoya_kaldir", "beceri_birlestir", "depodan_getir", "kritik_yap", "raf_supur", "raf_gunluk", "kisalt", "kisalt_duyuru"]
 priv const BECERI_ISI: [str; 9] = ["beceri_yaz", "geri_al", "depoya_kaldir", "beceri_birlestir", "depodan_getir", "kritik_yap", "raf_supur", "raf_gunluk", "kisalt"]
 
-priv fn uyanlari_yaz(c: Vec<Uyan>, mut o: std.bytes.Bytes) {
+pub fn uyanlari_yaz(c: Vec<Uyan>, mut o: std.bytes.Bytes) {
     o.push_str("[")
     for i in 0..c.len() {
         o.push_str(if i > 0 { ",{\"path\":" } else { "{\"path\":" })

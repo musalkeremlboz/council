@@ -1,0 +1,87 @@
+/// Haftada bir benzer beceri ve kural haberi; kümelerin ve işaretlerin ekrana yazılışı. council/similar.py: weekly_line,
+/// render; council/flags.py: render.
+namespace baglam
+
+priv const GORULEN_DOSYA: str = "similar.json"
+priv const BENZER_PAY: f64 = 0.6
+priv const BENZER_SOZ: u64 = 4
+
+/// Haftanın ilk çağrısında, geçen hafta olmayan bir küme varsa tek satır; o hafta bir daha söylenmez. Hata vermez.
+pub fn haftalik(kok: str, gun: str) -> str needs { std.sys.Fs } { try { yeni_kumeler(kok, gun)? } catch { _ => "" } }
+
+priv fn yeni_kumeler(kok: str, gun: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
+    let hafta: str = ogrenme.hafta_adi(gun) ?? { return "" }
+    let yer = ogrenme.veride(kok, GORULEN_DOSYA)
+    let m: str = try { std.sys.Fs.read_text(yer)? } catch { _ => "" }
+    let d = ogrenme.deger_oku(m)? ?? ogrenme.bos_nesne()
+    if d.alan_mi("week", hafta) { return "" }
+    let c = hatirlatma.benzerler(kok, BENZER_PAY, BENZER_SOZ)?
+    let adlar: Vec<ogrenme.Deger> = []
+    for k in c { adlar.push(ogrenme.yazi(k.anahtar())) }
+    let yeni: u64 = 0
+    if c.len() > 0 {
+        let eski = gorulenler(d)?
+        for a in adlar { if !eski.any({ x => x.esit(a) }) { yeni += 1 } }
+    }
+    let o = std.bytes.Bytes.new()
+    ogrenme.Deger.Nesne { a: ["week", "groups"], d: [ogrenme.yazi(hafta), ogrenme.Deger.Dizi { c: adlar }], yarim: false }.yaz(false, 0, mut o)?
+    o.push_str("\n")
+    saklama.yerine_koy(yer, std.text.from_utf8_lossy(o.view_of()))?
+    if yeni == 0 { return "" }
+    "$yeni new group(s) of skills or rules that look alike (${c.len()} in all): tell the user once and offer to compare them (`council check similar` lists them). Change nothing unless asked."
+}
+/// Geçen haftanın kümeleri; Python'un kümeye çeviremeyeceği değer hatadır
+priv fn gorulenler(d: ogrenme.Deger) -> Vec<ogrenme.Deger> fails { saklama.Hata } {
+    let bos: Vec<ogrenme.Deger> = []
+    if !d.dolu_mu("groups") { return bos }
+    match d.alan("groups") ?? ogrenme.bos_nesne() {
+        .Dizi { c } => {
+            if c.any({ x => x is .Dizi { .. } || x is .Nesne { .. } }) { fail saklama.Hata.BozukKayit }
+            c.clone()
+        },
+        .Nesne { a, .. } => {
+            for x in a { bos.push(ogrenme.yazi(x)) }
+            bos
+        },
+        .Yazi { .. } => bos,
+        _ => fail saklama.Hata.BozukKayit,
+    }
+}
+
+/// `council check similar`
+pub fn benzer_yazisi(kok: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
+    let c = hatirlatma.benzerler(kok, BENZER_PAY, BENZER_SOZ)?
+    if c.len() == 0 { return "similar: none\n" }
+    let m = "similar: ${c.len()} group(s) of skills or rules that look alike\n"
+    for i in 0..c.len() {
+        m.push("  ${i + 1}. common words: ${std.text.join(c[i].ortak, ", ")}\n")
+        for u in c[i].uyeler { m.push(if u.tur == "skill" { "     skill  ${u.yol}\n" } else { "     rule   ${u.yol}  ${arama.kes(u.ad, 100)}\n" }) }
+    }
+    m
+}
+
+priv fn gerekli(d: ogrenme.Deger, ad: str) -> ogrenme.Deger fails { saklama.Hata } { if d.alan(ad) is .Some(x) { x } else { fail saklama.Hata.BozukKayit } }
+/// Python'un f"{x:5}"i: yazı sola, sayı sağa yaslanır
+priv fn beslik(d: ogrenme.Deger) -> str fails { saklama.Hata } {
+    let (s, sagda) = match d {
+        .Yazi { m, .. } => (m.clone(), false),
+        .Sayi { .. } => (d.soz(), true),
+        .Mantik { v } => (if v { "1" } else { "0" }, true),
+        _ => fail saklama.Hata.BozukKayit,
+    }
+    while s.char_count() < 5 { s = if sagda { " $s" } else { "$s " } }
+    s
+}
+
+/// `council check flags`
+pub fn isaret_yazisi(kok: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
+    let c: Vec<ogrenme.Deger> = match ogrenme.deger_oku(ogrenme.isaret_listesi(kok, true)?)? ?? ogrenme.bos_nesne() { .Dizi { c } => c.clone(), _ => [] }
+    if c.len() == 0 { return "flags: none\n" }
+    let m = "flags: ${c.len()} note part(s) marked wrong or out of date\n"
+    for f in c {
+        let yer = gerekli(f, "path")?.soz()
+        if f.dolu_mu("section") { yer.push(" › ${gerekli(f, "section")?.soz()}") }
+        m.push("  ${gerekli(f, "at")?.soz()}  ${beslik(gerekli(f, "kind")?)?}  $yer\n      ${gerekli(f, "why")?.soz()}\n")
+    }
+    m
+}

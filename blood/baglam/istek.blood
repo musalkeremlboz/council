@@ -1,0 +1,76 @@
+/// Açık duran programa gelen hatırlatma metni işleri: JSON istek, JSON cevap.
+namespace baglam
+
+/// Program açık kaldıkça süren hafıza: oturumlara gönderilenler ve notların günleri
+pub struct Hal { gorulen: Gorulen, gunler: saklama.Gunler }
+pub fn Hal.new() -> Hal { Hal { gorulen: Gorulen { c: [] }, gunler: saklama.Gunler.new() } }
+
+@derive(std.Json) priv struct Istek {
+    is: str
+    metin: str = ""
+    oturum: str = ""
+    /// metnin harf sınırı, eksi de olabilir; `butce` adını becerilerin isteği kullanır
+    sinir: Option<i64> = .None
+    kac: u64 = 5
+    taban: Option<f64> = .None
+    /// oturum başı: soran yardımcı, yerel saatler ve sunucunun kendi haberleri
+    kim: str = ""
+    kart: u64 = 2
+    saat: str = ""
+    an: str = ""
+    kimlik: str = ""
+    saniye: f64 = 0.0
+    yedek: str = ""
+    guncelleme: str = ""
+    raf: str = ""
+    duyur: bool = true
+}
+
+priv fn baslangici(i: Istek) -> Baslangic fails { saklama.Hata } {
+    Baslangic {
+        soru: i.metin.clone(), butce: i.sinir ?? BASLANGIC_BUTCESI, kart: i.kart, kim: i.kim.clone(), saat: i.saat.clone()
+        is: ogrenme.Is { kimlik: i.kimlik.clone(), an: ogrenme.an_denetle(i.an)?, oturum: "" }
+        saniye: i.saniye, yedek: i.yedek.clone(), guncelleme: i.guncelleme.clone(), raf: i.raf.clone(), duyur: i.duyur
+    }
+}
+
+pub fn Hal.yap(mut h: Hal, d: arama.Dizin, kok: str, i: Istek, mut o: std.bytes.Bytes, mut degisen: Vec<saklama.Degisen>) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
+    match i.is {
+        "ilgili" => {
+            let c = h.ilgili(d, kok, i.metin, i.oturum, i.sinir ?? MESAJ_BUTCESI, i.kac, i.taban)?
+            o.push_str("{\"text\":")
+            std.json.push_str(mut o, c.metin)
+            o.push_str(",\"top\":${if c.ust is .Some(p) { ogrenme.kesirli(p) } else { "null" }},\"shown\":")
+            bulunan_yaz(c.gosterilen, mut o)
+            o.push_str("}")
+        },
+        "beceri_kutusu" => {
+            let (m, c) = h.beceri_kutusu(kok, i.metin, i.oturum)
+            o.push_str("[")
+            std.json.push_str(mut o, m)
+            o.push_str(",")
+            ogrenme.uyanlari_yaz(c, mut o)
+            o.push_str("]")
+        },
+        "beceri_basi" => std.json.push_str(mut o, beceri_basi(kok, i.metin)),
+        "oturum_sifirla" => { h.gorulen.unut(i.oturum); o.push_str("null") },
+        "gunleri_kur" => { h.gunler.yenile(kok, true); o.push_str("null") },
+        "baslangic" => std.json.push_str(mut o, h.baslangic(d, kok, baslangici(i)?, mut degisen)?),
+        "baslangic_plani" => { let b = baslangici(i)?; plan(kok, b, b.butce, b.soru, mut degisen)?.yaz(mut o) },
+        "haftalik" => std.json.push_str(mut o, haftalik(kok, arama.kes(ogrenme.an_denetle(i.an)?, 10))),
+        "benzer_yazisi" => std.json.push_str(mut o, benzer_yazisi(kok)?),
+        "isaret_yazisi" => std.json.push_str(mut o, isaret_yazisi(kok)?),
+        _ => return false,
+    }
+    true
+}
+
+/// `ogrenme.cevapla` gibi: tanımadığı işte yazmaz, false döner. Kilitleri gereken yerde işin kendisi alır.
+pub fn Hal.cevapla(mut h: Hal, d: arama.Dizin, kok: str, satir: [u8], mut o: std.bytes.Bytes, mut degisen: Vec<saklama.Degisen>) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.json.Bad } {
+    let i: Istek = std.json.decode_bytes(satir)?
+    try { return h.yap(d, kok, i, mut o, mut degisen)? } catch {
+        std.sys.IoError { kind, path } => saklama.hata_yaz("dosya", "${std.sys.IoError { kind, path: path.clone() }}", mut o),
+        e => saklama.hatayi_yaz(e, mut o),
+    }
+    true
+}
