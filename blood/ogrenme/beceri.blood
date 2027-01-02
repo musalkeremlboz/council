@@ -252,7 +252,7 @@ priv fn ascii_yaz(s: str, mut o: str) {
     yazi_yaz(s, mut b)
     let m: str = std.text.from_utf8_lossy(b.view_of())
     for h in harfler(m) {
-        if h < 127 { o.push_scalar(h) } else if h == 127 { o.push_scalar(h) } else if h < 65536 { kacis(h, mut o) } else {
+        if h < 127 { o.push_scalar(h) } else if h < 65536 { kacis(h, mut o) } else {
             kacis(55296 + ((h - 65536) >> 10), mut o)
             kacis(56320 + ((h - 65536) & 1023), mut o)
         }

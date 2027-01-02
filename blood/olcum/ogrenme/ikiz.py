@@ -56,8 +56,12 @@ def esit(ad, f, is_, /, yazar=False, **g):
     say[ad] += 1
     if isinstance(a, dict) and 'hata' in a: say['hata: ' + ' '.join(a.get('soz', a['hata']).split()[:3])] += 1
     elif a: say[ad + ' (boş olmayan)'] += 1
-    if a != b and json.dumps(a) != json.dumps(b): fark(ad, g, a, b)   # NaN kendine eşit değildir
+    if json.dumps(a) != json.dumps(b): fark(ad, g, a, b)   # alanların sırasına da bakılır; NaN kendine eşit değildir
     SAYAC[0] += 1
+    if yazar:
+        for ad_ in ('.flags.json', '.learning.json'):   # her yazan işten sonra
+            x, y = ((d / ad_).read_bytes() if (d / ad_).is_file() else None for d in (A, B))
+            if x != y: fark(ad + ': ' + ad_, g, x, y)
     if yazar and ('hata' not in (a or {}) or a != b or SAYAC[0] % 10 == 0):   # geri çevrilen işte on seferde bir bakılır; kalan fark sonraki bakışta görünür
         x, y = disk(A), disk(B)
         if x != y: k = next(k for k in sorted({*x, *y}) if x.get(k) != y.get(k)); fark(ad + ': disk ' + k, g, x.get(k), y.get(k))

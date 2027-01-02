@@ -218,8 +218,8 @@ priv fn getir(mut w: saklama.Yazar, i: Is, yollar: Vec<str>) -> (Vec<str>, str) 
     for e in mut c {
         if !(e is .Nesne { .. }) || !e.alan_mi("kind", "skill_retired") || e.dolu_mu("undone") { continue }
         let kalan = false
-        if e.alan("moved") is .Some(m) { if !(m is .Dizi { .. }) { fail saklama.Hata.BozukKayit } } else { fail saklama.Hata.BozukKayit }
-        for m in e.listesi("moved") { if saklama.var_mi(kok, gereken(m, "to")?)? { kalan = true; break } }
+        if e.alan("moved") is .Some(m) { if !(m is .Dizi { .. }) && (m.dolu() || !(m is .Yazi { .. } || m is .Nesne { .. })) { fail saklama.Hata.BozukKayit } } else { fail saklama.Hata.BozukKayit }
+        for m in e.listesi("moved") { if saklama.var_mi(kok, tasindigi(m)?)? { kalan = true; break } }
         e.koy("undone", Deger.Mantik { v: !kalan })
     }
     if d.alan("ledger") is .Some(l) { if l is .Dizi { .. } { d.koy("ledger", Deger.Dizi { c }) } }
@@ -239,6 +239,11 @@ priv fn getir(mut w: saklama.Yazar, i: Is, yollar: Vec<str>) -> (Vec<str>, str) 
     let n = donen.len()
     (donen, sonucu("skill_restored", adlar, std.text.join(sozler, " "), "Brought back $n skill(s)$ek"))
 }
+/// Taşıma kaydındaki yeni yol; boş değer Python'da da geçersiz yoldur
+priv fn tasindigi(m: Deger) -> str fails { saklama.Hata } {
+    if m.alan("to") is .Some(x) { if !x.dolu() { fail ret("invalid note path: ${x.repr()}") } }
+    gereken(m, "to")?
+}
 pub fn depodan_getir(mut w: saklama.Yazar, i: Is, yollar: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
     let (c, s) = getir(mut w, i, yollar)?
     "{\"restored\":${std.json.encode<Vec<str>>(c)},$s}"
@@ -248,7 +253,7 @@ pub fn depodan_getir(mut w: saklama.Yazar, i: Is, yollar: Vec<str>) -> str needs
 priv fn kaldirmayi_geri_al(mut w: saklama.Yazar, i: Is, tasinan: Vec<Deger>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
     let orada: Vec<str> = []
     for m in tasinan {
-        let y = gereken(m, "to")?
+        let y = tasindigi(m)?
         if saklama.var_mi(w.kok, y)? { orada.push(y) }
     }
     if orada.len() == 0 { fail ret("the skills moved to the depot are no longer there; not undoing it") }

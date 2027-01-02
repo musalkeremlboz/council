@@ -45,7 +45,7 @@ case $PARCA in
       for GRUP; do "$PYTHON" "$OGREN" "$T/$PARCA" "$TOHUM" "$ADIM" "$GRUP" || return 1; done
     }
     hepsi 1 120 bicim deger dolu & BIR=$!
-    hepsi 1 300 zaman gorulus yerlesme ters gunler & IKI=$!
+    hepsi 1 300 zaman gorulus yerlesme ters gunler tasima & IKI=$!
     hepsi 2 100 bozuk rastgele
     wait "$BIR"
     wait "$IKI"

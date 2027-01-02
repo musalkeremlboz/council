@@ -309,7 +309,7 @@ pub fn Deger.dolu(d: Deger) -> bool {
 }
 
 /// Python'un repr'i
-priv fn Deger.repr(d: Deger) -> str {
+pub fn Deger.repr(d: Deger) -> str {
     match d {
         .Bos => "None",
         .Mantik { v } => if v { "True" } else { "False" },

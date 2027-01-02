@@ -29,7 +29,7 @@ KY = ['kullanıcı düzeltti', 'Kullanıcı düzeltti.', 'ay sonu raporunda graf
 PR = ['', '', '', ' ', 'bahce', 'Bahçe İşi', 'x', '漢', 'retired']
 OT = ['', 'oturum-aaaaaaaaaaaa-1', 'oturum-bbbbbbbbbbbb-2', 'oturum-cccccccccccc-3', ' oturum-d ', 'é' * 20]
 GR = ['', '', 'gorev-1', 'gorev-2', 'gorev-3']
-SN = ['gelecek ay aynı rapor yeniden istenecek', 'her ay sonunda şubeler tabloyu bekliyor', 'kaybolan dosyaları yeniden aramayı önler', 'yanlış grafiğin müdüre gitmesini önler', 'useful important', 'çok kritik risk yüksek', 'bir iki', '', ' ', 'a' * 301, 'token: abc123', 'x_y_z risk', 'bahçe saksıları yazın sulanırken']
+SN = ['gelecek ay aynı rapor yeniden istenecek', 'her ay sonunda şubeler tabloyu bekliyor', 'kaybolan dosyaları yeniden aramayı önler', 'yanlış grafiğin müdüre gitmesini önler', 'rapor tablo useful critical', 'useful important', 'çok kritik risk yüksek', 'bir iki', '', ' ', 'a' * 301, 'token: abc123', 'x_y_z risk', 'bahçe saksıları yazın sulanırken']
 def yaz_(ad='Bütçe raporu', nz=NZ[0], az=AZ[0], ky=KY[0], tz='', pr='', kod='', ot='', tur='', yd=False, dy=None, kn='', yn='', gk='', sn='', fy='', gr='', gh='', job=''):
     HATA[:] = [(gr, gh)]
     f = O.write_skill if dy is None else O.propose_skill
@@ -78,12 +78,12 @@ def deger():   # yazmaya değer mi
         for gk in ('', 'low', 'useful', 'critical', 'x'):
             for d in ('repeat', 'requested', 'costly'): yaz_(ad=f'Değer {yn} {gk} {d}', nz=f'değer {yn} {gk} {d}', az=f'adım {yn}{gk}{d}', dy=d, kn='yanlış rapor müdüre gitti', yn=yn, gk=gk, sn=SN[0], fy=SN[3], ot=r.choice(OT))
     for a in SN:
-        for b in SN[:4] + SN[-1:]: yaz_(ad='Söz', nz=NZ[3], az='toprağı yokla', dy='costly', kn=r.choice(SN[:4]), yn='likely', gk='critical', sn=a, fy=b); al()
+        for b in SN[:5] + SN[-1:]: yaz_(ad='Söz', nz=NZ[3], az='toprağı yokla', dy='costly', kn=r.choice(SN[:4]), yn='likely', gk='critical', sn=a, fy=b); al()
 
 def gorulus():   # ikinci görülüş, düzeltme, dönen beceri, kurallar
     # ikinci görülüş: oturum ve görev başka olmalı
     for i, (o1, g1, o2, g2) in enumerate([(1, 2, 2, 3), (1, 2, 1, 3), (1, 2, 2, 2), (1, 0, 2, 3), (1, 2, 2, 0), (1, 0, 2, 0), (0, 2, 2, 3), (1, 2, 0, 3)]):
-        for o, g in ((o1, g1), (o2, g2), (3, 4)): yaz_(ad=f'Görülüş {i}', nz=f'görülüş {i} sırasında', az=f'görülüş adımı {i}' + (' é漢👍' if i % 2 else ''), dy='repeat', ot=OT[o], gr=GR[g], **IYI)
+        for o, g in ((o1, g1), (o2, g2), (3, 4)): yaz_(ad=f'Görülüş {i}', ky='.Kullanıcı düzeltti?' if i % 2 else KY[0], nz=f'görülüş {i} sırasında', az=f'görülüş adımı {i}' + (' é漢👍\x7f' if i % 2 else ''), dy='repeat', ot=OT[o], gr=GR[g], **IYI)
     yaz_(ad='Görev hatası', nz='g', az='h', dy='repeat', ot=OT[1], gh='resume your job', **IYI); yaz_(ad='Görev hatası', nz='g', az='h', dy='repeat', gh='resume your job', **IYI); yaz_(ad='Görev hatası', nz='g', az='h', dy='repeat', gh='use your own', job='j', **IYI)
     # düzeltme, derse çevirme, geri alma
     k = yaz_(ad='Düzelt', nz='düzeltme denenirken')['sha']; yaz_(ad='Düzelt', nz='düzeltme denenirken'); yaz_(ad='Düzelt', nz='x', kod='yanlis'); k = yaz_(ad='Düzelt', nz='düzeltme denenirken', az='yeni adım', kod=k, ot=OT[1], dy='repeat')['sha']
@@ -95,6 +95,17 @@ def gorulus():   # ikinci görülüş, düzeltme, dönen beceri, kurallar
     yaz_(ad='Dönen', nz='dönerken', tur='lesson', yd=True); kaldir(['skills/donen.md'], 'gereksiz'); esit('nereye gitti', lambda: K.gone('skills/donen.md'), 'gittigi', yol='skills/donen.md')
     for d in ('repeat', 'requested'): yaz_(ad='Dönen', nz='dönerken', dy=d, kn='kullanıcı istedi', **IYI)
     al(); al(); getir(['skills/donen.md']); getir(['skills/donen.md']); kaldir(['skills/donen.md'], 'yine'); al(); al()
+    # değişen not geri alınmaz; geri alınan becerinin sayaçları da gider
+    yaz_(ad='Elle', nz='elle', az='bir'); koy('skills/elle.md', not_('Elle', 'elle', 'iki')); al(); koy('skills/elle.md', not_('Elle', 'elle', 'bir'))
+    yaz_(ad='Sayılı', nz='sayılı', az='say'); bildir('Sayılı', 'helped', 'o1'); al()
+    # benzerlik: liste işareti, pay, başka raf, iki ortak söz
+    R_ = dict(dy='requested', kn='istendi')
+    yaz_(ad='Liste', nz='listelenirken', az='- toprak'); yaz_(ad='Liste 2', nz='listelenirken', az='* toprak', **R_)
+    yaz_(ad='Meyve', nz='meyve ayıklarken', az='elma armut kiraz muz'); yaz_(ad='Meyve 2', nz='meyve ayıklarken', az='elma armut kiraz incir', **R_); yaz_(ad='Meyve 3', nz='meyve ayıklarken', az='elma armut kiraz muz incir', **R_)
+    yaz_(ad='Meyve 4', nz='meyve ayıklarken', az='elma armut kiraz muz', pr='bahce', **R_)
+    yaz_(ad='Çilek', nz='portakal limon', tur='lesson'); yaz_(ad='Kavun', nz='portakal limon', tur='lesson'); yaz_(ad='Karpuz', nz='çilek portakal limon', tur='lesson')
+    yaz_(ad='Giden', nz='giderken', az='git'); birles(['skills/giden.md'], 'skills/meyve.md'); yaz_(ad='Giden', nz='giderken', az='git', **R_)
+    yaz_(ad='Geri ders', nz='bambaşka zeytin üzüm', tur='lesson', yd=True); kaldir(['skills/geri-ders.md'], 'x'); yaz_(ad='Geri ders', nz='bambaşka zeytin üzüm')
     # kurallar
     for m in ('', ' ', 'a\nb', 'x' * 300, 'x' * 301, 'parola: abc123', 'raporu göndermeden önce tabloyu kontrol et', 'raporu göndermeden önce tabloyu iki kez kontrol et', 'bambaşka', 'iki: nokta: var', 'tabloyu kontrol et raporu'):
         kural(m); kural(m, r.choice(PR), r.choice(OT))
@@ -133,10 +144,11 @@ def bozuklar():   # elle bozulmuş learning.json
     for alan in ('helped', 'not_helped', 'wrong', 'wrong_sessions', 'creator_helped', 'unopened', 'pointer_sessions', 'opened'): hal += [json.dumps({**d, 'skills': {y: {alan: v}}}) for v in [*deger, 1.5, -1, 1, 4, 'o1', ['o1'], {'o1': 1}]]
     son = d['ledger'][-1]
     for alan in son: hal += [json.dumps({**d, 'ledger': [{**son, alan: v}]}) for v in deger] + [json.dumps({**d, 'ledger': [{k: v for k, v in son.items() if k != alan}]})]
+    for v in [*deger, 0, [{}], [{'to': None}], [{'to': ''}], [{'to': 0}], [{'to': 5}], [{'to': 'skills/x.md'}], [{'from': y, 'to': 'skills/retired/sayac.md', 'status': 5}]]: hal += [json.dumps({**d, 'ledger': [{'id': 'q', 'kind': 'skill_retired', 'moved': v}, *d['ledger']]}), json.dumps({**d, 'ledger': [{'id': 'q', 'kind': 'skill_retired', 'moved': v}]})]
     for alan in ('ts', 'path', 'outcome', 'session'): hal += [json.dumps({**d, 'feedback': [{'ts': '2026-11-03T09:05:00+03:00', 'path': y, 'outcome': 'helped', 'session': 'o1', alan: v}]}) for v in [*deger, '2020']]
     for alan in ('checked', 'since', 'full'): hal += [json.dumps({**d, 'librarian': {alan: v}}) for v in [*deger, '20260101', '2026-W01', ['general'], 20260101]]
     for h in r.sample(hal, min(ADIM, len(hal))):   # her tohum başka bozuklukları dener
-        durum_koy(h); bak(); islem = r.sample([lambda: bildir('Sayaç', 'helped', 'o1'), lambda: bildir('Sayaç', 'wrong', 'o1'), lambda: bildir('Sayaç', 'not_helped'), lambda: goster([y], 'o1'), lambda: goster([y]), lambda: ac_(y), gunluk, lambda: yap('inceleme', O.note_review_asked, 'inceleme_istendi'), al, lambda: yaz_(ad='Yeni', nz='yeni', az='yeni', dy='repeat', ot='o1', **IYI), lambda: kaldir([y], 'x'), lambda: getir([y])], 3)
+        durum_koy(h); bak(); islem = r.sample([lambda: bildir('Sayaç', 'helped', 'o1'), lambda: bildir('Sayaç', 'wrong', 'o1'), lambda: bildir('Sayaç', 'not_helped'), lambda: goster([y], 'o1'), lambda: goster([y]), lambda: ac_(y), gunluk, lambda: yap('inceleme', O.note_review_asked, 'inceleme_istendi'), al, lambda: yaz_(ad='Yeni', nz='yeni', az='yeni', dy='repeat', ot='o1', **IYI), lambda: kaldir([y], 'x'), lambda: (kaldir([y], 'x'), getir([y]))], 3)
         for f in islem:
             f()
             if farkli[5:]: return
@@ -168,6 +180,13 @@ def zamanlar():   # elle yazılmış saatlerin her biçimi
         if farkli[5:]: break
     durum_koy(temel)
 
+def tasimalar():   # elle bozulmuş taşıma kaydı
+    for m in ({}, '', 'abc', 0, None, [], [{'to': None}], [{'to': ''}], [{'to': 0}], [{'to': []}], [{'to': 5}], [{}], ['x'], [{'to': 'skills/retired/bir.md'}]):
+        for basa in (True, False):
+            yaz_(ad='Bir', nz='a', az='x'); kaldir(['skills/bir.md'], 'n'); d = durumu(); d['ledger'].insert(0 if basa else len(d['ledger']), {'id': 'q', 'kind': 'skill_retired', 'moved': m}); durum_koy(json.dumps(d))
+            getir(['skills/bir.md']) if basa else al(); bak(); durum_koy('{}')
+            for k in (KA, KB): (k / 'skills/bir.md').unlink(missing_ok=True); (k / 'skills/retired/bir.md').unlink(missing_ok=True)
+
 def gunler():   # altmışıncı gün, günde bir süpürme, kritiklik ve yerleşikliğin taşınması
     for i, ad in enumerate(('Bir', 'İki', 'Üç', 'Dört')): yaz_(ad=ad, nz=f'konu {i}', az=f'adım {i}')
     kritik(['skills/uc.md'], True); birles(['skills/uc.md'], 'skills/dort.md')
@@ -181,6 +200,7 @@ def gunler():   # altmışıncı gün, günde bir süpürme, kritiklik ve yerle�
 def dolular():   # dolu raf, günlük süpürme
     def rafa(k, i, **u): koy(f'{k}/dolu-{i}.md', not_(f'Dolu {i}', f'dolu {i}', f'adım {i}', **u))
     for i in range(39): rafa('skills', i, ust='- **Source:** 2026-10-20\n' if i % 3 else f'- **Revised:** 2026-0{i % 9 + 1}-01\n')
+    for i in (7, 8): yaz_(ad=f'Sığar {i}', nz=f'sığar {i}', az=f'sığar {i}', dy='costly', kn='yanlış rapor müdüre gitti', yn='likely', gk='critical', sn=SN[0], fy=SN[3], ot=OT[1])   # kırkıncı sığar, kırk birinci sığmaz
     for i in range(3): yaz_(ad=f'Sığar {i}', nz=f'sığar {i}', az=f'sığar {i}', dy='costly', kn='yanlış rapor müdüre gitti', yn='likely', gk='critical', sn=SN[0], fy=SN[3], ot=OT[1]); yaz_(ad=f'Yine {i}', nz=f'yine {i}', az=f'yine {i}', dy='requested', kn='istendi')
     bak(); gunluk(); gunluk()
     for i in range(79): rafa(f'projects/p{i % 3}/skills', i, ust=r.choice(['- **Kind:** lesson\n', '- **Critical:** yes\n', '', '']))
@@ -212,6 +232,6 @@ def rastgele():
         elif k < .98: koy(y, not_(r.choice(AD), r.choice(NZ), r.choice(AZ), ust=r.choice(['', '- **Kind:** lesson\n'])), r.choice([b''] * 9 + [b'\xff']))
         else: koy(r.choice(['rules.md', 'projects/bahce/rules.md']), f'# K\n- 2026-01-01: {r.choice(NZ)}\n')
         if adim % 4 == 0: bak()
-for ad, f in (('bicim', bicim), ('deger', deger), ('gorulus', gorulus), ('yerlesme', yerlesme), ('ters', tersler), ('bozuk', bozuklar), ('zaman', zamanlar), ('gunler', gunler), ('dolu', dolular), ('rastgele', rastgele)):
+for ad, f in (('bicim', bicim), ('deger', deger), ('gorulus', gorulus), ('yerlesme', yerlesme), ('ters', tersler), ('bozuk', bozuklar), ('zaman', zamanlar), ('tasima', tasimalar), ('gunler', gunler), ('dolu', dolular), ('rastgele', rastgele)):
     if PARCA in ('', ad): f()
 bitir()
