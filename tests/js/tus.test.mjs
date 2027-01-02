@@ -27,7 +27,7 @@ test("every panel has a file of its own, whatever else the address says", () => 
 test("the panel's name leads only to a page of Notion", () => {
   assert.deepEqual(baslik("?w=su"), { yazi: "Su", simge: "damla", sayfa: null });
   assert.equal(baslik("?w=aliskanlik&gorunum=gecmis").yazi, "Geçmiş");
-  assert.deepEqual(["odeme", "tarihler", "bekleyen"].map((w) => baslik(`?w=${w}`).kisa), ["Ödemeler", "Tarihler", "Bekleyenler"]);
+  assert.deepEqual(["odeme", "tarihler", "bekleyen", "kitap"].map((w) => baslik(`?w=${w}`).kisa), ["Ödemeler", "Tarihler", "Bekleyenler", "Kitap"]);
   assert.equal(baslik("?w=market&sayfa=0123456789abcdef0123456789abcdef").sayfa, "0123456789abcdef0123456789abcdef");
   assert.equal(baslik("?w=market&sayfa=01234567-89ab-cdef-0123-456789abcdef").sayfa, "0123456789abcdef0123456789abcdef");
   for (const x of ["javascript:alert(1)", "https://example.com", "../x", "0123", "g".repeat(32)]) assert.equal(baslik(`?w=market&sayfa=${encodeURIComponent(x)}`).sayfa, null);

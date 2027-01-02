@@ -13,8 +13,8 @@ const PANELLER = { su: "water", uyku: "sleep", oyun: "game", kitap: "book", alis
   sinav: "exam", bugun: "today", sayac: "timer", sabah: "morning", gunluk: "diary", karne: "week", borc: "debt",
   ajan: "chat", raf: "chat", sor: "chat", medya: "library" };   // raf and sor: two small boxes the talk took the place of
 const SIK = ["habit", "quit", "wait", "doing", "dates", "budget", "pay", "train", "health"];   // COUNCIL's own records: a look costs no time
-const BASLIK = { water: ["Su", "damla"], sleep: ["Uyku", "ay"], game: ["Oyunlar", "oyun"], book: ["Kitaplık", "kitapAcik"], habit: ["Alışkanlıklar", "hedef"], quit: ["Alışkanlıklar", "hedef"],
-  wait: ["Beni bekleyenler", "saat", "Bekleyenler"], doing: ["Devam edenler", "oynat"], dates: ["Yaklaşan tarihler", "bayrak", "Tarihler"], month: ["Takvim", "takvim"],
+const BASLIK = { water: ["Su", "damla"], sleep: ["Uyku", "ay"], game: ["Oyunlar", "oyun"], book: ["Kitaplık", "kitapAcik", "Kitap"], habit: ["Alışkanlıklar", "hedef"], quit: ["Alışkanlıklar", "hedef"],
+  wait: ["Beni bekleyenler", "saat", "Bekleyenler"], doing: ["Devam edenler", "oynat"], dates: ["Yaklaşan tarihler", "bayrak", "Tarihler"], month: ["Takvim", "takvim", "Takvim"],
   people: ["Doğum günleri", "pastaDogum"], budget: ["Bütçe", "pasta"], pay: ["Yaklaşan ödemeler", "kart", "Ödemeler"], market: ["Market", "sepet"],
   train: ["Antrenman", "halter"], plans: ["Planlarım", "harita"], health: ["Sağlık", "kalp"], memory: ["Hafızada son değişenler", "beyin"],
   watch: ["İzleme", "film"], podcast: ["Podcast", "kulaklik"], theme: ["Tema", "firca"],

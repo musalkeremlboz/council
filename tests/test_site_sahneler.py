@@ -599,31 +599,41 @@ def test_the_arrow_beside_the_name_takes_the_last_press_back(ac):
     assert hatasiz(t) == []
 
 
+KOSE = ("uyku", "antrenman", "odeme", "tarihler", "bekleyen", "aliskanlik", "birak")
+
+
 @chrome
-@pytest.mark.parametrize("w", ("uyku", "takvim", "antrenman", "odeme", "tarihler", "bekleyen", "aliskanlik", "birak"))
-def test_on_a_phone_the_corner_is_left_to_the_page_around(ac, w):
+@pytest.mark.parametrize("w,tema", [*((w, "karbon") for w in (*KOSE, "takvim", "kitap", "podcast", "suren", "kisiler")), *((w, "notion") for w in KOSE)])
+def test_on_a_phone_the_corner_is_left_to_the_page_around(ac, w, tema):
     """Notion lays a button over the top right corner of a frame on a phone; nothing to press stands under it."""
-    durum = {**DOLU[w], "undo": True, "edit": []}
-    t = ac(w, durum, en=354)
+    satirli = w not in ("takvim", "kitap", "podcast")   # these have no rows to edit, so no "Düzenle"
+    durum = {**DOLU[w], "undo": True, **({"edit": []} if satirli else {})}
+    t = ac(w, durum, en=354, tema=tema)
     t.olcu(354, 320, mobil=True)
     try:
         t.ac(f"{t.js('location.href').split('#')[0]}&tel=1#k=deneme")
         t.bekle("!!document.querySelector('.sahne')?.offsetHeight && matchMedia('(pointer: coarse)').matches")
         time.sleep(0.2)
         assert t.js("""(() => { const l = [...document.querySelectorAll('header button')].filter((e) => e.offsetWidth && !e.closest('#yan')).map((e) => e.getBoundingClientRect());
-          return [l.length === 2, Math.max(...l.map((r) => r.right)) <= innerWidth - 40, l.every((r) => r.left > document.getElementById('baslik').getBoundingClientRect().right - 1), document.documentElement.scrollWidth <= innerWidth]; })()""") == [True] * 4
-        if w in ("aliskanlik", "birak", "odeme", "tarihler", "bekleyen"):   # a block shown from another page has a wider button there, "View original"
-            t.olcu(338, 360, mobil=True)
-            time.sleep(0.2)
-            assert t.js("[...document.querySelectorAll('header button')].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.top < 34 && r.right > innerWidth - 112).length") == 0
-            ad = {"odeme": ("ödemeler", "yaklaşan ödemeler"), "tarihler": ("tarihler", "yaklaşan tarihler"), "bekleyen": ("bekleyenler", "beni bekleyenler")}.get(w)
-            if ad:   # a long name is short on a phone, and whole again where there is room
-                gorunen = "document.getElementById('baslik').innerText.toLocaleLowerCase('tr')"
-                assert t.js(gorunen) == ad[0]
-                for en, sira in ((338, 0), (354, 1)):   # as narrow as on a phone it is short with a mouse too: a page on a computer does not tell its frames it plays a phone
-                    t.olcu(en, 360)
-                    time.sleep(0.2)
-                    assert t.js(gorunen) == ad[sira]
+          return [l.length, Math.max(...l.map((r) => r.right)) <= innerWidth - 40, l.every((r) => r.left > document.getElementById('baslik').getBoundingClientRect().right - 1), document.documentElement.scrollWidth <= innerWidth]; })()""") == [2 if satirli else 1, True, True, True]
+        # a block shown from another page has a wider button there, "View original"
+        t.olcu(338, 360, mobil=True)
+        time.sleep(0.2)
+        orten = "[...document.querySelectorAll('header button')].map((e) => [e.textContent || e.title, e.getBoundingClientRect()]).filter(([, r]) => r.width && r.top < 34 && r.right > innerWidth - 112).map(([n]) => n)"
+        assert t.js(orten) == []
+        for _ in range(3 if w == "takvim" else 0):   # another month brings one more button
+            t.js("document.querySelector('header .ayad').parentNode.lastElementChild.click()")
+            time.sleep(0.1)
+            assert t.js(orten) == []
+        ad = {"odeme": ("ödemeler", "yaklaşan ödemeler"), "tarihler": ("tarihler", "yaklaşan tarihler"), "bekleyen": ("bekleyenler", "beni bekleyenler"),
+              "kitap": ("kitap", "kitaplık"), "takvim": ("haziran", "takvim")}.get(w)
+        if ad:   # a long name is short on a phone, and whole again where there is room; the calendar goes by its month
+            gorunen = "document.getElementById('baslik').innerText.toLocaleLowerCase('tr')"
+            assert t.js(gorunen) == ad[0]
+            for en, sira in ((338, 0), (354, 1)):   # as narrow as on a phone it is short with a mouse too: a page on a computer does not tell its frames it plays a phone
+                t.olcu(en, 360)
+                time.sleep(0.2)
+                assert t.js(gorunen) == ad[sira]
     finally:
         t.olcu(354, 320)
 
@@ -731,7 +741,7 @@ def test_the_name_and_what_can_be_done_stand_over_the_panel(ac, w, ad, en, boy):
     t = ac(w, {**DOLU[w], "undo": True, "edit": []}, en=en)
     t.olcu(en, boy)
     time.sleep(0.3)
-    assert t.js("document.getElementById('baslik').innerText") == ad
+    assert t.js("document.getElementById('baslik').innerText") == ("Kitap" if w == "kitap" and en <= 345 else ad)
     assert t.js("""(() => { const R = (e) => e.getBoundingClientRect(), ust = R(document.querySelector('header')), iki = innerWidth <= 400 && !!document.querySelector('.ikizli'), ic = [...document.querySelectorAll('header > *')].filter((e) => e.offsetWidth).map(R).sort((a, b) => Math.abs(a.top - b.top) > 15 ? a.top - b.top : a.left - b.left), alt = [...document.querySelectorAll('.buyuk, .eserad, .alad, main button')].filter((e) => e.offsetHeight).map(R);
       return [ust.top >= 0, ust.right <= innerWidth, ust.height <= (iki ? 64 : 46), ic.every((r, i) => r.left >= 0 && r.right <= innerWidth && (!i || r.left >= ic[i - 1].right - 1 || (iki && r.top >= ic[i - 1].bottom - 1))), alt.every((r) => r.top >= Math.max(...ic.map((q) => q.bottom)) - 1)]; })()""") == [True] * 5
     assert t.js("document.getElementById('geri').offsetHeight") > 0

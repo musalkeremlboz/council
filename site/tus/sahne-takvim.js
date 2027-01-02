@@ -37,6 +37,7 @@ export function sahne({ bas }) {
     kay = sinirla(kay, 0, 3);
     const [by, ba] = gunParca(d.today), t = new Date(Date.UTC(by, ba + kay, 1)), y = t.getUTCFullYear(), a = t.getUTCMonth();
     ad.replaceChildren(AYLAR[a], el("span", "yilno", ` ${y}`));
+    const kisa = document.querySelector("#baslik .kisa"); if (kisa) { kisa.textContent = AYLAR[a]; ad.classList.add("basta"); }   // on a phone the month is the name of the box
     kapat(once, kay <= 0); kapat(sonra, kay >= 3); bugun.hidden = !kay && sec === d.today;
     izgara.replaceChildren(...ayGunleri(y, a).map((g) => {
       const [, ga, gn] = gunParca(g), o = olaylar(g), b = dugme(`gun${ga === a ? "" : " baska"}${g === d.today ? " bugun" : ""}${g < d.today ? " gecti" : ""}${d.off?.includes(g) ? " izin" : ""}`, "", `${gn} ${AYLAR[ga]}${o.length ? `: ${o.map((x) => x.name).join(", ")}` : ""}`);
