@@ -1,5 +1,5 @@
 // Watching. What goes on: an old theatre turned picture house over a row for each series, with one tick for the next episode,
-// which comes with its leader; with nothing to watch the curtain is shut. What waits to be begun is a list of its own.
+// which comes with its leader; with nothing to watch the curtain is shut. What waits to be begun is a list of its own; a film only waits, until it is seen.
 import { TAU, ara, bolme, bosSatir, degistiyse, dugme, el, gunAy, gurultu, kapakResmi, karma, puanSor, satir, sekmeler, yakla, yumusak } from "./sahne-kit.js";
 import { PAL, alev, bay, piksel } from "./piksel.js";
 import { simge } from "./simge.js";
@@ -67,8 +67,8 @@ export function sahne({ bas }) {
     return satir(kapakResmi(s.name, s.cover), s.name, [el("span", "soz", alt.filter(Boolean).join(", ")), bar, kalan], b);
   }
   function siradaki(x) {
-    const b = dugme("", "Başla", `${x.name}: izlemeye başla`);
-    b.addEventListener("click", () => bas(b, "start", { show: x.id }).then((o) => { if (o) { sec = x.id; sekme = "simdi"; ver(d); } }));
+    const b = dugme("", x.film ? "İzledim" : "Başla", `${x.name}: ${x.film ? "izledim" : "izlemeye başla"}`);
+    b.addEventListener("click", () => x.film ? bas(b, "watched", { show: x.id }) : bas(b, "start", { show: x.id }).then((o) => { if (o) { sec = x.id; sekme = "simdi"; ver(d); } }));
     return satir(kapakResmi(x.name, x.cover), x.name, [x.kind, x.minutes && `${x.minutes} dk`].filter(Boolean).join(", "), b);
   }
   const ver = k.durum((yeni) => {

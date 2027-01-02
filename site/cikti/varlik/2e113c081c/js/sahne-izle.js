@@ -1,5 +1,5 @@
 // Watching. Two views: what goes on, a row each with its cover, where it was left and one tick for the next episode; and what
-// waits to be begun.
+// waits to be begun. A film is seen in one sitting: it only waits, until it is seen.
 import { bar, degistiyse, dugme, el, etiket, gunAy, kapakResmi, on, cizim, puanSor, sekmeler, simge } from "./sahne-kit.js";
 
 const filmMi = (s) => !s.counts?.length && /film/i.test(s.kind);
@@ -21,8 +21,8 @@ export function sahne({ bas }) {
       !film && (s.next || s.left) ? el("span", "soluk ufak_", ...(s.next ? [etiket(`Yeni bölüm ${gunAy(s.next.date)}`, 6)] : [`${s.left} bölüm kaldı`])) : null), b);
   }
   function siradaki(x) {
-    const b = dugme("bitir ana_", "Başla", `${x.name}: izlemeye başla`);
-    b.addEventListener("click", () => bas(b, "start", { show: x.id }).then((o) => { if (o) { sekme = "simdi"; ver(d); } }));
+    const b = dugme("bitir ana_", x.film ? "İzledim" : "Başla", `${x.name}: ${x.film ? "izledim" : "izlemeye başla"}`);
+    b.addEventListener("click", () => x.film ? bas(b, "watched", { show: x.id }) : bas(b, "start", { show: x.id }).then((o) => { if (o) { sekme = "simdi"; ver(d); } }));
     return el("li", "satir rafsat", kapakResmi(x.name, x.cover, "minik afis"), el("div", "isyazi", el("span", "isad", x.name), el("span", "soluk", [x.kind, x.minutes && `${x.minutes} dk`].filter(Boolean).join(", "))), el("div", "isyan", b));
   }
   function ver(yeni) {

@@ -32,7 +32,7 @@ DOLU = {
     "su": {"total": 900, "goal": 2400, "drinks": [], "kinds": ["water", "tea", "coffee"], "undo": True, "week": [{"date": g(i - 6), "ml": 300 * i} for i in range(7)]},
     "uyku": {"night": g(0), "bed": "23:40", "bed_ago": 600, "wake": "07:10", "wake_ago": 150, "minutes": 450, "quality": "Kötü", "factors": ["Kahve"], "options": {"quality": KALITE, "factors": ETKEN}, "next": None,
              "week": [{"date": g(i - 6), "minutes": 400 + 20 * i, "quality": "İyi"} for i in range(7)]},
-    "oyun": {"games": [{"id": "a", "name": "Fener Yolu"}, {"id": "b", "name": "Kâğıt Liman"}], "running": None, "today": 1.25, "undo": True},
+    "oyun": {"games": [{"id": "a", "name": "Fener Yolu"}, {"id": "b", "name": "Kâğıt Liman"}], "accounts": 1, "today": 1.25, "undo": True},
     "kitap": {"books": [{"id": "b", "name": "Cam Bahçe", "page": 84, "pages": 312}]},
     "bekleyen": {"tasks": isler("Rafı as", "Kütüphaneye uğra", "Tatil gününü seç"), "undo": True},
     "suren": {"tasks": isler("Balkon bahçesi", "Fotoğraf arşivi"), "undo": False},
@@ -54,7 +54,7 @@ BOS = {
     "birak": {"today": g(0), "weekday": 2, "goal": 60, "full": False, "quits": [], "undo": False},
     "su": {"total": 0, "goal": None, "drinks": [], "kinds": ["water"], "undo": False, "week": []},
     "uyku": {"night": g(0), "bed": None, "bed_ago": None, "wake": None, "wake_ago": None, "minutes": None, "quality": None, "factors": [], "options": {"quality": KALITE, "factors": ETKEN}, "next": "bed", "week": [{"date": g(i - 6), "minutes": None, "quality": None} for i in range(7)]},
-    "oyun": {"games": [], "running": None, "today": 0, "undo": False}, "kitap": {"books": []},
+    "oyun": {"games": [], "accounts": 0, "today": 0, "undo": False}, "kitap": {"books": []},
     "bekleyen": {"tasks": [], "undo": False}, "suren": {"tasks": [], "undo": False}, "tarihler": {"today": g(0), "dates": []},
     "takvim": {"today": g(0), "events": []}, "kisiler": {"today": g(0), "people": []},
     "butce": {"first": g(0), "last": g(30), "day": 1, "days": 31, "limit": 0, "spent": 0, "left": 0, "income": 0, "expense": 0, "today": 0, "rows": [], "categories": [], "undo": False},
@@ -84,6 +84,7 @@ BOS |= {
 }
 DOLU["su"]["amounts"], DOLU["uyku"]["why"] = [250, 330, 450], [{"name": "Ekran", "minutes": -40}]
 DOLU["oyun"] |= {"week": 5.5, "limit": 8}
+DOLU["oyun"]["games"][0] |= {"hours": 41.5, "week": 4, "today": 1.25, "won": 12, "prizes": 40}
 DOLU["kitap"]["books"][0]["end"] = g(9)
 for h in ALIS:
     h |= {"excused": [False] * 7, "excuses": 2}
@@ -104,7 +105,7 @@ DOLU["kitap"] |= {"queue": [{"id": "q1", "name": "Uzak Kıyı", "author": "Nil D
                   "week": [{"date": g(i - 6), "pages": 5 * i} for i in range(7)], "goal": 12, "year": 2030, "finished": 5}
 DOLU["kitap"]["books"][0] |= {"author": "Ayla Tan", "left": 390}
 DOLU["oyun"] |= {"shelf": [{"id": "r1", "name": "Mavi Orman", "is": "done", "stars": 4}, {"id": "r2", "name": "Kum Şehri", "is": "wish", "stars": 0}], "counts": {"playing": 2, "paused": 0, "wish": 1, "done": 1, "dropped": 0}}
-DOLU["izle"] |= {"soon": [{"id": "s1", "name": "Uzun Yol", "kind": "Film", "minutes": 132}], "waiting": 1, "year": 2030, "finished": 14}
+DOLU["izle"] |= {"soon": [{"id": "s1", "name": "Uzun Yol", "kind": "Film", "film": True, "minutes": 132}], "waiting": 1, "year": 2030, "finished": 14}
 DOLU["podcast"]["casts"] = [{"id": "k1", "name": "Balon", "follow": True, "stars": 4}, {"id": "k2", "name": "Kısa Tarih", "follow": False, "stars": 0}]
 SOHBET = {"today": g(0), "busy": False, "tasks": [{"id": "t1", "name": "Rafın rengini seç"}, {"id": "t2", "name": "Tatil günü"}], "agents": [
     {"id": "n", "name": "Nara", "does": "her konu", "ready": True, "starts": ["Bugün ne var?", "Yarın için bir görev yaz: …"], "talk": [
@@ -113,9 +114,10 @@ SOHBET = {"today": g(0), "busy": False, "tasks": [{"id": "t1", "name": "Rafın r
 SUSKUN = {**SOHBET, "tasks": [], "agents": [{**a, "talk": []} for a in SOHBET["agents"]]}
 DOLU["podcast"]["fresh"] = [{"id": "k1", "episode": "e1", "name": "Kumun sesi", "cast": "Balon", "minutes": 38, "date": g(-1)}]
 MEDYA = {"today": g(0), "undo": False, "soon": [{"id": "d", "date": g(4), "season": 1, "episode": 6}], "fresh": [{"id": "p", "episode": "e1", "name": "Kumun sesi", "date": g(-1), "minutes": 38}],
-         "stands": {"watch": ["now", "next", "wish", "paused", "done", "dropped"], "game": ["now", "wish", "paused", "done", "dropped"], "book": ["now", "next", "wish", "paused", "done", "dropped"], "podcast": ["now", "done"]},
-         "works": [{"id": "d", "kind": "series", "name": "Kuzey Feneri", "is": "now", "season": 1, "episode": 4, "counts": [9, 10], "called": "Eşik", "year": 2024}, {"id": "f", "kind": "film", "name": "Uzun Yol", "is": "next", "year": 2023, "by": "Can Umut"},
-                   {"id": "o", "kind": "game", "name": "Mavi Orman", "is": "now", "hours": 12.5, "won": 1, "prizes": 2}, {"id": "b", "kind": "book", "name": "Cam Bahçe", "is": "now", "page": 84, "pages": 312, "by": "Ayla Tan"},
+         "stands": {"watch": ["now", "next", "wish", "paused", "done", "dropped"], "film": ["wish", "done", "dropped"], "online": ["now", "paused", "dropped"], "game": ["now", "next", "wish", "paused", "done", "dropped"], "book": ["now", "next", "wish", "paused", "done", "dropped"], "podcast": ["now", "done"]},
+         "accounts": [{"place": "steam", "name": "Steam", "on": True, "who": "ornek", "games": 42, "at": g(0) + "T12:40:00+03:00"}, {"place": "riot", "name": "Riot", "on": False}],
+         "works": [{"id": "d", "kind": "series", "name": "Kuzey Feneri", "is": "now", "season": 1, "episode": 4, "counts": [9, 10], "called": "Eşik", "year": 2024}, {"id": "f", "kind": "film", "name": "Uzun Yol", "is": "wish", "year": 2023, "by": "Can Umut"},
+                   {"id": "o", "kind": "game", "name": "Mavi Orman", "is": "now", "hours": 12.5, "won": 1, "prizes": 2}, {"id": "l", "kind": "game", "name": "Arena", "is": "now", "online": True, "hours": 310}, {"id": "b", "kind": "book", "name": "Cam Bahçe", "is": "now", "page": 84, "pages": 312, "by": "Ayla Tan"},
                    {"id": "b2", "kind": "book", "name": "Uzak Kıyı", "is": "done", "page": 90, "pages": 90, "stars": 4, "finished": g(-9)}, {"id": "p", "kind": "podcast", "name": "Balon", "is": "now", "stars": 5}]}
 DOLU |= {"medya": MEDYA, "ajan": SOHBET}
 BOS |= {"medya": {**MEDYA, "soon": [], "fresh": [], "works": []}, "ajan": SUSKUN}
@@ -337,7 +339,7 @@ def test_every_drawing_a_scene_names_is_there():
     ("kitap", 1, "Nil Dağ", 'bul("main button", "Başla").click()', {"action": "start", "book": "q1"}),
     ("kitap", 2, "/ 12 kitap", 'bul(".halkayazi").click(); await bekle(50); bul("main button", "24 kitap").click()', {"action": "goal", "books": 24}),
     ("oyun", 1, "Kum Şehri", 'bul("[aria-label^=Kum]").click(); await bekle(50); bul(".rafayr button", "Bitirdim").click()', {"action": "status", "game": "r2", "to": "done"}),
-    ("izle", 1, "Uzun Yol", 'bul("main button", "Başla").click()', {"action": "start", "show": "s1"}),
+    ("izle", 1, "Uzun Yol", 'bul("main button", "İzledim").click()', {"action": "watched", "show": "s1"}),
     ("podcast", 2, "Kısa Tarih", 'bul("main button", "Takip et").click()', {"action": "follow", "cast": "k2"}),
     ("podcast", 2, "Balon", 'bul("[aria-label=\'Balon 5 yıldız\']").click()', {"action": "rate", "item": "k1", "stars": 5})))
 def test_the_views_of_a_shelf(ac, w, no, yazi, basis, giden):
@@ -814,3 +816,77 @@ def test_each_press_says_what_the_server_understands(ac, w):
     t.bekle("__giden.length > 0", 5)
     assert t.js("__giden[0]") == giden
     assert hatasiz(t) == []
+
+
+# ---------------------------------------------------------------- what is written on a work, and the accounts
+
+YAZILAN = {"film": {"review": {"good": "Işık", "bad": "", "text": ""}, "sections": [{"at": 0, "title": "Sahneler", "as": "list", "items": [{"text": "İskele"}]}], "photos": []},
+           "game": {"review": {"good": "", "bad": "", "text": ""}, "sections": [{"at": 0, "title": "Hedefler", "as": "todo", "items": [{"text": "Fenerleri yak", "done": False}]}], "photos": []},
+           "book": {"review": {"good": "", "bad": "", "text": ""}, "sections": [], "quotes": [{"text": "Deniz sakindi.", "page": 12}], "photos": []}}
+ACIK = {"film": {"cells": [{"name": "where", "label": "Nerede", "as": "select", "value": None, "options": ["Ev", "Sinema"]}]},
+        "game": {"cells": [], "told": True, "won": 1, "achievements": [{"id": "a", "name": "Usta", "text": "", "won": True, "at": g(-3)}, {"id": "b", "name": "Çırak", "text": "", "won": False}]}, "book": {"cells": []}}
+ESER = """globalThis.__giden = []; { const durum = %s, acik = %s, yazi = %s; globalThis.fetch = async (u, o) => { const a = o?.method === "POST" ? JSON.parse(o.body) : {}; delete a.id;
+  if (a.action && !["show", "words"].includes(a.action) && !String(u).endsWith("/theme")) __giden.push(a);
+  return new Response(JSON.stringify({ state: { ...durum, ...(a.action === "show" ? { open: acik } : a.action === "words" ? { words: yazi } : {}) } }), { status: 200 }); } }"""
+
+
+def eser(ac, kind, no, en=880):
+    w = next(x for x in MEDYA["works"] if x["id"] == no)
+    t = ac("medya", None, en=en, sahte=ESER % tuple(json.dumps(x) for x in (MEDYA, {**w, **ACIK[kind]}, YAZILAN[kind])))
+    t.js("[...document.querySelectorAll('.medsek')].find((e) => e.dataset.k === 'tur-%s').click()" % kind)
+    t.bekle("document.querySelector('.medgovde [data-k$=\"-%s\"]')" % no, 5)
+    t.js("document.querySelector('.medgovde [data-k$=\"-%s\"]').click()" % no)
+    t.bekle("document.querySelector('.medses textarea')", 5)
+    return t
+
+
+@chrome
+@pytest.mark.parametrize("kind,no,basis,giden", (
+    ("film", "f", 'yaz(document.querySelector(".m-text textarea"), "Güzeldi."); await bekle(50); bul("button", "Kaydet").click()', {"action": "review", "item": "f", "voice": "text", "text": "Güzeldi."}),
+    ("film", "f", 'bul("button", "Sinema").click()', {"action": "set", "item": "f", "cell": "where", "value": "Sinema"}),
+    ("film", "f", 'bul("button", "İzledim").click()', {"action": "status", "item": "f", "to": "done"}),
+    ("film", "f", 'yaz(bul(".medform input"), "Son sahne"); bul("button", "Ekle").click()', {"action": "note", "item": "f", "at": 0, "text": "Son sahne"}),
+    ("game", "o", 'bul("[aria-label^=Fenerleri]").click()', {"action": "tick", "item": "o", "at": 0, "item_at": 0, "text": "Fenerleri yak"}),
+    ("book", "b", 'const k = [...document.querySelectorAll(".medform input")]; yaz(k[0], "Cam kırıldı."); yaz(k[1], "41"); bul("[aria-label=\'Alıntı ekle\']").click()', {"action": "quote", "item": "b", "text": "Cam kırıldı.", "page": 41})))
+def test_what_is_written_on_a_work(ac, kind, no, basis, giden):
+    t = eser(ac, kind, no)
+    t.js("(async () => { %s %s; })()" % (YAZ, basis))
+    t.bekle("__giden.length > 0", 5)
+    assert t.js("__giden[0]") == giden and hatasiz(t) == []
+
+
+@chrome
+def test_a_film_is_never_half_seen_and_an_account_tells_what_was_won(ac):
+    t = eser(ac, "film", "f")
+    assert t.js("[...document.querySelectorAll('.medhal button')].map((e) => e.textContent)") == ["İzleyeceğim", "İzledim", "Bıraktım"]
+    t = eser(ac, "game", "o")
+    assert t.js("document.querySelector('.medodul').querySelectorAll('button').length") == 0 and "1 / 2" in t.js("document.querySelector('main').textContent")
+    t = eser(ac, "game", "l")
+    assert "Bitirdim" not in t.js("document.querySelector('.medhal').textContent")
+
+
+@chrome
+def test_words_not_saved_yet_outlive_a_redraw(ac):
+    t = eser(ac, "film", "f")
+    t.js("(async () => { %s yaz(document.querySelector('.m-text textarea'), 'Yarım'); bul('button', 'Sinema').click(); })()" % YAZ)
+    t.bekle("document.querySelector('.medsecim [aria-pressed=true]')", 5)
+    assert t.js("document.querySelector('.m-text textarea').value") == "Yarım"
+
+
+@chrome
+def test_a_picture_is_made_small_before_it_is_sent(ac):
+    t = eser(ac, "film", "f")
+    t.js("""(async () => { const c = document.createElement("canvas"); c.width = 3200; c.height = 1000; c.getContext("2d").fillRect(0, 0, 900, 900); const b = await new Promise((r) => c.toBlob(r, "image/png"));
+      const s = new DataTransfer(), i = document.querySelector("input[type=file]"); s.items.add(new File([b], "a.png", { type: "image/png" })); i.files = s.files; i.dispatchEvent(new Event("change")); })()""")
+    t.bekle("__giden.length > 0", 8)
+    assert t.js("(async () => { const a = __giden[0], r = new Image(); r.src = 'data:image/jpeg;base64,' + a.data; await r.decode(); return [a.action, r.width, r.height, a.data.slice(0, 4)]; })()") == ["photo", 1600, 500, "/9j/"]
+
+
+@chrome
+def test_an_account_is_connected_and_its_key_leaves_the_page(ac):
+    t = ac("medya", None, en=880, sahte=GONDER % json.dumps(MEDYA))
+    t.js("(async () => { %s document.querySelector('[data-k=tur-hesap]').click(); await bekle(100); const k = [...document.querySelectorAll('.medform input')]; yaz(k[0], 'Ad#TR1'); yaz(k[1], 'uydurma-anahtar'); bul('button', 'Bağla').click(); })()" % YAZ)
+    t.bekle("__giden.length > 0", 5)
+    assert t.js("__giden[0]") == {"action": "connect", "place": "riot", "who": "Ad#TR1", "key": "uydurma-anahtar"}
+    t.bekle("[...document.querySelectorAll('.medform input')].every((i) => !i.value)", 5)
+    assert t.js("document.querySelector('.medform input[type=password]') !== null") and hatasiz(t) == []
