@@ -1,5 +1,5 @@
 """Sahte COUNCIL sunucusu. Cevabı sorunun ilk sözcüğü seçer; gelen istekler istekler.jsonl'e yazılır."""
-import http.server, json, os, sys, threading, time
+import http.server, json, os, socketserver, sys, threading, time
 D=os.path.dirname(os.path.abspath(__file__)); K=threading.Lock(); S=json.load(open(D+'/cevaplar.json')) if os.path.exists(D+'/cevaplar.json') else {}
 class H(http.server.BaseHTTPRequestHandler):
     protocol_version='HTTP/1.1'
@@ -25,5 +25,8 @@ class H(http.server.BaseHTTPRequestHandler):
         if q=='duzutf': return s.yaz(200,json.dumps({'context':'ğüşiöç 😀\u2028\x00\x1f"\\'},ensure_ascii=False).encode())
         if q.startswith('uzun'): return s.yaz(200,c('[COUNCIL · notes]\n'+('ş satır '+'x'*50+'\n')*int(q[4:])))
         s.yaz(200,c('[COUNCIL · notes relevant to this message]\n- bahçe notu · "tırnak" \\ ters 😀\n'))
-http.server.ThreadingHTTPServer.request_queue_size=64
-http.server.ThreadingHTTPServer(('127.0.0.1',int(sys.argv[1])),H).serve_forever()
+class Sunucu(http.server.ThreadingHTTPServer):
+    request_queue_size=64
+    def server_bind(s):   # aslı burada bilgisayarın adını sorar: GitHub'ın Mac'inde bu yarım dakikayı bulabilir, o sürede istekler geri çevrilir
+        socketserver.TCPServer.server_bind(s); s.server_name,s.server_port=s.server_address[:2]
+Sunucu(('127.0.0.1',int(sys.argv[1])),H).serve_forever()

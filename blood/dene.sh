@@ -26,7 +26,12 @@ case $PARCA in
     cp "$B"/olcum/kanca/*.py "$DEPO/council/hook.py" "$DEPO/council/transfer.py" "$T/"
     cd "$T"
     "$PYTHON" sunucu.py "$KAPI" & SUNUCU=$!
-    sleep 1
+    # sunucu cevap vermeden başlanırsa iki kanca da geri çevrilir ve fark görünmez
+    i=0
+    until curl -fs --noproxy 127.0.0.1 -o /dev/null "http://127.0.0.1:$KAPI/"; do
+      i=$((i + 1)); [ "$i" -lt 60 ] && kill -0 "$SUNUCU" 2>/dev/null || { echo "sahte sunucu açılmadı" >&2; exit 1; }
+      sleep 1
+    done
     "$PYTHON" olaylar.py "$T/kanca" "$KAPI"
     "$PYTHON" karsilastir.py "$T/kanca" "$KAPI" ;;
   *) echo "bilinmeyen parça: $PARCA" >&2; exit 1 ;;
