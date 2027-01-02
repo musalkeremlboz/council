@@ -49,6 +49,7 @@ Yinelemek (`BLOOD` derleyicinin tam yolu): `python3.12 blood/olcum/kopru/hazirla
 
 - Program yazarken kilidi (`.write.lock`) kendisi alır. Sunucu kilidi tutarken programdan yazma isterse ikisi birbirini bekler.
 - Program istekleri sırayla cevaplar: kilit başkasındayken gelen arama da bekler.
+- Süre dolunca programı öldürmek yazmada tehlikelidir: iş diske yazılmış, yalnız geçmişe işlenmesi kalmış olabilir. Yarıda kalan yazma kendiliğinden yeniden gönderilmez (günlük iki kez yazılır), yazmaya uzun süre tanınır (her git işi 30 saniye sürebilir, kilit beklemenin sınırı yoktur) ve öldürmeden sonra sunucu `repair` çalıştırır. Programın başlattığı git o ölünce de işini bitirir.
 - Saati sunucu verir (`saat` alanı). Günlükten sonra `session-logs.json` dosyasını sunucu yazar.
 - Yazma yarıda kesilirse not ya eski ya yeni hâliyle durur: `olcum/saklama/yazma.py` programı yazının ortasında öldürür ve dosya boyunu sınırlar. Elektrik kesilmesi denenmedi; Python da bu durumda yalnız iş kaydı açıkken diske zorlar (`fsync`).
 
@@ -61,6 +62,8 @@ Yinelemek (`BLOOD` derleyicinin tam yolu): `python3.12 blood/olcum/kopru/hazirla
 - Arama harfleri Python 3.12'nin tanıdığı gibi tanır; daha yeni bir Python'un sonradan eklenen harflerinde fark çıkabilir.
 - Mesajdaki ya da metindeki yarım emoji (`\ud83d` tek başına) Blood'da � olur; Python özet kodunda hata verir. Dosyadan okunan notta olamaz.
 - Notları okumada Python'un `StoreError` sözleri harfi harfine aynıdır; bozuk yazı, açılamayan dosya, dönen bağlantı ve yoldaki sıfır karakteri için yalnız hatanın türü aynıdır. Yol kuralları Python 3.12'ninkidir.
+- Birkaç notu birlikte yazarken iş yarıda hata verirse diske yazılmış notlar Blood'un arama dizinine girer, Python'unkine girmez.
+- Kilit dosyası açılamıyorsa Blood "dosya" hatası verir, Python önce girdiyi denetler. UTF-8 olmayan ortam değişkenleri git'e geçmez.
 - Kanca mesajda 7 saniyede vazgeçer (Python 8'de, uygulama onu daha önce kapatır) ve başka adrese yönlendirilirse gitmez.
 - Kayıtta bozuk harf varsa Python durur, Blood sürdürür.
 

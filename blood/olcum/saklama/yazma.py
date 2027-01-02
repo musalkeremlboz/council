@@ -41,6 +41,8 @@ def bak(ad, f, is_, **g):
     except RuntimeError: x = {'hata': 'döngü'}
     except OSError: x = {'hata': 'dosya'}
     y = b.sor(is_, **g); say[ad] += 1
+    # yarım kalan çoklu yazmada Blood diske yazılanları dizine işler, Python işlemez (OKU.md): dizinler yeniden eşitlenir
+    if is_ == 'cok_yaz' and isinstance(y, dict) and y['hata'] == 'dosya': P.index.sync(KA); b.sor('esitle')
     if isinstance(y, dict):
         say['hata: ' + (' '.join(y['soz'].split()[:3]) if y['hata'] in ('ret', 'çakışma') else y['hata'])] += 1
         if y['hata'] not in ('ret', 'çakışma'): y.pop('soz')
@@ -96,7 +98,7 @@ bak('yaz', lambda: P.write('elle.md', 'bir iki'), 'yaz', yol='elle.md', metin='b
 for ds, kod in (([{'old': 'bir', 'new': 'x'}], 'yanlis'), ([{'old': 'i', 'new': 'x'}], ''), ([], '')): bak('düzenle', lambda: P.edit('elle.md', ds, kod), 'duzenle', yol='elle.md', duzenler=ds, kod=kod)
 for y, kod in (('elle.md', ''), ('elle.md', 'yanlis'), ('yok.md', 'yanlis')): bak('yaz', lambda: P.write(y, 'x', kod), 'yaz', yol=y, metin='x', kod=kod)
 bak('taşı', lambda: P.move('elle.md', 'core.md'), 'tasi', yol='elle.md', hedef='core.md'); bak('günlük', lambda: P.append_log('x', ['yok.md']), 'gunluk', metin='x', baglar=['yok.md'], saat=f'{ZAMAN[0]:%Y-%m-%d %H:%M}')
-for s in ('ilk', 'iki', 'uc', 'iki'): ZAMAN[0] += dt.timedelta(hours=1); bak('oturum', lambda: P.upsert_session(s, s, s), 'oturum', oturum=s, baslik=s, metin=s, saat=f'{ZAMAN[0]:%Y-%m-%d %H:%M}')
+for s in ('ilk', 'iki', 'uc', 'iki'): ZAMAN[0] += dt.timedelta(hours=1); bak('oturum', lambda: P.upsert_session(s, s * 40, s), 'oturum', oturum=s, baslik=s * 40, metin=s, saat=f'{ZAMAN[0]:%Y-%m-%d %H:%M}')
 ikisi(lambda k: (k / 'elle.md').write_text('elle')); bak('yaz', lambda: P.write('*.md', 'yıldız'), 'yaz', yol='*.md', metin='yıldız')
 for adim in range(ADIM):
     ZAMAN[0] += dt.timedelta(hours=r.choice([0, 1, 30, 200]))
@@ -110,6 +112,8 @@ ikisi(lambda k: (k / 'sessions.md').write_text('# S\n\n## eski · kart · zz\n\n
 for i in range(14): ZAMAN[0] += dt.timedelta(days=9); bak('arşiv', lambda: P.upsert_session(f'kart{i}', 'k', 'g\n## iç · x\n'), 'oturum', oturum=f'kart{i}', baslik='k', metin='g\n## iç · x\n', saat=f'{ZAMAN[0]:%Y-%m-%d %H:%M}')
 h1, h2 = gecmisler(())
 if h1 != h2: fark('bütün geçmiş', '', len(h1[0]), len(h2[0]))
+for z in ('2027-0é02 09:15', 'a' * 16, '', '2027-01-02 09:1٥'):
+    if b.sor('gunluk', metin='x', saat=z).get('hata') != 'ret': fark('bozuk saat', z, 'ret', '')
 b.p.stdin.close(); b.p.wait(); sure = [time.time() - basla]
 
 # 2. yarıda kesilen yazma: program yazarken öldürülür, ya da disk dolmuş gibi dosya boyu sınırlanır
@@ -125,7 +129,9 @@ def kos(ne):   # programa isteği verir, ne(p) onu durdurur
     except BrokenPipeError: pass
     if ne: ne(p)
     else: p.stdout.readline()
-    os.killpg(p.pid, 9); p.wait(); p.stdin.close(); p.stdout.close(); time.sleep(.01); [x.unlink(missing_ok=True) for x in (KB / '.git').rglob('*.lock')]   # başlattığı git de ölür, elektrik gitmiş gibi
+    os.killpg(p.pid, 9); p.wait(); p.stdin.close(); p.stdout.close(); son = time.time() + 20   # başlattığı git ayrı süreçtir, işini bitirir; bitmeden klasöre dokunulmaz
+    while subprocess.run(['pgrep', '-f', f'git -C {KB} '], stdout=-3).returncode == 0 and time.time() < son: time.sleep(.01)
+    [x.unlink(missing_ok=True) for x in (KB / '.git').rglob('*.lock')]
 t = time.perf_counter(); kos(lambda p: p.stdout.readline()); tam = time.perf_counter() - t; olc('kesilmeden')
 for _ in range(3): kos(None); olc('dosya boyu sınırı')
 def gecici_gorununce(p):   # gizli dosya belirdiği anda öldür: tam yazının ortası

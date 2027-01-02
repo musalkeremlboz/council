@@ -116,7 +116,11 @@ pub fn cevapla(kok: str, satir: [u8], mut o: std.bytes.Bytes) -> bool needs { st
 priv fn not_yaz(n: Not, mut o: std.bytes.Bytes) { o.push_str(std.json.encode<Vec<str>>([n.yol.clone(), n.metin.clone(), n.kod.clone()])) }
 
 priv fn saati(i: YazmaIstegi) -> str fails { Hata } {
-    if i.saat.len() != 16 { fail Hata.Ret { soz: "saat gerekli: 2027-01-02 09:15" } }
+    let b: [u8] = i.saat
+    let kalip: [u8] = "0000-00-00 00:00"
+    let uyar = b.len() == kalip.len()
+    for j in 0..std.num.min(b.len(), kalip.len()) { if if kalip[j] == 48u8 { b[j] < 48u8 || b[j] > 57u8 } else { b[j] != kalip[j] } { uyar = false } }
+    if !uyar { fail Hata.Ret { soz: "saat gerekli: 2027-01-02 09:15" } }
     i.saat.clone()
 }
 
