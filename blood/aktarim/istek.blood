@@ -43,8 +43,46 @@ pub fn oturum_cevapla(satir: [u8], mut o: std.bytes.Bytes) -> bool needs { std.s
             saklama.hata_yaz("dosya", "", mut o)
             return true
         } },
-        _ => return false,
+        _ => return try { durum_cevapla(satir, mut o)? } catch { h => {
+            saklama.hatayi_yaz(h, mut o)
+            true
+        } },
     }
     std.json.push_str(mut o, c)
     true
+}
+
+/// Durum dosyasıyla yapılan işler. Hafızanın cevaplarını çağıran `cevaplar` ile verir, gönderilenler cevapta döner.
+priv fn durum_cevapla(satir: [u8], mut o: std.bytes.Bytes) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { saklama.Hata } {
+    let i = ogrenme.deger_oku(std.text.from_utf8_lossy(satir))? ?? ogrenme.bos_nesne()
+    let r = Ortam { ev: yada_bos(i, "ev"), durum: yada_bos(i, "durum"), acik: i.dolu_mu("acik"), simdi: sayi_ya_da(i.alan("simdi")) }
+    let yol = yada_bos(i, "yol")
+    let sinir = std.f64.to_i64(sayi_ya_da(i.alan("sinir")))
+    let c: ogrenme.Deger = match yada_bos(i, "is") {
+        "gecmis_gonder" => {
+            let cevaplar = i.listesi("cevaplar")
+            let soz: Vec<str> = []
+            let giden: Vec<ogrenme.Deger> = []
+            let s = gonder_hepsini(r, i.dolu_mu("deneme"), mut soz, { toplu =>
+                let k = giden.len()
+                giden.push(ogrenme.Deger.Dizi { c: toplu.clone() })
+                if k < cevaplar.len() { .Some(cevaplar[k].clone()) } else { .None }
+            })
+            soz.push(sonuc_satiri(s, i.dolu_mu("deneme")))
+            ogrenme.Deger.Dizi { c: [yazilar(soz), ogrenme.Deger.Dizi { c: giden }] }
+        },
+        "gecmis_bekleyen" => bekleyen(r, yol) ?? ogrenme.Deger.Bos,
+        "gecmis_gonderildi" => { gonderildi(r, i.nesnesi("kayit"), i.dolu_mu("cevapli")); ogrenme.Deger.Bos },
+        "gecmis_yetis" => ogrenme.Deger.Mantik { v: yetisilecek(r) },
+        "gecmis_liste" => yazilar(listele(r, std.num.max(sinir, 1).to_u64())),
+        "gecmis_goster" => { let (m, kod) = goster(r, yol, sinir); yazilar([m, "$kod"]) },
+        _ => return false,
+    }
+    c.yaz(false, 0, mut o)?
+    true
+}
+priv fn yazilar(s: Vec<str>) -> ogrenme.Deger {
+    let c: Vec<ogrenme.Deger> = []
+    for x in s { c.push(ogrenme.yazi(x)) }
+    ogrenme.Deger.Dizi { c }
 }

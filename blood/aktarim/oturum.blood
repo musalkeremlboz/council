@@ -21,7 +21,8 @@ priv fn yerel(saniye: i64) -> str needs { std.sys.Clock } fails { std.sys.IoErro
     "${std.time.at_offset(t, kayma)}${if kayma < 0 { "-" } else { "+" }}${iki(k / 3600)}:${iki(k / 60 % 60)}$sn"
 }
 
-/// Yardımcının yazdığı saat (2026-12-19T11:53:07.123Z) yerel saat olarak; tanınmıyorsa yok
+/// Yardımcının yazdığı saat (2026-12-19T11:53:07.123Z) yerel saat olarak; tanınmıyorsa ya da 64 bitlik
+/// nanosaniyeye sığmıyorsa yok
 priv fn damga(s: str) -> Option<str> needs { std.sys.Clock } fails { std.sys.IoError } {
     let b: [u8] = s
     let kalip: [u8] = "0000-00-00T00:00:00"
@@ -33,7 +34,7 @@ priv fn damga(s: str) -> Option<str> needs { std.sys.Clock } fails { std.sys.IoE
     if z + 1 < n && b[z] == 46u8 && rakam(b[z + 1]) { z = kosu(b, z + 1, { x => rakam(x) }) }
     let dilim: str = "+00:00"
     if z + 6 == n && (b[z] == 43u8 || b[z] == 45u8) && rakam(b[z + 1]) && rakam(b[z + 2]) && b[z + 3] == 58u8 && rakam(b[z + 4]) && rakam(b[z + 5]) { dilim = s[z..n].clone() } else if !(z == n || (z + 1 == n && b[z] == 90u8)) { return .None }
-    if ogrenme.an_oku("${s[0..19]}$dilim") is .Some(a) { .Some(yerel((a.us - ((a.us % 1000000) + 1000000) % 1000000) / 1000000)?) } else { .None }
+    if ogrenme.an_oku("${s[0..19]}$dilim") is .Some(a) && a.us > -9200000000000000 && a.us < 9200000000000000 { .Some(yerel((a.us - ((a.us % 1000000) + 1000000) % 1000000) / 1000000)?) } else { .None }
 }
 
 /// Dosyanın değiştiği an, Python'un st_mtime'ı

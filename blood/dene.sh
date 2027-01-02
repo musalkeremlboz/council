@@ -1,8 +1,8 @@
 #!/bin/sh
-# Bir parçayı derler, kendi denetimlerini çalıştırır, Python'daki aslıyla karşılaştırır: dene.sh arama | saklama | hatirlatma | ogrenme | ogrenme-yazma | baglam | kanca
+# Bir parçayı derler, kendi denetimlerini çalıştırır, Python'daki aslıyla karşılaştırır: dene.sh arama | saklama | hatirlatma | ogrenme | ogrenme-yazma | baglam | aktarim | kanca
 # BLOOD derleyiciyi gösterir (yoksa PATH'teki blood), PYTHON yorumlayıcıyı. Fark çıkarsa sıfırdan farklı döner.
 set -eu
-B=$(cd "$(dirname "$0")" && pwd); DEPO=$(dirname "$B"); PARCA=${1:?kullanım: dene.sh arama, saklama, hatirlatma, ogrenme, ogrenme-yazma, baglam ya da kanca}
+B=$(cd "$(dirname "$0")" && pwd); DEPO=$(dirname "$B"); PARCA=${1:?kullanım: dene.sh arama, saklama, hatirlatma, ogrenme, ogrenme-yazma, baglam, aktarim ya da kanca}
 BLOOD=${BLOOD:-blood}; PYTHON=${PYTHON:-python3}; export PYTHONDONTWRITEBYTECODE=1
 T=$(mktemp -d); SUNUCU=
 temizle() {
@@ -12,7 +12,7 @@ temizle() {
 trap temizle EXIT
 cd "$B/${PARCA%-yazma}"
 "$BLOOD" test
-# arama, saklama, hatirlatma, ogrenme ve baglam tek açık programın içindedir
+# arama, saklama, hatirlatma, ogrenme, baglam ve aktarim tek açık programın içindedir
 [ "$PARCA" = kanca ] || cd "$B/program"
 "$BLOOD" build --release -o "$T/$PARCA"
 case $PARCA in
@@ -63,6 +63,18 @@ case $PARCA in
     wait "$BIR"
     wait "$IKI"
     BLOOD=$(command -v "$BLOOD") "$PYTHON" "$B/olcum/baglam/hata_koy.py" ;;
+  aktarim)
+    hepsi() {   # tohum, sonra betik:adım:grup, sırayla
+      TOHUM=$1; shift
+      for X; do S=${X%%:*}; Y=${X#*:}; "$PYTHON" "$B/olcum/aktarim/$S.py" "$T/aktarim" "$TOHUM" "${Y%%:*}" "${Y#*:}" || return 1; done
+    }
+    hepsi 1 gizle:60000:karisik gizle:20000:harf gizle:20000:butun & BIR=$!
+    hepsi 1 oturum:240:ekle oturum:300:uc durum:3000: & IKI=$!
+    hepsi 1 gizle:20000:sir gizle:3000:uzun gizle:20000:soz oturum:3000:oku oturum:300:buyuk oturum:300:belli
+    hepsi 2 gizle:100000:karisik gizle:20000:sir oturum:6000:oku durum:3000:
+    wait "$BIR"
+    wait "$IKI"
+    BLOOD=$(command -v "$BLOOD") "$PYTHON" "$B/olcum/aktarim/hata_koy.py" ;;
   kanca)
     KAPI=${KAPI:-8797}
     cp "$B"/olcum/kanca/*.py "$DEPO/council/hook.py" "$DEPO/council/transfer.py" "$T/"

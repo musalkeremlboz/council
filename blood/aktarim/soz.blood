@@ -63,10 +63,7 @@ pub fn tek_satir(t: str, n: u64) -> str {
     if c.char_count() <= n { c } else { "${arama.kes(c, n - 1)}…" }
 }
 
-/// Python'un küçültmesi: İ iki harf olur
-priv fn kucult(s: str) -> str { std.text.lower(std.text.replace(s, "İ", "i\u{307}")) }
-
-priv fn ayni(windows: bool, a: str, b: str) -> bool { if windows { kucult(a) == kucult(b) } else { a == b } }
+priv fn ayni(windows: bool, a: str, b: str) -> bool { if windows { arama.python_kucult(a) == arama.python_kucult(b) } else { a == b } }
 
 /// Ev klasörü ~ olarak, bölüler / olarak yazılır. Windows yolları büyük küçük ayırmadan karşılaştırılır.
 pub fn klasor(yol: str, ev: str) -> str {

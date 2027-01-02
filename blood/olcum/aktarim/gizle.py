@@ -45,7 +45,7 @@ def rastgele(): return ''.join(parca() + r.choice(ARA) for _ in range(r.randint(
 def grup_karisik():
     for _ in range(0, ADIM, 5000): gizle('karışık metin', [rastgele() for _ in range(min(ADIM, 5000))])
 ORNEK = ['password: x1', 'şifre= ab', 'sifresi Kedi!2 x', 'api key: q', 'secret:a', 'token =b', 'anahtar: 1', 'Bearer abc', 'Authorization: Basic abc', 'Basic abcdefg1 x', 'https://k:p@h', 'ghp_abcdef', 'sk-abcdef', 'xoxb-abcdef', 'AKIA0123456789AB',
-         'AIza01234567890123456789', 'eyJa.b.c', 'mysql -u x -pgiz', 'mysqldump\t-pq', 'mariadb a -pb', '-----BEGIN RSA PRIVATE KEY-----\na\n-----END RSA PRIVATE KEY----- son', 'x' * 23 + '1', 'a' * 39 + '=', 'pw:1', 'parolam a-b', 'PASSWD\t1']
+         'AIza01234567890123456789', 'eyJa.b.c', 'mysql -u x -pgiz', 'mysqldump\t-pq', 'mariadb a -pb', '-----BEGIN RSA PRIVATE KEY-----\na\n-----END RSA PRIVATE KEY----- son', 'x' * 23 + '1', 'a' * 39 + '=', 'pw:1', 'parolam a-b', 'PASSWD\t1', '-----BEGIN PRIVATE KEY-----x', 'Basic şşşş1 x', 'mysql\n -pq', 'basic şşşşşşş1']
 def grup_harf():   # her örneğin her yerine her türden harf konur, eklenir ve örnek oradan kesilir
     cs = TUHAF + [chr(c) for c in range(128)] + ['\x85', '\u00a0', '\u2003', '\u3000', '\u180e', '\u0660', '\U0001d7d8', 'Å', 'ﬁ']
     for o in ORNEK: gizle('bir harfi değişen örnek', [x for i in range(len(o) + 1) for c in (cs if len(o) < 30 else r.sample(cs, 40)) for x in (o[:i] + c + o[i:], o[:i] + c + o[i + 1:])] + [o[i:j] for i in range(len(o)) for j in range(i, len(o) + 1)])
@@ -78,13 +78,14 @@ def grup_sir():
         if x in b or '[hidden]' not in b: fark('GÖRÜNEN SIR', m, '', b)
 def grup_uzun():   # iki sır yan yana, uzun metin, kapanmayan anahtar
     gizle('uzun metin', [r.choice([' ', '\n', '']).join(r.choice([dolgu, lambda: sir()[0], rastgele])() for _ in range(r.choice([5, 60, 400]))) for _ in range(ADIM // 100)])
-    gizle('uzun metin', ['x' * 100000 + ' parola: a1', 'a1' * 50000, 'password ' * 3000, ':// ' * 5000, 'mysql\n' * 3000 + ' -pq', '-----BEGIN PRIVATE KEY-----' * 300, ''])
+    gizle('uzun metin', ['x' * 100000 + ' parola: a1', 'a1' * 50000, 'password ' * 3000, ':// ' * 5000, 'mysql\n' * 3000 + ' -pq', '-----BEGIN PRIVATE KEY-----' * 300, '',
+        '-----BEGIN PRIVATE KEY-----\n' + 'x y\n' * 20000, 'söz ' * 600000 + 'parola: gizli1', 'Authorization: ' + 'x ' * 9000 + 'Basic gizli', 'mysql ' + 'x ' * 9000 + '-pgizli', 'a1' * 11 + ' ' + 'a1' * 12])
 
 def grup_soz():
     SAR = ['<system-reminder>', '</system-reminder>', '<openbot_x>', '</openbot_x>', '<openbot_ab_c>', '</openbot_ab_c>', '<openbot_>', '</openbot_>', '<openbot_a-b>', '</openbot_a-b>', '<task-notification>', '<ci-event>', '<-event>', '<a-event>', '<event>', '<Ab-event>', '<a-event', '<a--event >', '--- collaborator message ---', '--- collaborator message --', '<', '>', ' ', '\n', '\u00a0', 'söz', 'a b', '', '\x1c']
     karsilastir('yazılan sözler', lambda i: T.typed(i['metin']), [{'is': 'yazilan', 'metin': ''.join(r.choice(SAR) for _ in range(r.randint(0, 9)))} for _ in range(ADIM // 2)])
     karsilastir('tek satır', lambda i: T.one_line(i['metin'], i['sinir']), [{'is': 'tek_satir', 'metin': ''.join(r.choice(ARA + TUHAF + ['söz']) for _ in range(r.randint(0, 12))), 'sinir': r.randint(1, 14)} for _ in range(ADIM // 4)])
-    EV = ['/Users/ornek', '/Users/ornek/', 'C:\\Users\\Örnek', 'c:/users/ornek', '/', '', '/Users/İpek', 'C:\\İş\\', '/Users/ornek//']; ALT = ['', '/', '/Projects/ornek', '\\x', 'ler/x', '/.claude/worktrees/a', '/Claude/scratch-workspaces/b', '//a//', '/a/.claude/worktrees/b/c', '/.claude/worktrees', '/scratch-workspaces', '/Claude/scratch-workspaces']
+    EV = ['/Users/ornek', '/Users/ornek/', 'C:\\Users\\Örnek', 'c:/users/ornek', '/', '', '/Users/İpek', 'C:\\İş\\', '/Users/ornek//', 'C:\\ΟΔΟΣ', 'c:/οδος', 'C:\\aΣ', 'c:\\Aσ', 'C:\\Σ', 'c:\\σ.b']; ALT = ['', '/', '/Projects/ornek', '\\x', 'ler/x', '/.claude/worktrees/a', '/Claude/scratch-workspaces/b', '//a//', '/a/.claude/worktrees/b/c', '/.claude/worktrees', '/scratch-workspaces', '/Claude/scratch-workspaces']
     def yol(): e = r.choice(EV); return r.choice([e, e.upper(), e.lower(), e.replace('\\', '/'), e.rstrip('/\\')]) + r.choice(ALT)
     karsilastir('klasör adı', lambda i: T.folder_of(i['yol'], i['ev']), [{'is': 'klasor_adi', 'yol': yol(), 'ev': r.choice(EV)} for _ in range(ADIM // 4)])
     karsilastir('proje adı', lambda i: T.project_of(i['yol']), [{'is': 'proje_adi', 'yol': r.choice([yol(), T.folder_of(yol(), r.choice(EV))])} for _ in range(ADIM // 4)])

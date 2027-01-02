@@ -1,0 +1,333 @@
+/// Neyin gönderildiğini tutar, yeni ve değişen oturumların kayıtlarını gönderir. council/transfer.py: _load, _update, sync,
+/// pending, mark_sent, catch_up, _list, _show, _sync. Ağa kendisi çıkmaz: kaydı gönderen işi çağıran verir.
+namespace aktarim
+
+/// Bir istekteki en çok kayıt; hafıza her isteği tek değişiklik olarak yazar
+priv const TOPLU: u64 = 200
+/// Arka planda iki gönderme arasındaki saniye
+priv const ARALIK: f64 = 600.0
+/// Kayıt tutmayan eski bir hafızaya bir gün sonra yeniden sorulur
+priv const BIR_GUN: f64 = 86400.0
+/// İlk kez görülen daha büyük dosya arka plana bırakılır
+priv const ILK_BOY: u64 = 5000000
+/// Bilinen oturumun yeni adı dosyanın sonunda, bu kadar baytta aranır
+priv const KUYRUK: u64 = 65536
+
+/// Aktarımın ortamı: ev klasörü, durum dosyasının klasörü, aktarım açık mı, şimdiki an
+pub struct Ortam { ev: str, durum: str, acik: bool, simdi: f64 }
+/// Göndermenin sonucu; `toplam` hafızanın söylediği kayıt sayısıdır
+pub struct Sonuc { bulunan: u64, degisen: u64, giden: i64, toplam: ogrenme.Deger, sorun: str }
+
+priv struct Durum { oturumlar: ogrenme.Deger, son: f64, eski: f64 }
+
+/// Python'un karşılaştırırken sayı saydığı değer; true da 1'dir
+priv fn sayisi(d: Option<ogrenme.Deger>) -> Option<f64> {
+    if d is .Some(x) { match x {
+        .Mantik { v } => return .Some(if v { 1.0 } else { 0.0 }),
+        .Sayi { m } => return if m == "NaN" { .None } else if m == "Infinity" { .Some(1.0 / 0.0) } else if m == "-Infinity" { .Some(-1.0 / 0.0) } else { try { .Some(std.num.parse_f64(m)?) } catch { _ => .None } },
+        _ => {},
+    } }
+    .None
+}
+/// Sayı değilse 0
+priv fn sayi_ya_da(d: Option<ogrenme.Deger>) -> f64 { if d is .Some(x) { if x is .Sayi { m } { return if m == "NaN" { 0.0 / 0.0 } else { sayisi(d) ?? 0.0 } } }; 0.0 }
+
+/// Durum dosyası; yoksa, okunamıyorsa ya da biçimi başkaysa boş sayılır
+priv fn durum_oku(o: Ortam) -> Durum needs { std.sys.Fs } {
+    let d = try { ogrenme.deger_oku(std.sys.Fs.read_text("${o.durum}/history.json")?)? ?? ogrenme.bos_nesne() } catch { _ => ogrenme.bos_nesne() }
+    let s = ogrenme.bos_nesne()
+    if d.nesnesi("sessions") is .Nesne { a, d: degerler, .. } { for i in 0..a.len() { if degerler[i] is .Nesne { .. } { s.koy(a[i], degerler[i].clone()) } } }
+    Durum { oturumlar: s, son: sayi_ya_da(d.alan("synced")), eski: sayi_ya_da(d.alan("unsupported")) }
+}
+
+/// Durumu yeniden okur, değiştirir, geçici dosyadan tek adımda yerine koyar: aynı anda bakan onu hep bütün bulur
+priv fn durum_degis(o: Ortam, degis: |mut Durum|) -> bool needs { std.sys.Fs } {
+    let d = durum_oku(o)
+    degis(mut d)
+    let c = std.bytes.Bytes.new()
+    try {
+        c.push_str("{\"sessions\": ")
+        d.oturumlar.yaz(false, 0, mut c)?
+        c.push_str(", \"synced\": ${ogrenme.kesirli(d.son)}, \"unsupported\": ${ogrenme.kesirli(d.eski)}}")
+        std.sys.Fs.make_dir_all(o.durum)?
+        let f = std.sys.AtomicFile.create("${o.durum}/history.json", 384)?
+        let tam = try {
+            f.write_all(c.view_of())?
+            true
+        } catch { _ => false }
+        if !tam {
+            f.abort()
+            return false
+        }
+        f.commit()?
+        true
+    } catch { _ => false }
+}
+
+/// Alanları ada göre sıralanmış nesne (json.dumps sort_keys)
+priv fn sirali(d: ogrenme.Deger) -> ogrenme.Deger {
+    match d {
+        .Nesne { a, .. } => {
+            let adlar = a.clone()
+            adlar.sort()
+            let c = ogrenme.bos_nesne()
+            for ad in adlar { c.koy(ad, sirali(d.alan(ad) ?? ogrenme.Deger.Bos)) }
+            c
+        },
+        .Dizi { c } => {
+            let y: Vec<ogrenme.Deger> = []
+            for x in c { y.push(sirali(x)) }
+            ogrenme.Deger.Dizi { c: y }
+        },
+        _ => d.clone(),
+    }
+}
+
+/// Kaydın özeti: aynı kayıt yeniden gönderilmez
+priv fn ozeti(d: ogrenme.Deger) -> str {
+    let o = std.bytes.Bytes.new()
+    try { sirali(d).yaz(false, 0, mut o)? } catch { _ => {} }
+    let h = std.crypto.sha256(o.view_of())
+    let c: str = ""
+    for i in 0u64..8 { c.push(std.text.fmt_hex_u64(h[i].to_u64(), 2)) }
+    c
+}
+
+/// Yardımcının oturum dosyaları: her proje klasöründeki .jsonl'ler, yola göre sıralı
+priv fn dosyalar(ev: str) -> Vec<str> needs { std.sys.Fs } {
+    let kok = "$ev/.claude/projects"
+    let c: Vec<str> = []
+    let projeler: Vec<str> = []
+    for e in (try { std.sys.Fs.list(kok)? } catch { _ => [] }) { projeler.push(e.name.clone()) }
+    projeler.sort()
+    for p in projeler {
+        let adlar: Vec<str> = []
+        for e in (try { std.sys.Fs.list("$kok/$p")? } catch { _ => [] }) { if e.name.ends_with(".jsonl") { adlar.push(e.name.clone()) } }
+        adlar.sort()
+        for ad in adlar { c.push("$kok/$p/$ad") }
+    }
+    c
+}
+
+priv fn girdi(ozet: str, s: std.sys.Stat, simdi: f64, kayit: ogrenme.Deger) -> ogrenme.Deger {
+    let t = degisme(s)
+    let g = ogrenme.bos_nesne()
+    g.koy("sig", ogrenme.yazi(ozet))
+    g.koy("size", ogrenme.Deger.Sayi { m: "${s.len}" })
+    g.koy("mtime", ogrenme.Deger.Sayi { m: ogrenme.kesirli(t) })
+    g.koy("final", ogrenme.Deger.Mantik { v: simdi - t >= DURULMA })
+    g.koy("record", kayit.clone())
+    g
+}
+/// Girdi, dosyanın bu hâlini mi anlatıyor
+priv fn guncel(g: ogrenme.Deger, s: std.sys.Stat) -> bool {
+    if sayisi(g.alan("size")) is .Some(b) && sayisi(g.alan("mtime")) is .Some(t) { b == s.len.to_f64() && t == degisme(s) } else { false }
+}
+priv fn kaydi_var(g: ogrenme.Deger) -> bool { if g.alan("record") is .Some(r) { !(r is .Bos) } else { false } }
+
+/// Kaydın başlık satırı, hafızanın yazacağı gibi
+pub fn basligi(r: ogrenme.Deger) -> str {
+    let s = yada_bos(r, "started")
+    let g = arama.kes(s, 10)
+    let ilk = arama.kes(s, 11)
+    let on = arama.kes(s, 16)
+    let kim = if (r.alan("assistant") ?? ogrenme.Deger.Bos).soz() == YARDIMCI { "Claude Code" } else { "?" }
+    "$g ${on[ilk.len()..on.len()]} · $kim · ${proje(yada_bos(r, "folder"))} · ${yada_bos(r, "title")} · ${arama.kes(yada_bos(r, "id"), 8)}"
+}
+
+/// Bu bilgisayardaki yeni ve değişen oturumların kayıtlarını toplu gönderir. Hafızaya ulaşılamazsa durur, hiçbirini
+/// gönderilmiş saymaz. `deneme` yalnız okur, başlıkları `soyle`ye yazar. `gonder` hafızanın cevabını verir.
+pub fn gonder_hepsini(o: Ortam, deneme: bool, mut soyle: Vec<str>, gonder: |Vec<ogrenme.Deger>| -> Option<ogrenme.Deger>) -> Sonuc needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    let c = Sonuc { bulunan: 0, degisen: 0, giden: 0, toplam: ogrenme.Deger.Bos, sorun: "" }
+    if !o.acik { return c }
+    let bilinen = durum_oku(o).oturumlar
+    let kalan: Vec<(str, ogrenme.Deger)> = []
+    let gidecek: Vec<(str, ogrenme.Deger)> = []
+    for yol in dosyalar(o.ev) {
+        let s = try { dosya_bilgisi(yol)? } catch { _ => continue }
+        let ad = kimligi(yol)
+        let eski = bilinen.alan(ad)
+        let kayitli = if eski is .Some(e) { kaydi_var(e) } else { false }
+        if eski is .Some(e) { if guncel(e, s) && (e.dolu_mu("final") || o.simdi - degisme(s) < DURULMA) {
+            if kayitli { c.bulunan += 1 }
+            continue
+        } }
+        if oturum_oku(yol, o.ev, o.simdi, "") is .Some(r) {
+            c.bulunan += 1
+            let oz = ozeti(r)
+            let yeni = girdi(oz, s, o.simdi, r)
+            if eski is .Some(e) { if e.alan_mi("sig", oz) {
+                kalan.push((ad, yeni))
+                continue
+            } }
+            gidecek.push((ad, yeni))
+            if deneme { soyle.push(basligi(r)) }
+        } else if kayitli { c.bulunan += 1 } else { kalan.push((ad, girdi("", s, o.simdi, ogrenme.Deger.Bos))) }   // önce okunmuş, şimdi okunamıyor: olduğu gibi kalır
+    }
+    c.degisen = gidecek.len()
+    if deneme { return c }
+    let eski_hafiza = false
+    let i: u64 = 0
+    while i < gidecek.len() {
+        let z = std.num.min(i + TOPLU, gidecek.len())
+        let toplu: Vec<ogrenme.Deger> = []
+        for j in i..z { toplu.push(gidecek[j].1.alan("record") ?? ogrenme.Deger.Bos) }
+        let cevap = gonder(toplu) ?? ogrenme.Deger.Bos
+        if !(cevap is .Nesne { .. }) {
+            c.sorun = "the memory could not be reached; nothing was marked as sent"
+            break
+        }
+        if cevap.dolu_mu("unsupported") {
+            eski_hafiza = true
+            c.sorun = "the memory does not keep session records yet: it is older than this hook"
+            break
+        }
+        c.giden += (z - i).to_i64() - std.f64.to_i64(sayi_ya_da(cevap.alan("rejected")))
+        c.toplam = cevap.alan("total") ?? ogrenme.Deger.Bos
+        for j in i..z { kalan.push(gidecek[j].clone()) }
+        i = z
+    }
+    let _ = durum_degis(o, { mut d =>
+        for (ad, g) in kalan { d.oturumlar.koy(ad, g.clone()) }
+        d.son = o.simdi
+        if eski_hafiza { d.eski = o.simdi }
+    })
+    c
+}
+
+/// Oturum başlarken: arka planda bir gönderme başlatılacaksa zamanı yazar ve true döner. Zaman önce yazıldığı için
+/// birlikte başlayan iki oturum tek gönderme başlatır.
+pub fn yetisilecek(o: Ortam) -> bool needs { std.sys.Fs } {
+    if !o.acik { return false }
+    let d = durum_oku(o)
+    if o.simdi - d.son < ARALIK || o.simdi - d.eski < BIR_GUN { return false }
+    durum_degis(o, { mut d => d.son = o.simdi })
+}
+
+/// Olayın gösterdiği dosya bu evin bir Claude Code oturumuysa yolu
+priv fn oturum_yolu(yol: str, ev: str) -> Option<str> needs { std.sys.Fs } {
+    let p: Vec<str> = []
+    for x in std.text.split(yol, "/") { if x.len() > 0 && x != "." { p.push(x.clone()) } }
+    if p.len() == 0 || yol.contains("\u{0}") || !p[p.len() - 1].ends_with(".jsonl") || p[p.len() - 1] == ".jsonl" { return .None }
+    let duz: str = "${if yol.starts_with("/") { "/" } else { "" }}${std.text.join(p, "/")}"
+    let (tam, kok) = try { (std.sys.Fs.resolve(duz)?, std.sys.Fs.resolve("$ev/.claude/projects")?) } catch { _ => return .None }
+    if !tam.starts_with("$kok/") || std.bytes.count_byte(tam[kok.len() + 1..tam.len()], 47u8) != 1 { return .None }
+    let dosya = try { dosya_bilgisi(tam)?.kind is .File } catch { _ => false }
+    if dosya { .Some(duz) } else { .None }
+}
+
+/// Dosyanın sonunda yazan en yeni ad
+priv fn son_ad(yol: str, boy: u64) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let g = std.bytes.Bytes.new()
+    let fd = std.sys.Fs.open(yol, .Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let yer: u64 = if boy > KUYRUK { boy - KUYRUK } else { 0 }
+    loop {
+        let k = std.sys.Fs.read_at(fd, yer, KUYRUK, mut g)?
+        if k == 0 { break }
+        yer += k
+    }
+    let b: [u8] = g.view_of()
+    let z = b.len()
+    loop {
+        let a: u64 = if std.bytes.rfind_byte(b[0..z], 10u8) is .Some(k) { k + 1 } else { 0 }
+        if gecer(b[a..z], "custom-title") { if satir_oku(b[a..z]) is .Some(d) { if d.alan_mi("type", "custom-title") && d.alan("customTitle") is .Some(x) && x is .Yazi { m, .. } { return .Some(m.clone()) } } }
+        if a == 0 { return .None }
+        z = a - 1
+    }
+}
+
+/// Yardımcı durunca: bu oturumun gönderilecek kaydı, yani hiç gönderilmemiş ya da adı değişmişse. Bilinen oturumun
+/// dosyası baştan okunmaz. Kaydı olmayan oturum da öyle anımsanır ki her duruşta yeniden okunmasın.
+pub fn bekleyen(o: Ortam, dosya: str) -> Option<ogrenme.Deger> needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    if !o.acik { return .None }
+    let yol = if oturum_yolu(dosya, o.ev) is .Some(y) { y } else { return .None }
+    let d = durum_oku(o)
+    if o.simdi - d.eski < BIR_GUN { return .None }
+    let ad = kimligi(yol)
+    let s = try { dosya_bilgisi(yol)? } catch { _ => return .None }
+    if d.oturumlar.alan(ad) is .Some(g) {
+        let r = g.alan("record") ?? ogrenme.Deger.Bos
+        if !(r is .Nesne { .. }) { return .None }
+        let yeni = try { son_ad(yol, s.len)? } catch { _ => return .None }
+        if yeni is .Some(y) { if !bos_mu(y) { r.koy("title", ogrenme.yazi(temiz_ad(y))) } }
+        return if g.alan_mi("sig", ozeti(r)) { .None } else { .Some(r) }
+    }
+    if s.len > ILK_BOY { return .None }
+    if oturum_oku(yol, o.ev, o.simdi, "") is .Some(r) { return .Some(r) }
+    let _ = durum_degis(o, { mut d => if d.oturumlar.alan(ad).is_none() { d.oturumlar.koy(ad, girdi("", s, o.simdi, ogrenme.Deger.Bos)) } })
+    .None
+}
+
+/// Kaydın hafızada olduğunu anımsar. `cevapli` değilse hafıza kayıt tutmuyordur, bir gün sorulmaz. Dosyanın boyu ve
+/// zamanı son tam okumadan kalır: o zamandan beri değiştiyse sonraki gönderme onu yeniden okur.
+pub fn gonderildi(o: Ortam, kayit: ogrenme.Deger, cevapli: bool) needs { std.sys.Fs } {
+    let _ = durum_degis(o, { mut d =>
+        if !cevapli { d.eski = o.simdi } else {
+            let ad = kayit.yazisi("id") ?? ""
+            let eski = d.oturumlar.nesnesi(ad)
+            let g = ogrenme.bos_nesne()
+            g.koy("sig", ogrenme.yazi(ozeti(kayit)))
+            g.koy("size", eski.alan("size") ?? ogrenme.Deger.Sayi { m: "-1" })
+            g.koy("mtime", eski.alan("mtime") ?? ogrenme.Deger.Sayi { m: "-1" })
+            g.koy("final", ogrenme.Deger.Mantik { v: !((kayit.alan("ended") ?? ogrenme.Deger.Bos) is .Bos) })
+            g.koy("record", kayit.clone())
+            d.oturumlar.koy(ad, g)
+        }
+    })
+}
+
+/// `sessions list`: kişinin bu bilgisayardaki oturumları, en yenisi başta. Yalnız en son değişen birkaçı okunur.
+pub fn listele(o: Ortam, en_cok: u64) -> Vec<str> needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    let d: Vec<(f64, str, std.sys.Stat)> = []
+    for yol in dosyalar(o.ev) {
+        let s = try { dosya_bilgisi(yol)? } catch { _ => continue }
+        d.push((degisme(s), yol.clone(), s))
+    }
+    d.sort_by({ a, b => if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else { .Equal } })
+    let bilinen = durum_oku(o).oturumlar
+    let k: Vec<(str, ogrenme.Deger)> = []
+    for (_, yol, s) in d {
+        if k.len() >= en_cok { break }
+        let r: Option<ogrenme.Deger> = .None
+        let g = bilinen.alan(kimligi(yol)) ?? ogrenme.Deger.Bos
+        if guncel(g, s) { r = g.alan("record") } else { r = oturum_oku(yol, o.ev, o.simdi, "") }
+        if r is .Some(x) { if x is .Nesne { .. } { k.push((yada_bos(x, "started"), x.clone())) } }
+    }
+    if k.len() == 0 { return ["No sessions of yours on this computer."] }
+    k.sort_by({ a, b => if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else { .Equal } })
+    let c: Vec<str> = []
+    for (s, r) in k {
+        let ilk = arama.kes(s, 11)
+        let on = arama.kes(s, 16)
+        c.push("${arama.kes(s, 10)} ${on[ilk.len()..on.len()]}  ${arama.kes((r.alan("id") ?? ogrenme.Deger.Bos).soz(), 8)}  ${proje(yada_bos(r, "folder"))}  ${(r.alan("title") ?? ogrenme.Deger.Bos).soz()}")
+    }
+    c
+}
+
+/// `sessions show`: bir oturumun düz metni ve çıkış kodu
+pub fn goster(o: Ortam, kimlik: str, en_cok: i64) -> (str, u8) needs { std.sys.Fs } {
+    if kimlik.char_count() < 8 { return ("Give at least 8 characters of the session id.", 1) }
+    let uyan: Vec<str> = []
+    let tam: Vec<str> = []
+    for yol in dosyalar(o.ev) {
+        let ad = kimligi(yol)
+        if ad.starts_with(kimlik) { uyan.push(yol.clone()) }
+        if ad == kimlik { tam.push(yol.clone()) }
+    }
+    if tam.len() > 0 { uyan = tam }
+    if uyan.len() == 0 { return ("Session $kimlik is not on this computer: its record in the memory names the computer it is on.", 1) }
+    if uyan.len() > 1 { return ("$kimlik fits ${uyan.len()} sessions; give more of the id.", 1) }
+    try { (oturum_yaz(uyan[0], en_cok)?, 0u8) } catch { _ => ("Session $kimlik could not be read", 1u8) }
+}
+
+/// `sessions sync`in son satırı
+pub fn sonuc_satiri(r: Sonuc, deneme: bool) -> str {
+    let s = "${r.bulunan} sessions found"
+    if r.sorun.len() > 0 { return "$s · ${r.degisen} new or changed · ${r.sorun}" }
+    if r.degisen == 0 { return "$s · nothing new" }
+    if deneme { return "$s · ${r.degisen} new or changed · nothing sent (dry run)" }
+    s.push(" · ${r.degisen} new or changed · ${r.giden} sent")
+    if r.giden != 0 && !(r.toplam is .Bos) { s.push(" · the memory holds ${r.toplam.soz()} session records") }
+    s
+}

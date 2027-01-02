@@ -39,6 +39,9 @@ jobs:
           - {os: ubuntu-latest, part: baglam}
           - {os: ubuntu-24.04-arm, part: baglam}
           - {os: macos-latest, part: baglam}
+          - {os: ubuntu-latest, part: aktarim}
+          - {os: ubuntu-24.04-arm, part: aktarim}
+          - {os: macos-latest, part: aktarim}
           - {os: macos-latest, part: kanca}  # reads the proxy settings of macOS, so it is built only there
     name: ${{ matrix.part }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

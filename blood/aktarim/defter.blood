@@ -23,8 +23,10 @@ priv fn alani(d: ogrenme.Deger, ad: str, n: u64) -> str {
 priv fn saati(d: ogrenme.Deger, ad: str) -> Option<ogrenme.An> { if d.yazisi(ad) is .Some(s) { ogrenme.an_oku(saklama.kirpik(s)) } else { .None } }
 
 /// Bu kaymadaki gün ve saat: ("2027-01-02", "09:15")
-priv fn duvar(a: ogrenme.An, kayma: i64) -> (str, str) {
-    let dk = (a.us + kayma + 62135596800000000) / 60000000   // 1. yıldan beri, hiç eksi olmaz
+priv fn duvar(a: ogrenme.An, kayma: i64) -> (str, str) fails { saklama.Hata } {
+    let us = a.us + kayma + 62135596800000000   // 1. yıldan beri
+    if us < 0 || us >= 315537897600000000 { fail saklama.Hata.BozukKayit }   // 1 ile 9999 arası olmayan yılda Python da hata verir
+    let dk = us / 60000000
     let g = dk / 1440 + 306   // 0. yılın 1 Mart'ından beri gün
     let d = g / 146097
     let n = g % 146097
@@ -62,10 +64,10 @@ priv fn kaydi(d: ogrenme.Deger) -> Option<Kayit> fails { saklama.Hata } {
     let baslik = alani(d, "title", 120)
     if baslik.len() == 0 { baslik = tek_satir(ilk, ISTEKTEN_AD) }
     if baslik.len() == 0 { baslik = "-" }
-    let (gun, saat) = duvar(bas, bas.kayma)
+    let (gun, saat) = duvar(bas, bas.kayma)?
     let m = "## $gun $saat · Claude Code · ${proje_alani(klasoru)} · $baslik · ${kimlik[0..8]}\n- First request: \"$ilk\""
     if saati(d, "ended") is .Some(son) {
-        let (gun2, saat2) = duvar(son, if bas.dilimli && son.dilimli { bas.kayma } else { son.kayma })
+        let (gun2, saat2) = duvar(son, if bas.dilimli && son.dilimli { bas.kayma } else { son.kayma })?
         m.push("\n- Span: $saat–${if gun2 == gun { "" } else { "$gun2 " }}$saat2")
         if d.alan("requests") is .Some(x) { if x is .Sayi { m: n } { if std.bytes.find_byte(n, 0, n.len(), 45u8) == n.len() && kosu(n, 0, { x => rakam(x) }) == n.len() { m.push(", $n request${if n == "1" { "" } else { "s" }}") } } }
     }

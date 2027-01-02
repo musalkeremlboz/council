@@ -28,6 +28,22 @@ pub fn sadele(q: str) -> str {
     std.text.from_utf8_lossy(c.view_of())
 }
 
+/// Python'un lower()'ı: İ iki harf olur, sözcüğün sonundaki Σ ς olur
+pub fn python_kucult(s: str) -> str {
+    if !s.contains("Σ") { return std.text.lower(std.text.replace(s, "İ", "i\u{307}")) }
+    let h: Vec<u32> = []
+    let b: [u8] = s
+    let i: u64 = 0
+    while i < b.len() {
+        let x = harf(b, i)
+        h.push(x.c)
+        i += x.n
+    }
+    let c: Vec<u8> = []
+    for j in 0..h.len() { let _ = c.push_scalar(if h[j] == 931 && sonda_mi(h, j) { 962u32 } else { h[j] }) }
+    std.text.lower(std.text.replace(std.text.from_utf8_lossy(c.view_of()), "İ", "i\u{307}"))
+}
+
 /// Σ sözcüğün sonunda ς olur: önünde harf var, arkasında yok
 priv fn sonda_mi(h: Vec<u32>, j: u64) -> bool {
     let i = j

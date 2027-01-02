@@ -43,7 +43,7 @@ def disk(d): return {str(f.relative_to(d)): (f.is_symlink(), f.stat().st_mode if
 def esit(ad, f, is_, /, yazar=False, **g):
     try: a = f()
     except StoreError as e: a = {'hata': 'çakışma' if isinstance(e, S.Conflict) else 'ret', 'soz': str(e)}
-    except (KeyError, TypeError, AttributeError, RecursionError, UnicodeEncodeError): a = {'hata': 'bozuk kayıt'}   # elle bozulmuş durum dosyası
+    except (KeyError, TypeError, AttributeError, RecursionError, UnicodeEncodeError, OverflowError): a = {'hata': 'bozuk kayıt'}   # elle bozulmuş durum dosyası
     except UnicodeDecodeError: a = {'hata': 'bozuk yazı'}
     except ValueError as e: a = {'hata': 'sıfırlı yol' if 'null' in str(e) else 'bozuk kayıt'}
     except RuntimeError: a = {'hata': 'döngü'}

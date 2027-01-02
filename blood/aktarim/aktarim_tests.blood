@@ -1,0 +1,51 @@
+/// Python'daki tests/test_transfer_reader.py ve test_history_api.py'nin başlıca durumları. Bütün parolalar uydurmadır.
+namespace aktarim
+
+test "parola ve anahtar gizlenir, çevresi kalır" {
+    assert gizle("şifrem Kedi2024! unuttum") == "şifrem [hidden] unuttum"
+    assert gizle("sunucunun şifresi: Xy7pq9!a ile gir") == "sunucunun şifresi: [hidden] ile gir"
+    assert gizle("mysql -u root -pS3cretPass ornek") == "mysql -u root -p[hidden] ornek"
+    assert gizle("DB_PASSWORD=abc x") == "DB_PASSWORD=[hidden] x"
+    assert gizle("https://kisi:abc@ornek.test/x") == "https://kisi:[hidden]@ornek.test/x"
+    assert gizle("önce ghp_abcdefghij sonra") == "önce [hidden] sonra"
+    assert gizle("Authorization: Basic YWJj x") == "Authorization: Basic [hidden] x"
+}
+
+test "sonu gelmeyen özel anahtarın gerisi bütünüyle gizlenir" {
+    assert gizle("a -----BEGIN RSA PRIVATE KEY-----\nx y z") == "a [hidden]"
+    assert gizle("a -----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY----- b") == "a [hidden] b"
+}
+
+test "sıradan söz kalır" {
+    for s in ["token:\nsonraki satır", "yalova-ornek-sk-sitesi", "basic bir iş", "parola nedir", "mysql -P 3306", "/a/b-2026-01-02/c.md", ""] { assert gizle(s) == s }
+}
+
+test "uzun rastgele dizi" {
+    assert gizle("aaaaaaaaaaaaaaaaaaaaaaa1") == "[hidden]"
+    assert gizle("aaaaaaaaaaaaaaaaaaaaaa1") == "aaaaaaaaaaaaaaaaaaaaaa1"
+}
+
+test "uygulamanın sardıkları sayılmaz" {
+    assert yazilan("<system-reminder>a</system-reminder>soru") == "soru"
+    assert yazilan(" <task-notification>bitti") == ""
+    assert yazilan("a --- collaborator message --- b") == "b"
+}
+
+test "klasör ve proje adı" {
+    assert klasor("/Users/ornek/Projects/a", "/Users/ornek/") == "~/Projects/a"
+    assert klasor("C:\\Users\\Ornek\\a", "c:\\users\\ornek") == "~/a"
+    assert klasor("C:\\ΟΔΟΣ\\a", "c:\\οδος") == "~/a"
+    assert klasor("/Users/ornekler/x", "/Users/ornek") == "/Users/ornekler/x"
+    assert proje("~/a/.claude/worktrees/b") == "a"
+    assert proje("") == "-"
+    assert kimligi("/a/b.c.jsonl") == "b.c"
+}
+
+test "kayıt yerinde değişir, aynısı bir şey değiştirmez" {
+    let bir = Kayit { ay: "2026-11", sira: "2026-11-05 09:30", kimlik: "abcd1234", metin: "## 2026-11-05 09:30 · a\n$KOMUT${"abcd1234`"}" }
+    let iki_ = Kayit { ay: "2026-11", sira: "2026-11-06 09:30", kimlik: "ffff0000", metin: "## 2026-11-06 09:30 · b\n$KOMUT${"ffff0000`"}" }
+    let m = yerlestir("# Ay\n", bir) ?? ""
+    let n = yerlestir(m, iki_) ?? ""
+    assert n == "# Ay\n\n${iki_.metin}\n\n${bir.metin}\n"
+    assert yerlestir(n, bir).is_none()
+}
