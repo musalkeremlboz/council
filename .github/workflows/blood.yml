@@ -4,9 +4,9 @@ name: blood
 on:
   push:
     branches: [blood]  # a working branch is checked through its pull request
-    paths: ["blood/**", "council/hook.py", "council/transfer.py", "council/index.py", "council/store.py", "council/learn.py", "council/similar.py", "council/history.py", "council/flags.py", "council/recall.py", ".github/workflows/blood.yml"]
+    paths: ["blood/**", "council/hook.py", "council/transfer.py", "council/index.py", "council/store.py", "council/learn.py", "council/similar.py", "council/history.py", "council/flags.py", "council/recall.py", "council/librarian.py", ".github/workflows/blood.yml"]
   pull_request:
-    paths: ["blood/**", "council/hook.py", "council/transfer.py", "council/index.py", "council/store.py", "council/learn.py", "council/similar.py", "council/history.py", "council/flags.py", "council/recall.py", ".github/workflows/blood.yml"]
+    paths: ["blood/**", "council/hook.py", "council/transfer.py", "council/index.py", "council/store.py", "council/learn.py", "council/similar.py", "council/history.py", "council/flags.py", "council/recall.py", "council/librarian.py", ".github/workflows/blood.yml"]
 
 permissions:
   contents: read
@@ -33,6 +33,9 @@ jobs:
           - {os: ubuntu-latest, part: ogrenme}
           - {os: ubuntu-24.04-arm, part: ogrenme}
           - {os: macos-latest, part: ogrenme}
+          - {os: ubuntu-latest, part: ogrenme-yazma}
+          - {os: ubuntu-24.04-arm, part: ogrenme-yazma}
+          - {os: macos-latest, part: ogrenme-yazma}
           - {os: macos-latest, part: kanca}  # reads the proxy settings of macOS, so it is built only there
     name: ${{ matrix.part }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

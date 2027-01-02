@@ -1,9 +1,10 @@
-"""Karşılaştırma kör mü? Blood kodunun geçici kopyasına bilerek birer hata koyar; karsilastir.py ya da raf.py her birini yakalamalı.
-hata_koy.py   [AD]   (BLOOD derleyiciyi gösterir; AD yalnız adında bu geçenleri ya da bu dosyadakileri dener)"""
+"""Karşılaştırma kör mü? Blood kodunun geçici kopyasına bilerek birer hata koyar; karsilastir.py, raf.py ya da ogren.py her birini yakalamalı.
+hata_koy.py   [AD]   (BLOOD derleyiciyi gösterir; AD oku ya da yazma ise işin o yarısını, değilse adında bu geçenleri ya da bu dosyadakileri dener)"""
 import pathlib, sys
 B = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(B.parent)); import hatali
 I, G, D, J = 'isaret.blood', 'geri.blood', 'gosteri.blood', 'deger.blood'
 Z, F = 'soz.blood', 'raf.blood'
+Y, C, N, M = 'beceri.blood', 'sayac.blood', 'duzen.blood', 'gun.blood'   # bunları ogren.py dener; sondaki söz hangi grubunun yakalayacağı
 HATA = [
     ('özet kodu kırpılmadan', I, 'saklama.ozet_kodu(saklama.kirpik(m))', 'saklama.ozet_kodu(m)'),
     ('başlık karşılaştırılmıyor', I, 'c[0].yazi_mi(s.baslik) && ', ''),
@@ -115,6 +116,83 @@ HATA = [
     ('beceri adı projeyi anmıyor', F, ' && !anilir(ilk, "", sozler)', ''),
     ('aynı beceri iki kez', F, 'if icinde(c, y) { continue }', ''),
     ('satır sonu yalnız \\n', F, '(h.c >= 10 && h.c <= 13)', 'h.c == 10'),
+    ('ad 61 harf', Y, 'arama.kes(c, 60)', 'arama.kes(c, 61)', 'bicim'),
+    ('retired adı geçiyor', Y, ' || c == "retired" {', ' {', 'bicim'),
+    ('com0 yasak', Y, ' && c[3..4] != "0"', '', 'bicim'),
+    ('başlık 81 harf', Y, 'baslik.char_count() > 80', 'baslik.char_count() > 81', 'bicim'),
+    ('ne zaman 201 harf', Y, 'ne_zaman.char_count() > 200', 'ne_zaman.char_count() > 201', 'bicim'),
+    ('beceri 4001 harf', Y, '> 4000 {', '> 4001 {', 'bicim'),
+    ('ikinci düzey başlık geçiyor', Y, ' || s.starts_with("## ") }', ' }', 'bicim'),
+    ('sırada tuzaklara bakılmıyor', Y, '${o.adimlar}\\n${o.tuzaklar}\\n', '${o.adimlar}\\n', 'bicim'),
+    ('değişen not geri alınıyor', Y, 'if e.dolu_mu("after") && !e.alan_mi("after", x.kod) { fail degismis(yol) }', '', 'rastgele'),
+    ('yinelenen kural satırı siliniyor', Y, 'if kac != 1 || ', 'if kac == 0 || ', 'gorulus'),
+    ('geri almada emekli not dönmüyor', Y, 'if e.dolu_mu("retired_path") {', 'if false {', 'gorulus'),
+    ('geri almada oturuma bakılmıyor', Y, '(i.oturum.len() == 0 || e.alan_mi("session", i.kisa()))', 'true', 'gorulus'),
+    ('geri alınan becerinin sayaçları kalıyor', Y, 'let _ = s.cikar(unut); ', '', 'rastgele'),
+    ('yinelenen kural söylenmiyor', Y, 'if yineler is .Some(y) { soz.push', 'if false { let y = ""; soz.push', 'gorulus'),
+    ('kanıtta sır geçiyor', Y, ' || hatirlatma.gizli_soz(o.kanit).len() > 0', '', 'deger'),
+    ('tekrar için olası yetiyor', Y, 'dayanak == "repeat" && o.yeniden != "likely"', 'false', 'deger'),
+    ('gerekçede iki söz yetiyor', Y, 'sonra.len() < 3', 'sonra.len() < 2', 'deger'),
+    ('gerekçe ne zamanın aynısı', Y, ' || ayni_kume(sonra, a)', '', 'deger'),
+    ('değer sözleri sayılıyor', Y, 'useful critical ', '', 'deger'),
+    ('alt çizgi ayraç değil', Y, 'bolunmus(w, "_")', 'bolunmus(w, "|")', 'deger'),
+    ('bedel için kritik gerekmiyor', Y, 'o.gerek != "critical" || ', '', 'deger'),
+    ('aynı görev bağımsız sayılıyor', Y, '!ilk.alan_mi("task", o.gorev) && ', '', 'gorulus'),
+    ('aynı oturum bağımsız sayılıyor', Y, ' && !ilk.alan_mi("session", kim) }', ' }', 'gorulus'),
+    ('gözlem kodunda harfler kaçışsız', Y, 'if h < 127 {', 'if h < 300 {', 'gorulus'),
+    ('kaynağın sonu kırpılmıyor', Y, 'anahtari(bastan_sondan(', 'anahtari((', 'gorulus'),
+    ('benzerlikte liste işareti sayılıyor', Y, 'b[i] == 45u8 || b[i] == 42u8', 'b[i] == 45u8', 'rastgele'),
+    ('benzerlik sınırı düşük', Y, '< 0.8 *', '< 0.7 *', 'rastgele'),
+    ('başka raftaki tarif yineleme', Y, ' || (!ders && klasoru(r.yol) != klasoru(yol))', '', 'ters'),
+    ('ders benzerliği iki sözle', Y, 'if en >= 3 &&', 'if en >= 2 &&', 'rastgele'),
+    ('derse çevirmede benzerine bakılmıyor', Y, '(!duzeltme || ders_olur)', '!duzeltme', 'gorulus'),
+    ('depodaki beceri yeniden yazılıyor', Y, 'if hedef.is_none() && dayanak == "requested"', 'if dayanak == "requested"', 'gorulus'),
+    ('dönen beceri türünü unutuyor', Y, 'ders = try { hatirlatma.beceri_ayikla(saklama.oku(kok, emekli)?.metin).ders } catch { _ => false }', 'ders = false', 'rastgele'),
+    ('düzeltmede ilk tarih değişiyor', Y, 'if e.gelis.len() > 0 { gelis = e.gelis.clone() }', '', 'gorulus'),
+    ('ders çokluğu söylenmiyor', Y, 'if cok > DERS_SINIRI', 'if false', 'dolu'),
+    ('dolu rafa yazılıyor', Y, 'raf_dolu(kok, yol, 1)?', 'raf_dolu(kok, yol, 0)?', 'dolu'),
+    ('çift Status kabul', Y, 'if yer.is_some() { return .None }', '', 'ters'),
+    ('kritik eskisi kalıyor', Y, 'if bas && s[i].starts_with("- **Critical:**") { continue }', '', 'ters'),
+    ('bozuk defter .bad olmuyor', C, 'if !saglam {', 'if false {', 'bozuk'),
+    ('harcanan gözlem kalıyor', C, 'let _ = g.cikar(harcanan)', 'let _ = harcanan', 'gorulus'),
+    ('bir yanlışta emekli', C, '>= 2 || (e.listesi', '>= 1 || (e.listesi', 'yerlesme'),
+    ('dört işe yaramazda emekli', C, '.len() >= 5 &&', '.len() >= 4 &&', 'yerlesme'),
+    ('iki yararda yerleşik', C, 'yardim >= 3', 'yardim >= 2', 'yerlesme'),
+    ('kritik beceri de gidiyor', C, 'if h is .Emekli && b.kritik', 'if false', 'yerlesme'),
+    ('yazanın kendisi sayılıyor', C, 'if kendi { "creator_helped" }', 'if false { "creator_helped" }', 'yerlesme'),
+    ('aynı oturum iki kez sayılıyor', C, 'if c.any({ x => x.yazi_mi(isaret) }) { return ayni }', '', 'yerlesme'),
+    ('geri bildirimde oturum 17 harf', C, 'arama.kes(saklama.kirpik(i.oturum), 16)', 'arama.kes(saklama.kirpik(i.oturum), 17)', 'rastgele'),
+    ('emeklinin sayaçları kalıyor', C, 'let _ = s.cikar(yol)', '', 'yerlesme'),
+    ('açılan beceri susmaya devam', C, 'let _ = e.cikar("pointer_sessions")', '', 'yerlesme'),
+    ('aynı oturuma iki gösterim sayılıyor', C, 'if var { say = false }', 'if var { }', 'yerlesme'),
+    ('bir ay 31 gün', C, 'AY: i64 = 2592000000000', 'AY: i64 = 2678400000000', 'zaman'),
+    ('özette geri alınan sayılmıyor', C, 'if e.dolu_mu("undone") { s[3] += 1 }', '', 'rastgele'),
+    ('özet sınırı dışlayan', C, 't.us >= sinir', 't.us > sinir + 60000000', 'zaman'),
+    ('raf 41', N, 'RAF_BOYU: u64 = 40', 'RAF_BOYU: u64 = 41', 'dolu'),
+    ('toplam 121', N, 'TOPLAM: u64 = 120', 'TOPLAM: u64 = 121', 'dolu'),
+    ('bir gün geç kalkıyor', N, 'if n <= 0 && !saklama', 'if n < 0 && !saklama', 'gunler'),
+    ('günde on bir beceri', N, 'GUNDE: u64 = 10', 'GUNDE: u64 = 11', 'dolu'),
+    ('kalıcı konu da kalkıyor', N, ' || kalici.any({ k => kapsar(k.yol, r.yol) })', '', 'dolu'),
+    ('ders de kalkıyor', N, 'r.b.kritik || r.b.ders ||', 'r.b.kritik ||', 'dolu'),
+    ('günde iki kez süpürüyor', N, 'if o.alan_mi("checked", i.gun()) { return (false, []) }', '', 'gunler'),
+    ('dolu raf her gün söyleniyor', N, '!soylenen.any({ x => x.yazi_mi(a) })', 'a.len() > 0', 'dolu'),
+    ('kritik beceri elle kaldırılıyor', N, 'if kritik.len() > 0 { fail', 'if false { fail', 'ters'),
+    ('başka projeye birleşiyor', N, '&& rafi(h) != "general" { fail', '&& false { fail', 'ters'),
+    ('kritiklik hedefe geçmiyor', N, 'if kritik && !c[k].b.kritik', 'if false', 'gunler'),
+    ('depodan dönen adaylığa düşüyor', N, 'if d.yazi_mi("established") { "established" }', 'if false { "established" }', 'gunler'),
+    ('depodan dönüş günü yazılmıyor', N, 'e.koy("kept", yazi(i.gun()))', '', 'ters'),
+    ('geri gelen taşıma yine geri alınıyor', N, 'e.koy("undone", Deger.Mantik { v: !kalan })', '', 'ters'),
+    ('uzun beceri sınırı', N, 'if n > UZUN', 'if n > UZUN + 990', 'bicim'),
+    ('yakında kalkacaklar 13 gün', N, 'YAKINDA: i64 = 14', 'YAKINDA: i64 = 13', 'gunler'),
+    ('artık yıl yok', M, 'if artik { 29i64 }', 'if false { 29i64 }', 'zaman'),
+    ('53. hafta hep var', M, 'if h == 53 {', 'if false {', 'zaman'),
+    ('haftanın günü saat sanılmıyor', M, ' || (b.len() > 10 && b[10] >= 48u8 && b[10] <= 57u8) { 8 }', ' { 8 }', 'zaman'),
+    ('dilim ters yönde', M, 'if b[z] == 43u8 { us - kayma }', 'if b[z] == 43u8 { us + kayma }', 'zaman'),
+    ('arkada kalan harf geçiyor', M, 'if artik || sn', 'if sn', 'zaman'),
+    ('24 saatlik dilim geçiyor', M, 'sn >= 86400', 'sn > 86400', 'zaman'),
 ]
-hatali.dene(HATA, 'ogrenme', lambda p, dosya: [str(B / 'raf.py'), p, '3', '150', *(['raf'] if dosya == F else [])] if dosya in (Z, F) else
+if sys.argv[1:] in (['oku'], ['yazma']):   # GitHub'da iki ayrı işte
+    HATA = [h for h in HATA if (len(h) > 4) == (sys.argv[1] == 'yazma')]; del sys.argv[1]
+hatali.dene(HATA, 'ogrenme', lambda p, dosya, *grup: [str(B / 'ogren.py'), p, '1', '300' if grup == ('zaman',) else '60', *grup] if grup else
+    [str(B / 'raf.py'), p, '3', '150', *(['raf'] if dosya == F else [])] if dosya in (Z, F) else
     [str(B / 'karsilastir.py'), p, '3', *(['8', 'isaret'] if dosya in (I, J) else ['25', 'geri'])])

@@ -1,0 +1,513 @@
+/// Beceri ve kural yazar, sonuncusunu geri alır. council/learn.py: slug, skill_path, render_skill, propose_skill,
+/// write_skill, add_rule, unlearn. Saati, kaydın kimliğini ve görevin adını (workshop.learning_task) çağıran verir.
+/// Kilitler çağırandadır.
+namespace ogrenme
+
+priv const KURALLAR: str = "rules.md"
+priv const DERS_SINIRI: u64 = 20
+priv const KRITIK: str = "- **Critical:** yes"
+
+/// Bir öğrenme işinin değişmeyenleri: kaydın kimliği, anı, oturumu
+pub struct Is { kimlik: str, an: str, oturum: str }
+pub fn Is.gun(i: Is) -> str { arama.kes(i.an, 10) }
+pub fn Is.kisa(i: Is) -> str { arama.kes(i.oturum, 16) }
+
+pub struct Oneri {
+    ad: str, ne_zaman: str, adimlar: str, kaynak: str, tuzaklar: str
+    proje: str
+    /// Düzeltilen notun özet kodu; boşsa yeni beceridir
+    kod: str
+    tur: str
+    yeni_ders: bool
+    /// repeat, requested, costly; yoksa denetimsiz yazılır (komut satırı)
+    dayanak: Option<str>
+    kanit: str
+    yeniden: str, gerek: str, sonraki: str, fayda: str
+    /// Çağıranın workshop.learning_task ile bulduğu görev ya da onun hata sözü
+    gorev: str, gorev_hatasi: str
+}
+
+priv fn ret(soz: str) -> saklama.Hata { saklama.Hata.Ret { soz: soz.clone() } }
+
+/// Dosya adına uygun yazı: tireyle birleşmiş sade sözcükler
+pub fn dosya_adi(m: str) -> str fails { saklama.Hata } {
+    let s = arama.sadele(m)
+    let b: [u8] = s
+    let c: str = ""
+    let ara = false
+    for i in 0..b.len() {
+        if (b[i] >= 97u8 && b[i] <= 122u8) || (b[i] >= 48u8 && b[i] <= 57u8) {
+            if ara && c.len() > 0 { c.push("-") }
+            ara = false
+            c.push(s[i..i + 1])
+        } else { ara = true }
+    }
+    c = arama.kes(c, 60)
+    if c.ends_with("-") { c = c[0..c.len() - 1].clone() }
+    if c.len() == 0 || c == "retired" { fail ret("cannot make a safe name from ${saklama.tirnakla(m)}; use letters or digits (and not 'retired')") }
+    let sayili = (c.starts_with("com") || c.starts_with("lpt")) && c.len() == 4 && c[3..4] != "0" && "0123456789".contains(c[3..4])
+    if sayili || c == "con" || c == "prn" || c == "aux" || c == "nul" { fail ret("${saklama.tirnakla(c)} is a reserved file name on Windows; pick another name") }
+    c
+}
+pub fn beceri_yeri(ad: str, proje: str, emekli: bool) -> str fails { saklama.Hata } {
+    let on: str = if saklama.kirpik(proje).len() > 0 { "projects/${dosya_adi(proje)?}/skills" } else { "skills" }
+    "$on/${if emekli { "retired/" } else { "" }}${dosya_adi(ad)?}.md"
+}
+priv fn klasoru(yol: str) -> str { if yol.contains("/") { yol[0..saklama.ust_boyu(yol)].clone() } else { yol.clone() } }
+
+priv fn beceri_metni(baslik: str, ne_zaman: str, o: Oneri, durum: str, gelis: str, duzeltme: str, ders: bool, kritik: bool) -> str {
+    let c = "# $baslik\n\n- **When:** $ne_zaman\n- **Status:** $durum\n"
+    if ders { c.push("- **Kind:** lesson\n") }
+    if kritik { c.push("$KRITIK\n") }
+    if gelis.len() > 0 { c.push("- **Source:** $gelis\n") }
+    if duzeltme.len() > 0 { c.push("- **Revised:** $duzeltme\n") }
+    c.push("\n## Steps\n${saklama.kirpik(o.adimlar)}\n")
+    if saklama.kirpik(o.tuzaklar).len() > 0 { c.push("\n## Pitfalls\n${saklama.kirpik(o.tuzaklar)}\n") }
+    c.push("\n## Learned from\n${saklama.kirpik(o.kaynak)}\n")
+    c
+}
+
+/// Başındaki tek Status satırının yeri; yoksa ya da birden çoksa yok
+priv fn durum_satiri(s: Vec<str>) -> Option<u64> {
+    let yer: Option<u64> = .None
+    for i in 0..s.len() {
+        if s[i].starts_with("## ") { break }
+        if s[i].starts_with("- **Status:**") {
+            if yer.is_some() { return .None }
+            yer = .Some(i)
+        }
+    }
+    yer
+}
+/// Metnin durumu değişmiş hâli. Yerine göre değişir: adımlar da bir Status satırından söz edebilir.
+pub fn durumlu(metin: str, durum: str) -> Option<str> {
+    let s = bolunmus(metin, "\n")
+    if durum_satiri(s) is .Some(i) {
+        s[i] = "- **Status:** $durum"
+        return .Some(std.text.join(s, "\n"))
+    }
+    .None
+}
+pub fn kritikli(metin: str, acik: bool) -> Option<str> {
+    let s = bolunmus(metin, "\n")
+    let yer = if durum_satiri(s) is .Some(i) { i } else { return .None }
+    let c: Vec<str> = []
+    let bas = true
+    for i in 0..s.len() {
+        if s[i].starts_with("## ") { bas = false }
+        if bas && s[i].starts_with("- **Critical:**") { continue }
+        c.push(s[i].clone())
+        if i == yer && acik { c.push(KRITIK.clone()) }
+    }
+    .Some(std.text.join(c, "\n"))
+}
+
+/// Liste işareti, boşluk ve sondaki nokta sayılmadan, sade yazılışla
+priv fn duzu(m: str) -> str {
+    let c: str = ""
+    for s in bolunmus(m, "\n") {
+        let b: [u8] = s
+        let i: u64 = 0
+        while i < b.len() && (b[i] == 32u8 || b[i] == 9u8) { i += 1 }
+        let j = i
+        while j < b.len() && b[j] >= 48u8 && b[j] <= 57u8 { j += 1 }
+        if j > i && j < b.len() && (b[j] == 46u8 || b[j] == 41u8) { j += 1 } else if i < b.len() && (b[i] == 45u8 || b[i] == 42u8) { j = i + 1 } else if s[i..b.len()].starts_with("•") { j = i + 3 } else { j = i }
+        let k = j
+        while k < b.len() && (b[k] == 32u8 || b[k] == 9u8) { k += 1 }
+        c.push("${if j > i && k > j { s[k..b.len()] } else { s }}\n")
+    }
+    sondan(saklama.tek_bosluk(arama.sadele(c)))
+}
+/// Sondaki boşluk ve noktalama düşer
+priv fn sondan(s: str) -> str {
+    let b: [u8] = s
+    let n = b.len()
+    while n > 0 && (b[n - 1] == 32u8 || b[n - 1] == 46u8 || b[n - 1] == 33u8 || b[n - 1] == 63u8) { n -= 1 }
+    s[0..n].clone()
+}
+priv fn bastan_sondan(s: str) -> str {
+    let c = sondan(s)
+    let b: [u8] = c
+    let n: u64 = 0
+    while n < b.len() && (b[n] == 32u8 || b[n] == 46u8 || b[n] == 33u8 || b[n] == 63u8) { n += 1 }
+    c[n..b.len()].clone()
+}
+
+/// Ne zaman kullanıldığı da ne yapıldığı da aynı şeyi mi anlatıyor
+priv fn benzer_is(ne_zaman: str, adimlar: str, b: hatirlatma.Beceri) -> bool {
+    for (yeni, eski) in [(ne_zaman.clone(), b.ne_zaman.clone()), (adimlar.clone(), b.adimlar.clone())] {
+        if duzu(yeni) == duzu(eski) { continue }
+        let x = arama.govdeler(yeni)
+        let y = arama.govdeler(eski)
+        if x.len() == 0 || y.len() == 0 { return false }
+        let p: u64 = 0
+        let q: u64 = 0
+        for s in x { if y.any({ t => hatirlatma.tutar(s, t) }) { p += 1 } }
+        for s in y { if x.any({ t => hatirlatma.tutar(s, t) }) { q += 1 } }
+        let ortak = std.num.min(p, q)
+        if ortak < 3 || ortak.to_f64() < 0.8 * std.num.min(x.len(), y.len()).to_f64() || ortak.to_f64() < 0.6 * std.num.max(x.len(), y.len()).to_f64() { return false }
+    }
+    true
+}
+
+/// Gövdelerinin yeterince büyük payı ortak olanların en yakını
+priv fn en_yakin(m: str, adaylar: Vec<str>) -> Option<u64> {
+    let benim = arama.govdeler(m)
+    let en: u64 = 0
+    let yer: u64 = 0
+    for i in 0..adaylar.len() {
+        let onun = arama.govdeler(adaylar[i])
+        let n: u64 = 0
+        for s in benim { if icinde(onun, s) { n += 1 } }
+        if n > en { en = n; yer = i }
+    }
+    if en >= 3 && en.to_f64() >= 0.6 * benim.len().to_f64() { .Some(yer) } else { .None }
+}
+
+/// Sade sözcükler (alt çizgi de ayraç), değer biçen sözler hariç
+priv fn anlamli(m: str) -> Vec<str> {
+    let c: Vec<str> = []
+    for w in arama.sozcukler(m) { for p in bolunmus(w, "_") {
+        if p.len() > 0 && !" likely possible useful critical important necessary very risk risky high olasi muhtemel gerekli faydali kritik onemli cok riskli yuksek ".contains(" $p ") && !icinde(c, p) { c.push(p.clone()) }
+    } }
+    c
+}
+priv fn ayni_kume(a: Vec<str>, b: Vec<str>) -> bool { a.len() == b.len() && a.all({ x => icinde(b, x) }) }
+
+priv fn ertele(neden: str, ogut: str) -> str {
+    "{\"deferred\":true,\"reason\":\"$neden\",\"notice\":${std.json.encode<str>("No skill saved. $ogut Keep one-off details in council_session.")}}"
+}
+priv fn benzeri(yol: str, soz: str) -> str { "{\"similar\":${std.json.encode<str>(yol)},\"notice\":${std.json.encode<str>(soz)}}" }
+
+/// İleride işe yarayacağı inandırıcı mı; değilse erteleme cevabı
+priv fn degeri(mut o: Oneri, dayanak: str, ne_zaman: str) -> Option<str> fails { saklama.Hata } {
+    if !icinde(["", "unlikely", "possible", "likely"], o.yeniden) { fail ret("reuse must be unlikely, possible or likely") }
+    if !icinde(["", "low", "useful", "critical"], o.gerek) { fail ret("necessity must be low, useful or critical") }
+    if o.sonraki.char_count() > 300 || hatirlatma.gizli_soz(o.sonraki).len() > 0 { fail ret("provide a short next_use without secrets (300 characters maximum)") }
+    o.sonraki = saklama.tek_bosluk(o.sonraki)
+    if o.fayda.char_count() > 300 || hatirlatma.gizli_soz(o.fayda).len() > 0 { fail ret("provide a short benefit without secrets (300 characters maximum)") }
+    o.fayda = saklama.tek_bosluk(o.fayda)
+    if dayanak == "requested" { return .None }
+    if o.yeniden.len() == 0 || o.gerek.len() == 0 || o.sonraki.len() == 0 || o.fayda.len() == 0 { return .Some(ertele("assessment_required", "Assess reuse and necessity. Give a concrete next_use and benefit.")) }
+    if o.yeniden == "unlikely" || o.gerek == "low" { return .Some(ertele("low_value", "Do not save unlikely or trivial work.")) }
+    if dayanak == "repeat" && o.yeniden != "likely" { return .Some(ertele("uncertain_reuse", "Wait for evidence of likely future use.")) }
+    let sonra = anlamli(o.sonraki)
+    let fayda = anlamli(o.fayda)
+    let a = anlamli(ne_zaman)
+    let b = anlamli(o.adimlar)
+    if sonra.len() < 3 || fayda.len() < 3 || ayni_kume(sonra, fayda) || ayni_kume(sonra, a) || ayni_kume(sonra, b) || ayni_kume(fayda, a) || ayni_kume(fayda, b) {
+        return .Some(ertele("weak_rationale", "Explain what makes another use foreseeable and what the note would prevent."))
+    }
+    if dayanak == "costly" {
+        let bedel = anlamli(o.kanit)
+        if o.gerek != "critical" || bedel.len() < 3 || ayni_kume(bedel, a) || ayni_kume(bedel, b) || ayni_kume(bedel, sonra) {
+            return .Some(ertele("insufficient_cost", "Reserve costly for critical harm. Describe the concrete loss in evidence."))
+        }
+    }
+    .None
+}
+
+priv fn turu(ders: bool) -> str { if ders { "lesson" } else { "recipe" } }
+
+/// Aynı işi anlatan canlı beceri varsa onu gösteren cevap
+priv fn yinelenen(kok: str, yol: str, ders: bool, ne_zaman: str, adimlar: str, ayri: bool, duzeltme: bool) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let a = duzu(ne_zaman)
+    let b = duzu(adimlar)
+    for r in raf(kok)? {
+        if (duzeltme && r.yol == yol) || !canli(r.b) || r.b.ders != ders || (!ders && klasoru(r.yol) != klasoru(yol)) { continue }
+        if r.yol == yol || (a == duzu(r.b.ne_zaman) && b == duzu(r.b.adimlar)) || (!ayri && benzer_is(ne_zaman, adimlar, r.b)) {
+            return .Some(benzeri(r.yol, "Read ${r.yol} before saving. Improve it with expected_sha if this experience adds something. No new skill was written."))
+        }
+    }
+    .None
+}
+
+priv fn dusun(kok: str, o: Oneri, dayanak: str, yol: str, ders: bool, ne_zaman: str) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
+    if dayanak != "repeat" && dayanak != "requested" && dayanak != "costly" { fail ret("basis must be repeat, requested or costly") }
+    if dayanak != "repeat" && saklama.kirpik(o.kanit).len() == 0 { fail ret("describe the user's request or the specific cost of another failure in evidence") }
+    if o.kanit.char_count() > 400 || hatirlatma.gizli_soz(o.kanit).len() > 0 { fail ret("provide short evidence without secrets") }
+    if durum_oku(kok)?.nesnesi("skill_redirects").alan(yol) is .Some(giden) { if !saklama.var_mi(kok, yol)? {
+        let hedef: Option<str> = if giden.dolu() { gittigi(kok, yol)? } else if giden is .Bos { .None } else { .Some("") }
+        if hedef.is_none() && dayanak == "requested" {
+            // açık istek, kendi başına depoya kalkmış beceriyi geri getirebilir
+        } else {
+            if hedef is .Some(h) {
+                if (klasoru(yol) == "skills" || klasoru(h) == klasoru(yol) || klasoru(h) == "skills") && canlilar(kok, [h.clone()]) == [h.clone()] {
+                    return .Some(benzeri(h, "Already merged. Read $h before proposing an edit."))
+                }
+            }
+            return .Some(ertele("archived", "This procedure is in the depot. Check current guidance first; if it is needed again, bring it back with council_librarian(action=restore)."))
+        }
+    } }
+    yinelenen(kok, yol, ders, ne_zaman, o.adimlar, ders && o.yeni_ders, false)?
+}
+
+priv fn ozet(m: str) -> str { let h = std.crypto.sha256(m); std.enc.hex_str(h) }
+/// workshop.key
+priv fn anahtari(m: str) -> str { arama.kes(ozet(m), 24) }
+
+/// json.dumps'ın varsayılan yazışı: ASCII dışı harfler \uXXXX
+priv fn ascii_yaz(s: str, mut o: str) {
+    let b = std.bytes.Bytes.new()
+    yazi_yaz(s, mut b)
+    let m: str = std.text.from_utf8_lossy(b.view_of())
+    for h in harfler(m) {
+        if h < 127 { o.push_scalar(h) } else if h == 127 { o.push_scalar(h) } else if h < 65536 { kacis(h, mut o) } else {
+            kacis(55296 + ((h - 65536) >> 10), mut o)
+            kacis(56320 + ((h - 65536) & 1023), mut o)
+        }
+    }
+}
+priv fn kacis(h: u32, mut o: str) {
+    o.push("\\u")
+    for k in [12u32, 8, 4, 0] { let r = ((h >> k) & 15).to_u64(); o.push("0123456789abcdef"[r..r + 1]) }
+}
+priv fn gozlem_kodu(yol: str, ders: bool, ne_zaman: str, adimlar: str) -> str {
+    let o: str = "["
+    let p = [klasoru(yol), turu(ders), duzu(ne_zaman), duzu(adimlar)]
+    for i in 0..p.len() {
+        if i > 0 { o.push(", ") }
+        ascii_yaz(p[i], mut o)
+    }
+    o.push("]")
+    ozet(o)
+}
+
+/// Aynı iş, başka bir oturumda ve görevde ikinci kez mi görüldü; ilk görülüşse kaydeder
+priv fn bagimsiz(kok: str, kod: str, o: Oneri, oturum: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
+    let s = saklama.kirpik(oturum)
+    if s.len() == 0 { return false }
+    let kaynak = anahtari(bastan_sondan(saklama.tek_bosluk(arama.sadele(o.kaynak))))
+    let kim = anahtari(s)
+    let d = durum_oku(kok)?
+    let g = d.alan("observations") ?? bos_nesne()
+    if !(g is .Nesne { .. }) { fail saklama.Hata.BozukKayit }
+    if g.alan(kod) is .Some(ilk) { if ilk.dolu_mu("session") && ilk.dolu_mu("source") {
+        if ilk.dolu_mu("task") { return o.gorev.len() > 0 && !ilk.alan_mi("task", o.gorev) && !ilk.alan_mi("session", kim) }
+        if o.gorev.len() == 0 { return false }
+    } }
+    g.koy(kod, Deger.Nesne { a: ["session", "task", "source"], d: [yazi(kim), yazi(o.gorev), yazi(kaynak)], yarim: false })
+    d.koy("observations", g)
+    durum_yaz(kok, d)?
+    false
+}
+
+priv fn satirda_baslik(m: str) -> bool { satirlara(m).any { s => s.starts_with("# ") || s.starts_with("## ") } }
+
+/// Yeni aday beceri yazar ya da `kod`u tutan notu düzeltir. Benzeri varsa ya da değeri belli değilse yazmaz, nedenini söyler.
+pub fn beceri_yaz(mut w: saklama.Yazar, i: Is, verilen: Oneri) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
+    let o = Oneri { ..verilen.clone() }
+    let kok = w.kok.clone()
+    if o.tur != "" && o.tur != "recipe" && o.tur != "lesson" { fail ret("kind must be one of recipe, lesson") }
+    let kirpik = saklama.kirpik(o.ne_zaman)
+    if kirpik.contains("\n") || kirpik.contains("\r") { fail ret("When must be a single line") }
+    let baslik = saklama.tek_bosluk(o.ad)
+    let ne_zaman = saklama.tek_bosluk(o.ne_zaman)
+    if baslik.char_count() > 80 { fail ret("name is too long (${baslik.char_count()} characters); keep it to 80") }
+    let yol = beceri_yeri(baslik, o.proje, false)?
+    if ne_zaman.len() == 0 { fail ret("When is required: one line saying when this skill applies") }
+    if ne_zaman.char_count() > 200 { fail ret("When is too long (${ne_zaman.char_count()} characters); keep it to 200") }
+    if saklama.kirpik(o.adimlar).len() == 0 { fail ret("steps is required") }
+    if saklama.kirpik(o.kaynak).len() == 0 { fail ret("learned_from is required") }
+    for (ad, m) in [("steps", o.adimlar.clone()), ("pitfalls", o.tuzaklar.clone()), ("learned_from", o.kaynak.clone())] {
+        if satirda_baslik(m) { fail ret("$ad has a line starting with a level 1 or 2 heading; it would break the note's structure (level 3 and deeper are fine)") }
+    }
+    if o.adimlar.char_count() + o.tuzaklar.char_count() + o.kaynak.char_count() > 4000 { fail ret("skill is too long; steps, pitfalls and learned_from together may use 4000 characters") }
+    let gizli = hatirlatma.gizli_soz("$baslik\n$ne_zaman\n${o.adimlar}\n${o.tuzaklar}\n${o.kaynak}")
+    if gizli.len() > 0 { fail ret("refused: looks like a secret ($gizli)") }
+
+    let duzeltme = o.kod.len() > 0
+    let kod: str = ""
+    if o.dayanak is .Some(dayanak) { if !duzeltme {
+        if dusun(kok, o, dayanak, yol, o.tur == "lesson", ne_zaman)? is .Some(c) { return c }
+        if degeri(mut o, dayanak, ne_zaman)? is .Some(c) { return c }
+        if o.gorev_hatasi.len() > 0 { fail ret(o.gorev_hatasi) }
+        kod = gozlem_kodu(yol, o.tur == "lesson", ne_zaman, o.adimlar)
+        if dayanak == "repeat" && !bagimsiz(kok, kod, o, i.oturum)? { return ertele("first_use", "Wait for independent reuse in another session and task. Pass your job if available.") }
+        if dayanak != "requested" {
+            let dolu = raf_dolu(kok, yol, 1)?
+            if dolu.len() > 0 { return ertele("shelf_full", "$dolu Make room first: council_librarian(action=report) names skills that repeat each other; widen one of them with expected_sha, then merge or retire the rest.") }
+        }
+    } }
+    let ders_olur = false   // derse çevrilen tarif, yinelenme bakımından yeni derstir
+    if o.tur == "lesson" && duzeltme && !o.yeni_ders {
+        ders_olur = try { !hatirlatma.beceri_ayikla(saklama.oku(kok, yol)?.metin).ders } catch { _ => false }
+    }
+    if o.tur == "lesson" && (!duzeltme || ders_olur) && !o.yeni_ders {
+        let l = dersler(kok)?
+        l.retain { r => r.yol != yol }
+        let adlar: Vec<str> = []
+        for r in l { adlar.push("${r.b.baslik} ${r.b.ne_zaman}") }
+        if en_yakin("$baslik $ne_zaman", adlar) is .Some(k) {
+            return benzeri(l[k].yol, "A lesson like this exists: ${l[k].yol}. Sharpen it (council_read it, then council_skill with its name and expected_sha), or call again with new_lesson=true if this is really a different lesson.")
+        }
+    }
+    let damga = if i.oturum.len() > 0 { "${i.gun()}, session ${arama.kes(i.oturum, 8)}" } else { i.gun() }
+    let emekli = beceri_yeri(baslik, o.proje, true)?
+    let once: Option<str> = .None   // geri alınca dönecek metin
+    let durum: str = "candidate"
+    let gelis = damga.clone()
+    let duzeltildi: str = ""
+    let kritik = false
+    let ders = o.tur == "lesson"
+    if duzeltme {
+        let m: str = saklama.oku(kok, yol)?.metin
+        if o.dayanak.is_some() && beceri_olarak(yol, m).is_none() { fail ret("expected_sha can only revise an existing skill") }
+        let e = hatirlatma.beceri_ayikla(m)
+        if e.durum.len() > 0 { durum = e.durum.clone() }
+        if e.gelis.len() > 0 { gelis = e.gelis.clone() }
+        duzeltildi = damga.clone()
+        kritik = e.kritik
+        if o.tur.len() == 0 { ders = e.ders }
+        if o.dayanak.is_some() && (ders != e.ders || ne_zaman != e.ne_zaman || o.adimlar != e.adimlar) {
+            if yinelenen(kok, yol, ders, ne_zaman, o.adimlar, ders && o.yeni_ders, true)? is .Some(c) { return c }
+        }
+        once = .Some(m)
+    } else if o.tur.len() == 0 && saklama.var_mi(kok, emekli)? && !saklama.var_mi(kok, yol)? {
+        ders = try { hatirlatma.beceri_ayikla(saklama.oku(kok, emekli)?.metin).ders } catch { _ => false }   // geri dönen türünü korur
+    }
+    let metin = beceri_metni(baslik, ne_zaman, o, durum, gelis, duzeltildi, ders, kritik)
+    let depodan = false
+    let n = if duzeltme { w.yaz(yol, metin, o.kod, "skill edit: $yol")? } else if !saklama.var_mi(kok, yol)? && saklama.var_mi(kok, emekli)? {
+        // geri dönen not önce yerine taşınır, sonra üstüne yazılır: her an bir not durur
+        once = .Some(saklama.oku(kok, emekli)?.metin)
+        depodan = true
+        let t = w.tasi(emekli, yol, "skill $yol rewritten; back from retired")?
+        w.yaz(yol, metin, t.kod, "skill new: $yol")?
+    } else { w.yaz(yol, metin, "", "skill new: $yol")? }
+    let k = i.kayit(if duzeltme { "skill_edit" } else { "skill_new" }, yol)
+    k.koy("session", yazi(i.kisa()))
+    k.koy("before", if once is .Some(m) { yazi(m) } else { Deger.Bos })
+    k.koy("retired_path", if depodan { yazi(emekli) } else { Deger.Bos })
+    k.koy("after", yazi(n.kod))
+    k.koy("undone", Deger.Mantik { v: false })
+    if o.dayanak.is_some() && !duzeltme && o.gorev.len() > 0 { k.koy("task", yazi(o.gorev)) }
+    if o.dayanak is .Some(d) { if d.len() > 0 && !duzeltme {
+        k.koy("basis", yazi(d))
+        k.koy("evidence", yazi(o.kanit))
+        if d != "requested" { k.koy("assessment", Deger.Nesne { a: ["reuse", "necessity", "next_use", "benefit"], d: [yazi(o.yeniden), yazi(o.gerek), yazi(o.sonraki), yazi(o.fayda)], yarim: false }) }
+    } }
+    kaydet(kok, k, kod)?
+    let ne: str = if ders { "lesson" } else { "skill" }
+    let satir = gosteri_satiri("${ne}_${if duzeltme { "edit" } else { "new" }}", baslik, gosteri_dili("$baslik $ne_zaman ${o.adimlar}"), durum)
+    let soz = "${if duzeltme { "Revised" } else { "Learned" }} $ne '$baslik' ($durum) and saved it as $yol; $GOSTER"
+    if ders {
+        let cok = dersler(kok)?.len()
+        if cok > DERS_SINIRI { soz.push(" Lessons are many ($cok); consider merging.") }
+    }
+    if o.dayanak.is_some() && !duzeltme {
+        let tasan = raf_dolu(kok, yol, 0)?
+        if tasan.len() > 0 { soz.push(" $tasan Offer the user to merge or retire some (council_librarian).") }
+    }
+    cevap([("path", yol), ("sha", n.kod.clone()), ("status", durum), ("display", satir), ("notice", soz)])
+}
+
+priv fn cevap(c: Vec<(str, str)>) -> str {
+    let o: str = "{"
+    for (ad, m) in c { o.push("${if o.len() > 1 { "," } else { "" }}\"$ad\":${std.json.encode<str>(m)}") }
+    o.push("}")
+    o
+}
+
+/// "- 2026-01-02" ile başlayan satır
+priv fn tarihli(s: str) -> bool { s.starts_with("- ") && bastaki_gun(s[2..s.len()]).len() > 0 }
+
+/// Kural notuna tarihli bir satır ekler. Aynı konuda kural varsa reddetmez, söyler.
+pub fn kural_ekle(mut w: saklama.Yazar, i: Is, metin: str, proje: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
+    let k = saklama.kirpik(metin)
+    if k.contains("\n") || k.contains("\r") { fail ret("a rule must be a single line") }
+    let m = saklama.tek_bosluk(metin)
+    if m.len() == 0 { fail ret("rule text is required") }
+    if m.char_count() > 300 { fail ret("rule is too long (${m.char_count()} characters); keep it to 300") }
+    let gizli = hatirlatma.gizli_soz(m)
+    if gizli.len() > 0 { fail ret("refused: looks like a secret ($gizli)") }
+    let yol: str = if saklama.kirpik(proje).len() > 0 { "projects/${dosya_adi(proje)?}/rules.md" } else { KURALLAR }
+    let var = saklama.var_mi(w.kok, yol)?
+    let eski: str = if var { saklama.oku(w.kok, yol)?.metin } else { "# Rules: ${saklama.tek_bosluk(proje)}\n\n" }
+    let kurallar = satirlara(eski)
+    kurallar.retain { s => tarihli(s) }
+    let sozler: Vec<str> = []
+    for s in kurallar { sozler.push(if s.contains(": ") { s[(s.find(": ") ?? 0) + 2..s.len()].clone() } else { s.clone() }) }
+    let yineler: Option<str> = if en_yakin(m, sozler) is .Some(j) { .Some(kurallar[j].clone()) } else { .None }
+    let satir = "- ${i.gun()}: $m"
+    let s = bolunmus(eski, "\n")
+    let son: Option<u64> = .None
+    for j in 0..s.len() { if tarihli(s[j]) { son = .Some(j) } }
+    let yeni: str = if son is .Some(j) {
+        araya(mut s, j + 1, satir)
+        std.text.join(s, "\n")
+    } else { "$eski${if eski.ends_with("\n") { "" } else { "\n" }}$satir\n" }
+    let n = w.yaz(yol, yeni, if var { saklama.ozet_kodu(eski) } else { "" }, "rule: $yol")?
+    let d = i.kayit("rule", yol)
+    d.koy("line", yazi(satir))
+    d.koy("repeat_of", if yineler is .Some(y) { yazi(y) } else { Deger.Bos })
+    d.koy("session", yazi(i.kisa()))
+    d.koy("undone", Deger.Mantik { v: false })
+    kaydet(w.kok, d, "")?
+    let soz = "Added a rule to $yol; $GOSTER"
+    if yineler is .Some(y) { soz.push(" It may repeat an existing rule ($y); say so in their language before that line and ask whether to keep both.") }
+    let c = cevap([("path", yol), ("sha", n.kod.clone()), ("display", gosteri_satiri("rule", m, gosteri_dili(m), "")), ("notice", soz)])
+    "${c[0..c.len() - 1]},\"possible_repeat\":${if yineler is .Some(y) { std.json.encode<str>(y) } else { "null" }}}"
+}
+
+priv fn degismis(yol: str) -> saklama.Hata { ret("$yol changed since it was learned; not undoing it. Look at the note and fix it by hand") }
+priv fn gereken(d: Deger, ad: str) -> str fails { saklama.Hata } { if d.yazisi(ad) is .Some(s) { return s }; fail saklama.Hata.BozukKayit }
+
+/// Geri alınmamış son öğrenmeyi geri alır (oturum verilirse o oturumunkini). Notu o günden beri değiştiyse reddeder.
+pub fn geri_al(mut w: saklama.Yazar, i: Is) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
+    let kok = w.kok.clone()
+    let bulunan: Option<Deger> = .None
+    for e in durum_oku(kok)?.listesi("ledger") {
+        if e is .Nesne { .. } { if !e.dolu_mu("undone") && (i.oturum.len() == 0 || e.alan_mi("session", i.kisa())) { bulunan = .Some(e.clone()) } }
+    }
+    let e = if bulunan is .Some(e) { e } else { fail ret("nothing to undo${if i.oturum.len() > 0 { " in this session" } else { "" }}") }
+    let tur = e.yazisi("kind") ?? ""
+    if tur == "skill_retired" { if e.alan("moved") is .Some(m) { if m is .Dizi { c } { return kaldirmayi_geri_al(mut w, i, c)? } } }
+    let yol = e.yazisi("path") ?? ""
+    if e.yazisi("path").is_none() || (tur != "rule" && tur != "skill_edit" && tur != "skill_new") { fail ret("the latest ledger entry is damaged or of an unknown kind; not undoing anything") }
+    let n: Option<saklama.Not> = if saklama.var_mi(kok, yol)? { .Some(saklama.oku(kok, yol)?) } else { .None }
+    let konu: str = ""
+    let dil: str = ""
+    if tur == "rule" {
+        if e.alan("line").is_none() && n.is_some() { fail saklama.Hata.BozukKayit }
+        let satir = e.yazisi("line") ?? ""
+        let s: Vec<str> = if n is .Some(x) { bolunmus(x.metin, "\n") } else { [] }
+        let kac: u64 = 0
+        let yer: u64 = 0
+        for j in 0..s.len() { if s[j] == satir { kac += 1; yer = j } }
+        if e.alan("line").is_none() { fail saklama.Hata.BozukKayit }
+        if kac != 1 || e.yazisi("line").is_none() { fail degismis(yol) }
+        konu = satir.clone()
+        if satir.contains(": ") { let r = satir[(satir.find(": ") ?? 0) + 2..satir.len()]; if r.len() > 0 { konu = r.clone() } }
+        dil = gosteri_dili(konu)
+        let c: Vec<str> = []
+        for j in 0..s.len() { if j != yer { c.push(s[j].clone()) } }
+        if n is .Some(x) { let _ = w.yaz(yol, std.text.join(c, "\n"), x.kod, "undo rule: $yol")? }
+    } else {
+        let x = if n is .Some(x) { x } else { fail degismis(yol) }
+        if e.dolu_mu("after") && !e.alan_mi("after", x.kod) { fail degismis(yol) }
+        konu = hatirlatma.beceri_ayikla(x.metin).baslik.clone()
+        if konu.len() == 0 { konu = yol.clone() }
+        dil = gosteri_dili(x.metin)
+        if tur == "skill_edit" { let _ = w.yaz(yol, gereken(e, "before")?, x.kod, "undo skill edit: $yol")? } else {
+            if e.dolu_mu("retired_path") {   // önce emekli not döner: hiçbir an kaybolmaz
+                let emekli = gereken(e, "retired_path")?
+                let _ = w.yaz(emekli, gereken(e, "before")?, "", "undo comeback: $emekli")?
+            }
+            w.kaldir(yol, "undo skill new: $yol")?
+        }
+    }
+    geri_alindi(kok, e, if tur == "skill_new" { yol } else { "" })?
+    cevap([("undone", tur.clone()), ("path", yol.clone()), ("display", gosteri_satiri("undone", konu, dil, "")), ("notice", "Undone (${std.text.replace(tur, "_", " ")}) in $yol; $GOSTER")])
+}
+
+/// Kaydı geri alınmış sayar; `unut` verilirse o becerinin sayaçlarını siler, aynı adla yazılan yenisi onları devralmaz
+priv fn geri_alindi(kok: str, e: Deger, unut: str) needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
+    let d = durum_oku(kok)?
+    let kimlik = if e.alan("id") is .Some(x) { x } else { fail saklama.Hata.BozukKayit }
+    let c = d.gezilen("ledger")?
+    for x in mut c { if x is .Nesne { .. } { if (x.alan("id") ?? Deger.Bos).esit(kimlik) { x.koy("undone", Deger.Mantik { v: true }) } } }
+    if d.alan("ledger") is .Some(l) { if l is .Dizi { .. } { d.koy("ledger", Deger.Dizi { c }) } }
+    if unut.len() > 0 { if d.alan("skills") is .Some(s) { if s is .Nesne { .. } { let _ = s.cikar(unut); d.koy("skills", s) } } }
+    durum_yaz(kok, d)?
+}

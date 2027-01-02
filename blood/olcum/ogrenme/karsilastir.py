@@ -1,57 +1,6 @@
 """Not işaretlerini ve geri çekilmiş konuları iki eş klasörde yaptırır: birinde Python, birinde Blood. Cevap, diskteki her
 dosya ve git geçmişi aynı olmalı. Notlar uydurmadır, klasörler geçicidir.   karsilastir.py PROGRAM [TOHUM [ADIM [PARCA]]]"""
-import collections, datetime as dt, json, logging, os, pathlib, random, re, shutil, subprocess, sys, tempfile, threading
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
-import council.store as S; from council import flags as F, recall as R; from council.index import chunks; from council.store import StoreError
-logging.disable(logging.CRITICAL)
-TOHUM = int(sys.argv[2]) if len(sys.argv) > 2 else 7; ADIM = int(sys.argv[3]) if len(sys.argv) > 3 else 150; PARCA = sys.argv[4] if len(sys.argv) > 4 else ''   # PARCA: isaret ya da geri, yalnız o yarısı
-os.environ |= {'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'maintenance.auto', 'GIT_CONFIG_VALUE_0': 'false'}; os.environ.pop('COUNCIL_LANG', None)
-r = random.Random(TOHUM); T = pathlib.Path(tempfile.mkdtemp()).resolve(); A, B = T / 'a', T / 'b'
-ZAMAN = [dt.datetime(2026, 11, 3, 9, 5)]; S.now_local = F.now_local = R.now_local = lambda: ZAMAN[0].astimezone()
-P = S.Store(A); shutil.copytree(A, B, symlinks=True); KA, KB = A / 'vault', B / 'vault'
-def ac(**k): return subprocess.Popen([sys.argv[1], 'dinle', str(KB)], stdin=-1, stdout=-1, **k)
-p = ac()
-def sor(is_, **g):
-    bekci = threading.Timer(40, p.kill); bekci.start()
-    try: p.stdin.write((json.dumps({'is': is_, **g}, ensure_ascii=r.random() < .5) + '\n').encode()); p.stdin.flush(); s = p.stdout.readline()
-    except BrokenPipeError: s = b''
-    finally: bekci.cancel()
-    if not s: sys.exit(f'Blood durdu: {is_} {str(g)[:400]}')
-    try: return json.loads(s)
-    except ValueError: return {'hata': 'okunmayan cevap', 'soz': s[:300].decode(errors='replace')}
-say = collections.Counter(); farkli = []; SAYAC = [0]
-def fark(ad, g, a, b):
-    farkli.append((ad, g, a, b))
-    if 'ILK_FARKTA_DUR' in os.environ: print('· farklı', ad); p.kill(); shutil.rmtree(T); sys.exit(1)
-def git(k, *a): return subprocess.run(['git', '-C', str(k), *a], capture_output=True).stdout
-def gecmisler():   # son üç kayıt ve bekleyen değişiklikler; dört git birlikte çalışır
-    ps = [subprocess.Popen(['git', '-C', str(k), *a], stdout=-1) for k in (KA, KB) for a in (('log', '--format=%T %s', '-3'), ('status', '--porcelain'))]
-    c = [q.communicate()[0].decode() for q in ps]; return c[0] + c[1], c[2] + c[3]
-def disk(d): return {str(f.relative_to(d)): (f.is_symlink(), f.stat().st_mode if f.exists() else 0, f.read_bytes() if f.is_file() else b'') for f in d.rglob('*') if '.git' not in f.parts and f.name not in ('index.sqlite', 'index.sqlite-wal', 'index.sqlite-shm', '.write.lock') and not f.name.startswith('index.')}
-def esit(ad, f, is_, yazar=False, **g):
-    try: a = f()
-    except StoreError as e: a = {'hata': 'çakışma' if isinstance(e, S.Conflict) else 'ret', 'soz': str(e)}
-    except (KeyError, TypeError, AttributeError, RecursionError, UnicodeEncodeError): a = {'hata': 'bozuk kayıt'}   # elle bozulmuş durum dosyası
-    except UnicodeDecodeError: a = {'hata': 'bozuk yazı'}
-    except ValueError: a = {'hata': 'sıfırlı yol'}
-    except RuntimeError: a = {'hata': 'döngü'}
-    except OSError: a = {'hata': 'dosya'}
-    if a == {'hata': 'bozuk kayıt'}: (A / '.flags.json.tmp').unlink(missing_ok=True)   # yazamayan Python geçici dosyayı bırakır
-    a = json.loads(re.sub(r'\\ud[89ab]..\\ud[c-f]..|\\ud[89a-f]..', lambda m: m[0] if len(m[0]) > 6 else '\\ufffd', json.dumps(a)))   # yarım harf Blood'da durmaz, cevapta yerine \ufffd gelir (OKU.md)
-    b = sor(is_, **g, **({'saat': f'{ZAMAN[0]:%Y-%m-%d %H:%M}'} if yazar else {}))
-    if isinstance(b, dict) and b.get('hata') not in (None, 'ret', 'çakışma'): b.pop('soz')
-    say[ad] += 1
-    if isinstance(a, dict) and 'hata' in a: say['hata: ' + ' '.join(a.get('soz', a['hata']).split()[:3])] += 1
-    elif a: say[ad + ' (boş olmayan)'] += 1
-    if a != b and json.dumps(a) != json.dumps(b): fark(ad, g, a, b)   # NaN kendine eşit değildir
-    SAYAC[0] += 1
-    if yazar and ('hata' not in (a or {}) or a != b or SAYAC[0] % 10 == 0):   # geri çevrilen işte on seferde bir bakılır; kalan fark sonraki bakışta görünür
-        x, y = disk(A), disk(B)
-        if x != y: k = next(k for k in sorted({*x, *y}) if x.get(k) != y.get(k)); fark(ad + ': disk ' + k, g, x.get(k), y.get(k))
-        x, y = gecmisler()
-        if x != y: fark(ad + ': git', g, x, y)
-    return a
-
+import ikiz; from ikiz import *
 BOS = [' '] * 9 + ['  ', '\t', '\u00a0', '\x1f', '\u2003']
 SOZ = 'bahçe sulama Şifre iş ığdır kitap raf plan eski bitti kapandı garden done closed é 漢字 👍 "tırnak" `kod` a\\b <x> · – # - \x07 \x7f \u2028'.split(' ')
 def cumle(n=6): return r.choice(BOS).join(r.choice(SOZ) for _ in range(r.randint(0, n)))
@@ -111,8 +60,8 @@ if PARCA != 'isaret':
     for m in ('## Geri çekilen konular\n- `a.md` · 2026-10-01 · x\n## Kalıcı\n## Geçmiş\nson', '## Geri çekilen konular\n## Kalıcı\n## Geçmiş', '## Kalıcı\n\n\n\n## Geçmiş\n\n\n', '# yalnız ad', ' \n \n', '## Geri çekilen konular\n- `projects/` · 2026-10-01 · geniş\n'):
         for a, y in (('retract', 'a.md'), ('keep', 'a.md'), ('restore', 'projects/')): yaz(R.RECALL, m); uygula(a, y, 'b'); geri_bak()
     for o in ('tr', 'en', 'TR-tr', ' En ', 'de', ''):   # gösterilen satırın dili
-        p.stdin.close(); p.wait(); os.environ['COUNCIL_LANG'] = o; p = ac(); uygula('keep', 'a.md', r.choice(['done', 'bitmiş']))
-    del os.environ['COUNCIL_LANG']; p.stdin.close(); p.wait(); p = ac()
+        os.environ['COUNCIL_LANG'] = o; ikiz.yeniden_ac(); uygula('keep', 'a.md', r.choice(['done', 'bitmiş']))
+    del os.environ['COUNCIL_LANG']; ikiz.yeniden_ac()
     for w in ('bitmiş', 'bitti', 'IĞDIR', 'İ', 'ç ö ü'): uygula('keep', 'a.md', w)
     yaz(R.RECALL, '', b'\xff'); geri_bak(); uygula('keep', 'a.md', 'x'); yeniden('a.md'); ikisi(eski_liste)
     ikisi(lambda k: (k / R.RECALL).symlink_to('a.md')); geri_bak(); uygula('keep', 'a.md', 'x'); yeniden('a.md'); ikisi(eski_liste)
@@ -159,7 +108,4 @@ for adim in range(ADIM):
         for _ in range(2): uygula(r.choice(['retract', 'retract', 'retract', 'restore', 'restore', 'keep', 'unkeep']), konu(), r.choice(['', cumle(), cumle(), 'bitti']))
         yeniden(r.choice(YOL + KONU + TERS)); geri_bak()
     if PARCA != 'geri': y = r.choice(YOL); isaretle(y, r.choice(['', '', 'Alt', 'Ad', 'Ad > Alt', r.choice(chunks(metni(y)))[0], cumle(1)]), r.choice(['wrong', 'wrong', 'stale', 'stale', 'clear', 'Wrong ', 'x']), r.choice([cumle(), 'neden', cumle(80)]), r.choice(['', 'oturum-1', 'é' * 80])); isaret_bak()
-p.stdin.close(); p.wait(); shutil.rmtree(T)
-print(f'tohum {TOHUM} · adım {adim + 1} · ' + ' · '.join(f'{k} {n}' for k, n in say.items()) + f' · farklı {len(farkli)}')
-for ad, g, x, y in farkli[:6]: print('  ', ad, repr(g)[:400], '\n      Python', repr(x)[:600], '\n      Blood ', repr(y)[:600])
-sys.exit(bool(farkli) or p.returncode != 0)
+bitir()

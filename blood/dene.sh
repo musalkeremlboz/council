@@ -1,8 +1,8 @@
 #!/bin/sh
-# Bir parçayı derler, kendi denetimlerini çalıştırır, Python'daki aslıyla karşılaştırır: dene.sh arama | saklama | hatirlatma | ogrenme | kanca
+# Bir parçayı derler, kendi denetimlerini çalıştırır, Python'daki aslıyla karşılaştırır: dene.sh arama | saklama | hatirlatma | ogrenme | ogrenme-yazma | kanca
 # BLOOD derleyiciyi gösterir (yoksa PATH'teki blood), PYTHON yorumlayıcıyı. Fark çıkarsa sıfırdan farklı döner.
 set -eu
-B=$(cd "$(dirname "$0")" && pwd); DEPO=$(dirname "$B"); PARCA=${1:?kullanım: dene.sh arama, saklama, hatirlatma, ogrenme ya da kanca}
+B=$(cd "$(dirname "$0")" && pwd); DEPO=$(dirname "$B"); PARCA=${1:?kullanım: dene.sh arama, saklama, hatirlatma, ogrenme, ogrenme-yazma ya da kanca}
 BLOOD=${BLOOD:-blood}; PYTHON=${PYTHON:-python3}; export PYTHONDONTWRITEBYTECODE=1
 T=$(mktemp -d); SUNUCU=
 temizle() {
@@ -10,7 +10,7 @@ temizle() {
   rm -rf "$T"
 }
 trap temizle EXIT
-cd "$B/$PARCA"
+cd "$B/${PARCA%-yazma}"
 "$BLOOD" test
 # arama, saklama, hatirlatma ve ogrenme tek açık programın içindedir
 [ "$PARCA" = kanca ] || cd "$B/program"
@@ -37,7 +37,19 @@ case $PARCA in
     "$PYTHON" "$B/olcum/ogrenme/karsilastir.py" "$T/ogrenme" 2 60
     "$PYTHON" "$B/olcum/ogrenme/raf.py" "$T/ogrenme" 1 300
     wait "$IS"
-    BLOOD=$(command -v "$BLOOD") "$PYTHON" "$B/olcum/ogrenme/hata_koy.py" ;;
+    BLOOD=$(command -v "$BLOOD") "$PYTHON" "$B/olcum/ogrenme/hata_koy.py" oku ;;
+  ogrenme-yazma)
+    OGREN="$B/olcum/ogrenme/ogren.py"
+    hepsi() {   # tohum, adım, gruplar: sırayla
+      TOHUM=$1; ADIM=$2; shift 2
+      for GRUP; do "$PYTHON" "$OGREN" "$T/$PARCA" "$TOHUM" "$ADIM" "$GRUP" || return 1; done
+    }
+    hepsi 1 120 bicim deger dolu & BIR=$!
+    hepsi 1 300 zaman gorulus yerlesme ters gunler & IKI=$!
+    hepsi 2 100 bozuk rastgele
+    wait "$BIR"
+    wait "$IKI"
+    BLOOD=$(command -v "$BLOOD") "$PYTHON" "$B/olcum/ogrenme/hata_koy.py" yazma ;;
   kanca)
     KAPI=${KAPI:-8797}
     cp "$B"/olcum/kanca/*.py "$DEPO/council/hook.py" "$DEPO/council/transfer.py" "$T/"

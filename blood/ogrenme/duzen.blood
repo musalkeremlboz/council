@@ -1,0 +1,373 @@
+/// Raf düzeni: rafları dolmaktan korur, birbirini yineleyeni, uzunu ve kullanılmayanı söyler, becerileri depoya taşır.
+/// Hiçbir şey silinmez. council/librarian.py. Kilitler çağırandadır.
+namespace ogrenme
+
+priv const TOPLAM: u64 = 120
+priv const RAF_BOYU: u64 = 40
+priv const KULLANILMAZ: i64 = 60
+priv const YAKINDA: i64 = 14
+priv const GUNDE: u64 = 10
+priv const UZUN: u64 = 3000
+
+pub fn rafi(yol: str) -> str { let p = yol_parcalari(yol); if p[0] == "projects" { p[1].clone() } else { "general" } }
+
+priv fn canli_raf(kok: str) -> Vec<Raftaki> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let c = raf(kok)?
+    c.retain { r => canli(r.b) }
+    c
+}
+priv fn bulunan(c: Vec<Raftaki>, yol: str) -> Option<u64> { for i in 0..c.len() { if c[i].yol == yol { return .Some(i) } }; .None }
+
+/// Rafların beceri sayısı, kalabalığı önce
+priv fn sayilari(c: Vec<Raftaki>) -> Vec<(str, u64)> {
+    let s: Vec<(str, u64)> = []
+    for r in c {
+        let ad = rafi(r.yol)
+        let yer = s.len()
+        for i in 0..s.len() { if s[i].0 == ad { yer = i } }
+        if yer == s.len() { s.push((ad, 1)) } else { s[yer].1 += 1 }
+    }
+    s.sort_by({ a, b => if a.1 > b.1 { .Less } else if a.1 < b.1 { .Greater } else { std.text.cmp(a.0, b.0) } })
+    s
+}
+
+/// `oda` kadar beceri daha sığmıyorsa nedeni, sığıyorsa boş
+pub fn raf_dolu(kok: str, yol: str, oda: u64) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let c = canli_raf(kok)?
+    let ad = rafi(yol)
+    let n: u64 = 0
+    for r in c { if rafi(r.yol) == ad { n += 1 } }
+    if n + oda > RAF_BOYU { "The shelf is full: $ad $n/$RAF_BOYU." } else if c.len() + oda > TOPLAM { "The library is full: ${c.len()}/$TOPLAM." } else { "" }
+}
+
+priv fn raftaki_yolu(yol: str) -> str { if emekli_mi(yol) { std.text.replace(yol, "/retired/", "/") } else { yol.clone() } }
+priv fn duz_yol(yol: str) -> str { bastan_bolusuz(std.text.replace(saklama.kirpik(yol), "\\", "/")) }
+
+/// Raftan çıkan becerinin metni şimdi nerede: birleştiği beceri ya da depodaki kopyası
+pub fn gittigi(kok: str, verilen: str) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
+    let yol = duz_yol(verilen)
+    if !beceri_mi(yol) || saklama.var_mi(kok, yol)? { return .None }
+    let g = durum_oku(kok)?.nesnesi("skill_redirects")
+    let y = yol
+    let gorulen: Vec<str> = []
+    while !icinde(gorulen, y) {
+        if g.yazisi(y) is .Some(z) {
+            gorulen.push(y)
+            y = z
+            if saklama.var_mi(kok, y)? { return .Some(y) }
+        } else { break }
+    }
+    if !beceri_mi(y) { return .None }
+    let d = depo_yolu(y)
+    if saklama.var_mi(kok, d)? { .Some(d) } else { .None }
+}
+
+/// Verilen yollar hafızadaki adlarıyla; her biri canlı beceri, depodaki yeri de boş olmalı
+priv fn verilenler(kok: str, yollar: Vec<str>, c: Vec<Raftaki>) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
+    let o: Vec<str> = []
+    for v in yollar {
+        let yol = asil_yol(kok, v) ?? ""
+        if bulunan(c, yol).is_none() { fail ret("$v is not a live skill; nothing was moved") }
+        if saklama.var_mi(kok, depo_yolu(yol))? { fail ret("${depo_yolu(yol)} already exists in the depot; nothing was moved") }
+        if !icinde(o, yol) { o.push(yol) }
+    }
+    if o.len() == 0 { fail ret("name the skills in `paths`") }
+    o
+}
+
+priv fn nesne(c: Vec<(str, str)>) -> Deger {
+    let d = bos_nesne()
+    for (ad, m) in c { d.koy(ad, yazi(m)) }
+    d
+}
+
+/// Canlı becerileri depoya taşır, nereye gittiklerini yazar. Taşınanlar: (eski yol, yeni yol)
+priv fn tasinanlar(mut w: saklama.Yazar, i: Is, yollar: Vec<str>, c: Vec<Raftaki>, hedef: Option<str>, neden: str) -> Vec<(str, str)> needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
+    let o: Vec<(str, str)> = []
+    let m: Vec<Deger> = []
+    for yol in yollar {
+        let (y, _) = uygula(mut w, yol, Hukum.Emekli)?
+        if y == yol { continue }
+        let durum = if bulunan(c, yol) is .Some(k) { c[k].b.durum.clone() } else { "" }
+        m.push(nesne([("from", yol.clone()), ("to", y.clone()), ("status", durum)]))
+        o.push((yol.clone(), y))
+    }
+    if o.len() == 0 { return o }
+    let giden = if hedef is .Some(h) { yazi(h) } else { Deger.Bos }
+    let d = durum_oku(w.kok)?
+    let g = d.nesnesi("skill_redirects")
+    for (a, _) in o { g.koy(a, giden.clone()) }
+    d.koy("skill_redirects", g)
+    durum_yaz(w.kok, d)?
+    let k = i.kayit("skill_retired", o[0].0)
+    k.koy("moved", Deger.Dizi { c: m })
+    k.koy("into", giden)
+    k.koy("why", yazi(neden))
+    k.koy("session", yazi(i.kisa()))
+    k.koy("undone", Deger.Mantik { v: false })
+    kaydet(w.kok, k, "")?
+    o
+}
+priv fn tasinan_json(c: Vec<(str, str)>) -> str {
+    let o: str = ""
+    for (a, b) in c { o.push("${if o.len() > 0 { "," } else { "" }}${std.json.encode<str>(a)}:${std.json.encode<str>(b)}") }
+    "{$o}"
+}
+
+priv fn nedeni(m: str) -> str fails { saklama.Hata } {
+    let n = saklama.tek_bosluk(m)
+    if n.char_count() > 300 || hatirlatma.gizli_soz(n).len() > 0 { fail ret("give a short `why` without secrets (300 characters maximum)") }
+    n
+}
+
+/// "display" ve "notice" alanları
+priv fn sonucu(olay: str, adlar: Vec<str>, metin: str, ne: str) -> str needs { std.sys.Env } {
+    "\"display\":${std.json.encode<str>(gosteri_satiri(olay, std.text.join(adlar, ", "), gosteri_dili(metin), ""))},\"notice\":${std.json.encode<str>("$ne; $GOSTER")}"
+}
+/// Becerilerin adları ve dilin anlaşılacağı metinleri
+priv fn adlari(c: Vec<Raftaki>, yollar: Vec<str>) -> (Vec<str>, str) {
+    let a: Vec<str> = []
+    let m: Vec<str> = []
+    for y in yollar { if bulunan(c, y) is .Some(k) {
+        a.push(c[k].b.baslik.clone())
+        m.push("${c[k].b.baslik}${c[k].b.adimlar}")
+    } }
+    (a, std.text.join(m, " "))
+}
+priv fn ilkleri(c: Vec<(str, str)>) -> Vec<str> { let o: Vec<str> = []; for (a, _) in c { o.push(a.clone()) }; o }
+
+/// Kimseye gerekmeyen becerileri depoya kaldırır
+pub fn depoya_kaldir(mut w: saklama.Yazar, i: Is, yollar: Vec<str>, neden: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
+    let n = nedeni(neden)?
+    if n.len() == 0 { fail ret("retire needs a reason: say why in `why`") }
+    let c = canli_raf(w.kok)?
+    let y = verilenler(w.kok, yollar, c)?
+    let kritik: Vec<str> = []
+    for x in y { if bulunan(c, x) is .Some(k) { if c[k].b.kritik { kritik.push(x.clone()) } } }
+    if kritik.len() > 0 { fail ret("${std.text.join(kritik, ", ")} is marked critical; nothing was moved. Ask the user, then take the mark off with action uncritical") }
+    let t = tasinanlar(mut w, i, y, c, .None, n)?
+    let (a, m) = adlari(c, ilkleri(t))
+    "{\"moved\":${tasinan_json(t)},${sonucu("skill_retired", a, m, "Moved ${t.len()} skill(s) to the depot")}}"
+}
+
+/// Metnini `hedef`in artık kapsadığı becerileri depoya taşır; eski yolları ona çıkar
+pub fn birlestir_beceri(mut w: saklama.Yazar, i: Is, yollar: Vec<str>, hedef: str, neden: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
+    let n = nedeni(neden)?
+    let c = canli_raf(w.kok)?
+    let h = if saklama.kirpik(hedef).len() > 0 { asil_yol(w.kok, hedef) ?? "" } else { "" }
+    let k = if bulunan(c, h) is .Some(k) { k } else { fail ret("`into` must be a live skill that already covers the others: ${saklama.tirnakla(hedef)} is not one") }
+    let y = verilenler(w.kok, yollar, c)?
+    if icinde(y, h) { fail ret("a skill cannot be merged into itself") }
+    let kritik = false
+    for x in y {
+        if rafi(x) != "general" && rafi(x) != rafi(h) && rafi(h) != "general" { fail ret("$x can only be merged on its own shelf or into a general skill") }
+        if bulunan(c, x) is .Some(j) { if c[j].b.kritik { kritik = true } }
+    }
+    if kritik && !c[k].b.kritik { isareti_koy(mut w, h, true)? }
+    let t = tasinanlar(mut w, i, y, c, .Some(h.clone()), n)?
+    let (a, m) = adlari(c, [h.clone()])
+    "{\"into\":${std.json.encode<str>(h)},\"moved\":${tasinan_json(t)},${sonucu("skill_merged", a, m, "Merged ${t.len()} skill(s) into $h")}}"
+}
+
+/// Becerileri depodan rafa getirir; depodaki yolu da raftaki eski yolu da olur. Dönen yollar ve cevabın kalanı.
+priv fn getir(mut w: saklama.Yazar, i: Is, yollar: Vec<str>) -> (Vec<str>, str) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
+    let kok = w.kok.clone()
+    let defter: Vec<Deger> = []
+    for e in durum_oku(kok)?.gezilen("ledger")? { if e is .Nesne { .. } { if e.alan("moved") is .Some(m) { if m is .Dizi { .. } { defter.push(e.clone()) } } } }
+    let donen: Vec<str> = []
+    let notlar: Vec<saklama.Not> = []
+    let metinler: Vec<str> = []
+    for v in yollar {
+        let yol = raftaki_yolu(duz_yol(v))
+        if !beceri_mi(yol) || !saklama.var_mi(kok, depo_yolu(yol))? { fail ret("$v is not in the depot; nothing was brought back") }
+        if saklama.var_mi(kok, yol)? { fail ret("$yol already exists on the shelf; nothing was brought back") }
+        let durum: Option<Deger> = .None
+        for j in 0..defter.len() {
+            if durum.is_some() { break }
+            for m in defter[defter.len() - 1 - j].listesi("moved") {
+                if !(m is .Nesne { .. }) { fail saklama.Hata.BozukKayit }
+                if m.alan_mi("from", yol) { durum = .Some(m.alan("status") ?? Deger.Bos); break }
+            }
+        }
+        let d = durum ?? Deger.Bos
+        let n = saklama.oku(kok, depo_yolu(yol))?
+        let m = durumlu(n.metin, if d.yazi_mi("established") { "established" } else { "candidate" }) ?? ""
+        if beceri_olarak(yol, m).is_none() { fail ret("${depo_yolu(yol)} is not a complete skill note; fix it by hand first") }
+        if icinde(donen, yol) { continue }
+        donen.push(yol)
+        notlar.push(n)
+        metinler.push(m)
+    }
+    if donen.len() == 0 { fail ret("name the skills in `paths`") }
+    for j in 0..donen.len() {
+        let _ = w.yaz(notlar[j].yol, metinler[j], notlar[j].kod, "skill back from the depot: ${donen[j]}")?
+        let _ = w.tasi(notlar[j].yol, donen[j], "skill back from the depot: ${donen[j]}")?
+    }
+    let d = durum_oku(kok)?
+    if d.alan("skill_redirects") is .Some(g) { if g is .Nesne { .. } {
+        for y in donen { let _ = g.cikar(y) }
+        d.koy("skill_redirects", g)
+    } }
+    for y in donen {
+        let e = sayaclari(d, y)
+        e.koy("kept", yazi(i.gun()))
+        sayac_koy(mut d, y, e)
+    }
+    // bütünüyle geri gelen taşıma artık geri alınacak bir iş değildir
+    let c = d.gezilen("ledger")?
+    for e in mut c {
+        if !(e is .Nesne { .. }) || !e.alan_mi("kind", "skill_retired") || e.dolu_mu("undone") { continue }
+        let kalan = false
+        if e.alan("moved") is .Some(m) { if !(m is .Dizi { .. }) { fail saklama.Hata.BozukKayit } } else { fail saklama.Hata.BozukKayit }
+        for m in e.listesi("moved") { if saklama.var_mi(kok, gereken(m, "to")?)? { kalan = true; break } }
+        e.koy("undone", Deger.Mantik { v: !kalan })
+    }
+    if d.alan("ledger") is .Some(l) { if l is .Dizi { .. } { d.koy("ledger", Deger.Dizi { c }) } }
+    durum_yaz(kok, d)?
+    let adlar: Vec<str> = []
+    let sozler: Vec<str> = []
+    let tasan: Vec<str> = []
+    for j in 0..donen.len() {
+        let b = hatirlatma.beceri_ayikla(metinler[j])
+        adlar.push(b.baslik.clone())
+        sozler.push("${b.baslik}${b.adimlar}")
+        let t = raf_dolu(kok, donen[j], 0)?
+        if t.len() > 0 && !icinde(tasan, t) { tasan.push(t) }
+    }
+    tasan.sort()
+    let ek: str = if tasan.len() > 0 { " (${std.text.join(tasan, " ")} Merge some.)" } else { "" }
+    let n = donen.len()
+    (donen, sonucu("skill_restored", adlar, std.text.join(sozler, " "), "Brought back $n skill(s)$ek"))
+}
+pub fn depodan_getir(mut w: saklama.Yazar, i: Is, yollar: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
+    let (c, s) = getir(mut w, i, yollar)?
+    "{\"restored\":${std.json.encode<Vec<str>>(c)},$s}"
+}
+
+/// unlearn, son öğrenme depoya kaldırma ise
+priv fn kaldirmayi_geri_al(mut w: saklama.Yazar, i: Is, tasinan: Vec<Deger>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
+    let orada: Vec<str> = []
+    for m in tasinan {
+        let y = gereken(m, "to")?
+        if saklama.var_mi(w.kok, y)? { orada.push(y) }
+    }
+    if orada.len() == 0 { fail ret("the skills moved to the depot are no longer there; not undoing it") }
+    let (c, _) = getir(mut w, i, orada)?
+    let adlar: Vec<str> = []
+    for y in c { adlar.push(hatirlatma.beceri_ayikla(saklama.oku(w.kok, y)?.metin).baslik.clone()) }
+    let dil = gosteri_dili(saklama.oku(w.kok, c[0])?.metin)
+    "{\"undone\":\"skill_retired\",\"path\":${std.json.encode<str>(c[0])},\"restored\":${std.json.encode<Vec<str>>(c)},\"display\":${std.json.encode<str>(gosteri_satiri("undone", std.text.join(adlar, ", "), dil, ""))},\"notice\":${std.json.encode<str>("Brought ${c.len()} skill(s) back from the depot; $GOSTER")}}"
+}
+
+priv fn isareti_koy(mut w: saklama.Yazar, yol: str, acik: bool) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
+    let n = saklama.oku(w.kok, yol)?
+    let m = if kritikli(n.metin, acik) is .Some(m) { m } else { fail ret("$yol has no single Status line in its header; fix it by hand first") }
+    if m != n.metin { let _ = w.yaz(yol, m, n.kod, "skill ${if acik { "critical" } else { "not critical" }}: $yol")? }
+}
+/// Kritik işaretini koyar ya da kaldırır; kritik beceri kendiliğinden depoya gitmez
+pub fn kritik_yap(mut w: saklama.Yazar, yollar: Vec<str>, acik: bool) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
+    let c = canli_raf(w.kok)?
+    let y: Vec<str> = []
+    for v in yollar { y.push(asil_yol(w.kok, v) ?? "") }
+    if y.len() == 0 || y.any({ x => bulunan(c, x).is_none() }) { fail ret("name live skills in `paths`; nothing was marked") }
+    for x in y { isareti_koy(mut w, x, acik)? }
+    let (a, m) = adlari(c, y)
+    "{\"marked\":${std.json.encode<Vec<str>>(y)},${sonucu(if acik { "critical_on" } else { "critical_off" }, a, m, "${if acik { "Marked" } else { "Unmarked" }} ${y.len()} skill(s)")}}"
+}
+
+/// Kendiliğinden gidebilecek her tarifin kalan günü
+priv fn kalan_gunler(kok: str, c: Vec<Raftaki>, d: Deger, bugun: i64) -> Vec<(str, i64)> needs { std.sys.Fs } fails { saklama.Hata } {
+    let kalici = cekilenler(kok).kalici
+    let bas = gun_degeri(d.nesnesi("librarian").alan("since")) ?? bugun
+    let kullanim: std.Map<str, i64> = std.Map.new()
+    for e in d.listesi("feedback") {
+        if !(e is .Nesne { .. }) { continue }
+        if e.alan("path") is .Some(p) {
+            if p is .Dizi { .. } || p is .Nesne { .. } { fail saklama.Hata.BozukKayit }
+            if p is .Yazi { m, .. } { if gun_degeri(e.alan("ts")) is .Some(g) { kullanim.insert(m.clone(), std.num.max(kullanim.get_cloned(m) ?? g, g)) } }
+        }
+    }
+    let o: Vec<(str, i64)> = []
+    for r in c {
+        if r.b.kritik || r.b.ders || kalici.any({ k => kapsar(k.yol, r.yol) }) { continue }
+        let e = d.nesnesi("skills").nesnesi(r.yol)
+        let son = bas
+        for g in [gun_degeri(e.alan("opened")), gun_degeri(e.alan("kept")), kullanim.get_cloned(r.yol), gun_oku(bastaki_gun(r.b.gelis)), gun_oku(bastaki_gun(r.b.duzeltme))] { if g is .Some(x) { son = std.num.max(son, x) } }
+        o.push((r.yol.clone(), KULLANILMAZ - (bugun - son)))
+    }
+    o.sort_by({ a, b => if a.1 < b.1 { .Less } else if a.1 > b.1 { .Greater } else { std.text.cmp(a.0, b.0) } })
+    o
+}
+
+/// Günde bir kez: uzun süredir kullanılmayan tarifleri depoya taşır. (bugün çalıştı mı, taşınanlar)
+pub fn supur(mut w: saklama.Yazar, i: Is) -> (bool, Vec<str>) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
+    let d = durum_oku(w.kok)?
+    let o = d.nesnesi("librarian")
+    if o.alan_mi("checked", i.gun()) { return (false, []) }
+    o.koy("checked", yazi(i.gun()))
+    if gun_degeri(o.alan("since")).is_none() { o.koy("since", yazi(i.gun())) }
+    d.koy("librarian", o)
+    durum_yaz(w.kok, d)?
+    let c = canli_raf(w.kok)?
+    let y: Vec<str> = []
+    for (yol, n) in kalan_gunler(w.kok, c, d, gun_oku(i.an) ?? 0)? { if n <= 0 && !saklama.var_mi(w.kok, depo_yolu(yol))? { y.push(yol.clone()) } }
+    y.truncate(GUNDE)
+    (true, ilkleri(tasinanlar(mut w, Is { kimlik: i.kimlik.clone(), an: i.an.clone(), oturum: "" }, y, c, .None, "not used for $KULLANILMAZ days")?))
+}
+
+/// Günün ilk oturumunda süpürür; kullanıcının duyması gereken varsa onu söyler
+pub fn gunluk_duzen(mut w: saklama.Yazar, i: Is) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
+    let (calisti, t) = supur(mut w, i)?
+    if !calisti { return "" }
+    let p: Vec<str> = []
+    if t.len() > 0 { p.push("The librarian moved ${t.len()} skill(s) nobody used for $KULLANILMAZ days to the depot: ${std.text.join(t, ", ")}. Nothing is deleted: tell the user once, and that council_librarian(action=restore) brings any of them back.") }
+    let c = canli_raf(w.kok)?
+    let adlar: Vec<str> = []
+    let dolu: Vec<str> = []
+    for (ad, n) in sayilari(c) { if n >= RAF_BOYU { adlar.push(ad.clone()); dolu.push("$ad $n/$RAF_BOYU") } }
+    if c.len() >= TOPLAM { adlar.push("library"); dolu.push("library ${c.len()}/$TOPLAM") }
+    let d = durum_oku(w.kok)?
+    let o = d.nesnesi("librarian")
+    let soylenen = o.listesi("full")
+    let yeni: Vec<Deger> = []
+    for a in adlar { yeni.push(yazi(a)) }
+    if !(Deger.Dizi { c: yeni.clone() }.esit(Deger.Dizi { c: soylenen.clone() })) {
+        o.koy("full", Deger.Dizi { c: yeni })
+        d.koy("librarian", o)
+        durum_yaz(w.kok, d)?
+    }
+    if soylenen.any({ x => x is .Dizi { .. } || x is .Nesne { .. } }) { return "" }
+    if adlar.any({ a => !soylenen.any({ x => x.yazi_mi(a) }) }) {
+        p.push("Skill shelves are full (${std.text.join(dolu, ", ")}): new skills are not saved there. Tell the user once and offer to merge or retire some (council_librarian, action report).")
+    }
+    std.text.join(p, " ")
+}
+
+/// Rafların durumu; bir şey değiştirmez
+pub fn raf_raporu(kok: str, an: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
+    let c = canli_raf(kok)?
+    let raflar: Vec<str> = []
+    for (ad, n) in sayilari(c) { raflar.push("${std.json.encode<str>(ad)}:$n") }
+    let yineler: Vec<str> = []
+    let yakinda: Vec<str> = []
+    for (y, n) in kalan_gunler(kok, c, durum_oku(kok)?, gun_oku(an) ?? 0)? { if n <= YAKINDA { yakinda.push("{\"path\":${std.json.encode<str>(y)},\"days_left\":${std.num.max(n, 0i64)}}") } }
+    for k in hatirlatma.benzerler(kok, 0.6, 4)? {
+        let y: Vec<str> = []
+        for u in k.uyeler { if u.tur == "skill" { y.push(u.yol.clone()) } }
+        if y.len() > 1 { yineler.push(std.json.encode<Vec<str>>(y)) }
+    }
+    let boylar: Vec<(str, u64)> = []
+    let kritik: Vec<str> = []
+    for r in c {
+        let n = r.b.adimlar.char_count() + r.b.tuzaklar.char_count() + r.b.kaynak.char_count()
+        if n > UZUN { boylar.push((r.yol.clone(), n)) }
+        if r.b.kritik { kritik.push(r.yol.clone()) }
+    }
+    boylar.sort_by({ a, b => if a.1 > b.1 { .Less } else if a.1 < b.1 { .Greater } else { std.text.cmp(a.0, b.0) } })
+    kritik.sort()
+    let uzun: Vec<str> = []
+    for (y, n) in boylar { uzun.push("{\"path\":${std.json.encode<str>(y)},\"chars\":$n}") }
+    let depo: u64 = 0
+    for y in saklama.liste(kok, "")? { if emekli_mi(y) { depo += 1 } }
+    "{\"total\":${c.len()},\"total_max\":$TOPLAM,\"shelves\":{${std.text.join(raflar, ",")}},\"shelf_max\":$RAF_BOYU,\"repeats\":[${std.text.join(yineler, ",")}],\"long\":[${std.text.join(uzun, ",")}],\"unused\":[${std.text.join(yakinda, ",")}],\"critical\":${std.json.encode<Vec<str>>(kritik)},\"depot\":$depo}"
+}

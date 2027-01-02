@@ -53,3 +53,23 @@ test "puan üç basamağa yuvarlanır" {
     assert uce_yuvarla(6.0625) == 6.062
     assert uce_yuvarla(7.1236) == 7.124
 }
+
+test "dosya adı" {
+    assert dosya_adi("Ay sonu  Çalışması!")? == "ay-sonu-calismasi"
+    for s in ["", "漢字", "retired", "COM1", "nul"] { assert (try { dosya_adi(s)? } catch { _ => "olmaz" }) == "olmaz" }
+}
+
+test "durum yalnız baştaki tek satırda değişir" {
+    let m = "# A\n- **Status:** candidate\n## Steps\n- **Status:** x"
+    assert (durumlu(m, "retired") ?? "") == "# A\n- **Status:** retired\n## Steps\n- **Status:** x"
+    assert durumlu("- **Status:** a\n- **Status:** b", "retired").is_none()
+    assert (kritikli(kritikli(m, true) ?? "", false) ?? "") == m
+}
+
+priv fn us(s: str) -> i64 { if an_oku(s) is .Some(a) { a.us } else { -1 } }
+test "elle yazılmış saatler Python gibi okunur" {
+    assert us("1970-01-02T00:00:00Z") == 86400000000
+    assert us("1970-01-01T03:00+03:00") == 0
+    assert us("2026-W44-10:00Z") == us("2026-10-26T10:00:00+00:00")
+    assert us("2024-02-29") > 0 && us("2026-02-29") == -1 && us("2025-W53-1T10:00Z") == -1 && us("2026-11-01T10:00:00+24:00") == -1
+}

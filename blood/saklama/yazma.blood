@@ -17,9 +17,11 @@ pub struct Degisen { yol: str, metin: Option<str> }
 pub struct Yazar { kok: str, degisen: Vec<Degisen> }
 
 /// Python sunucusuyla aynı kilit: ikisi birden yazamaz
-pub fn kilitle(kok: str) -> std.os.Fd needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn kilitle(kok: str) -> std.os.Fd needs { std.sys.Fs } fails { std.sys.IoError } { adli_kilit(kok, ".write.lock")? }
+/// Veri klasöründeki bu adlı kilit; beceri işleri ".skill.lock"u da alır, hep `.write.lock`tan önce
+pub fn adli_kilit(kok: str, ad: str) -> std.os.Fd needs { std.sys.Fs } fails { std.sys.IoError } {
     let n = ust_boyu(kok)
-    let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str("${kok[0..n]}/.write.lock"), .ReadWriteCreate, 438)?
+    let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str("${kok[0..n]}/$ad"), .ReadWriteCreate, 438)?
     errdefer std.sys.Fs.close_quiet(move fd)
     std.sys.Fs.lock(fd, .Exclusive)?
     fd

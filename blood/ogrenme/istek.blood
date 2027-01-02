@@ -16,7 +16,34 @@ namespace ogrenme
     kac: u64 = 5
     butce: u64 = 3000
     ayrilan: u64 = 0
+    // yazan işler: kimlik kaydın adı, an 2027-01-02T09:15:00+03:00 biçiminde
+    kimlik: str = ""
+    an: str = ""
+    ad: str = ""
+    ne_zaman: str = ""
+    adimlar: str = ""
+    kaynak: str = ""
+    tuzaklar: str = ""
+    proje: str = ""
+    kod: str = ""
+    yeni_ders: bool = false
+    dayanak: Option<str> = .None
+    kanit: str = ""
+    yeniden: str = ""
+    gerek: str = ""
+    sonraki: str = ""
+    fayda: str = ""
+    gorev: str = ""
+    gorev_hatasi: str = ""
+    isli: bool = false
+    hedef: str = ""
+    acik: bool = false
+    gun: f64 = 7.0
 }
+
+/// Yazan işler ve becerilere dokunanlar
+priv const YAZAN: [str; 16] = ["isaretle", "geri_uygula", "geri_ac", "beceri_yaz", "kural_ekle", "geri_al", "geri_bildir", "gosterildi", "acildi", "inceleme_istendi", "depoya_kaldir", "beceri_birlestir", "depodan_getir", "kritik_yap", "raf_supur", "raf_gunluk"]
+priv const BECERI_ISI: [str; 8] = ["beceri_yaz", "geri_al", "depoya_kaldir", "beceri_birlestir", "depodan_getir", "kritik_yap", "raf_supur", "raf_gunluk"]
 
 priv fn uyanlari_yaz(c: Vec<Uyan>, mut o: std.bytes.Bytes) {
     o.push_str("[")
@@ -88,17 +115,59 @@ priv fn oku_isi(kok: str, i: Istek, mut o: std.bytes.Bytes) -> bool needs { std.
             let (c, n) = beceri_dizini(kok, i.butce, i.ayrilan, i.soru, i.kac)?
             o.push_str("[${std.json.encode<Vec<str>>(c)},$n]")
         },
+        "raf_dolu" => std.json.push_str(mut o, raf_dolu(kok, i.yol, i.kac)?),
+        "gittigi" => if gittigi(kok, i.yol)? is .Some(y) { std.json.push_str(mut o, y) } else { o.push_str("null") },
+        "raf_raporu" => o.push_str(raf_raporu(kok, an_denetle(i.an)?)?),
+        "ozeti" => o.push_str(ozeti(kok, an_denetle(i.an)?, i.gun)?),
+        "yeniden_kullanim" => o.push_str(yeniden_kullanim(kok, an_denetle(i.an)?)?),
         _ => return false,
     }
     true
 }
 
 priv fn yaz_isi(mut w: saklama.Yazar, i: Istek, mut o: std.bytes.Bytes) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
-    let saat = saklama.saat_denetle(i.saat)?
     match i.is {
-        "isaretle" => o.push_str(isaretle(w.kok, i.yol, i.bolum ?? "", i.tur, i.neden, i.oturum, saat)?),
-        "geri_uygula" => o.push_str(geri_uygula(mut w, i.tur, i.yol, i.neden, saat)?),
-        _ => if geri_ac(mut w, i.yol, i.neden, saat) is .Some(y) { std.json.push_str(mut o, y) } else { o.push_str("null") },
+        "isaretle" => { o.push_str(isaretle(w.kok, i.yol, i.bolum ?? "", i.tur, i.neden, i.oturum, saklama.saat_denetle(i.saat)?)?); return },
+        "geri_uygula" => { o.push_str(geri_uygula(mut w, i.tur, i.yol, i.neden, saklama.saat_denetle(i.saat)?)?); return },
+        "geri_ac" => {
+            if geri_ac(mut w, i.yol, i.neden, saklama.saat_denetle(i.saat)?) is .Some(y) { std.json.push_str(mut o, y) } else { o.push_str("null") }
+            return
+        },
+        _ => {},
+    }
+    let s = Is { kimlik: i.kimlik.clone(), an: an_denetle(i.an)?, oturum: i.oturum.clone() }
+    // oturumu da iş kodu da olmayan isteğin görevi yoktur
+    let sorulur = i.isli || (if i.is == "beceri_yaz" { saklama.kirpik(i.oturum).len() > 0 } else { i.oturum.len() > 0 })
+    let gorev: str = if sorulur { i.gorev.clone() } else { "" }
+    let gorev_hatasi: str = if sorulur { i.gorev_hatasi.clone() } else { "" }
+    match i.is {
+        "beceri_yaz" => {
+            let b = Oneri {
+                ad: i.ad.clone(), ne_zaman: i.ne_zaman.clone(), adimlar: i.adimlar.clone(), kaynak: i.kaynak.clone(), tuzaklar: i.tuzaklar.clone(), proje: i.proje.clone()
+                kod: i.kod.clone(), tur: i.tur.clone(), yeni_ders: i.yeni_ders, dayanak: i.dayanak.clone(), kanit: i.kanit.clone()
+                yeniden: i.yeniden.clone(), gerek: i.gerek.clone(), sonraki: i.sonraki.clone(), fayda: i.fayda.clone()
+                gorev: gorev.clone(), gorev_hatasi: gorev_hatasi.clone()
+            }
+            o.push_str(beceri_yaz(mut w, s, b)?)
+        },
+        "kural_ekle" => o.push_str(kural_ekle(mut w, s, i.metin, i.proje)?),
+        "geri_al" => o.push_str(geri_al(mut w, s)?),
+        "geri_bildir" => o.push_str(geri_bildir(mut w, s, i.ad, i.tur, i.proje, gorev, gorev_hatasi, i.isli)?),
+        "gosterildi" => { gosterildi(w.kok, i.yollar, i.oturum)?; o.push_str("null") },
+        "acildi" => { acildi(w.kok, i.yol, s.an)?; o.push_str("null") },
+        "inceleme_istendi" => { inceleme_istendi(w.kok, s.an)?; o.push_str("null") },
+        "depoya_kaldir" => o.push_str(depoya_kaldir(mut w, s, i.yollar, i.neden)?),
+        "beceri_birlestir" => o.push_str(birlestir_beceri(mut w, s, i.yollar, i.hedef, i.neden)?),
+        "depodan_getir" => o.push_str(depodan_getir(mut w, s, i.yollar)?),
+        "kritik_yap" => o.push_str(kritik_yap(mut w, i.yollar, i.acik)?),
+        "raf_supur" => {
+            let (_, c) = supur(mut w, s)?
+            o.push_str(std.json.encode<Vec<str>>(c))
+        },
+        _ => {
+            let m: str = try { gunluk_duzen(mut w, s)? } catch { _ => "" }   // oturum başı yazısı her durumda verilmeli
+            std.json.push_str(mut o, m)
+        },
     }
 }
 
@@ -107,7 +176,10 @@ pub fn cevapla(kok: str, satir: [u8], mut o: std.bytes.Bytes, mut degisen: Vec<s
     let i: Istek = std.json.decode_bytes(satir)?
     let w = saklama.Yazar { kok: kok.clone(), degisen: [] }
     try {
-        if !icinde(["isaretle", "geri_uygula", "geri_ac"], i.is) { return oku_isi(kok, i, mut o)? }
+        if !YAZAN.any({ x => x == i.is }) { return oku_isi(kok, i, mut o)? }
+        // Python'un sırası: önce beceri kilidi, sonra yazma kilidi
+        let beceri: Option<std.os.Fd> = if BECERI_ISI.any({ x => x == i.is }) { .Some(saklama.adli_kilit(kok, ".skill.lock")?) } else { .None }
+        defer if move beceri is .Some(f) { std.sys.Fs.close_quiet(move f) }
         let fd = saklama.kilitle(kok)?
         defer std.sys.Fs.close_quiet(move fd)
         yaz_isi(mut w, i, mut o)?

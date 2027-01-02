@@ -337,3 +337,39 @@ priv fn Deger.repr(d: Deger) -> str {
 }
 /// Python'un str'ı: yazının kendisi, kalanların repr'i
 pub fn Deger.soz(d: Deger) -> str { if d is .Yazi { m, .. } { m.clone() } else { d.repr() } }
+
+pub fn bos_nesne() -> Deger { Deger.Nesne { a: [], d: [], yarim: false } }
+/// Alanı çıkarır; yoksa bir şey yapmaz
+pub fn Deger.cikar(mut d: Deger, ad: str) -> bool {
+    let var = false
+    match move d {
+        .Nesne { a, d: degerler, yarim } => {
+            let x: Vec<str> = []
+            let y: Vec<Deger> = []
+            for i in 0..a.len() { if a[i] == ad { var = true } else { x.push(a[i].clone()); y.push(degerler[i].clone()) } }
+            d = Deger.Nesne { a: move x, d: move y, yarim }
+        },
+        x => d = move x,
+    }
+    var
+}
+/// Alan nesneyse kendisi, değilse boş nesne
+pub fn Deger.nesnesi(d: Deger, ad: str) -> Deger { if d.alan(ad) is .Some(x) { if x is .Nesne { .. } { return x } }; bos_nesne() }
+/// Alan listeyse öğeleri, değilse boş
+pub fn Deger.listesi(d: Deger, ad: str) -> Vec<Deger> { if d.alan(ad) is .Some(x) { if x is .Dizi { c } { return c.clone() } }; [] }
+/// Python'un `for x in d.get(ad, [])` ile gezdikleri; sayı ya da null gezilemez, yazının ve nesnenin öğeleri kayıt değildir
+pub fn Deger.gezilen(d: Deger, ad: str) -> Vec<Deger> fails { saklama.Hata } {
+    if d.alan(ad) is .Some(x) { match x {
+        .Dizi { c } => return c.clone(),
+        .Yazi { .. } => {},
+        .Nesne { .. } => {},
+        _ => fail saklama.Hata.BozukKayit,
+    } }
+    []
+}
+/// Alanın yazı değeri; yazı değilse yok
+pub fn Deger.yazisi(d: Deger, ad: str) -> Option<str> { if d.alan(ad) is .Some(x) { if x is .Yazi { m, yarim } { if !yarim { return .Some(m.clone()) } } }; .None }
+pub fn Deger.alan_mi(d: Deger, ad: str, s: str) -> bool { if d.alan(ad) is .Some(x) { x.yazi_mi(s) } else { false } }
+pub fn Deger.dolu_mu(d: Deger, ad: str) -> bool { if d.alan(ad) is .Some(x) { x.dolu() } else { false } }
+/// Aynı değer mi: yazılışları karşılaştırılır
+pub fn Deger.esit(d: Deger, x: Deger) -> bool { d.repr() == x.repr() }
