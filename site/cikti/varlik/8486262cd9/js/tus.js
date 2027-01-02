@@ -53,7 +53,7 @@ function baslat(ana, { kendi = "./" }, { cizim, dugme, el, sekmeler, simge, uyar
   const eskiler = new URLSearchParams(location.search).get("gorunum") === "gecmis";   // the past half year: only to look at
   let duzen = null, duzenle = null;   // the open form for its rows (duzenle.js), and the file that makes one
   const cift = !eskiler && sekmeler && IKIZ.some(([w]) => PANELLER[w] === ad) ? sekmeler(IKIZ, degis) : null, oteki = {};   // oteki: what the half that is not shown had
-  if (cift) yan.append(cift.kok);
+  if (cift) { yan.append(cift.kok); yan.parentNode.classList.add("ikizli"); }
   let durum = null, gec = false, mesgul = false, bagli = true, sira = 0, sus = 0, cevap = 0;
   document.body.dataset.w = ad || "";
   const bas_ = baslik(location.search), ust = document.getElementById("baslik");

@@ -610,6 +610,10 @@ def test_on_a_phone_the_corner_is_left_to_the_page_around(ac, w):
         time.sleep(0.2)
         assert t.js("""(() => { const l = [...document.querySelectorAll('header button')].filter((e) => e.offsetWidth && !e.closest('#yan')).map((e) => e.getBoundingClientRect());
           return [l.length === 2, Math.max(...l.map((r) => r.right)) <= innerWidth - 40, l.every((r) => r.left > document.getElementById('baslik').getBoundingClientRect().right - 1), document.documentElement.scrollWidth <= innerWidth]; })()""") == [True] * 4
+        if w in ("aliskanlik", "birak"):   # a block shown from another page has a wider button there, "View original"
+            t.olcu(338, 360, mobil=True)
+            time.sleep(0.2)
+            assert t.js("[...document.querySelectorAll('header button:not(#geri)')].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.top < 34 && r.right > innerWidth - 112).length") == 0
     finally:
         t.olcu(354, 320)
 
