@@ -7,6 +7,7 @@ import council.store as S
 BL = sys.argv[1]; TOHUM = int(sys.argv[2]) if len(sys.argv) > 2 else 3; ADIM = int(sys.argv[3]) if len(sys.argv) > 3 else 120
 r = random.Random(TOHUM); T = pathlib.Path(tempfile.mkdtemp()).resolve(); A, B = T / 'a', T / 'b'
 ZAMAN = [dt.datetime(2026, 11, 3, 9, 5)]; S.now_local = lambda: ZAMAN[0].astimezone()
+os.environ |= {'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'maintenance.auto', 'GIT_CONFIG_VALUE_0': 'false'}   # git arkada temizliğe başlarsa klasör kopyalanırken altından dosya kaybolur
 P = S.Store(A); shutil.copytree(A, B, symlinks=True); KA, KB = A / 'vault', B / 'vault'
 class Blood:
     def __init__(s, kok, **k): s.p = subprocess.Popen([BL, 'dinle', str(kok)], stdin=-1, stdout=-1, **k); s.dolu = 0
