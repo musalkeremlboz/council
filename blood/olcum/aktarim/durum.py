@@ -24,12 +24,14 @@ def esit(ad, f, is_, acik=True, yol=None, **g):
     if x != y:
         fark(ad + ': durum dosyası', g, x, y)
         for k in (A, B): (k / 'durum/history.json').unlink(missing_ok=True)
-    if x and y and (A / 'durum/history.json').stat().st_mode != (B / 'durum/history.json').stat().st_mode: fark('dosya izni', g, '', '')
+    elif x and y and (A / 'durum/history.json').stat().st_mode != (B / 'durum/history.json').stat().st_mode: fark('dosya izni', g, '', '')
     return a
 PROJE = ['-a', '-b', 'c d', '.gizli']; AD = [f'{h}{n}' for h in ('abcd1234-', 'abcd12345', 'ffff00', 'şşşşşşşş') for n in range(4)] + ['a.b', 'kisa']
 def satir(): return r.choice([lambda: {'type': 'user', 'message': {'content': r.choice(['soru', 'şifre: Kedi2024!', 'uzun ' * 60, '', '<ci-event>x'])}, 'timestamp': f'2026-1{r.randint(0, 2)}-0{r.randint(1, 9)}T10:0{r.randint(0, 9)}:00Z', 'cwd': r.choice(['/x/proje', '/y'])}] * 5 + [lambda: {'type': 'custom-title', 'customTitle': r.choice(['Ad', 'Yeni ad', 'token: q1', ' ', 5])}, lambda: {'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'cevap'}]}}, lambda: {'type': 'user', 'entrypoint': 'openbot'} if r.random() < .2 else {'type': 'system'}])()
 def dosyaya(y, c, ekle, an):
     for k in (A, B): f = k / '.claude/projects' / y; f.parent.mkdir(parents=True, exist_ok=True); f.open('ab' if ekle else 'wb').write(c); os.utime(f, (an, an))
+def klasore(y):   # iki klasörün zamanı eşitlenir: Mac'in dosya saati ardı ardına açılan iki klasörü ayırır
+    for k in (A, B): f = k / '.claude/projects' / y; f.mkdir(parents=True, exist_ok=True); os.utime(f, (AN[0], AN[0]))
 def oturumlar(): return sorted((A / '.claude/projects').rglob('*.jsonl'))
 def boz():
     try: d = {**json.loads(durum(A))}
@@ -73,7 +75,8 @@ for boy, n in ((5000000, 0), (5000001, 1), (4999999, 2)): dosyaya(f'-b/buyukdosy
 for n in (65536, 65535, 65537, 65536 - len(ad), 65537 - len(ad)):
     y = A / '.claude/projects/-b/uzunkuyruk.jsonl'; dosyaya('-b/uzunkuyruk.jsonl', sade('x'), False, AN[0]); gonder(cevaplar=[{'total': 1}], deneme=False); dosyaya('-b/uzunkuyruk.jsonl', ad + b'z' * (n - len(ad)), True, AN[0]); bekleyen(y); gonder(cevaplar=[{'total': 1}], deneme=False)
 for y in ('-b/tamkimlik.jsonl', '-b/tamkimlik2.jsonl', 'sigolan.jsonl', '-b/alt/derindeki.jsonl'): dosyaya(y, sade('x'), False, AN[0]); bekleyen(A / '.claude/projects' / y)
-for k in (A, B): (k / '.claude/projects/-a').mkdir(exist_ok=True); (k / '.claude/projects/-a/a-kopuk.jsonl').symlink_to('/yok/yok'); (k / '.claude/projects/-a/birklasor.jsonl').mkdir()
+for k in (A, B): (k / '.claude/projects/-a').mkdir(exist_ok=True); (k / '.claude/projects/-a/a-kopuk.jsonl').symlink_to('/yok/yok')
+klasore('-a/birklasor.jsonl')
 gonder(cevaplar=[{'total': 1}], deneme=False); goster('birklasor'); liste(50)
 dosyaya('-b/ajanoturumu.jsonl', b'{"type":"user","entrypoint":"openbot"}\n', False, AN[0]); bekleyen(A / '.claude/projects/-b/ajanoturumu.jsonl')
 dosyaya('-b/buyukdosya1.jsonl', b'\n' + ad, True, AN[0]); bekleyen(A / '.claude/projects/-b/buyukdosya1.jsonl')
@@ -88,7 +91,7 @@ for _ in range(ADIM):
     k = r.random(); ys = oturumlar(); AN[0] += r.choice([0, 1, 300, 600, 1799, 1800, 1801, 90000])
     if k < .3: dosyaya(f'{r.choice(PROJE)}/{r.choice(AD)}{r.choice([".jsonl"] * 9 + [".txt"])}', b'\n'.join(json.dumps(satir(), separators=(',', ':')).encode() for _ in range(r.randint(0, 5))) + b'\n', r.random() < .6, AN[0] - r.choice([0, 0, 1799, 1800, 5000]) + r.choice([0, .123456]))
     elif k < .33 and ys: y = r.choice(ys).relative_to(A); [(d / y).unlink() for d in (A, B) if (d / y).is_file()]
-    elif k < .36: [(d / '.claude/projects/-a/klasor.jsonl').mkdir(parents=True, exist_ok=True) for d in (A, B)]
+    elif k < .36: klasore('-a/klasor.jsonl')
     elif k < .55: gonder()
     elif k < .78 and ys: y = r.choice(ys); bekleyen(r.choice([y] * 8 + [f'{y.parent}//./{y.name}', f'{y}/', f'{y.parent}/../{y.parent.name}/{y.name}', y.parent, '', 'x.jsonl', A / 'x.jsonl', y.parent / 'yok.jsonl', '/']), r.random() < .95)
     elif k < .86 and SON: gonderildi({**SON[0], **r.choice([{}, {}, {'ended': None}, {'ended': 'x'}, {'id': r.choice(AD)}])}, r.random() < .9)
