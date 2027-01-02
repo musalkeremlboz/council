@@ -116,7 +116,7 @@ priv fn dinle_komutu(verilen: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Pr
         let o = std.bytes.Bytes.new()
         // okunamayan klasör ya da istek programı durdurmaz: dizin olduğu gibi kalır, sonraki istek cevaplanır
         let degisen: Vec<saklama.Degisen> = []
-        try { if !d.cevapla(kok, satir, mut o)? && !saklama.cevapla(kok, satir, mut o)? && !hatirlatma.cevapla(kok, satir, mut o)? && !saklama.yaz_cevapla(kok, satir, mut o, mut degisen)? { saklama.hata_yaz("iş", "bilinmeyen iş", mut o) } } catch {
+        try { if !d.cevapla(kok, satir, mut o)? && !saklama.cevapla(kok, satir, mut o)? && !hatirlatma.cevapla(kok, satir, mut o)? && !saklama.yaz_cevapla(kok, satir, mut o, mut degisen)? && !ogrenme.cevapla(kok, satir, mut o, mut degisen)? { saklama.hata_yaz("iş", "bilinmeyen iş", mut o) } } catch {
             std.sys.IoError { .. } => saklama.hata_yaz("dosya", "klasör okunamadı", mut o),
             _ => saklama.hata_yaz("istek", "istek okunamadı", mut o),
         }

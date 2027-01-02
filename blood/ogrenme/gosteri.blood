@@ -1,0 +1,49 @@
+/// Kullanıcıya gösterilen tek satır. council/learn.py: display_lang, display_line, SHOW.
+namespace ogrenme
+
+priv const BOY: u64 = 90
+pub const GOSTER: str = "show the user the line in `display`: end your reply with it, alone on the last line and exactly as it is (plain text; no panel, HTML or rewording). If a hook says the app has shown it already, write nothing."
+
+/// olay, İngilizcesi, Türkçesi
+priv fn sozu(ad: str, dil: str) -> Option<str> {
+    let (en, tr) = match ad {
+        "skill_new" => ("Skill learned", "Beceri öğrenildi"),
+        "skill_edit" => ("Skill revised", "Beceri güncellendi"),
+        "rule" => ("Rule added", "Kural eklendi"),
+        "undone" => ("Undone", "Geri alındı"),
+        "candidate" => ("candidate", "aday"),
+        "established" => ("established", "yerleşik"),
+        "retired" => ("retired", "emekli"),
+        "undo" => ("say \"undo\" to take it back", "\"geri al\" yazarsanız geri alınır"),
+        "recall_retract" => ("Withdrawn", "Geri çekildi"),
+        "recall_restore" => ("Restored", "Geri getirildi"),
+        "recall_keep" => ("Marked permanent", "Kalıcı yapıldı"),
+        "recall_unkeep" => ("Permanent mark removed", "Kalıcılık kaldırıldı"),
+        "lesson_new" => ("Lesson learned", "Ders öğrenildi"),
+        "lesson_edit" => ("Lesson sharpened", "Ders keskinleştirildi"),
+        "skill_retired" => ("Skill moved to the depot", "Beceri depoya kaldırıldı"),
+        "skill_merged" => ("Skills merged", "Beceriler birleştirildi"),
+        "skill_restored" => ("Skill brought back", "Beceri geri getirildi"),
+        "critical_on" => ("Marked critical", "Kritik yapıldı"),
+        "critical_off" => ("Critical mark removed", "Kritik işareti kaldırıldı"),
+        "shortened" => ("Note shortened", "Not kısaltıldı"),
+        _ => return .None,
+    }
+    .Some(if dil == "tr" { tr } else { en })
+}
+
+/// COUNCIL_LANG tanıdığımız bir dilse o, değilse kaydedilen sözlerin dili
+pub fn gosteri_dili(m: str) -> str needs { std.sys.Env } {
+    let z = arama.kes(saklama.kirpik(std.sys.Env.var("COUNCIL_LANG") ?? "").lower(), 2)
+    if z == "tr" || z == "en" { return z }
+    if ["ı", "ğ", "ş", "İ", "Ğ", "Ş"].any({ h => m.contains(h) }) { "tr" } else { "en" }
+}
+
+pub fn gosteri_satiri(olay: str, konu: str, dil: str, durum: str) -> str {
+    let k = saklama.tek_bosluk(konu)
+    if k.char_count() > BOY { k = "${saklama.kirpik(arama.kes(k, BOY - 1))}…" }
+    let c = "◉ COUNCIL · ${sozu(olay, dil) ?? ""} · $k"
+    if sozu(durum, dil) is .Some(s) { c.push(" · $s") }
+    if olay != "undone" && olay != "skill_restored" && !olay.starts_with("recall_") && !olay.starts_with("critical_") { c.push(" · ${sozu("undo", dil) ?? ""}") }
+    c
+}

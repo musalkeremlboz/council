@@ -83,6 +83,7 @@ pub fn hatayi_yaz(h: Hata, mut o: std.bytes.Bytes) {
         Hata.BozukYazi => hata_yaz("bozuk yazı", "", mut o),
         Hata.SifirliYol => hata_yaz("sıfırlı yol", "", mut o),
         Hata.Dongu => hata_yaz("döngü", "", mut o),
+        Hata.BozukKayit => hata_yaz("bozuk kayıt", "", mut o),
     }
 }
 
@@ -115,13 +116,14 @@ pub fn cevapla(kok: str, satir: [u8], mut o: std.bytes.Bytes) -> bool needs { st
 
 priv fn not_yaz(n: Not, mut o: std.bytes.Bytes) { o.push_str(std.json.encode<Vec<str>>([n.yol.clone(), n.metin.clone(), n.kod.clone()])) }
 
-priv fn saati(i: YazmaIstegi) -> str fails { Hata } {
-    let b: [u8] = i.saat
+/// Çağıranın verdiği yerel saat, biçimi denetlenmiş
+pub fn saat_denetle(saat: str) -> str fails { Hata } {
+    let b: [u8] = saat
     let kalip: [u8] = "0000-00-00 00:00"
     let uyar = b.len() == kalip.len()
     for j in 0..std.num.min(b.len(), kalip.len()) { if if kalip[j] == 48u8 { b[j] < 48u8 || b[j] > 57u8 } else { b[j] != kalip[j] } { uyar = false } }
     if !uyar { fail Hata.Ret { soz: "saat gerekli: 2027-01-02 09:15" } }
-    i.saat.clone()
+    saat.clone()
 }
 
 priv fn Yazar.yap(mut w: Yazar, i: YazmaIstegi, mut o: std.bytes.Bytes) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, Hata } {
@@ -134,8 +136,8 @@ priv fn Yazar.yap(mut w: Yazar, i: YazmaIstegi, mut o: std.bytes.Bytes) needs { 
         },
         "tasi" => not_yaz(w.tasi(i.yol, i.hedef, i.neden)?, mut o),
         "cok_yaz" => o.push_str(std.json.encode<Vec<str>>(w.cok_yaz(i.dosyalar, i.neden)?)),
-        "oturum" => not_yaz(w.oturum(i.oturum, i.baslik, i.metin, saati(i)?)?, mut o),
-        "gunluk" => std.json.push_str(mut o, w.gunluk(i.metin, i.baglar, i.oturum, i.ajan, saati(i)?)?),
+        "oturum" => not_yaz(w.oturum(i.oturum, i.baslik, i.metin, saat_denetle(i.saat)?)?, mut o),
+        "gunluk" => std.json.push_str(mut o, w.gunluk(i.metin, i.baglar, i.oturum, i.ajan, saat_denetle(i.saat)?)?),
         _ => {
             w.konu_ac(i.metin, i.neden)?
             o.push_str("null")

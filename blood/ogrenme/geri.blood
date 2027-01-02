@@ -1,0 +1,279 @@
+/// Kapanmış konuları hatırlatmadan çeker. council/recall.py: parse, apply, reopen_if_inside, entries, problems.
+/// Liste bir nottur (geri-cekilenler.md), elle de düzenlenir: anlaşılmayan satır silinmez, sorun diye bildirilir.
+/// Okunamayan liste hiçbir şeyi geri çekmez.
+namespace ogrenme
+
+pub const LISTE: str = "geri-cekilenler.md"
+priv const CEKILEN: str = "Geri çekilen konular"
+priv const KALICI: str = "Kalıcı"
+priv const GECMIS: str = "Geçmiş"
+priv const GIRIS: str = "COUNCIL bu listedeki konuların notlarını yardımcılara kendiliğinden getirmez. Notlar silinmedi: aranınca bulunur ve\nokunur. Geri almak için satırı sil ya da yardımcına söyle. Konuya yeniden yazılınca kendiliğinden döner."
+
+pub struct Kayit { yol: str, gun: str, neden: str }
+pub struct Liste { cekilen: Vec<Kayit>, kalici: Vec<Kayit>, gecmis: Vec<str>, sorunlar: Vec<str> }
+
+priv fn icinde(c: Vec<str>, s: str) -> bool { c.any({ x => x == s }) }
+
+/// Hiç geri çekilmeyenler
+priv fn asla(yol: str) -> bool {
+    icinde(["core.md", "rules.md", "threads.md", "sessions.md", "bagdastirici-rafi.md", LISTE], yol) || yol.starts_with("log/")
+}
+
+/// Klasör kaydı içindeki her notu, not kaydı yalnız kendini kapsar
+priv fn kapsar(kayit: str, yol: str) -> bool { if kayit.ends_with("/") { yol.starts_with(kayit) } else { yol == kayit } }
+
+priv fn bolunmus(s: str, ayrac: str) -> Vec<str> {
+    let c: Vec<str> = []
+    for x in std.text.split(s, ayrac) { c.push(x.clone()) }
+    c
+}
+
+priv fn uygun(yol: str) -> bool {
+    if yol.starts_with("/") || yol.contains("\\") || yol.contains("`") || asla(yol) { return false }
+    let b: [u8] = yol
+    for i in 0..b.len() { if b[i] < 32u8 || b[i] == 127u8 || (b[i] == 194u8 && i + 1 < b.len() && b[i + 1] < 160u8) { return false } }
+    let p = bolunmus(yol, "/")
+    if yol.ends_with("/") { p.truncate(p.len() - 1) } else if !yol.ends_with(".md") { return false }
+    p.len() > 0 && !p.any({ x => x.len() == 0 || x.starts_with(".") })
+}
+
+/// Bütün bir alanı gösteren yol için neden olmadığı, yoksa boş
+priv fn genis(yol: str) -> str {
+    let p = bolunmus(yol, "/")
+    let gecmis = p[0] == "history"
+    p.retain { x => x.len() > 0 }
+    if gecmis || (yol.ends_with("/") && ((p.len() > 0 && p[0] == "history") || p.len() < 2 || (p.len() == 2 && p[0] == "skills" && p[1] == "retired"))) {
+        "cannot use ${saklama.tirnakla(yol)}: that is a whole area. Name one note, or a folder at least two levels deep such as projects/x/; history/ is never withdrawn"
+    } else { "" }
+}
+
+/// "## Ad" satırının adı
+priv fn baslik_adi(s: str) -> Option<str> {
+    let b: [u8] = s
+    if b.len() < 3 || b[0] != 35u8 || b[1] != 35u8 || arama.bosluk(b, 2, b.len()) == 0 { return .None }
+    .Some(saklama.kirpik(s[2..b.len()]))
+}
+
+priv fn atla(b: [u8], i0: u64) -> u64 {
+    let i = i0
+    while i < b.len() {
+        let n = arama.bosluk(b, i, b.len())
+        if n == 0 { break }
+        i += n
+    }
+    i
+}
+
+/// En az bir boşluk, orta nokta, en az bir boşluk; sonrasının yeri, yoksa 0
+priv fn ayrac(b: [u8], i: u64) -> u64 {
+    let j = atla(b, i)
+    if j == i || j + 1 >= b.len() || b[j] != 194u8 || b[j + 1] != 183u8 { return 0 }
+    let k = atla(b, j + 2)
+    if k == j + 2 { 0 } else { k }
+}
+
+/// "- `yol` · 2026-01-02 · neden"; uçları kırpılmış satır
+priv fn kayit_oku(s: str) -> Option<Kayit> {
+    let b: [u8] = s
+    if b.len() == 0 || b[0] != 45u8 { return .None }
+    let i = atla(b, 1)
+    if i == 1 || !saklama.isaret(b, i, 96u8) { return .None }
+    let z = i + 1
+    while z < b.len() && b[z] != 96u8 { z += 1 }
+    if z == i + 1 || z >= b.len() { return .None }
+    let g = ayrac(b, z + 1)
+    if g == 0 { return .None }
+    if saklama.rakamlar(b, g, 4) is .Some(y) && saklama.isaret(b, y, 45u8) && saklama.rakamlar(b, y + 1, 2) is .Some(a) && saklama.isaret(b, a, 45u8) && saklama.rakamlar(b, a + 1, 2) is .Some(e) {
+        let n = ayrac(b, e)
+        if n == 0 || n >= b.len() { return .None }
+        return .Some(Kayit { yol: s[i + 1..z].clone(), gun: s[g..e].clone(), neden: saklama.kirpik(s[n..b.len()]) })
+    }
+    .None
+}
+
+pub fn liste_oku(m: str) -> Liste {
+    let c = Liste { cekilen: [], kalici: [], gecmis: [], sorunlar: [] }
+    let gorulen: Vec<str> = []
+    let simdi: str = ""
+    for ham in bolunmus(m, "\n") {
+        let satir = saklama.kirpik(ham)
+        if baslik_adi(ham) is .Some(ad) {
+            simdi = if ad == CEKILEN || ad == KALICI || ad == GECMIS { ad } else { "" }
+            if simdi.len() > 0 { if icinde(gorulen, simdi) { c.sorunlar.push(satir) } else { gorulen.push(simdi.clone()) } }
+            continue
+        }
+        if simdi.len() == 0 || satir.len() == 0 { continue }
+        if simdi == GECMIS {
+            c.gecmis.push(satir)
+            continue
+        }
+        if kayit_oku(satir) is .Some(k) {
+            let var = if simdi == CEKILEN { c.cekilen.any({ x => x.yol == k.yol }) } else { c.kalici.any({ x => x.yol == k.yol }) }
+            if uygun(k.yol) && genis(k.yol).len() == 0 && !var {
+                if simdi == CEKILEN { c.cekilen.push(k) } else { c.kalici.push(k) }
+                continue
+            }
+        }
+        c.sorunlar.push(satir)
+    }
+    c
+}
+
+/// Yolu kapsayan geri çekilmiş kaydın sırası; kalıcıysa ya da hiç çekilmeyenlerdense yok
+pub fn Liste.bul(l: Liste, yol: str) -> Option<u64> {
+    if asla(yol) || l.kalici.any({ k => kapsar(k.yol, yol) }) { return .None }
+    for i in 0..l.cekilen.len() { if kapsar(l.cekilen[i].yol, yol) { return .Some(i) } }
+    .None
+}
+
+/// Listedeki notun metni ve özet kodu; not yoksa ikisi de boş
+priv fn liste_notu(kok: str) -> (str, str) needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
+    if !saklama.var_mi(kok, LISTE)? { return ("", "") }
+    let n = try { saklama.oku(kok, LISTE)? } catch {
+        saklama.Hata.BozukYazi => fail saklama.Hata.Ret { soz: "$LISTE is not valid UTF-8; fix or delete it" },
+        std.sys.IoError { .. } => fail saklama.Hata.Ret { soz: "cannot read $LISTE" },
+        _ => ?,
+    }
+    (n.metin.clone(), n.kod.clone())
+}
+
+/// Okunamayan liste boştur
+pub fn cekilenler(kok: str) -> Liste needs { std.sys.Fs } {
+    let m: str = try {
+        let (m, _) = liste_notu(kok)?
+        m
+    } catch { _ => "" }
+    liste_oku(m)
+}
+
+pub fn sorunlar(kok: str) -> Vec<str> needs { std.sys.Fs } {
+    try {
+        let (m, _) = liste_notu(kok)?
+        return liste_oku(m).sorunlar
+    } catch {
+        saklama.Hata.Ret { soz } => if soz.starts_with(LISTE) || soz.starts_with("cannot read") { return [soz] },
+        _ => {},
+    }
+    ["cannot read $LISTE"]
+}
+
+priv fn bos_satir(s: str) -> bool { saklama.kirpik(s).len() == 0 }
+
+/// Bu yolun bütün satırlarını siler: yinelenen bölümlerdekiler de, artık geçersiz sayılanlar da
+priv fn cikar(mut c: Vec<str>, ad: str, yol: str) -> bool {
+    let icte = false
+    let kalan: Vec<str> = []
+    for s in c {
+        if baslik_adi(s) is .Some(b) { icte = b == ad }
+        if icte { if kayit_oku(saklama.kirpik(s)) is .Some(k) { if k.yol == yol { continue } } }
+        kalan.push(s.clone())
+    }
+    let silindi = kalan.len() != c.len()
+    c = kalan
+    silindi
+}
+
+priv fn araya(mut c: Vec<str>, yer: u64, s: str) {
+    let y: Vec<str> = []
+    for i in 0..c.len() {
+        if i == yer { y.push(s.clone()) }
+        y.push(c[i].clone())
+    }
+    if yer >= c.len() { y.push(s.clone()) }
+    c = y
+}
+
+/// Satırı bölümün sonuna, sondaki boş satırlardan önce ekler; bölüm yoksa açar
+priv fn ekle(mut c: Vec<str>, ad: str, satir: str) {
+    let bas = c.len()
+    let son = c.len()
+    for i in 0..c.len() { if baslik_adi(c[i]) is .Some(b) {
+        if bas < c.len() {
+            son = i
+            break
+        }
+        if b == ad { bas = i }
+    } }
+    if bas == c.len() {
+        while c.len() > 0 && bos_satir(c[c.len() - 1]) { c.truncate(c.len() - 1) }
+        for s in ["", "## $ad", satir.clone(), ""] { c.push(s.clone()) }
+        return
+    }
+    let yer = son
+    while yer > bas + 1 && bos_satir(c[yer - 1]) { yer -= 1 }
+    araya(mut c, yer, satir)
+    // bölüm sonraki başlığa bitişikti
+    if yer == son && yer + 1 < c.len() { araya(mut c, yer + 1, "") }
+}
+
+priv fn satirlari(m: str) -> Vec<str> {
+    bolunmus(if bos_satir(m) { "# Geri çekilenler\n\n$GIRIS\n\n## $CEKILEN\n## $KALICI\n## $GECMIS\n" } else { m.clone() }, "\n")
+}
+
+priv fn birlestir(mut c: Vec<str>) -> str {
+    while c.len() > 0 && bos_satir(c[c.len() - 1]) { c.truncate(c.len() - 1) }
+    "${std.text.join(c, "\n")}\n"
+}
+
+priv fn bastan_bolusuz(s: str) -> str {
+    let b: [u8] = s
+    let i: u64 = 0
+    while i < b.len() && b[i] == 47u8 { i += 1 }
+    s[i..b.len()].clone()
+}
+
+/// retract, restore, keep, unkeep. Kilit çağırandadır. Cevabın JSON'unu verir.
+pub fn geri_uygula(mut w: saklama.Yazar, is: str, verilen: str, neden: str, saat: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, saklama.Hata } {
+    let soz: str = match is {
+        "retract" => "geri çekildi",
+        "restore" => "geri getirildi",
+        "keep" => "kalıcı yapıldı",
+        "unkeep" => "kalıcılık kaldırıldı",
+        _ => fail saklama.Hata.Ret { soz: "unknown action ${saklama.tirnakla(is)}; use retract, restore, keep or unkeep" },
+    }
+    let ekler = is == "retract" || is == "keep"
+    let yol = bastan_bolusuz(std.text.replace(saklama.kirpik(verilen), "\\", "/"))
+    let n = saklama.tek_bosluk(neden)
+    if !uygun(yol) { fail saklama.Hata.Ret { soz: "cannot use ${saklama.tirnakla(yol)}: give a note path or a folder ending in '/', and not bagdastirici-rafi.md, core.md, geri-cekilenler.md, rules.md, sessions.md, threads.md or log/" } }
+    if ekler && n.len() == 0 { fail saklama.Hata.Ret { soz: "$is needs a reason: say why in `why`" } }
+    if ekler && genis(yol).len() > 0 { fail saklama.Hata.Ret { soz: genis(yol) } }
+    let _ = saklama.coz(w.kok, if yol.ends_with("/") { "${yol}x.md" } else { yol.clone() })?
+    let gun: str = saat[0..10].clone()
+    let (m, kod) = liste_notu(w.kok)?
+    let bolum: str = if is == "retract" || is == "restore" { CEKILEN } else { KALICI }
+    let c = satirlari(m)
+    if !cikar(mut c, bolum, yol) {
+        if is == "restore" { fail saklama.Hata.Ret { soz: "$yol is not in the withdrawn list" } }
+        if is == "unkeep" { fail saklama.Hata.Ret { soz: "$yol is not marked permanent" } }
+    }
+    if ekler { ekle(mut c, bolum, "- `$yol` · $gun · $n") }
+    ekle(mut c, GECMIS, "- $gun · $soz `$yol`${if n.len() > 0 { ": $n" } else { "" }}")
+    let yeni = birlestir(mut c)
+    if is == "restore" {
+        let l = liste_oku(yeni)
+        if l.bul(yol) is .Some(i) { fail saklama.Hata.Ret { soz: "$yol is still withdrawn by ${l.cekilen[i].yol}. Restore ${l.cekilen[i].yol} first." } }
+    }
+    let sayi: u64 = 0
+    for y in saklama.liste(w.kok, "")? { if kapsar(yol, y) { sayi += 1 } }
+    let yazilan = w.yaz(LISTE, yeni, kod, "recall $is: $yol")?
+    let goster = gosteri_satiri("recall_$is", yol, gosteri_dili(if n.len() > 0 { n.clone() } else { yol.clone() }), "")
+    "{\"path\":\"$LISTE\",\"sha\":\"${yazilan.kod}\",\"notes\":$sayi,\"display\":${std.json.encode<str>(goster)},\"notice\":${std.json.encode<str>("$yol: $soz; $GOSTER")}}"
+}
+
+/// Geri çekilmiş konuya not yazıldı: onu kapsayan kayıtlar listeden çıkar. İlk kaydın yolunu verir. Hata vermez:
+/// liste yüzünden not yazma başarısız olmaz.
+pub fn geri_ac(mut w: saklama.Yazar, yol: str, neden: str, saat: str) -> Option<str> needs { std.sys.Fs, std.sys.Process, std.sys.Env } {
+    if asla(yol) { return .None }
+    try {
+        let (m, kod) = liste_notu(w.kok)?
+        let l = liste_oku(m)
+        if l.kalici.any({ k => kapsar(k.yol, yol) }) { return .None }
+        l.cekilen.retain { k => kapsar(k.yol, yol) }
+        if l.cekilen.len() == 0 { return .None }
+        let c = satirlari(m)
+        for k in l.cekilen { let _ = cikar(mut c, CEKILEN, k.yol) }
+        for k in l.cekilen { ekle(mut c, GECMIS, "- ${saat[0..10]} · yeniden açıldı `${k.yol}`: `$yol` yazıldı") }
+        let _ = w.yaz(LISTE, birlestir(mut c), kod, "recall reopen: ${l.cekilen[0].yol} ($neden)")?
+        return .Some(l.cekilen[0].yol.clone())
+    } catch { _ => return .None }
+}

@@ -6,6 +6,7 @@ Package {
     deps: [
         Dep { name: "arama", source: .Path { path: "../arama" }, caps: [.Fs] }
         Dep { name: "hatirlatma", source: .Path { path: "../hatirlatma" }, caps: [.Fs, .Env, .Process] }
+        Dep { name: "ogrenme", source: .Path { path: "../ogrenme" }, caps: [.Fs, .Env, .Process] }
         Dep { name: "saklama", source: .Path { path: "../saklama" }, caps: [.Fs, .Env, .Process] }
     ]
 }

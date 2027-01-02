@@ -84,9 +84,13 @@ priv fn Yazar.bitir(mut w: Yazar, mesaj: str, yollar: Vec<str>) needs { std.sys.
     }
 }
 
-/// Metni gizli dosyaya yazar, sonra notun yerine geçirir
 priv fn Yazar.koy(mut w: Yazar, yol: str, metin: str) needs { std.sys.Fs } fails { std.sys.IoError } {
-    let tam = "${w.kok}/$yol"
+    yerine_koy("${w.kok}/$yol", metin)?
+    w.degisen.push(Degisen { yol: yol.clone(), metin: .Some(metin.clone()) })
+}
+
+/// Metni gizli dosyaya yazar, sonra dosyanın yerine geçirir
+pub fn yerine_koy(tam: str, metin: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     let n = ust_boyu(tam)
     let klasor: str = tam[0..n].clone()
     let gecici = "$klasor/.${tam[n + 1..tam.len()]}.tmp"
@@ -101,7 +105,6 @@ priv fn Yazar.koy(mut w: Yazar, yol: str, metin: str) needs { std.sys.Fs } fails
         std.sys.Fs.close(move fd)?
     }
     std.sys.Fs.rename(gecici, tam)?
-    w.degisen.push(Degisen { yol: yol.clone(), metin: .Some(metin.clone()) })
 }
 
 priv fn Yazar.kaydet(mut w: Yazar, yol: str, metin: str, mesaj: str) needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, Hata } {

@@ -1,0 +1,39 @@
+namespace ogrenme
+
+test "liste okunur, anlaşılmayan satır sorundur" {
+    let l = liste_oku("## Geri çekilen konular\n- `projects/eski/` · 2026-12-20 · bitti\n- `core.md` · 2026-12-20 · olmaz\n## Kalıcı\n- `projects/eski/a.md` · 2026-12-20 · dursun\n")
+    assert l.cekilen.len() == 1
+    assert l.sorunlar.len() == 1
+    assert l.bul("projects/eski/b.md").is_some()
+    assert l.bul("projects/eski/a.md").is_none()
+    assert l.bul("projects/eski-2/a.md").is_none()
+}
+
+test "satır bölümün sonuna eklenir" {
+    let c = satirlari("## Kalıcı\n- bir\n## Geçmiş\n")
+    ekle(mut c, KALICI, "- iki")
+    assert birlestir(mut c) == "## Kalıcı\n- bir\n- iki\n\n## Geçmiş\n"
+}
+
+test "gösterilen satır" {
+    assert gosteri_satiri("rule", "a  b", "tr", "") == "◉ COUNCIL · Kural eklendi · a b · \"geri al\" yazarsanız geri alınır"
+    assert gosteri_satiri("recall_keep", "a", "en", "") == "◉ COUNCIL · Marked permanent · a"
+}
+
+test "metin değişince özet kodu değişir, uçtaki boşlukla değişmez" {
+    let a = parcalari("# A\nx\n")
+    assert a[0] == parcalari("# A\nx\n\n")[0]
+    assert a[0] != parcalari("# A\ny\n")[0]
+}
+
+priv fn cevrim(s: str) -> str fails { saklama.Hata } {
+    let o = std.bytes.Bytes.new()
+    if deger_oku(s)? is .Some(d) { d.yaz(false, 0, mut o)? } else { return "bozuk" }
+    std.text.from_utf8_lossy(o.view_of())
+}
+
+test "durum dosyası Python gibi okunup yazılır" {
+    assert cevrim("[1e5, 1E-7,-0, NaN, 1.0]")? == "[100000.0, 1e-07, 0, NaN, 1.0]"
+    assert cevrim("{\"a\":1,\"b\":2,\"a\":3}")? == "{\"a\": 3, \"b\": 2}"
+    for s in ["", "[1,]", "01", "1.", "[] x", "\"a\tb\"", "{\"a\"}", "-"] { assert cevrim(s)? == "bozuk" }
+}

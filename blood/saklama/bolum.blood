@@ -72,7 +72,7 @@ pub fn basliklar(m: str) -> Vec<Satir> {
 }
 
 /// i'den başlayarak n rakam varsa sonrasının yeri. Python'un \d'si başka alfabelerin rakamlarını da sayar.
-priv fn rakamlar(b: [u8], i: u64, n: u64) -> Option<u64> {
+pub fn rakamlar(b: [u8], i: u64, n: u64) -> Option<u64> {
     let j = i
     for _ in 0u64..n {
         if j >= b.len() { return .None }
@@ -83,7 +83,7 @@ priv fn rakamlar(b: [u8], i: u64, n: u64) -> Option<u64> {
     .Some(j)
 }
 
-priv fn isaret(b: [u8], i: u64, x: u8) -> bool { i < b.len() && b[i] == x }
+pub fn isaret(b: [u8], i: u64, x: u8) -> bool { i < b.len() && b[i] == x }
 
 /// Satır "# " ya da "- " ile, ardından tarihle başlıyorsa tarihin yeri
 priv fn tarih(b: [u8], i: u64) -> Option<arama.Ara> {
