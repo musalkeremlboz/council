@@ -48,10 +48,11 @@ Yinelemek (`BLOOD` derleyicinin tam yolu): `python3.12 blood/olcum/kopru/hazirla
 ## Bilinen farklar
 
 - Arama dizini bellekte durur, her açılışta klasörden yeniden kurulur (Python diskte saklar). Puanı tam eşit notların sırası yazılış sırasıdır: ilk kuruluşta Blood ada göre, Python işletim sisteminin verdiği sıraya göre yazar; yeniden açılınca Python eski sırayı hatırlar, Blood hatırlamaz.
-- Adı UTF-8 olmayan dosya not listesinde iki tarafta farklı yazılır (Blood'da �).
+- Adı UTF-8 olmayan dosya ya da klasör Blood'un not ve beceri listesinde hiç görünmez, içindekiler de; Python listeler. Hafıza klasörünün kendi yolu UTF-8 değilse liste boş çıkar.
+- 950'den uzun bağlantı zincirinde Blood "döngü" der; Python da yaklaşık aynı yerde vazgeçer, sınırı o anki çağrı derinliğine göre oynar.
 - Adı UTF-8 olmayan dosyada Python'un eşitlemesi hata verip durur, Blood o dosyayı atlar. Sıfır karakteri içeren yol (diskte olamaz) süzmede farklı davranır.
 - Arama harfleri Python 3.12'nin tanıdığı gibi tanır; daha yeni bir Python'un sonradan eklenen harflerinde fark çıkabilir.
-- Mesajdaki yarım emoji (`\ud83d` tek başına) Blood'da � olarak gider.
+- Mesajdaki ya da metindeki yarım emoji (`\ud83d` tek başına) Blood'da � olur; Python özet kodunda hata verir. Dosyadan okunan notta olamaz.
 - Notları okumada Python'un `StoreError` sözleri harfi harfine aynıdır; bozuk yazı, açılamayan dosya, dönen bağlantı ve yoldaki sıfır karakteri için yalnız hatanın türü aynıdır. Yol kuralları Python 3.12'ninkidir.
 - Kanca mesajda 7 saniyede vazgeçer (Python 8'de, uygulama onu daha önce kapatır) ve başka adrese yönlendirilirse gitmez.
 - Kayıtta bozuk harf varsa Python durur, Blood sürdürür.

@@ -1,7 +1,7 @@
 """Notları okuyan iki tarafa aynı işleri yaptırır: yol denetimi, okuma, özet kodu, listeler, başlıktan bölme, uzun metni
 parçalama. Her cevap ve her hata aynı olmalı. Notlar uydurmadır, geçici bir klasörde durur.
 karsilastir.py PROGRAM [TOHUM [ADIM]]"""
-import collections, json, os, pathlib, random, shutil, subprocess, sys, tempfile
+import collections, json, os, pathlib, random, shutil, subprocess, sys, tempfile, threading
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
 import council.index as ix; from council.store import Store, StoreError, sha_of
 TOHUM = int(sys.argv[2]) if len(sys.argv) > 2 else 7; ADIM = int(sys.argv[3]) if len(sys.argv) > 3 else 1500
@@ -9,7 +9,10 @@ r = random.Random(TOHUM); T = pathlib.Path(tempfile.mkdtemp()).resolve(); K = T 
 P = Store.__new__(Store); P.vault = K
 p = subprocess.Popen([sys.argv[1], 'dinle', str(K)], stdin=-1, stdout=-1)
 def sor(is_, **g):
-    p.stdin.write((json.dumps({'is': is_, **g}) + '\n').encode()); p.stdin.flush(); s = p.stdout.readline()
+    b = (json.dumps({'is': is_, **g}, ensure_ascii=r.random() < .5) + '\n').encode(); bekci = threading.Timer(20, p.kill); bekci.start()   # takılırsa durdurulur
+    try: p.stdin.write(b); p.stdin.flush(); s = p.stdout.readline()
+    except BrokenPipeError: s = b''
+    finally: bekci.cancel()
     if not s: sys.exit(f'Blood durdu: {is_} {g}')
     return json.loads(s)
 say = collections.Counter(); dolu = collections.Counter(); farkli = []
@@ -66,7 +69,7 @@ def diske():
         elif k < .75: (K / not_yolu()).mkdir(parents=True, exist_ok=True)
         else:
             f = K / r.choice([not_yolu(), 'bag', 'bag.md', 'skills', 'projects', 'a', 'b/bag']); h = r.choice(v)
-            f.symlink_to(r.choice([K / h, K, DIS, DIS / 'd.md', T / 'vault2', T / 'vault2/a.md', 'yok', '..', '../dis/d.md', '../vault/' + h, h, f.name, 'bag', './/a/../b', '/', 'a.md/..']))
+            f.symlink_to(r.choice([K / h, K, DIS, DIS / 'd.md', T / 'vault2', T / 'vault2/a.md', 'yok', '..', '../dis/d.md', '../vault/' + h, h, f.name, 'bag', './/a/../b', '/', 'a.md/..', 'yok/../' + f.name, 'bag/../a.md', 'b/bag/bag', './' + f.name + '/../a.md']))
     except OSError: pass
 def sorulan():
     k = r.random(); v = sorted(var()) or ['a.md']; y = r.choice(v) if k < .55 else not_yolu() if k < .8 else r.choice(['', ' ', '/', '.', './', '..', '../dis/d.md', 'a/../b.md', '.md', 'a/.md', 'x..md', 'a.md/', 'bag/d.md', 'bag/yok/x.md', 'bag.md/x.md', 'bag/a.md', 'a.md/b.md', 'x\0y.md', 'x\0y', '\0', '.\0.md', 'ö' * 200 + '.md', 'ö/' * 30 + 'a.md', 'C:/a.md', "'\".md", '\x7f\xad\u2028\U000e0001\U0001f951'])
@@ -84,9 +87,9 @@ def metni_sor(m):
         esit('bolum_bul', lambda: (lambda s: s and [S(s), s['subsections']])(ix.find_section(m, q)), 'bolum_bul', metin=m, aranan=q)
 
 # Rastgele denemenin seyrek denk geldiği durumlar, her seferinde
-for ad, h in {'b/g.md': '../../vault2/a.md', 'b/h.md': '../a.md', 'd1.md': 'd1.md', 'd2.md': 'd3.md', 'd3.md': 'd2.md', 'skills/bag.md': '../a.md', 'skills/asil.md': None, 'a.md': None}.items():
-    f = K / ad; f.parent.mkdir(exist_ok=True); f.symlink_to(h) if h else f.write_text('# A\n')
-for y in ('b/g.md', 'b/h.md', 'd1.md', 'd2.md', 'd1.md/x.md', 'skills/bag.md', 'a.md'): esit('oku', lambda: (lambda n: [n.path, n.text, n.sha])(P.read(y)), 'oku', yol=y)
+for ad, h in {'b/g.md': '../../vault2/a.md', 'b/h.md': '../a.md', 'd1.md': 'd1.md', 'd2.md': 'd3.md', 'd3.md': 'd2.md', 'skills/bag.md': '../a.md', 'skills/asil.md': None, 'a.md': None, 'y.md': 'yok/../y.md', 'z.md': 'd1.md/../a.md', 'e0': '.', **{f'e{i}': f'e{i - 1}/e{i - 1}' for i in range(1, 31)}, **{f'k{i}.md': f'k{i + 1}.md' for i in range(600)}, 'u.md': b'\xff.md'}.items():
+    f = K / ad; f.parent.mkdir(exist_ok=True); os.symlink(h, os.fsencode(f) if isinstance(h, bytes) else f) if h else f.write_text('# A\n')
+for y in ('b/g.md', 'b/h.md', 'd1.md', 'd2.md', 'd1.md/x.md', 'skills/bag.md', 'a.md', 'y.md', 'z.md', 'e30/a.md', 'k0.md', 'u.md', 'd1.md/../a.md', '.a\'b".md', ".a'.md", '.a".md'): esit('oku', lambda: (lambda n: [n.path, n.text, n.sha])(P.read(y)), 'oku', yol=y)
 esit('beceriler', P.skill_paths, 'beceriler'); esit('liste', P.list, 'liste'); shutil.rmtree(K); K.mkdir()
 uc = lambda n: 'x' * n + ' '
 for m in ['- 2026-01-02 09:15 a\n- 2026-01-02 10:15 b\n', '- 2026-01-02 09:15 a\n- 2026-01-02 b\n', *(f'{g}' + f'## {"b" * 60}\nc\n' * 99 for g in ('# A\n' * 4, '# A\n' * 5)),
@@ -102,6 +105,7 @@ for adim in range(ADIM):
     if len(farkli) > 5: break
 for c in range(0x3100) if not farkli else ():   # ad sonuna tek tek harfler: kırpma ve hata yazısı
     if chr(c) != '/': y = f'..{chr(c)}'; esit('harf harf', lambda: P.exists(y), 'var', yol=y)
+(T / 'asil').mkdir(); (T / 'asil/a.md').write_text('x'); shutil.rmtree(K); K.symlink_to(T / 'asil'); esit('klasör bağlantı oldu', lambda: P.exists('a.md'), 'var', yol='a.md'); K.unlink(); K.mkdir()
 shutil.rmtree(K); esit('klasör yok', P.list, 'liste'); K.write_text('klasör değil'); esit('klasör değil', P.list, 'liste'); esit('klasör değil', P.skill_paths, 'beceriler'); esit('klasör değil', lambda: P.exists('a.md'), 'var', yol='a.md')
 p.stdin.close(); p.wait(); shutil.rmtree(T)
 print(f'tohum {TOHUM} · adım {adim + 1} · ' + ' · '.join(f'{k} {n}' + (f' (boş olmayan {dolu[k]})' if 'hata' not in k else '') for k, n in say.items()) + f' · kısaltılan {dolu["kısaltılan"]}, birden çok parça {dolu["birden çok parça"]} · farklı {len(farkli)}')
