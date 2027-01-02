@@ -1,0 +1,10 @@
+Package {
+    name: "program"
+    version: "0.1.0"
+    entry: "program.main"
+    caps: [.Fs, .Stdio, .Env]
+    deps: [
+        Dep { name: "arama", source: .Path { path: "../arama" }, caps: [.Fs] }
+        Dep { name: "saklama", source: .Path { path: "../saklama" }, caps: [.Fs] }
+    ]
+}

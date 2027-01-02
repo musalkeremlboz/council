@@ -4,7 +4,7 @@ namespace arama
 priv struct Tarama { damgalar: Map<str, Damga>, yollar: Vec<str>, metinler: Vec<str>, silinen: Vec<str> }
 
 /// Her notun yolu. Noktayla başlayanlara ve bağlantılara girilmez; son bulunan klasör önce açılır.
-priv fn not_yollari(kok: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn not_yollari(kok: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
     let c: Vec<str> = []
     let klasorler: Vec<str> = [""]
     while klasorler.try_pop() is .Some(k) {

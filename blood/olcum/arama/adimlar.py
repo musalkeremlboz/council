@@ -48,6 +48,7 @@ say = collections.Counter(); dolu = collections.Counter(); farkli = []
 def esit(ad, a, b, girdi):
     say[ad] += 1; dolu[ad] += bool(a)
     if a != b: farkli.append((ad, girdi, a, b))
+    if farkli and 'ILK_FARKTA_DUR' in os.environ: print('· farklı', farkli[0][0]); p.kill(); sys.exit(1)
 
 def diske(y, b): f = K / y; f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(b)
 def notlar(): return sorted(str(f.relative_to(K)) for f in K.rglob('*') if f.is_file() and not f.is_symlink())

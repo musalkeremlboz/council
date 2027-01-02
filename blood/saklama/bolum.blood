@@ -1,0 +1,308 @@
+/// Notu başlıklarından keser, harfi harfine: parçalar yan yana konunca notun kendisi çıkar.
+/// council/index.py: sections, outline, newest_last, short_outline, _atoms, parts, find_section.
+namespace saklama
+
+priv const KISA: u64 = 5000
+priv const PARCA: u64 = 12000
+priv const ARA_ISARET: str = " > "
+
+pub struct Bolum { baslik: str, duzey: u64, yer: arama.Ara }
+pub struct Satir { baslik: str, duzey: u64, boy: u64 }
+pub struct Bulunan { bolum: Bolum, altlar: Vec<str> }
+
+/// Satır sonu işaretinin boyu, değilse 0. Python'un splitlines'ı.
+priv fn satir_sonu(b: [u8], i: u64) -> u64 {
+    let x = b[i]
+    if x == 13u8 { return if i + 1 < b.len() && b[i + 1] == 10u8 { 2 } else { 1 } }
+    if (x >= 10u8 && x <= 12u8) || (x >= 28u8 && x <= 30u8) { return 1 }
+    if x == 194u8 && b[i + 1] == 133u8 { return 2 }
+    if x == 226u8 && b[i + 1] == 128u8 && (b[i + 2] == 168u8 || b[i + 2] == 169u8) { return 3 }
+    0
+}
+
+/// Satırlar, satır sonu işaretleriyle birlikte
+priv fn satirlar(b: [u8], a: u64, z: u64) -> Vec<arama.Ara> {
+    let c: Vec<arama.Ara> = []
+    let bas = a
+    let i = a
+    while i < z {
+        let n = satir_sonu(b, i)
+        if n == 0 {
+            i += 1
+            continue
+        }
+        i += n
+        c.push(arama.Ara { a: bas, z: i })
+        bas = i
+    }
+    if bas < z { c.push(arama.Ara { a: bas, z }) }
+    c
+}
+
+pub fn bolumler(m: str) -> Vec<Bolum> {
+    let b: [u8] = m
+    let c: Vec<Bolum> = []
+    let yigin: Vec<str> = []
+    let ad: str = ""
+    let duzey: u64 = 0
+    let bas: u64 = 0
+    let citte = false
+    for s in satirlar(b, 0, b.len()) {
+        if arama.cit_mi(b, s) { citte = !citte }
+        if citte { continue }
+        let (d, yer) = arama.baslik_mi(b, s)
+        if d == 0 { continue }
+        if s.a > bas { c.push(Bolum { baslik: ad.clone(), duzey, yer: arama.Ara { a: bas, z: s.a } }) }
+        if yigin.len() > d - 1 { yigin.truncate(d - 1) }
+        let k = arama.kirp(b, yer, s.z)
+        yigin.push(m[k.a..k.z].clone())
+        ad = std.text.join(yigin, ARA_ISARET)
+        duzey = d
+        bas = s.a
+    }
+    if b.len() > bas || c.len() == 0 { c.push(Bolum { baslik: ad, duzey, yer: arama.Ara { a: bas, z: b.len() } }) }
+    c
+}
+
+pub fn basliklar(m: str) -> Vec<Satir> {
+    let b: [u8] = m
+    let c: Vec<Satir> = []
+    for s in bolumler(m) { c.push(Satir { baslik: s.baslik.clone(), duzey: s.duzey, boy: arama.harf_say(b, s.yer.a, s.yer.z) }) }
+    c
+}
+
+/// i'den başlayarak n rakam varsa sonrasının yeri. Python'un \d'si başka alfabelerin rakamlarını da sayar.
+priv fn rakamlar(b: [u8], i: u64, n: u64) -> Option<u64> {
+    let j = i
+    for _ in 0u64..n {
+        if j >= b.len() { return .None }
+        let h = arama.harf(b, j)
+        if !arama.rakam_mi(h.c) { return .None }
+        j += h.n
+    }
+    .Some(j)
+}
+
+priv fn isaret(b: [u8], i: u64, x: u8) -> bool { i < b.len() && b[i] == x }
+
+/// Satır "# " ya da "- " ile, ardından tarihle başlıyorsa tarihin yeri
+priv fn tarih(b: [u8], i: u64) -> Option<arama.Ara> {
+    let a = i
+    if isaret(b, i, 45u8) || isaret(b, i, 42u8) { a += 1 } else {
+        while a < i + 4 && isaret(b, a, 35u8) { a += 1 }
+        if a == i { return .None }
+    }
+    if !isaret(b, a, 32u8) { return .None }
+    a += 1
+    let z = a
+    if rakamlar(b, z, 4) is .Some(j) { z = j } else { return .None }
+    for _ in 0u64..2 {
+        if !isaret(b, z, 45u8) { return .None }
+        if rakamlar(b, z + 1, 2) is .Some(j) { z = j } else { return .None }
+    }
+    if isaret(b, z, 32u8) && rakamlar(b, z + 1, 2) is .Some(j) && isaret(b, j, 58u8) && rakamlar(b, j + 1, 2) is .Some(k) { z = k }
+    .Some(arama.Ara { a, z })
+}
+
+/// Tarihli kayıtlar sona doğru mu yenileniyor
+pub fn yenisi_sonda(m: str) -> bool {
+    let b: [u8] = m
+    let ilk: Option<arama.Ara> = .None
+    let son: Option<arama.Ara> = .None
+    for i in 0..b.len() {
+        if i > 0 && b[i - 1] != 10u8 { continue }
+        if tarih(b, i) is .Some(t) {
+            if ilk.is_none() { ilk = .Some(t) }
+            son = .Some(t)
+        }
+    }
+    if ilk is .Some(x) && son is .Some(y) { return m[y.a..y.z] > m[x.a..x.z] }
+    false
+}
+
+priv fn satir_boyu(s: Satir) -> u64 { let b: [u8] = s.baslik; arama.harf_say(b, 0, b.len()) + 40 }
+
+priv fn tutar(c: Vec<Satir>) -> u64 {
+    let n: u64 = 0
+    for s in c { n += satir_boyu(s) }
+    n
+}
+
+/// Başlıkların kısa hâli ve kaçının dışarıda kaldığı: önce en derin düzeyler, sonra eski kayıtların olduğu uç düşer
+pub fn kisa_basliklar(m: str) -> (Vec<Satir>, u64) {
+    let c = basliklar(m)
+    let hepsi = c.len()
+    while tutar(c) > KISA {
+        let derin: u64 = 0
+        for s in c { derin = std.num.max(derin, s.duzey) }
+        if derin <= 1 { break }
+        let k: Vec<Satir> = []
+        for s in c {
+            if s.duzey < derin { k.push(Satir { baslik: s.baslik.clone(), duzey: s.duzey, boy: s.boy }) } else if k.len() > 0 {
+                let son = k.len() - 1
+                k[son].boy += s.boy
+            }
+        }
+        if k.len() < 5 { break }
+        c = k
+    }
+    if tutar(c) > KISA {
+        let sonda = yenisi_sonda(m)
+        let yer = KISA
+        let a: u64 = 0
+        let z = c.len()
+        let n: u64 = 0
+        while n < z {
+            let b = satir_boyu(c[if sonda { z - 1 - n } else { n }])
+            if b > yer { break }
+            yer -= b
+            n += 1
+        }
+        if sonda { a = z - n } else { z = n }
+        let k: Vec<Satir> = []
+        for i in a..z { k.push(Satir { baslik: c[i].baslik.clone(), duzey: c[i].duzey, boy: c[i].boy }) }
+        c = k
+    }
+    let kalan = hepsi - c.len()
+    (c, kalan)
+}
+
+/// a'dan n harf sonrasının yeri
+priv fn ilerle(b: [u8], a: u64, n: u64) -> u64 {
+    let i = a
+    for _ in 0u64..n { i += arama.harf(b, i).n }
+    i
+}
+
+/// Uzun satırın kesileceği yer: ikinci yarıdaki son boşluğun arkası, boşluk yoksa tam sınır
+priv fn kesim(b: [u8], a: u64, en_cok: u64) -> u64 {
+    let orta = ilerle(b, a, en_cok / 2)
+    let son = ilerle(b, orta, en_cok - en_cok / 2)
+    let i = son
+    while i > orta {
+        i -= 1
+        if b[i] == 32u8 { return i + 1 }
+    }
+    son
+}
+
+/// Bir parçanın bölünmeyecek taşları: kısa bölüm bütün, uzun bölümün maddeleri, paragrafları ya da satırları
+priv fn taslar(m: str) -> Vec<arama.Ara> {
+    let b: [u8] = m
+    let c: Vec<arama.Ara> = []
+    let en_cok = PARCA / 2
+    for s in bolumler(m) {
+        if arama.harf_say(b, s.yer.a, s.yer.z) <= en_cok {
+            c.push(s.yer)
+            continue
+        }
+        let bas = s.yer.a
+        let boy: u64 = 0
+        let citte = false
+        let bos = false
+        for x in satirlar(b, s.yer.a, s.yer.z) {
+            let n = arama.harf_say(b, x.a, x.z)
+            let baslar = !citte && (bos || arama.madde_boyu(b, x) > 0)
+            if boy > 0 && (baslar || boy + n > en_cok) {
+                c.push(arama.Ara { a: bas, z: x.a })
+                bas = x.a
+                boy = 0
+            }
+            if arama.cit_mi(b, x) { citte = !citte }
+            let k = arama.kirp(b, x.a, x.z)
+            bos = k.a == k.z
+            while n > en_cok {
+                let z = kesim(b, bas, en_cok)
+                c.push(arama.Ara { a: bas, z })
+                n -= arama.harf_say(b, bas, z)
+                bas = z
+            }
+            boy += n
+        }
+        if s.yer.z > bas { c.push(arama.Ara { a: bas, z: s.yer.z }) }
+    }
+    c
+}
+
+/// Uzun metin 12.000 harf dolayında parçalara
+pub fn parcalar(m: str) -> Vec<arama.Ara> {
+    let b: [u8] = m
+    let boy = arama.harf_say(b, 0, b.len())
+    // round: tam yarım çift sayıya gider
+    let n = boy / PARCA
+    let artan = boy % PARCA * 2
+    if artan > PARCA || (artan == PARCA && n % 2 == 1) { n += 1 }
+    n = std.num.max(n, 1)
+    let c: Vec<arama.Ara> = []
+    let onceki: u64 = std.u64.MAX
+    let yer: u64 = 0
+    for t in taslar(m) {
+        let h = arama.harf_say(b, t.a, t.z)
+        let p = std.num.min(n - 1, ((yer.to_f64() + h.to_f64() / 2.0) / std.num.max(boy, 1).to_f64() * n.to_f64()).to_u64())
+        if h > 0 {
+            if p == onceki { let son = c.len() - 1; c[son].z = t.z } else { c.push(t) }
+            onceki = p
+        }
+        yer += h
+    }
+    if c.len() == 0 { c.push(arama.Ara { a: 0, z: b.len() }) }
+    c
+}
+
+/// Başlığın karşılaştırılan hâli: küçük harf, Türkçesiz, baştaki # işaretleri ve fazla boşluklar yok
+priv fn anahtar(s: str) -> str {
+    let t = arama.sadele(s)
+    let b: [u8] = t
+    let i: u64 = 0
+    while i < b.len() && b[i] == 35u8 { i += 1 }
+    let c: str = ""
+    while i < b.len() {
+        let n = arama.bosluk(b, i, b.len())
+        if n > 0 {
+            i += n
+            continue
+        }
+        let a = i
+        while i < b.len() && arama.bosluk(b, i, b.len()) == 0 { i += arama.harf(b, i).n }
+        if c.len() > 0 { c.push(" ") }
+        c.push(t[a..i])
+    }
+    c
+}
+
+priv fn son_ad(k: str) -> str {
+    let b: [u8] = k
+    let a: u64 = 0
+    let i: u64 = 0
+    while i + 3 <= b.len() {
+        if b[i] == 32u8 && b[i + 1] == 62u8 && b[i + 2] == 32u8 {
+            i += 3
+            a = i
+        } else { i += 1 }
+    }
+    k[a..b.len()].clone()
+}
+
+/// Aranan bölüm: önce başlık yolunun tamamı, sonra kendi adı, sonra yolun sonu. Yinelenen başlıkta ilki.
+pub fn bolum_bul(m: str, aranan: str) -> Option<Bulunan> {
+    let k = anahtar(aranan)
+    if k.len() == 0 { return .None }
+    let bs: Vec<Bolum> = []
+    for b in bolumler(m) { if b.baslik.len() > 0 { bs.push(Bolum { baslik: b.baslik.clone(), duzey: b.duzey, yer: b.yer }) } }
+    let ks: Vec<str> = []
+    for b in bs { ks.push(anahtar(b.baslik)) }
+    let ucu = "$ARA_ISARET$k"
+    for yol in 0u64..3 {
+        for i in 0..ks.len() {
+            let uyar = match yol { 0 => ks[i] == k, 1 => son_ad(ks[i]) == k, _ => ks[i].ends_with(ucu) }
+            if !uyar { continue }
+            let altlar: Vec<str> = []
+            for j in i + 1..bs.len() {
+                if bs[j].duzey <= bs[i].duzey { break }
+                altlar.push(bs[j].baslik.clone())
+            }
+            return .Some(Bulunan { bolum: Bolum { baslik: bs[i].baslik.clone(), duzey: bs[i].duzey, yer: bs[i].yer }, altlar })
+        }
+    }
+    .None
+}

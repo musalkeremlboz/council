@@ -1,0 +1,147 @@
+/// Not klasöründen okur, hiçbir şey yazmaz. council/store.py: resolve, exists, read, list, skill_paths, read_listed, sha_of.
+namespace saklama
+
+/// Ret: söz yardımcıya olduğu gibi gösterilir (StoreError). Ötekiler Python'da kendi hatasını verir.
+pub enum Hata { Ret { soz: str }, BozukYazi, SifirliYol, Dongu }
+
+pub struct Not { yol: str, metin: str, kod: str }
+
+/// Notun özet kodu: SHA-256'nın ilk 16 basamağı
+pub fn ozet_kodu(metin: str) -> str {
+    let h = std.crypto.sha256(metin)
+    std.enc.hex_str(h[0..8])
+}
+
+/// Python'un repr'i: tırnak içinde, görünmeyen harfler kaçış dizisiyle
+pub fn tirnakla(s: str) -> str {
+    let tek = s.contains("'") && !s.contains("\"")
+    let c: str = if tek { "\"" } else { "'" }
+    let b: [u8] = s
+    let i: u64 = 0
+    while i < b.len() {
+        let h = arama.harf(b, i)
+        if h.c == 92 || (h.c == 39 && !tek) { c.push("\\") }
+        if arama.yazilir_mi(h.c) { c.push(s[i..i + h.n]) } else if h.c == 10 { c.push("\\n") } else if h.c == 13 { c.push("\\r") } else if h.c == 9 { c.push("\\t") } else {
+            let en: u32 = if h.c < 256 { 2 } else if h.c < 65536 { 4 } else { 8 }
+            c.push(if en == 2 { "\\x" } else if en == 4 { "\\u" } else { "\\U" })
+            while en > 0 {
+                en -= 1
+                let r = ((h.c >> (en * 4)) & 15).to_u64()
+                c.push("0123456789abcdef"[r..r + 1])
+            }
+        }
+        i += h.n
+    }
+    c.push(if tek { "\"" } else { "'" })
+    c
+}
+
+priv fn kirpik(s: str) -> str { let b: [u8] = s; let k = arama.kirp(b, 0, b.len()); s[k.a..k.z].clone() }
+priv fn bastaki_bolu(s: str) -> str {
+    let b: [u8] = s
+    let i: u64 = 0
+    while i < b.len() && b[i] == 47u8 { i += 1 }
+    s[i..b.len()].clone()
+}
+
+/// Her sistemde aynı dosyayı gösteren ad mı (Windows sondaki nokta ve boşluğu atar)
+priv fn duz_ad(ad: str) -> bool { !ad.contains(":") && !ad.ends_with(" ") && !ad.ends_with(".") }
+
+/// Yolun bağlantılar izlenince vardığı yer. Olmayan parçalar olduğu gibi kalır (Python: realpath, strict=False).
+priv fn gercek(move yer: str, yol: str, mut acik: Vec<str>) -> str needs { std.sys.Fs } fails { std.sys.IoError, Hata } {
+    if yol.starts_with("/") { yer = "" }
+    for ad in std.text.split(yol, "/") {
+        if ad.len() == 0 || ad == "." { continue }
+        if ad == ".." {
+            let b: [u8] = yer
+            let n = b.len()
+            while n > 0 && b[n - 1] != 47u8 { n -= 1 }
+            yer = yer[0..if n > 0 { n - 1 } else { 0 }].clone()
+            continue
+        }
+        let yeni = "$yer/$ad"
+        let bag = try { std.sys.Fs.stat(yeni)?.kind is .Symlink } catch { _ => false }
+        if !bag {
+            yer = yeni
+            continue
+        }
+        for a in acik { if a == yeni { fail Hata.Dongu } }
+        acik.push(yeni.clone())
+        yer = gercek(yer, std.sys.Fs.read_link(yeni)?, mut acik)?
+        let _ = acik.try_pop()
+    }
+    yer
+}
+
+/// Notun yolunu denetler ve düz hâlini verir. `kok` bağlantıları çözülmüş not klasörüdür.
+pub fn coz(kok: str, yol: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, Hata } {
+    let ham = bastaki_bolu(std.text.replace(kirpik(yol), "\\", "/"))
+    let adlar: Vec<str> = []
+    for ad in std.text.split(ham, "/") { if ad.len() > 0 && ad != "." { adlar.push(ad.clone()) } }
+    if ham.len() == 0 || adlar.any({ a => a.starts_with(".") }) { fail Hata.Ret { soz: "invalid note path: ${tirnakla(yol)}" } }
+    if adlar.len() == 0 || !adlar[adlar.len() - 1].ends_with(".md") { fail Hata.Ret { soz: "only .md notes are allowed" } }
+    if ham.contains("\u{0}") { fail Hata.SifirliYol }
+    let duz = std.text.join(adlar, "/")
+    let acik: Vec<str> = []
+    let tam = gercek(kok.clone(), duz, mut acik)?
+    if !tam.starts_with("$kok/") { fail Hata.Ret { soz: "path escapes the vault: ${tirnakla(yol)}" } }
+    if tam != "$kok/$duz" || !adlar.all({ a => duz_ad(a) }) { fail Hata.Ret { soz: "use the original note path without aliases" } }
+    duz
+}
+
+priv fn dosya_mi(tam: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    try { std.sys.Fs.stat(tam)?.kind is .File } catch { e => if e.kind is .NotFound | .NotDir { false } else { fail e } }
+}
+
+/// Python'un read_text'i: UTF-8 değilse hata, \r\n ve \r tek satır sonu
+pub fn metni(tam: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, Hata } {
+    let m = try { std.sys.Fs.read_text(tam)? } catch { std.Malformed { .. } => fail Hata.BozukYazi, _ => ? }
+    if !m.contains("\r") { return m }
+    std.text.replace(std.text.replace(m, "\r\n", "\n"), "\r", "\n")
+}
+
+pub fn var_mi(kok: str, yol: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError, Hata } { dosya_mi("$kok/${coz(kok, yol)?}")? }
+
+pub fn oku(kok: str, yol: str) -> Not needs { std.sys.Fs } fails { std.sys.IoError, Hata } {
+    let duz = coz(kok, yol)?
+    if !dosya_mi("$kok/$duz")? { fail Hata.Ret { soz: "note not found: $duz" } }
+    let metin = metni("$kok/$duz")?
+    let kod = ozet_kodu(metin)
+    Not { yol: duz, metin, kod }
+}
+
+/// Bununla başlayan notlar, ada göre
+pub fn liste(kok: str, on: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let o = bastaki_bolu(kirpik(on))
+    let c: Vec<str> = []
+    for y in arama.not_yollari(kok)? { if y.starts_with(o) { c.push(y.clone()) } }
+    c.sort()
+    c
+}
+
+/// Klasördeki klasörler ya da notlar, ada göre; gizliler, bağlantılar ve `coz`un reddettiği adlar hariç
+priv fn icindekiler(kok: str, k: str, klasor: bool) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let c: Vec<str> = []
+    let ic = try { std.sys.Fs.list("$kok/$k")? } catch { e => if e.kind is .NotFound | .NotDir { return c } else { fail e } }
+    for e in ic {
+        if e.name.starts_with(".") || !duz_ad(e.name) { continue }
+        if if klasor { e.kind is .Dir } else { e.kind is .File && e.name.ends_with(".md") } { c.push(e.name.clone()) }
+    }
+    c.sort()
+    c
+}
+
+priv fn icinde(c: Vec<str>, ad: str) -> bool { c.any({ x => x == ad }) }
+
+/// Beceri klasörlerindeki notlar: önce genel raf, sonra projelerinkiler
+pub fn beceriler(kok: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let ust = icindekiler(kok, "", true)?
+    let raflar: Vec<str> = []
+    if icinde(ust, "skills") { raflar.push("skills") }
+    if icinde(ust, "projects") {
+        for p in icindekiler(kok, "projects", true)? { if icinde(icindekiler(kok, "projects/$p", true)?, "skills") { raflar.push("projects/$p/skills") } }
+    }
+    let c: Vec<str> = []
+    for r in raflar { for ad in icindekiler(kok, r, false)? { c.push("$r/$ad") } }
+    c
+}

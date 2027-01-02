@@ -1,5 +1,5 @@
-/// Komut satırı: notları okur, dizini bellekte kurar, sorar.
-namespace arama
+/// Python'un yanında açık duran program. Komut satırından da notları okuyup sorar.
+namespace program
 
 priv fn topla(kok: str, ek: str, mut c: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
     let yer: str = if ek.len() == 0 { kok.clone() } else { "$kok/$ek" }
@@ -19,7 +19,7 @@ priv fn oku(kok: str) -> Notlar needs { std.sys.Fs } fails { std.sys.IoError } {
     let metinler: Vec<str> = Vec.with_capacity(yollar.len())
     for y in yollar {
         let ham = std.sys.Fs.read("$kok/$y")?
-        metinler.push(duzle(ham.into_str_lossy()))
+        metinler.push(arama.duzle(ham.into_str_lossy()))
     }
     Notlar { yollar, metinler }
 }
@@ -28,9 +28,9 @@ priv fn ms(a: u64, b: u64) -> str { std.text.fmt_f64_fixed((b - a).to_f64() / 10
 
 priv fn ara_komutu(kok: str, soru: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let Notlar { yollar, metinler } = oku(kok)?
-    let d = Dizin.kur(yollar, metinler)
+    let d = arama.Dizin.kur(yollar, metinler)
     let o: str = ""
-    for h in d.ara(soru, Secenek {}, { _ => false }) {
+    for h in d.ara(soru, arama.Secenek {}, { _ => false }) {
         let p = h.parca.to_u64()
         o.push("${std.text.fmt_f64_fixed(h.puan, 1)}  ${d.yollar[d.parcalar[p].yol.to_u64()]}  ${d.parcalar[p].baslik}\n")
     }
@@ -38,24 +38,11 @@ priv fn ara_komutu(kok: str, soru: str) needs { std.sys.Fs, std.sys.Stdio } fail
     std.sys.Stdio.write_out(o)?
 }
 
-priv fn Dizin.bulgu_yaz(d: Dizin, h: Bulgu, mut o: std.bytes.Bytes) {
-    let p = h.parca.to_u64()
-    o.push_str("[")
-    std.json.push_str(mut o, d.yollar[d.parcalar[p].yol.to_u64()])
-    o.push_str(",")
-    std.json.push_str(mut o, d.parcalar[p].baslik)
-    o.push_str(",")
-    std.json.push_str(mut o, d.parcalar[p].metin)
-    o.push_str(",${std.text.fmt_f64_fixed(h.puan, 6)},")
-    std.json.push_str(mut o, h.kim)
-    o.push_str("]")
-}
-
 priv fn olc_komutu(kok: str, sorular: str, cikti: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.json.Bad, std.Malformed } {
     let t0 = std.perf.now_ns()
     let Notlar { yollar, metinler } = oku(kok)?
     let t1 = std.perf.now_ns()
-    let d = Dizin.kur(yollar, metinler)
+    let d = arama.Dizin.kur(yollar, metinler)
     let t2 = std.perf.now_ns()
     let qs: Vec<str> = std.json.decode(std.sys.Fs.read_text(sorular)?)?
     let o = std.bytes.Bytes.new()
@@ -65,7 +52,7 @@ priv fn olc_komutu(kok: str, sorular: str, cikti: str) needs { std.sys.Fs, std.s
         let en: u64 = std.u64.MAX
         for _ in 0u64..3 {
             let a = std.perf.now_ns()
-            let h = d.ara(qs[i], Secenek {}, { _ => false })
+            let h = d.ara(qs[i], arama.Secenek {}, { _ => false })
             let z = std.perf.now_ns()
             let _ = h.len().black_box()
             en = std.num.min(en, z - a)
@@ -77,7 +64,7 @@ priv fn olc_komutu(kok: str, sorular: str, cikti: str) needs { std.sys.Fs, std.s
         sure.push(ms(0, en))
         o.push_str("[")
         let ilk = true
-        for h in d.ara(qs[i], Secenek {}, { _ => false }) {
+        for h in d.ara(qs[i], arama.Secenek {}, { _ => false }) {
             if !ilk { o.push_str(",") }
             ilk = false
             d.bulgu_yaz(h, mut o)
@@ -91,8 +78,8 @@ priv fn olc_komutu(kok: str, sorular: str, cikti: str) needs { std.sys.Fs, std.s
 
 priv fn parca_komutu(kok: str, cikti: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     let n = oku(kok)?
-    let ps: Vec<Parca> = Vec.new()
-    for i in 0..n.metinler.len() { parcala(n.metinler[i], i.to_u32(), mut ps) }
+    let ps: Vec<arama.Parca> = Vec.new()
+    for i in 0..n.metinler.len() { arama.parcala(n.metinler[i], i.to_u32(), mut ps) }
     let o = std.bytes.Bytes.new()
     o.push_str("[")
     for i in 0..ps.len() {
@@ -108,67 +95,10 @@ priv fn parca_komutu(kok: str, cikti: str) needs { std.sys.Fs } fails { std.sys.
     std.sys.Fs.write(cikti, o.into_vec())?
 }
 
-/// Her satır bir istek: `is` işin adı, kalanı o işin girdisi
-@derive(std.Json) priv struct Istek {
-    is: str
-    q: str = ""
-    kac: u64 = 8
-    yalniz_konu: bool = false
-    esanlam: bool = false
-    icinde: str = ""
-    disinda: str = ""
-    gizli: Vec<str> = []
-    yol: str = ""
-    metin: str = ""
-    metinler: Vec<str> = []
-    artimli: bool = false
-}
-
-priv fn Dizin.cevapla(mut d: Dizin, kok: str, move i: Istek, mut o: std.bytes.Bytes) needs { std.sys.Fs } fails { std.sys.IoError } {
-    match i.is {
-        "ara" => {
-            let gizli: Set<str> = Set.new()
-            for y in i.gizli { let _ = gizli.insert(y.clone()) }
-            let s = Secenek { kac: i.kac, yalniz_konu: i.yalniz_konu, esanlam: i.esanlam, icinde: i.icinde.clone(), disinda: i.disinda.clone() }
-            o.push_str("[")
-            for h in d.ara(i.q, s, { y => gizli.contains(y) }) {
-                if o.len() > 1 { o.push_str(",") }
-                d.bulgu_yaz(h, mut o)
-            }
-            o.push_str("]")
-        },
-        "karsilar" => {
-            o.push_str("[")
-            for k in d.karsilar(i.q, i.metinler) {
-                if o.len() > 1 { o.push_str(",") }
-                o.push_str("[${k.0},${std.text.fmt_f64_fixed(k.1, 15)}]")
-            }
-            o.push_str("]")
-        },
-        "gecmeyen" => o.push_str(std.json.encode<Vec<str>>(d.gecmeyen(i.q, i.kac))),
-        "ozetle" => std.json.push_str(mut o, ozetle(i.metin, i.q, i.kac)),
-        "boy" => o.push_str("${d.boy()}"),
-        "guncelle" => {
-            d.guncelle(i.yol, i.metin)
-            o.push_str("null")
-        },
-        "sil" => {
-            d.sil(i.yol)
-            o.push_str("null")
-        },
-        "esitle" => o.push_str("${d.esitle(kok, i.artimli)?}"),
-        "geride" => o.push_str("${d.geride(kok)?}"),
-        "unut" => {
-            d.unut()
-            o.push_str("null")
-        },
-        _ => o.push_str("{\"hata\":\"bilinmeyen iş\"}"),
-    }
-}
-
 /// Açık kalır: satır satır JSON okur, her birine bir satır cevap verir
-priv fn dinle_komutu(kok: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.json.Bad } {
-    let d = Dizin.new()
+priv fn dinle_komutu(verilen: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let kok = std.sys.Fs.resolve(verilen)?
+    let d = arama.Dizin.new()
     let gelen = std.bytes.Bytes.new()
     let bakilan: u64 = 0
     while true {
@@ -180,17 +110,15 @@ priv fn dinle_komutu(kok: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.s
             if std.sys.Stdio.read_in(mut gelen)? == 0 { return }
             continue
         }
-        let i: Istek = std.json.decode_bytes(b[0..z])?
+        let satir = b[0..z].to_vec()
         gelen.consume(z + 1)
         bakilan = 0
         let o = std.bytes.Bytes.new()
-        // okunamayan klasör programı durdurmaz: dizin olduğu gibi kalır, sonraki istek cevaplanır
-        try { d.cevapla(kok, move i, mut o)? } catch { e => {
-            o.clear()
-            o.push_str("{\"hata\":")
-            std.json.push_str(mut o, "$e")
-            o.push_str("}")
-        } }
+        // okunamayan klasör ya da istek programı durdurmaz: dizin olduğu gibi kalır, sonraki istek cevaplanır
+        try { if !d.cevapla(kok, satir, mut o)? && !saklama.cevapla(kok, satir, mut o)? { saklama.hata_yaz("iş", "bilinmeyen iş", mut o) } } catch {
+            std.sys.IoError { .. } => saklama.hata_yaz("dosya", "klasör okunamadı", mut o),
+            _ => saklama.hata_yaz("istek", "istek okunamadı", mut o),
+        }
         o.push_str("\n")
         std.sys.Stdio.write_out(o.view_of())?
     }
@@ -200,7 +128,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std
     let a: Vec<str> = Vec.new()
     for i in 0u64..8 { if std.sys.Env.arg(i) is .Some(x) { a.push(x) } }
     if a.len() == 3 && a[0] == "ara" { ara_komutu(a[1], a[2])? } else if a.len() == 4 && a[0] == "olc" { olc_komutu(a[1], a[2], a[3])? } else if a.len() == 3 && a[0] == "parca" { parca_komutu(a[1], a[2])? } else if a.len() == 2 && a[0] == "dinle" { dinle_komutu(a[1])? } else {
-        std.sys.Stdio.eprintln("kullanım: arama ara KLASÖR SORU | olc KLASÖR SORULAR ÇIKTI | parca KLASÖR ÇIKTI | dinle KLASÖR")
+        std.sys.Stdio.eprintln("kullanım: program ara KLASÖR SORU | olc KLASÖR SORULAR ÇIKTI | parca KLASÖR ÇIKTI | dinle KLASÖR")
         return 2
     }
     0
