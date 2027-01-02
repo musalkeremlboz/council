@@ -1,17 +1,17 @@
 // Listening. Now: a gramophone by the window, the arm where the episode was left, the horn sending its waves out while
-// something plays. The queue, with what the followed podcasts have put out since under it; and the podcasts with their stars.
-import { TAU, ara, bolme, bosSatir, degistiyse, dugme, el, eserli, gurultu, kapakResmi, kapat, karma, puan, satir, sekmeler, yakla } from "./sahne-kit.js";
+// something plays. The podcasts waiting for their turn, a tap shows their episodes; and all with their stars.
+import { TAU, ara, bolme, bosSatir, degistiyse, dugme, el, eserli, gunAy, gurultu, kapakResmi, kapat, karma, puan, satir, sekmeler, yakla } from "./sahne-kit.js";
 import { PAL, bulutSeridi, gokyuzu, kemer, mum, oda, piksel, sayac, ustu } from "./piksel.js";
 
 export function sahne({ bas }) {
   const kok = el("div", "sahne"), alt = el("div", "soz tek"), eser = eserli(kok, 286, alt), ileri = dugme("", "+10 dk"), bitti = dugme("", "Dinledim"), sayi = sayac();
   const tuslar = el("div", "dizi", ileri, bitti);
-  let sekme = "simdi", secti = false;
+  let sekme = "simdi", secti = false, sec = "", acik = "", dinlenen = "";
   const ust = sekmeler([["simdi", "Şimdi"], ["sira", "Sırada"], ["takip", "Takip"]], (x) => { sekme = x; secti = true; ver(d); });
   const sira = el("ul", "plist rliste"), takip = el("ul", "plist rliste"), siraBol = bolme("", 286, sira), takipBol = bolme("", 286, takip);
   kok.append(sayi.kutu, tuslar);
   let d = null, don = 0, hiz = 0, kol = 1.1, kalk = 0, nota = [];
-  const simdi = () => d?.now[0];
+  const simdi = () => d?.now.find((e) => e.id === sec) || d?.now[0];
   ileri.addEventListener("click", () => { const s = simdi(), by = s.minutes ? Math.min(10, s.minutes - s.minute) : 10; if (by > 0) k.vur(() => bas(ileri, "forward", { episode: s.id, by }), { bekle: 240, oldu: () => { hiz = 16; for (let i = 0; i < 5; i++) notaAt(); } }); });
   bitti.addEventListener("click", () => { const s = simdi(); k.vur(() => bas(bitti, "heard", { episode: s.id }), { bekle: 500, oldu: () => { const m = yer(); k.patlat(m.hx, m.hy, { kac: 90, guc: 0.9, r: PAL.altin }); k.dalga(m.hx, m.hy, { r: PAL.altin, guc: 1.1, basik: 0.8 }); k.sars(5); for (let i = 0; i < 9; i++) notaAt(); } }); });
   function bolum(x) {
@@ -19,10 +19,21 @@ export function sahne({ bas }) {
     b.addEventListener("click", () => bas(b, "start", { episode: x.id }).then((o) => { if (o) { sekme = "simdi"; ver(d); } }));
     return satir(kapakResmi(x.name, x.cover, "kare"), x.name, x.minutes && `${x.minutes} dk`, b);
   }
-  function taze(x) {
-    const b = dugme("", "Sıraya", `${x.name}: sıraya ekle`);
-    b.addEventListener("click", () => bas(b, "queue", { item: x.id, episode: x.episode }));
-    return satir(kapakResmi(x.name, x.cover, "kare"), x.name, [x.cast, x.minutes && `${x.minutes} dk`].filter(Boolean).join(" · "), b);
+  const bekler = () => (d.casts || []).filter((x) => x.episodes);   // those that are followed, or have something waiting
+  const git = (cast) => { acik = ""; sec = ""; dinlenen = cast; sekme = "simdi"; secti = true; ver(d); };
+  const ac = (b, ne) => bas(b, "listen", ne).then((o) => { if (o) git(ne.cast); });
+  function sirada(x) {
+    const b = dugme("", x.on ? "Devam" : "Dinle", x.on ? `${x.name}: kaldığın bölüme git` : `${x.name}: dinlemeye başla`);
+    b.addEventListener("click", () => { if (x.on) git(x.id); else ac(b, { cast: x.id }); }); b.hidden = !x.on && !x.next;
+    const s = dugme("rafsec", x.episodes.length ? "Bölüm seç" : "Yeni bölüm yok", `${x.name}: bölümleri`);
+    s.disabled = !x.episodes.length; s.setAttribute("aria-expanded", String(acik === x.id)); s.addEventListener("click", () => { acik = acik === x.id ? "" : x.id; ver(d); });
+    return [satir(kapakResmi(x.name, x.cover, "kare"), x.name, [s], b), ...(acik === x.id ? x.episodes.map((e) => birBolum(x, e)) : [])];
+  }
+  function birBolum(x, e) {
+    const b = dugme("", "Dinle", `${e.name}: dinlemeye başla`);
+    b.addEventListener("click", () => ac(b, { cast: x.id, episode: e.episode }));
+    const s = satir(null, e.name, [e.date && gunAy(e.date), e.minutes && `${e.minutes} dk`].filter(Boolean).join(" · "), b);
+    s.classList.add("rafic"); return s;
   }
   function yayin(x) {
     const b = dugme(x.follow ? "secili" : "", x.follow ? "Takipte" : "Takip et", `${x.name}: ${x.follow ? "takibi bırak" : "takip et"}`);
@@ -79,14 +90,16 @@ export function sahne({ bas }) {
   const ver = k.durum((yeni) => {
     d = yeni;
     const s = simdi();
-    if (!secti) sekme = d.now[0] || !(d.queue?.length || d.fresh?.length) ? "simdi" : "sira";   // with nothing on, it opens on what there is to hear
+    if (!secti) sekme = d.now[0] || !(d.queue?.length || bekler().length) ? "simdi" : "sira";   // with nothing on, it opens on what there is to hear
+    if (!d.now.some((e) => e.id === sec)) sec = (d.now.find((e) => e.cast && e.cast === dinlenen) || d.now[0])?.id;   // the next episode of the same podcast
+    dinlenen = simdi()?.cast;
     ust.kok.hidden = !d.queue; ust.tus("takip").hidden = !d.casts; if (!d.queue || (sekme === "takip" && !d.casts)) sekme = "simdi";
-    ust.ver(sekme, { sira: d.queue?.length });
+    ust.ver(sekme, { sira: bekler().length + (d.queue?.length || 0) });
     eser.dis.hidden = sekme !== "simdi"; siraBol.hidden = sekme !== "sira"; takipBol.hidden = sekme !== "takip";
-    eser.yaz(s?.name || "", "Kulaklıkta bir şey yok", s?.cover); eser.secenek([], "", null); sayi.kutu.hidden = !s;
+    eser.yaz(s?.name || "", "Kulaklıkta bir şey yok", s?.cover); eser.secenek(d.now.map((e) => e.id), sec, (id) => { sec = id; ver(d); }); sayi.kutu.hidden = !s;
     alt.textContent = s?.minutes > s?.minute ? `${s.minutes - s.minute} dk kaldı` : ""; alt.hidden = !alt.textContent; tuslar.hidden = !s;
     kapat(ileri, !s || (s.minutes && s.minute >= s.minutes)); kapat(bitti, !s);
-    if (d.queue) degistiyse(sira, [d.queue, d.fresh], () => [...(d.queue.length ? d.queue.map(bolum) : d.fresh?.length ? [] : [bosSatir("Sırada bölüm yok")]), ...(d.fresh?.length ? [el("li", "rafara", "Bölümler"), ...d.fresh.map(taze)] : [])]);
+    if (d.queue) degistiyse(sira, [d.queue, bekler(), acik], () => (d.queue.length || bekler().length ? [...bekler().flatMap(sirada), ...d.queue.map(bolum)] : [bosSatir("Sırada podcast yok")]));
     if (d.casts) degistiyse(takip, d.casts, () => (d.casts.length ? d.casts.map(yayin) : [bosSatir("Podcast listesi boş")]));
   });
   eser.bagla(k);

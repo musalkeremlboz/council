@@ -457,3 +457,4 @@ button.gun.mazeret { border: 1px dashed var(--hat); color: var(--ink); }
 }
 .sahne.rafic > .dizi.alinti { flex-wrap: wrap; }
 .sahne.rafic > .dizi.alinti > input { flex: 1 0 100%; }
+.sahne .rafsec { display: block; width: fit-content; max-width: 100%; min-height: 0; margin: 0; padding: 2px 0; border: 0; background: none; box-shadow: none; text-align: left; font: inherit; font-size: 11.5px; font-weight: 400; color: var(--soz); text-decoration: underline; text-underline-offset: 3px; } .sahne .rafsec:disabled { opacity: 1; text-decoration: none; } .sahne .rafsec::before, .sahne .rafsec::after { content: none; } .rafic { padding-left: 14px; } .rafic .ink { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }

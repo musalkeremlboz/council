@@ -106,13 +106,12 @@ DOLU["kitap"] |= {"queue": [{"id": "q1", "name": "Uzak Kıyı", "author": "Nil D
 DOLU["kitap"]["books"][0] |= {"author": "Ayla Tan", "left": 390}
 DOLU["oyun"] |= {"shelf": [{"id": "r1", "name": "Mavi Orman", "is": "done", "stars": 4}, {"id": "r2", "name": "Kum Şehri", "is": "wish", "stars": 0}], "counts": {"playing": 2, "paused": 0, "wish": 1, "done": 1, "dropped": 0}}
 DOLU["izle"] |= {"soon": [{"id": "s1", "name": "Uzun Yol", "kind": "Film", "film": True, "minutes": 132}], "waiting": 1, "year": 2030, "finished": 14}
-DOLU["podcast"]["casts"] = [{"id": "k1", "name": "Balon", "follow": True, "stars": 4}, {"id": "k2", "name": "Kısa Tarih", "follow": False, "stars": 0}]
+DOLU["podcast"]["casts"] = [{"id": "k1", "name": "Balon", "follow": True, "stars": 4, "on": False, "next": True, "episodes": [{"episode": "e1", "name": "Kumun sesi", "minutes": 38, "date": g(-1)}]}, {"id": "k2", "name": "Kısa Tarih", "follow": False, "stars": 0}]
 SOHBET = {"today": g(0), "busy": False, "tasks": [{"id": "t1", "name": "Rafın rengini seç"}, {"id": "t2", "name": "Tatil günü"}], "agents": [
     {"id": "n", "name": "Nara", "does": "her konu", "ready": True, "starts": ["Bugün ne var?", "Yarın için bir görev yaz: …"], "talk": [
         {"id": "x", "text": "Dune kitabını ekle", "about": "", "status": "done", "answer": "Sıraya ekledim.", "date": g(-1), "time": "19:40"}, {"id": "y", "text": "Peki nerede?", "about": "", "status": "done", "answer": "Üç yer var:\n- **Raf:** üst sıra\n- Masa", "date": g(0), "time": "08:05"}]},
     {"id": "o", "name": "Tove", "does": "raflar", "ready": True, "starts": ["Ne izledim?"], "talk": []}]}
 SUSKUN = {**SOHBET, "tasks": [], "agents": [{**a, "talk": []} for a in SOHBET["agents"]]}
-DOLU["podcast"]["fresh"] = [{"id": "k1", "episode": "e1", "name": "Kumun sesi", "cast": "Balon", "minutes": 38, "date": g(-1)}]
 MEDYA = {"today": g(0), "undo": False, "soon": [{"id": "d", "date": g(4), "season": 1, "episode": 6}], "fresh": [{"id": "p", "episode": "e1", "name": "Kumun sesi", "date": g(-1), "minutes": 38}],
          "stands": {"watch": ["now", "next", "wish", "paused", "done", "dropped"], "film": ["wish", "done", "dropped"], "online": ["now", "paused", "dropped"], "game": ["now", "next", "wish", "paused", "done", "dropped"], "book": ["now", "next", "wish", "paused", "done", "dropped"], "podcast": ["now", "done"]},
          "accounts": [{"place": "steam", "name": "Steam", "on": True, "who": "ornek", "games": 42, "at": g(0) + "T12:40:00+03:00"}, {"place": "riot", "name": "Riot", "on": False}],
@@ -243,8 +242,6 @@ def test_a_work_shows_its_cover_beside_its_name(ac, resimler, w, boy, en):
     assert k["icerde"] and k["ayri"] and k["tasma"] == [0, 0] and k["en"] >= 80 and k["boy"] >= 100, k
     ad = "document.querySelector('.eserad').textContent"
     assert t.js(ad).endswith(" 1")
-    if w == "podcast":   # one episode is on; the others wait in the queue
-        return
     t.js("document.querySelector('[aria-label=sonraki]').click()")
     assert t.js(ad).endswith(" 2") and t.js("__istenen.at(-1)").startswith("https://a.example.com/iki.jpg")
     t.js("document.querySelector('[aria-label=sonraki]').click()")
@@ -340,6 +337,7 @@ def test_every_drawing_a_scene_names_is_there():
     ("kitap", 2, "/ 12 kitap", 'bul(".halkayazi").click(); await bekle(50); bul("main button", "24 kitap").click()', {"action": "goal", "books": 24}),
     ("oyun", 1, "Kum Şehri", 'bul("[aria-label^=Kum]").click(); await bekle(50); bul(".rafayr button", "Bitirdim").click()', {"action": "status", "game": "r2", "to": "done"}),
     ("izle", 1, "Uzun Yol", 'bul("main button", "İzledim").click()', {"action": "watched", "show": "s1"}),
+    ("podcast", 1, "Balon", 'bul(".rafsec").click(); await bekle(50); bul(".rafic button").click()', {"action": "listen", "cast": "k1", "episode": "e1"}),
     ("podcast", 2, "Kısa Tarih", 'bul("main button", "Takip et").click()', {"action": "follow", "cast": "k2"}),
     ("podcast", 2, "Balon", 'bul("[aria-label=\'Balon 5 yıldız\']").click()', {"action": "rate", "item": "k1", "stars": 5})))
 def test_the_views_of_a_shelf(ac, w, no, yazi, basis, giden):
@@ -354,11 +352,15 @@ def test_the_views_of_a_shelf(ac, w, no, yazi, basis, giden):
 
 @chrome
 @pytest.mark.parametrize("tema", ("karbon", "ascii", "piksel"))
-def test_with_nothing_on_the_episodes_are_what_is_seen(ac, tema):
+def test_with_nothing_on_the_podcasts_are_what_is_seen(ac, tema):
+    gorunen = "[...document.querySelectorAll('main li')].filter((e) => e.offsetHeight).map((e) => e.textContent)"
     acik = "document.querySelector('.sekme[aria-pressed=true]').textContent"
     t = ac("podcast", {**DOLU["podcast"], "now": [], "queue": []}, en=354, tema=tema, kok="main > *")
     t.bekle("document.querySelector('.sekme[aria-pressed=true]')", 5)
-    assert "Sırada" in t.js(acik) and t.js("[...document.querySelectorAll('main li')].some((e) => e.offsetHeight && e.textContent.includes('Kumun sesi'))")
+    [balon] = t.js(gorunen)   # the podcast itself; its episodes come with a tap
+    assert "Sırada" in t.js(acik) and "Balon" in balon
+    t.js("document.querySelector('.rafsec').click()")
+    assert ["Balon" in x for x in t.js(gorunen)] == [True, False] and "Kumun sesi" in t.js(gorunen)[1] and t.js(TASAN) == []
     t.js("[...document.querySelectorAll('.sekme')].find((e) => e.textContent.includes('Şimdi')).click()")
     assert "Şimdi" in t.js(acik) and hatasiz(t) == []
     t = ac("podcast", DOLU["podcast"], en=354, tema=tema, kok="main > *")
@@ -851,7 +853,7 @@ BAS = {   # what is pressed, and what COUNCIL is sent for it: the same words pan
     "butce": ('bul("header button", "Harcamalar").click(); await bekle(50); bul(".acilir").click(); await bekle(50); yaz(bul("main input"), "1.250,50"); bul("button", "Kaydet").click()', {"action": "fix", "item": "s1", "amount": 1250.5}),
     "market": ('bul("header button", "Fiş").click(); await bekle(50); yaz(bul("main input"), "385"); bul("button", "Bütçeden").click()', {"action": "receipt", "amount": 385}),
     "saglik": ('bul("header button", "Tahliller").click(); await bekle(50); const k = [...document.querySelectorAll("main input")].filter((e) => e.offsetHeight); yaz(k[0], "Demir"); yaz(k[1], "81,5"); bul("button", "Yaz").click()', {"action": "lab", "name": "Demir", "value": 81.5}),
-    "podcast": ('bul("header button", "Sırada").click(); await bekle(50); bul("main button", "Sıraya").click()', {"action": "queue", "item": "k1", "episode": "e1"}),
+    "podcast": ('bul("header button", "Sırada").click(); await bekle(50); bul("main button", "Dinle").click()', {"action": "listen", "cast": "k1"}),
     "hafiza": ('yaz(bul("main input"), "toprak"); bul("main input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))', {"action": "search", "query": "toprak"}),
     "aliskanlik": ('bul(".g7.on").click()', {"action": "excuse", "habit": "h0", "ago": 2}),
     "birak": ('bul(".g7.on").click()', {"action": "slip", "quit": "q0", "on": True, "ago": 2}),
