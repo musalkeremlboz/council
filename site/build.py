@@ -24,9 +24,10 @@ SABLON = SITE / "sablon"
 METIN = SITE / "metin"
 VERI = SITE / "veri"
 GOLGE = SABLON / "golge"
-ANA_TR = SITE / "ana"            # the Turkish home page: finished files printed by its own Blood source (ana/kaynak)
-ANA_TR_DOSYALARI = ("stil.css", "yazi.css", "kopru.js", "site.wasm", "simge.svg", "simge-telefon.png", "lisanslar.txt")
-YORUNGE_DILLERI = ("en",)        # the languages whose home page is still the ASCII orbit
+ANA = SITE / "ana"               # the home pages: finished files printed by their own Blood source (ana/kaynak)
+ANA_SAYFA = {"tr": ("index.html", "site.wasm"), "en": ("en.html", "site-en.wasm")}   # the page and the program behind it
+ANA_ORTAK = ("stil.css", "yazi.css", "kopru.js", "simge.svg", "simge-telefon.png", "lisanslar.txt")
+YORUNGE_DILLERI = ("en",)        # the ASCII orbit, the home page before this one: not on the site, built with --yorunge
 WIDGET = SITE / "widget"
 WIDGET_YOL = "hafiza/widget/"   # under a path the web server already hands to the site
 TUS = SITE / "tus"
@@ -132,7 +133,7 @@ def glif_altkumesi(sayfalar_html: list[str]) -> str:
     return json.dumps(alt, ensure_ascii=False, separators=(",", ":")) + "\n"
 
 
-def _varliklar() -> list[tuple[str, Path]]:
+def _varliklar(yorunge: bool = False) -> list[tuple[str, Path]]:
     """(path under varlik/<ozet>/, source) for every copied asset; css/ and font/ stay siblings for ../font/ urls."""
     secim = [
         ("logolar", VERI / "logolar", ["*.png"]),
@@ -142,15 +143,15 @@ def _varliklar() -> list[tuple[str, Path]]:
         ("simge", BRAND / "simge", ["*.svg"]),
         ("js/sahne", BRAND / "js" / "sahne", ["ortak.js", "yazi-kur.js"]),   # the identity moment; the other scenes are not on the site
         ("js", BRAND / "js", ["denetim.js"]),
-        ("css", SABLON, ["site.css", "yorunge.css"]),   # yorunge.css is loaded by the home page only
-        ("js", SABLON, ["site.js", "yorunge*.js"]),     # yorunge.js is imported by site.js where the canvas is
+        ("css", SABLON, ["site.css", *(["yorunge.css"] if yorunge else [])]),
+        ("js", SABLON, ["site.js", *(["yorunge*.js"] if yorunge else [])]),   # imported by site.js where the orbit's canvas is
         ("css", WIDGET, ["widget.css"]),                # the widget page only
         ("js", WIDGET, ["*.js"]),                        # it takes its parts from the button panels' sahne-kit.js
         ("css", TUS, ["*.css"]),                         # the button panels only
         ("resim", TUS / "resim", ["*.webp"]),            # the ink drawings on the covers; the small widgets show them too
         ("resim/tema", TUS / "resim" / "tema", ["*.webp"]),   # a small picture of each look, for the panel that chooses it
         ("js", TUS, ["*.js"]),                          # yolculuk.js is imported by tus.js for the habits only
-        ("ana", ANA_TR, list(ANA_TR_DOSYALARI)),        # the Turkish home page only
+        ("ana", ANA, [*ANA_ORTAK, *(program for _, program in ANA_SAYFA.values())]),   # the home pages only
         *(parca for ad in TEMALAR for parca in (        # what a look (tus/tema.js) brings with it
             ("css", TUS / ad, ["*.css"]), (f"js/{ad}", TUS / ad, ["*.js"]), ("font", TUS / ad / "font", ["*.woff2"]),
             (f"resim/{ad}", TUS / ad / "resim", ["*.webp", "*.svg"]), (f"resim/{ad}/ui", TUS / ad / "ui", ["*.svg"]))),
@@ -190,12 +191,13 @@ def _bayt(yol: Path) -> bytes:
     return veri if yol.suffix in (".woff2", ".ttf", ".png", ".webp", ".wasm") else veri.replace(b"\r\n", b"\n")
 
 
-def varlik_kopyala(hedef: Path, glifler: str) -> str:
+def varlik_kopyala(hedef: Path, glifler: str, yorunge: bool = False) -> str:
     """Copy the assets and the glyph subset into hedef/varlik/<ozet>/ (old varlik/* removed first); returns <ozet>."""
-    dosyalar = {ad: _bayt(yol) for ad, yol in _varliklar()}
+    dosyalar = {ad: _bayt(yol) for ad, yol in _varliklar(yorunge)}
     dosyalar["glifler.json"] = glifler.encode("utf-8")
-    dosyalar["js/golgeler.js"] = golgeler().encode("utf-8")
-    dosyalar |= {f"js/kareler-{dil}.js": kareler(dil).encode("utf-8") for dil in YORUNGE_DILLERI}
+    if yorunge:
+        dosyalar["js/golgeler.js"] = golgeler().encode("utf-8")
+        dosyalar |= {f"js/kareler-{dil}.js": kareler(dil).encode("utf-8") for dil in YORUNGE_DILLERI}
     ozet = hashlib.sha256()
     for ad in sorted(dosyalar):
         ozet.update(f"{ad}\0{len(dosyalar[ad])}\0".encode("utf-8"))
@@ -326,25 +328,26 @@ def sayfa_yaz(ad: str, dil: str, govde: str, m: dict, ozet: str, once: str = "")
     )
 
 
-def ana_tr(m: dict, ozet: str) -> str:
-    """The Turkish home page: ana/index.html with its files taken from varlik/<ozet>/ana/ and the head lines every page has."""
-    sayfa = (ANA_TR / "index.html").read_text(encoding="utf-8")
-    for dosya in ("stil.css", "yazi.css", "kopru.js", "simge.svg", "simge-telefon.png", "lisanslar.txt"):
-        sayfa, n = re.subn(rf"""(\b(?:href|src)=)["']{re.escape(dosya)}["']""", rf'\1"varlik/{ozet}/ana/{dosya}"', sayfa)
+def ana_sayfa(dil: str, m: dict, ozet: str) -> str:
+    """The home page in `dil`: its page in ana/ with the files taken from varlik/<ozet>/ana/ and the head lines every page has."""
+    ad, yol = ANA_SAYFA[dil][0], SAYFALAR["ana"][dil]
+    sayfa = (ANA / ad).read_text(encoding="utf-8")
+    for dosya in ANA_ORTAK:
+        sayfa, n = re.subn(rf"""(\b(?:href|src)=)["']{re.escape(dosya)}["']""", rf'\1"{kok_varlik(yol, ozet)}ana/{dosya}"', sayfa)
         if n != 1:
-            raise SystemExit(f"ana/index.html: {dosya} bir kez geçmeli, {n} kez geçiyor")
+            raise SystemExit(f"ana/{ad}: {dosya} bir kez geçmeli, {n} kez geçiyor")
     (aciklama,) = re.findall(r'<meta name="description" content="([^"]+)">', sayfa)
     baslik = f"COUNCIL · {_e(m['site']['slogan'])}"
-    bas = [f'<link rel="canonical" href="{SITE_URL}/">',
+    bas = [f'<link rel="canonical" href="{SITE_URL}/{yol}">',
            *(f'<link rel="alternate" hreflang="{d}" href="{SITE_URL}/{SAYFALAR["ana"][d]}">' for d in DILLER),
            f'<link rel="alternate" hreflang="x-default" href="{SITE_URL}/">',
            '<meta property="og:type" content="website">', '<meta property="og:site_name" content="COUNCIL">',
            f'<meta property="og:title" content="{baslik}">', f'<meta property="og:description" content="{aciklama}">',
-           f'<meta property="og:url" content="{SITE_URL}/">', f'<meta property="og:image" content="{SITE_URL}/paylas-tr.png">',
+           f'<meta property="og:url" content="{SITE_URL}/{yol}">', f'<meta property="og:image" content="{SITE_URL}/paylas-{dil}.png">',
            f'<meta property="og:locale" content="{_e(m["site"]["ogYerel"])}">']
     for eski, yeni in (("<title>COUNCIL</title>", f"<title>{baslik}</title>"), ("</head>", "\n".join(["", *bas, "</head>"]))):
         if sayfa.count(eski) != 1:
-            raise SystemExit(f"ana/index.html: {eski} bir kez geçmeli")
+            raise SystemExit(f"ana/{ad}: {eski} bir kez geçmeli")
         sayfa = sayfa.replace(eski, yeni)
     return sayfa
 
@@ -590,6 +593,7 @@ def paylas_gorselleri(hedef: Path) -> None:
 def _argumanlar(argv: list[str] | None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(prog="build.py", description="Build the COUNCIL promo site.")
     ap.add_argument("--cikti", type=Path, default=CIKTI, help="output folder (default: site/cikti)")
+    ap.add_argument("--yorunge", action="store_true", help="put the ASCII orbit back as the English home page (tests, kare.py)")
     return ap.parse_args(argv)
 
 
@@ -602,8 +606,8 @@ def main(argv: list[str] | None = None) -> int:
     arac_sayilari()
     sayfalar = {(ad, dil): sayfa_yaz(ad, dil, govde, metin[dil], OZET_YER, once)
                 for ad in SAYFALAR for dil in DILLER for once, govde in [govde_yap(ad, dil, metin[dil], OZET_YER)]}
-    sayfalar["ana", "tr"] = ana_tr(metin["tr"], OZET_YER)   # its own design; the English one is still the orbit
-    ozet = varlik_kopyala(hedef, glif_altkumesi(list(sayfalar.values())))
+    sayfalar |= {("ana", dil): ana_sayfa(dil, metin[dil], OZET_YER) for dil in DILLER if not (arg.yorunge and dil in YORUNGE_DILLERI)}
+    ozet = varlik_kopyala(hedef, glif_altkumesi(list(sayfalar.values())), arg.yorunge)
     for (ad, dil), icerik in sayfalar.items():
         yol = hedef / SAYFALAR[ad][dil] / "index.html"
         yol.parent.mkdir(parents=True, exist_ok=True)

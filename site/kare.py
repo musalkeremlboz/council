@@ -1,4 +1,4 @@
-"""Pictures made from the live orbit of the home page: the still frames and the share images.
+"""Pictures made from the live pages: the still frames of the ASCII orbit and the share images of the home pages.
 
     python site/kare.py            both; run it after changing the scene, its texts or the examples, then build again
     python site/kare.py --kare     only site/veri/kareler/ (what a browser without WebGL2 shows, as plain text)
@@ -31,9 +31,8 @@ import denetle  # noqa: E402
 BICIMLER = {"yatay": (1280, 800, 178), "dikey": (450, 974, 62)}   # window width, height, characters per line; a cell is 7x11 px (yorunge.js PENCERE)
 HALLER = ({"s": 0}, {"s": 0, "gun": True}, {"s": 1, "gun": True}, {"s": 2, "gun": True}, {"s": 3, "gun": True},
           {"s": 4, "gun": True}, {"s": 5, "gun": True}, {"s": 4, "gun": True, "sonsun": True})   # yorunge.js: goster()
-PAYLAS_BICEM = ".s-ust nav, #gun-alt, #degis { visibility: hidden } .s-logo svg { block-size: 26px } .s-ust { padding: 26px 40px } .sahne.sahne--giris { padding-block-start: 164px } #cumle.cumle { font-size: 82px; max-inline-size: none }"
 
-PAYLAS_BICEM_TR = ".kose, .uyari, .giris > :not(.soz), main > :not(.acilis), footer { display: none !important } .acilis { min-height: 630px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center } .soz { font-size: 30px !important }"
+PAYLAS_BICEM = ".kose, .uyari, .giris > :not(.soz), main > :not(.acilis), footer { display: none !important } .acilis { min-height: 630px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center } .soz { font-size: 30px !important }"
 
 
 class Tarayici:
@@ -198,18 +197,11 @@ def kareler(t: Tarayici, adres: str) -> None:
 
 
 def paylas(t: Tarayici, adres: str) -> None:
-    t.olcu(1200, 630)   # the Turkish home page has its own design: its opening screen as it is
-    t.ac(adres)
-    t.bekle("document.documentElement.classList.contains('canli')", 60)
-    t.js(f"document.head.insertAdjacentHTML('beforeend', {json.dumps('<style>' + PAYLAS_BICEM_TR + '</style>')})")
-    time.sleep(3)
-    t.goruntu(build.CIKTI / "paylas-tr.png")
-    for dil in build.YORUNGE_DILLERI:
+    for dil in build.DILLER:
         t.olcu(1200, 630)
-        sahne_ac(t, adres + build.SAYFALAR["ana"][dil])
-        hal = {"s": 0, "gun": True, "cumle": build.metin_yukle()[dil]["site"]["slogan"]}
-        t.js(f"document.head.insertAdjacentHTML('beforeend', {json.dumps('<style>' + PAYLAS_BICEM + '</style>')}),"
-             f"yorunge.ayarla({json.dumps(hal)})")
+        t.ac(adres + build.SAYFALAR["ana"][dil])
+        t.bekle("document.documentElement.classList.contains('canli')", 60)
+        t.js(f"document.head.insertAdjacentHTML('beforeend', {json.dumps('<style>' + PAYLAS_BICEM + '</style>')})")
         time.sleep(3)
         t.goruntu(build.CIKTI / f"paylas-{dil}.png")
 
@@ -220,15 +212,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--paylas", action="store_true", help="only the share images")
     arg = ap.parse_args(argv)
     hepsi = arg.kare == arg.paylas
-    with tempfile.TemporaryDirectory() as gecici:
-        build.main(["--cikti", gecici])
-        with sunucu(Path(gecici)) as adres, Tarayici() as t:
-            if hepsi or arg.kare:
-                kareler(t, adres)
-            if hepsi or arg.paylas:
-                paylas(t, adres)
-            if t.hatalar:
-                raise SystemExit("\n".join(t.hatalar))
+    for istendi, is_, ek in ((arg.kare, kareler, ["--yorunge"]), (arg.paylas, paylas, [])):
+        if not (hepsi or istendi):
+            continue
+        with tempfile.TemporaryDirectory() as gecici:
+            build.main(["--cikti", gecici, *ek])
+            with sunucu(Path(gecici)) as adres, Tarayici() as t:
+                is_(t, adres)
+                if t.hatalar:
+                    raise SystemExit("\n".join(t.hatalar))
     return 0
 
 

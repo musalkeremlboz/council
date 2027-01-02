@@ -12,8 +12,7 @@ import pytest
 
 KOK = Path(__file__).resolve().parent.parent
 BRAND = KOK / "brand"
-SAYFALAR = ("en/index.html", "hafiza/index.html", "en/memory/index.html")   # in the shared shell; the Turkish home page has its own test below
-HAFIZA = ("hafiza/index.html", "en/memory/index.html")
+HAFIZA = ("hafiza/index.html", "en/memory/index.html")   # in the shared shell; the home pages have their own test below
 
 
 def _yukle(ad: str, yol: Path):
@@ -81,14 +80,14 @@ def test_waiting_outlives_a_page_that_loads_itself_again(tarayici, tmp_path):
 
 
 @chrome
-@pytest.mark.parametrize("sayfa", SAYFALAR)
+@pytest.mark.parametrize("sayfa", HAFIZA)
 @pytest.mark.parametrize("genislik", (375, 1280))
 def test_no_horizontal_overflow(cikti, sayfa, genislik):
     assert denetle.tasma_var_mi(cikti / sayfa, genislik) is False
 
 
 @chrome
-@pytest.mark.parametrize("sayfa", SAYFALAR)
+@pytest.mark.parametrize("sayfa", HAFIZA)
 def test_identity_moment_builds_the_wordmark(cikti, sayfa):
     """The header holds the wordmark only (no mark): the identity moment draws it, then the source markup returns."""
     sira, ayni = denetle.kimlik_ani(cikti / sayfa)
@@ -97,7 +96,7 @@ def test_identity_moment_builds_the_wordmark(cikti, sayfa):
 
 
 @chrome
-@pytest.mark.parametrize("sayfa", SAYFALAR)
+@pytest.mark.parametrize("sayfa", HAFIZA)
 @pytest.mark.parametrize("genislik", (375, 1280))
 def test_no_hidden_text_without_js(cikti, sayfa, genislik):
     assert denetle.gizli_say(cikti / sayfa, genislik, azalt=False, js=False) == 0
@@ -111,13 +110,14 @@ def test_no_hidden_text_with_reduced_motion(cikti, sayfa, genislik):
 
 
 @chrome
-def test_turkish_home_runs_on_every_screen(cikti, tarayici):
+@pytest.mark.parametrize("yol", ("", "en/"))
+def test_home_runs_on_every_screen(cikti, tarayici, yol):
     """The Blood program starts, asks only this site for files, fails nowhere down the page, and never scrolls sideways."""
     tarayici.hatalar.clear()
     with kare.sunucu(cikti) as a:
         for g, y in ((320, 568), (375, 812), (812, 375), (820, 1180), (1280, 800), (1920, 1080)):
             tarayici.olcu(g, y, mobil=g < 1000)
-            tarayici.ac(a)
+            tarayici.ac(a + yol)
             tarayici.bekle("document.documentElement.classList.contains('canli')")
             for k in range(0, tarayici.js("document.body.scrollHeight"), y):
                 tarayici.js(f"scrollTo({{ left: 50, top: {k}, behavior: 'instant' }})")
@@ -127,7 +127,7 @@ def test_turkish_home_runs_on_every_screen(cikti, tarayici):
     assert tarayici.hatalar == []
 
 
-# English home page (the ASCII orbit) driven in real time by site/kare.py's Tarayici. ?durgun=1 asks for the still frames, so
+# The ASCII orbit (the --yorunge build, not published) driven in real time by site/kare.py's Tarayici. ?durgun=1 asks for the still frames, so
 # these tests give the same result with and without a graphics card; the live scene has its own test below.
 
 SAHNE_SAYISI = 6
@@ -135,8 +135,21 @@ BOYUTLAR = ((320, 568), (375, 667), (375, 812), (430, 932), (568, 320), (812, 37
 
 
 @pytest.fixture(scope="module")
+def yorunge(tmp_path_factory) -> Path:
+    hedef = tmp_path_factory.mktemp("yorunge")
+    assert build.main(["--cikti", str(hedef), "--yorunge"]) == 0
+    return hedef
+
+
+@pytest.fixture(scope="module")
 def adres(cikti):
     with kare.sunucu(cikti) as a:
+        yield a
+
+
+@pytest.fixture(scope="module")
+def yorunge_adres(yorunge):
+    with kare.sunucu(yorunge) as a:
         yield a
 
 
@@ -147,11 +160,11 @@ def tarayici():
 
 
 @pytest.fixture
-def sayfa(tarayici, adres):
+def sayfa(tarayici, yorunge_adres):
     """Opens a home page in still-frame mode; after the test no script may have failed on it."""
     def ac(yol: str = "en/", olcu: tuple[int, int] = (1280, 800), azalt: bool = False, sorgu: str = "?denetim=1&durgun=1"):
         tarayici.olcu(*olcu, mobil=olcu[0] < 1000, azalt=azalt)
-        tarayici.ac(adres + yol + sorgu)
+        tarayici.ac(yorunge_adres + yol + sorgu)
         tarayici.bekle("!!globalThis.yorunge?.hazir()", 60)
         return tarayici
     tarayici.hatalar.clear()
@@ -275,10 +288,10 @@ def test_live_scene_writes_the_sentence(sayfa, azalt):
 
 
 @chrome
-def test_page_stays_readable_when_the_orbit_does_not_load(cikti, tarayici, tmp_path):
+def test_page_stays_readable_when_the_orbit_does_not_load(yorunge, tarayici, tmp_path):
     """A script that fails to arrive leaves the stacked page, as without JS: no fixed scene, no dead control."""
     kopya = tmp_path / "eksik"
-    shutil.copytree(cikti, kopya)
+    shutil.copytree(yorunge, kopya)
     next((kopya / "varlik").iterdir()).joinpath("js", "yorunge-cizim.js").unlink()
     with kare.sunucu(kopya) as a:
         tarayici.olcu(1280, 800)

@@ -52,7 +52,7 @@ priv fn bas() -> str {
     h.push(suzgec("damga3", ".055 .085", "31", "3.4"))
     h.push(suzgec("damga4", ".055 .085", "43", "3.4"))
     h.push("</svg>\n<div class='doku' aria-hidden='true'></div>\n")
-    h.push("<div class='kose'><a href='$GIT/releases'>sürüm notları</a><i></i><button id='ses' data-b='ses' aria-pressed='true' aria-label='Ses' title='Ses'><svg viewBox='0 0 16 16' width='15' height='15' fill='none' stroke='currentColor' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round'><path d='M2.5 6.2h2.6l3.4-2.8v9.2L5.1 9.8H2.5z'/><path class='dalga' d='M10.8 5.9a2.8 2.8 0 0 1 0 4.2M12.7 4.2a5.2 5.2 0 0 1 0 7.6'/></svg></button></div>\n<main>\n")
+    h.push("<div class='kose'><a href='$GIT/releases'>sürüm notları</a><i></i><a href='en/' hreflang='en' lang='en'>english</a><i></i><button id='ses' data-b='ses' aria-pressed='true' aria-label='Ses' title='Ses'><svg viewBox='0 0 16 16' width='15' height='15' fill='none' stroke='currentColor' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round'><path d='M2.5 6.2h2.6l3.4-2.8v9.2L5.1 9.8H2.5z'/><path class='dalga' d='M10.8 5.9a2.8 2.8 0 0 1 0 4.2M12.7 4.2a5.2 5.2 0 0 1 0 7.6'/></svg></button></div>\n<main>\n")
     h
 }
 

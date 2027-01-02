@@ -99,7 +99,7 @@ def test_no_color_literals(cikti):
     assert kaynak
     bulunan = [f"{p.relative_to(SITE)}: {m}" for p in kaynak for m in RENK.findall(p.read_text(encoding="utf-8"))]
     bulunan += [f"cikti/{p.relative_to(cikti)}: {m}" for p in _sayfalar(cikti)
-                if "varlik" not in p.relative_to(cikti).parts and p != cikti / "index.html"   # site/ana keeps its own colors
+                if "varlik" not in p.relative_to(cikti).parts and p not in (cikti / "index.html", cikti / "en" / "index.html")   # site/ana keeps its own colors
                 for m in RENK.findall(p.read_text(encoding="utf-8"))]
     assert bulunan == []
 
@@ -135,14 +135,14 @@ def _baglantilar(html: str) -> list[str]:
 
 
 def test_outbound_links_only_github(cikti):
-    """Blood, the language the Turkish home page is written in, is the one other address."""
+    """Blood, the language the home pages are written in, is the one other address."""
     disari = []
     for sayfa in _sayfalar(cikti):
         for href in _baglantilar(sayfa.read_text(encoding="utf-8")):
             if not _goreli(href):
                 disari.append(href)
                 izinli = ("https://github.com/", "https://raw.githubusercontent.com/")
-                assert href.startswith(izinli) or (href == "https://blood-lang.org" and sayfa == cikti / "index.html"), (sayfa, href)
+                assert href.startswith(izinli) or (href == "https://blood-lang.org" and sayfa in (cikti / "index.html", cikti / "en" / "index.html")), (sayfa, href)
     assert disari
 
 
@@ -164,8 +164,8 @@ def test_scene_count(cikti):
     """The home page's one canvas is its only scene; the Hafıza pages have none (never more than two per page)."""
     for ad, yollar in build.SAYFALAR.items():
         for yol in yollar.values():
-            if yol == "":
-                continue   # the Turkish home page has its own drawings (site/ana)
+            if ad == "ana":
+                continue   # the home pages have their own drawings (site/ana)
             html = (cikti / yol / "index.html").read_text(encoding="utf-8")
             sayi = len(SAHNE.findall(html))
             assert sayi <= 2 and sayi == (1 if ad == "ana" else 0), (yol, sayi)

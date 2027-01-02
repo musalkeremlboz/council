@@ -34,7 +34,7 @@ const env={
  js_odak:(a,b)=>{const q=s(a,b);queueMicrotask(()=>bir(q)?.focus())},
  js_kopyala:(a,b,i)=>{const k=bir(s(a,b));(async()=>{let o=true;try{await navigator.clipboard.writeText(k.textContent)}catch{const r=D.createRange();r.selectNodeContents(k);const y=getSelection();y.removeAllRanges();y.addRange(r);try{o=D.execCommand('copy')}catch{o=false}if(o)y.removeAllRanges()}e.bl_kopya(h,i,o?1:0)})()}
 };
-const r=await WebAssembly.instantiate(await(await fetch(new URL('site.wasm',D.currentScript.src))).arrayBuffer(),{env});e=r.instance.exports;e.__wasm_call_ctors?.();
+const r=await WebAssembly.instantiate(await(await fetch(new URL(D.currentScript.dataset.program||'site.wasm',D.currentScript.src))).arrayBuffer(),{env});e=r.instance.exports;e.__wasm_call_ctors?.();
 let sesli=true;try{sesli=localStorage.getItem('council-ses')!=='0'}catch{}
 h=e.bl_basla(matchMedia('(prefers-reduced-motion:reduce)').matches?1:0,sesli?1:0,innerWidth);
 

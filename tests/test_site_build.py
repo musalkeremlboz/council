@@ -32,13 +32,21 @@ SAYFA_DOSYALARI = {
     ("hafiza", "tr"): "hafiza/index.html",
     ("hafiza", "en"): "en/memory/index.html",
 }
-KABUKLU = {k: v for k, v in SAYFA_DOSYALARI.items() if k != ("ana", "tr")}   # pages in the shared shell; site/ana brings its own
+KABUKLU = {k: v for k, v in SAYFA_DOSYALARI.items() if k[0] != "ana"}   # pages in the shared shell; site/ana brings its own
 
 
 @pytest.fixture(scope="module")
 def cikti(tmp_path_factory) -> Path:
     hedef = tmp_path_factory.mktemp("cikti")
     assert build.main(["--cikti", str(hedef)]) == 0
+    return hedef
+
+
+@pytest.fixture(scope="module")
+def yorunge(tmp_path_factory) -> Path:
+    """The site with the ASCII orbit as its English home page (--yorunge); not what is published."""
+    hedef = tmp_path_factory.mktemp("yorunge")
+    assert build.main(["--cikti", str(hedef), "--yorunge"]) == 0
     return hedef
 
 
@@ -172,10 +180,10 @@ def test_old_asset_folders_are_removed(tmp_path):
 def test_asset_folder_layout(cikti):
     (varlik,) = (cikti / "varlik").iterdir()
     assert re.fullmatch(r"[0-9a-f]{10}", varlik.name)
-    for yol in ("css/tokens.css", "css/council.css", "css/site.css", "css/yorunge.css", "font/CouncilHalka.woff2",
+    for yol in ("css/tokens.css", "css/council.css", "css/site.css", "font/CouncilHalka.woff2",
                 "font/OFL-DMSans.txt", "logo/favicon.svg", "logo/council-ikon-180.png", "simge/hafiza.svg", "simge/telefon.svg",
                 "simge/bilgisayar.svg", "js/sahne/yazi-kur.js", "js/sahne/ortak.js", "js/denetim.js", "js/site.js",
-                "js/yorunge.js", "js/yorunge-cizim.js", "js/yorunge-hesap.js", "js/golgeler.js", "js/kareler-en.js", *(f"ana/{ad}" for ad in build.ANA_TR_DOSYALARI),
+                *(f"ana/{ad}" for ad in build.ANA_ORTAK), "ana/site.wasm", "ana/site-en.wasm",
                 "glifler.json"):
         assert (varlik / yol).is_file(), yol
     for yok in ("font/build_font.py", "font/glifler.json",
@@ -184,12 +192,14 @@ def test_asset_folder_layout(cikti):
     assert not [p for p in varlik.rglob("*") if "kasa" in p.name]
 
 
-def test_orbit_assets_only_on_home(cikti):
-    for (ad, dil), dosya in KABUKLU.items():
-        html = _oku(cikti, dosya)
-        assert ("css/yorunge.css" in html) == (ad == "ana"), dosya
-        assert "yorunge.js" not in html   # site.js imports it where the canvas is
+def test_orbit_is_not_on_the_site(cikti, yorunge):
     (varlik,) = (cikti / "varlik").iterdir()
+    assert [p.name for p in varlik.rglob("*") if re.match(r"yorunge|golgeler|kareler", p.name)] == []
+    assert all("yorunge" not in _oku(cikti, dosya) for dosya in SAYFA_DOSYALARI.values())
+    (varlik,) = (yorunge / "varlik").iterdir()
+    for ad in ("css/yorunge.css", "js/yorunge.js", "js/yorunge-cizim.js", "js/yorunge-hesap.js", "js/golgeler.js", "js/kareler-en.js"):
+        assert (varlik / ad).is_file(), ad
+    assert "css/yorunge.css" in _oku(yorunge, "en/index.html") and "css/yorunge.css" not in _oku(yorunge, "en/memory/index.html")
     assert 'import("./yorunge.js")' in (varlik / "js" / "site.js").read_text(encoding="utf-8")
 
 
@@ -198,9 +208,9 @@ def _js_nesnesi(yol: Path) -> dict:
     return json.loads(re.fullmatch(r"export const \w+ = (\{.*\});\n", yol.read_text(encoding="utf-8"), re.S).group(1))
 
 
-def test_shaders_reach_the_drawing_code(cikti):
+def test_shaders_reach_the_drawing_code(yorunge):
     """Every shader part the drawing code names exists in golgeler.js, without comments."""
-    (varlik,) = (cikti / "varlik").iterdir()
+    (varlik,) = (yorunge / "varlik").iterdir()
     golge = _js_nesnesi(varlik / "js" / "golgeler.js")
     kod = (varlik / "js" / "yorunge-cizim.js").read_text(encoding="utf-8")
     adlar = set(re.findall(r"'([opsa]\.[a-zA-Z0-9]+)'", kod))
@@ -208,9 +218,9 @@ def test_shaders_reach_the_drawing_code(cikti):
     assert all(parca and "//" not in parca for parca in golge.values())
 
 
-def test_still_frames(cikti):
+def test_still_frames(yorunge):
     """Eight frames for wide and for tall screens in each language, written with that language's example sentence."""
-    (varlik,) = (cikti / "varlik").iterdir()
+    (varlik,) = (yorunge / "varlik").iterdir()
     for dil in build.YORUNGE_DILLERI:
         kareler = _js_nesnesi(varlik / "js" / f"kareler-{dil}.js")
         assert set(kareler) == {"yatay", "dikey"}
@@ -318,7 +328,7 @@ def test_shell_header_and_footer(cikti):
 
 # Home page: the ASCII orbit (six scenes over one canvas, then the plain part)
 
-ANA = {"en": "en/index.html"}   # the orbit; the Turkish home page has its own design and its own test below
+ANA = {"en": "en/index.html"}   # the orbit, in the --yorunge build; the published home pages have their own tests below
 SLOGAN = {"tr": "Tek hafıza, her yardımcı.", "en": "One memory, every agent."}
 KUR_CUMLESI = {
     "tr": "Şu yönergeyi oku ve COUNCIL'i kur:\nhttps://raw.githubusercontent.com/musalkeremlboz/council/main/INSTALL.md",
@@ -345,26 +355,46 @@ def _duz(html: str) -> str:
     return " ".join(html_lib.unescape(re.sub(r"<[^>]+>", " ", html)).split())
 
 
-def test_turkish_home_is_its_own_page(cikti):
-    html = _oku(cikti, "index.html")
+@pytest.mark.parametrize("dil", build.DILLER)
+def test_home_page(cikti, dil):
+    dosya = SAYFA_DOSYALARI["ana", dil]
+    html, kok = _oku(cikti, dosya), (cikti / dosya).parent
     (varlik,) = (cikti / "varlik").iterdir()
-    adresler = re.findall(r"""<(?:link|script|a|img)\b[^>]*?\b(?:href|src)=["'](varlik/[^"']+)["']""", html)
-    assert {a.split("/", 2)[2] for a in adresler} == {f"ana/{ad}" for ad in build.ANA_TR_DOSYALARI if ad != "site.wasm"}
-    assert all((cikti / a).is_file() for a in adresler)
+    adresler = re.findall(r"""<(?:link|script|a|img)\b[^>]*?\b(?:href|src)=["']((?:\.\./)?varlik/[^"']+)["']""", html)
+    assert {(kok / a).resolve() for a in adresler} == {(varlik / "ana" / ad).resolve() for ad in build.ANA_ORTAK}
+    assert all((varlik / "ana" / ad).is_file() for ad in build.ANA_ORTAK)
     # the web server hands only /varlik/ and the page addresses to the site, so nothing may be asked for next to the page
     kopru = (varlik / "ana" / "kopru.js").read_text(encoding="utf-8")
-    assert re.findall(r"fetch\((.*?)\)", kopru) == ["new URL('site.wasm',D.currentScript.src"]
-    assert (varlik / "ana" / "site.wasm").read_bytes() == (build.ANA_TR / "site.wasm").read_bytes()
+    assert re.findall(r"fetch\((.*?)\)", kopru) == ["new URL(D.currentScript.dataset.program||'site.wasm',D.currentScript.src"]
+    program = build.ANA_SAYFA[dil][1]
+    assert re.findall(r"data-program='([^']+)'", html) == ([] if program == "site.wasm" else [program])
+    assert (varlik / "ana" / program).read_bytes() == (build.ANA / program).read_bytes()
     assert html.count("<h1") == 1 and "main/INSTALL.md" in html and "main/install.sh" in html
     for og in ("title", "description", "url", "image", "locale"):
         assert re.search(rf'<meta property="og:{og}" content="[^"]+">', html), og
+    diger = next(d for d in build.DILLER if d != dil)
+    (bag,) = re.findall(rf"<a href='([^']+)' hreflang='{diger}' lang='{diger}'>", html)
+    assert _cozumle(cikti, dosya, bag) == (cikti / SAYFA_DOSYALARI["ana", diger]).resolve()
     for parca in re.findall(r"""<a\b[^>]*?href=["']#([^"']+)["']""", html):
         assert re.search(rf"""\bid=["']{re.escape(parca)}["']""", html), parca
 
 
-def test_home_scenes_then_the_plain_part(cikti):
+def test_english_home_has_no_turkish_letters(cikti):
+    okur = _Metin()
+    okur.feed(_oku(cikti, "en/index.html"))
+    metin = " ".join(okur.parcalar)
+    assert "say it once" in metin and re.findall(r"[ğışİĞŞüöçÜÖÇ]", metin) == []
+
+
+def test_english_is_a_full_translation_of_the_turkish_source(tmp_path):
+    """Every Turkish text has its English pair (site/ana/kaynak/ingilizce.py); a changed text without one stops here."""
+    _yukle("ana_ingilizce", build.ANA / "kaynak" / "ingilizce.py").main(build.ANA / "kaynak", tmp_path)
+    assert "say it once" in (tmp_path / "sayfa" / "main.blood").read_text(encoding="utf-8")
+
+
+def test_home_scenes_then_the_plain_part(yorunge):
     for dosya in ANA.values():
-        html = _oku(cikti, dosya)
+        html = _oku(yorunge, dosya)
         assert re.findall(r'<section class="sahne sahne--\w+" id="([^"]+)"', html) == SAHNELER, dosya
         assert re.findall(r'<section id="([^"]+)" aria-labelledby', html) == ["komut", "yardimcilar", "yol-haritasi"], dosya
         assert html.index('id="kurulum"') < html.index('class="ayrinti"') < html.index('id="komut"'), dosya
@@ -372,11 +402,11 @@ def test_home_scenes_then_the_plain_part(cikti):
         assert '<canvas id="uzay" data-denetim-sahne aria-hidden="true">' in html, dosya
 
 
-def test_home_reads_without_js(cikti):
+def test_home_reads_without_js(yorunge):
     """Every scene's words are in the page: the default example fills the conversations. What only the script can work
     (the form, the note reader, the star switch) starts hidden, so nothing dead is on the page without it."""
     for dil, dosya in ANA.items():
-        html, a = _oku(cikti, dosya), build.metin_yukle()[dil]["ana"]
+        html, a = _oku(yorunge, dosya), build.metin_yukle()[dil]["ana"]
         assert _duz(re.search(r"<h1\b.*?</h1>", html, re.S).group(0)) == build.metin_yukle()[dil]["sayfalar"]["ana"]["h1"]
         ornek = a["ornekler"][0]
         for kimlik, metin in {"q1": ornek["q1"], "a1": ornek["a1"], "n1": ornek["m"], "q2": ornek["q2"], "a2": ornek["a2"],
@@ -387,10 +417,10 @@ def test_home_reads_without_js(cikti):
             assert re.search(rf'<\w+\b[^>]*\bid="{kimlik}"[^>]* hidden>', html), (dosya, kimlik)
 
 
-def test_script_texts_are_in_the_page(cikti):
+def test_script_texts_are_in_the_page(yorunge):
     """yorunge.js holds no words of its own: it reads them from #yorunge-metin."""
     for dil, dosya in ANA.items():
-        (blok,) = re.findall(r'<script type="application/json" id="yorunge-metin">(.*?)</script>', _oku(cikti, dosya), re.S)
+        (blok,) = re.findall(r'<script type="application/json" id="yorunge-metin">(.*?)</script>', _oku(yorunge, dosya), re.S)
         veri, a = json.loads(blok), build.metin_yukle()[dil]["ana"]
         assert veri == {k: a[k] for k in ("ornekler", "ozel", "notlar", "gokyuzu", "sonme")}, dosya
         assert len(veri["ornekler"]) == 3 and len(veri["notlar"]) == 4   # yorunge.js YER has seven places
@@ -399,9 +429,9 @@ def test_script_texts_are_in_the_page(cikti):
     assert re.findall(r"[\"'`][^\"'`\n]*[ğışİĞŞüöçÜÖÇ][^\"'`\n]*[\"'`]", kod.replace('"aş@"', "")) == []
 
 
-def test_install_sentence_and_commands(cikti):
+def test_install_sentence_and_commands(yorunge):
     for dil, dosya in ANA.items():
-        html = _oku(cikti, dosya)
+        html = _oku(yorunge, dosya)
         dugmeler = dict(re.findall(r'<button class="(?:dg|in)" type="button" data-kopyala="([^"]+)"([^>]*)>', html))
         assert dugmeler.keys() == {"kur-cumlesi", "kur-unix", "kur-windows"}, dosya
         for hedef, oz in dugmeler.items():
@@ -414,14 +444,14 @@ def test_install_sentence_and_commands(cikti):
         assert f'<a id="{belge[1]}"></a>' in (KOK / belge[0]).read_text(encoding="utf-8"), belge   # the server guide's anchor exists
 
 
-def test_version_line_from_pyproject(cikti):
+def test_version_line_from_pyproject(yorunge):
     for dil, dosya in ANA.items():
-        assert {"tr": f"Bugün: sürüm {build.surum()}", "en": f"Today: version {build.surum()}"}[dil] in _oku(cikti, dosya)
+        assert {"tr": f"Bugün: sürüm {build.surum()}", "en": f"Today: version {build.surum()}"}[dil] in _oku(yorunge, dosya)
 
 
-def test_roadmap_rows_come_from_the_feature_list(cikti):
+def test_roadmap_rows_come_from_the_feature_list(yorunge):
     for dil, dosya in ANA.items():
-        bolum = _bolum(_oku(cikti, dosya), '<section id="yol-haritasi"')
+        bolum = _bolum(_oku(yorunge, dosya), '<section id="yol-haritasi"')
         oz = build.ozellikler(dil)
         satirlar = re.findall(r'<li data-i="(\d)" data-n="(\d)"><span class="im" aria-hidden="true">([^<]+)</span><h3>([^<]+)</h3>'
                               r'<span class="durum" data-durum="(\w+)">([^<]+)</span><p>([^<]+)</p></li>', bolum)
@@ -433,10 +463,10 @@ def test_roadmap_rows_come_from_the_feature_list(cikti):
             assert html_lib.unescape(ad) == (o["ad"] or {"tr": "Üç özellik", "en": "Three features"}[dil]), (dosya, i)
 
 
-def test_assistant_rows_come_from_the_data_file(cikti):
+def test_assistant_rows_come_from_the_data_file(yorunge):
     icerik = _icerik()
     for dil, dosya in ANA.items():
-        html = _oku(cikti, dosya)
+        html = _oku(yorunge, dosya)
         bloklar = ARAC_BLOK.findall(html)
         assert len(bloklar) == 1 and html.count("<!-- yardimcilar:bas -->") == 1, dosya
         assert icerik.arac_adlari_bul(ARAC_BLOK.sub("", html)) == [], dosya   # tool names only inside the block
@@ -496,9 +526,9 @@ class _Metin(HTMLParser):
             self.parcalar.append(veri)
 
 
-def test_en_home_has_no_turkish_letters(cikti):
+def test_en_home_has_no_turkish_letters(yorunge):
     okur = _Metin()
-    okur.feed(_oku(cikti, ANA["en"]))
+    okur.feed(_oku(yorunge, ANA["en"]))
     metin = " ".join(" ".join(okur.parcalar).split())
     assert build.metin_yukle()["en"]["sayfalar"]["ana"]["h1"] in metin   # the parser sees the text
     metin += " " + json.dumps(build.metin_yukle()["en"]["ana"], ensure_ascii=False)   # and what the script puts on the page
@@ -517,15 +547,15 @@ def test_en_memory_has_no_turkish_letters(cikti):
     assert re.findall(harf, metin) == [], [w for w in metin.split() if re.search(harf, w)]
 
 
-def test_home_weight_budget(cikti):
+def test_home_weight_budget(yorunge):
     """First load of the home page (HTML, CSS, JS, glyph subset, JSON; gzip; fonts and images excluded) <= 250 KB.
     The still frames are not part of it: only a browser without WebGL2 asks for them, and only its language's. Nor is what
     only the embedded pages (site/tus, site/widget) load."""
-    (varlik,) = (cikti / "varlik").iterdir()
+    (varlik,) = (yorunge / "varlik").iterdir()
     gomulu = {f"js/{p.relative_to(k).as_posix()}" for k in (build.TUS, build.WIDGET) for p in k.rglob("*.js")} | {f"css/{p.name}" for k in (build.TUS, build.WIDGET) for p in k.rglob("*.css")}
     boy = lambda b: len(gzip.compress(b, mtime=0))   # noqa: E731
     for dosya in ANA.values():
-        yuk = [(cikti / dosya).read_bytes()]
+        yuk = [(yorunge / dosya).read_bytes()]
         yuk += [p.read_bytes() for p in sorted(varlik.rglob("*")) if p.suffix in (".css", ".js", ".json") and not p.name.startswith("kareler-") and p.relative_to(varlik).as_posix() not in gomulu]
         toplam = sum(map(boy, yuk))
         assert toplam <= 250 * 1024, (dosya, toplam)
@@ -726,13 +756,13 @@ def test_hafiza_tree_is_keyboard_scrollable(cikti):
     assert re.search(r"\.s-agac:focus-visible\s*\{[^}]*outline:[^}]*var\(--", css)
 
 
-def test_logos_sit_in_the_assistant_rows(cikti):
+def test_logos_sit_in_the_assistant_rows(yorunge):
     """No moving strip: each logo stands once, beside its assistant's name, on every page."""
     adlar = [ad for satir in YARDIMCILAR for ad in satir["logolar"]]
     assert len(set(adlar)) == len(adlar) == 10
     assert any(s["ad"] == "Dot" and s["logolar"] == ["Dot"] and s["durum"] == "kullanımda" for s in YARDIMCILAR)
     for dosya in (*ANA.values(), *HAFIZA.values()):
-        html = _oku(cikti, dosya)
+        html = _oku(yorunge, dosya)
         blok = ARAC_BLOK.findall(html)[0]
         assert blok.count('<img src="') == html.count("/logolar/") == 10, dosya
         assert blok.count('alt="" loading="lazy"') == 10, dosya   # decorative: the name is written beside it
