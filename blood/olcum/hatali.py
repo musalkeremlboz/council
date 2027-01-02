@@ -4,7 +4,7 @@ import concurrent.futures as cf, os, pathlib, queue, shutil, subprocess, sys, te
 B = pathlib.Path(__file__).resolve().parents[1]; PARCALAR = ('arama', 'hatirlatma', 'ogrenme', 'program', 'saklama'); ISCI = 3
 def dene(hatalar, parca, komut, cevre=lambda k: {}):
     """hatalar: (ad, dosya, eski, yeni). komut(program, dosya) karşılaştırmayı, cevre(klasör) ek ortam değişkenlerini verir."""
-    T = pathlib.Path(tempfile.mkdtemp()); yerler = queue.Queue(); hatalar = [h for h in hatalar if len(sys.argv) < 2 or sys.argv[1] in h[0]]
+    T = pathlib.Path(tempfile.mkdtemp()); yerler = queue.Queue(); hatalar = [h for h in hatalar if len(sys.argv) < 2 or sys.argv[1] in h[0] or sys.argv[1] == h[1]]
     for i in range(ISCI):   # kopyalar yeniden kullanılır: derleyici yalnız değişeni derler
         k = T / str(i); k.mkdir(); (k / 'workspace.blood').write_text('Workspace { members: ["arama", "hatirlatma", "ogrenme", "program", "saklama"] }\n'); yerler.put(k)
         for x in PARCALAR: shutil.copytree(B / x, k / x)

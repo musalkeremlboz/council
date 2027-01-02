@@ -1,0 +1,321 @@
+/// Raftaki beceriler: hangileri canlı, mesaja hangisi uyuyor, oturum başında hangileri sayılıyor.
+/// council/learn.py: Learning.skills, lessons, live_among, match, offer, index.
+namespace ogrenme
+
+priv const DURUM: str = "learning.json"
+/// Arka arkaya bu kadar gösterilip hiç açılmayan beceri artık mesajla önerilmez
+priv const SUSAR: i64 = 4
+/// Başlıkta ya da When satırında geçen söz bu kat ağır basar
+priv const BAS_AGIRLIK: f64 = 4.0
+priv const EN_AZ_SOZ: u64 = 2
+priv const EN_AZ_PUAN: f64 = 6.0
+/// İkinci beceri ancak birincinin bu payına ulaşırsa önerilir
+priv const IKINCI_PAY: f64 = 0.85
+/// Az becerili hafızada puanlar küçülmesin diye raf en az bu kadar sayılır
+priv const EN_AZ_RAF: u64 = 10
+
+pub struct Raftaki { yol: str, metin: str, b: hatirlatma.Beceri }
+pub struct Uyan { yol: str, baslik: str, durum: str, ders: bool, metin: str, puan: f64 }
+
+priv fn canli(b: hatirlatma.Beceri) -> bool { b.durum == "candidate" || b.durum == "established" }
+
+/// Python'un PurePosixPath(...).parts'ı; ters bölü de ayraçtır
+priv fn yol_parcalari(yol: str) -> Vec<str> {
+    let d = std.text.replace(yol, "\\", "/")
+    let c = bolunmus(d, "/")
+    c.retain { x => x.len() > 0 && x != "." }
+    if !d.starts_with("/") { return c }
+    let k: Vec<str> = [if d.starts_with("//") && !d.starts_with("///") { "//" } else { "/" }]
+    for x in c { k.push(x.clone()) }
+    k
+}
+/// skills klasöründen sonra kaç parça var; beceri klasöründe değilse 0
+priv fn raf_derinligi(p: Vec<str>) -> u64 {
+    if p.len() > 0 && p[0] == "skills" { return p.len() - 1 }
+    if p.len() > 2 && p[0] == "projects" && p[2] == "skills" { p.len() - 3 } else { 0 }
+}
+pub fn beceri_mi(yol: str) -> bool {
+    let p = yol_parcalari(yol)
+    raf_derinligi(p) == 1 && p[p.len() - 1].ends_with(".md")
+}
+pub fn emekli_mi(yol: str) -> bool {
+    let p = yol_parcalari(yol)
+    raf_derinligi(p) == 2 && p[p.len() - 2] == "retired" && p[p.len() - 1].ends_with(".md")
+}
+
+/// Bu yoldaki metin beceri sayılıyorsa alanları
+priv fn beceri_olarak(yol: str, metin: str) -> Option<hatirlatma.Beceri> { if beceri_mi(yol) { hatirlatma.beceri_oku(metin) } else { .None } }
+
+/// Beceri klasörlerinde beceri sayılan her not; okunamayan atlanır
+pub fn raf(kok: str) -> Vec<Raftaki> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let c: Vec<Raftaki> = []
+    for yol in saklama.beceriler(kok)? {
+        if !beceri_mi(yol) { continue }
+        let metin = try { saklama.metni("$kok/$yol")? } catch { _ => continue }
+        if beceri_olarak(yol, metin) is .Some(b) { c.push(Raftaki { yol: yol.clone(), metin, b }) }
+    }
+    c
+}
+
+/// learning.json; okunamayan dosya boş sayılır
+pub fn durum_oku(kok: str) -> Deger needs { std.sys.Fs } fails { saklama.Hata } {
+    let bos = Deger.Nesne { a: [], d: [], yarim: false }
+    let m: str = try { std.sys.Fs.read_text(veride(kok, DURUM))? } catch { _ => return bos }
+    if deger_oku(m)? is .Some(d) { if d is .Nesne { .. } { return d } }
+    bos
+}
+
+/// Sayaçtaki tam sayı; sayı değilse ya da sıfırdan büyük değilse 0
+priv fn acilmamis(d: Deger) -> i64 {
+    if d.alan("unopened") is .Some(x) { if x is .Sayi { m } {
+        if m.starts_with("-") || m.contains(".") || m.contains("e") || m.contains("N") || m.contains("I") { return 0 }
+        return std.num.parse_i64(m) ?? 9223372036854775807  // sığmayan sayı da çoktur
+    } }
+    0
+}
+priv fn susanlar(kok: str) -> Vec<str> needs { std.sys.Fs } fails { saklama.Hata } {
+    let c: Vec<str> = []
+    if durum_oku(kok)?.alan("skills") is .Some(s) { if s is .Nesne { a, d, .. } {
+        for i in 0..a.len() { if acilmamis(d[i]) >= SUSAR { c.push(a[i].clone()) } }
+    } }
+    c
+}
+
+/// Yolun hafızadaki adı; reddedilen ya da tam bu adla bulunmayan yol için yok. Büyük küçük harfe bakmayan diskte
+/// skills/X.md de açılır, ama not yalnız kendi adıyla sayılır: her parça klasör listesiyle karşılaştırılır.
+priv fn asil_yol(kok: str, yol: str) -> Option<str> needs { std.sys.Fs } {
+    try {
+        let y = saklama.coz(kok, yol)?
+        let yer = kok.clone()
+        for p in bolunmus(y, "/") {
+            if !std.sys.Fs.list(yer)?.any({ e => e.name == p }) { return .None }
+            yer = "$yer/$p"
+        }
+        .Some(y)
+    } catch { _ => .None }
+}
+
+priv fn canli_beceri(kok: str, yol: str) -> Option<hatirlatma.Beceri> needs { std.sys.Fs } {
+    if !beceri_mi(yol) { return .None }
+    let m: str = try { saklama.oku(kok, yol)?.metin } catch { _ => return .None }
+    if beceri_olarak(yol, m) is .Some(b) { if canli(b) { return .Some(b) } }
+    .None
+}
+/// Yol şu an canlı bir beceri mi
+pub fn canli_mi(kok: str, yol: str) -> bool needs { std.sys.Fs } {
+    if asil_yol(kok, yol) is .Some(y) { canli_beceri(kok, y).is_some() } else { false }
+}
+/// Verilenlerin canlı beceri olanları, hafızadaki adlarıyla, birer kez. Geri çekilmiş konunun tarifi çıkar, dersi kalır.
+pub fn canlilar(kok: str, yollar: Vec<str>) -> Vec<str> needs { std.sys.Fs } {
+    let l = cekilenler(kok)
+    let c: Vec<str> = []
+    for yol in yollar {
+        if asil_yol(kok, yol) is .Some(y) {
+            if icinde(c, y) { continue }
+            if canli_beceri(kok, y) is .Some(b) { if b.ders || l.bul(y).is_none() { c.push(y) } }
+        }
+    }
+    c
+}
+
+/// Yazının başındaki "2026-01-02"; yoksa boş
+priv fn bastaki_gun(s: str) -> str {
+    let h = harfler(s)
+    if h.len() < 10 { return "" }
+    for i in 0..10u64 { if if i == 4 || i == 7 { h[i] != 45 } else { !arama.rakam_mi(h[i]) } { return "" } }
+    yaziya(h[0..10])
+}
+priv fn gunu(b: hatirlatma.Beceri) -> str {
+    let g = bastaki_gun(b.duzeltme)
+    if g.len() > 0 { g } else { bastaki_gun(b.gelis) }
+}
+/// Doğru olan önce gelir
+priv fn once(a: bool, b: bool) -> std.Ordering { if a == b { .Equal } else if a { .Less } else { .Greater } }
+
+/// Canlı dersler: yerleşik olanlar, sonra yeniler önce. Geri çekme dersi gizlemez.
+pub fn dersler(kok: str) -> Vec<Raftaki> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let c = raf(kok)?
+    c.retain { r => r.b.ders && canli(r.b) }
+    c.sort_by({ a, b =>
+        let k = once(a.b.durum == "established", b.b.durum == "established")
+        if !(k is .Equal) { return k }
+        let k = std.text.cmp(gunu(b.b), gunu(a.b))
+        if k is .Equal { std.text.cmp(a.yol, b.yol) } else { k }
+    })
+    c
+}
+
+/// Bir gövdeler kümesi; `tutar` demek için hepsine tek tek bakmaz
+priv struct Kumesi { var: std.Map<str, bool>, baslar: std.Map<str, bool> }
+priv fn kumesi(sozler: Vec<str>) -> Kumesi {
+    let k = Kumesi { var: std.Map.new(), baslar: std.Map.new() }
+    for s in sozler {
+        k.var.insert(s.clone(), true)
+        for n in 4..=s.char_count() { k.baslar.insert(arama.kes(s, n), true) }
+    }
+    k
+}
+priv fn Kumesi.tutar(k: Kumesi, s: str) -> bool {
+    if k.var.contains(s) || k.baslar.contains(s) { return true }
+    for n in 4..s.char_count() { if k.var.contains(arama.kes(s, n)) { return true } }
+    false
+}
+
+/// Virgülden sonra üç basamağa yuvarlar; tam ortadaki çift basamağa gider, Python'un round'u gibi
+priv fn uce_yuvarla(x: f64) -> f64 {
+    let k = std.f64.to_u64(std.f64.floor(x * 1000.0))
+    // çarpmanın kendi yuvarlaması komşu sayıya kaydırmış olabilir
+    while k > 0 && binde(k, "") > x { k -= 1 }
+    while binde(k + 1, "") <= x { k += 1 }
+    let orta = binde(k, "5")
+    binde(if x > orta || (x == orta && k % 2 == 1) { k + 1 } else { k }, "")
+}
+priv fn binde(k: u64, son: str) -> f64 {
+    let y = k % 1000
+    let sifir: str = if y < 10 { "00" } else if y < 100 { "0" } else { "" }
+    std.num.parse_f64("${k / 1000}.$sifir$y$son") ?? 0.0
+}
+
+/// Soruya uyan canlı beceriler, en iyisi önce. Yalnız gövdesi uyan beceri hiç çıkmaz: başlığında ya da When satırında
+/// en az iki farklı söz aranır. Uzun mesaj yalnız uzun diye uymasın diye puan söz sayısının kareköküne bölünür.
+pub fn uyanlar(kok: str, soru: str, kac: u64) -> Vec<Uyan> needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
+    let istek = simdiki_istek(soru)
+    let sozler = hatirlatma.sozlere(istek)
+    let c: Vec<Uyan> = []
+    if sozler.len() == 0 { return c }
+    let boy = if istek == saklama.kirpik(soru) { sozler.len().to_f64() } else { (sozler.len() + hatirlatma.sozlere(soru).len()).to_f64() / 2.0 }
+    let l = cekilenler(kok)
+    let canlisi = raf(kok)?
+    canlisi.retain { r => canli(r.b) && (r.b.ders || l.bul(r.yol).is_none()) }
+    if canlisi.len() == 0 { return c }
+    let baslar: Vec<Kumesi> = []
+    let hepsi: Vec<Kumesi> = []
+    for r in canlisi {
+        let g = arama.govdeler("${r.b.baslik} ${r.b.ne_zaman}")
+        baslar.push(kumesi(g))
+        for s in arama.govdeler("${r.b.adimlar} ${r.b.tuzaklar} ${r.b.kaynak}") { g.push(s.clone()) }
+        hepsi.push(kumesi(g))
+    }
+    let n = std.num.max(canlisi.len(), EN_AZ_RAF).to_f64()
+    let seyrek: Vec<f64> = []
+    for w in sozler {
+        let en = canlisi.len()
+        for s in w {
+            let k: u64 = 0
+            for h in hepsi { if h.tutar(s) { k += 1 } }
+            en = std.num.min(en, k)
+        }
+        seyrek.push(std.f64.ln(1.0 + n / std.num.max(en, 1u64).to_f64()))
+    }
+    let susan = susanlar(kok)?
+    for i in 0..canlisi.len() {
+        let r = canlisi[i]
+        if icinde(susan, r.yol) { continue }
+        let toplam = 0.0
+        let basta: u64 = 0
+        for j in 0..sozler.len() {
+            if sozler[j].any({ s => baslar[i].tutar(s) }) {
+                toplam += BAS_AGIRLIK * seyrek[j]
+                basta += 1
+            } else if sozler[j].any({ s => hepsi[i].tutar(s) }) { toplam += seyrek[j] }
+        }
+        let puan = toplam / std.f64.sqrt(boy)
+        if basta >= EN_AZ_SOZ && puan >= EN_AZ_PUAN {
+            c.push(Uyan { yol: r.yol.clone(), baslik: r.b.baslik.clone(), durum: r.b.durum.clone(), ders: r.b.ders, metin: r.metin.clone(), puan: uce_yuvarla(puan) })
+        }
+    }
+    c.sort_by({ a, b => if a.puan > b.puan { .Less } else if a.puan < b.puan { .Greater } else { .Equal } })
+    c.truncate(kac)
+    c
+}
+
+/// Mesajla verilecek beceri: en iyisi, ikincisi ancak neredeyse onun kadar uyuyorsa
+pub fn onerilen(kok: str, soru: str) -> Vec<Uyan> needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
+    let c = uyanlar(kok, soru, 2)?
+    if c.len() > 0 {
+        let en = c[0].puan
+        c.retain { m => m.puan >= IKINCI_PAY * en }
+    }
+    c
+}
+
+priv fn duz(s: str) -> bool {
+    let b: [u8] = s
+    b.len() > 0 && b.all({ x => (x >= 97u8 && x <= 122u8) || (x >= 48u8 && x <= 57u8) || x == 45u8 })
+}
+/// skills/ad.md ya da projects/proje/skills/ad.md, yalnız küçük harf, rakam ve tire
+priv fn listelenir(yol: str) -> bool {
+    let p = bolunmus(yol, "/")
+    let n = p.len()
+    if n != 2 && n != 4 { return false }
+    if p[n - 2] != "skills" || (n == 4 && p[0] != "projects") || !p[n - 1].ends_with(".md") { return false }
+    duz(p[n - 1][0..p[n - 1].len() - 3]) && (n == 2 || duz(p[1]))
+}
+
+/// Python'un splitlines'ı
+priv fn satirlara(m: str) -> Vec<str> {
+    let b: [u8] = m
+    let c: Vec<str> = []
+    let i: u64 = 0
+    let bas: u64 = 0
+    while i < b.len() {
+        let h = arama.harf(b, i)
+        let z = i + h.n
+        if (h.c >= 10 && h.c <= 13) || (h.c >= 28 && h.c <= 30) || h.c == 133 || h.c == 8232 || h.c == 8233 {
+            c.push(m[bas..i].clone())
+            if h.c == 13 && z < b.len() && b[z] == 10u8 { z += 1 }
+            bas = z
+        }
+        i = z
+    }
+    if bas < b.len() { c.push(m[bas..b.len()].clone()) }
+    c
+}
+
+priv fn proje_basligi(kok: str, proje: str) -> str needs { std.sys.Fs } {
+    let m: str = try { saklama.oku(kok, "projects/$proje/project.md")?.metin } catch { _ => return "" }
+    for s in satirlara(m) { if s.starts_with("# ") { return saklama.kirpik(s[2..s.len()]) } }
+    ""
+}
+
+priv struct Sira { yol: str, uyar: bool, projeli: bool, yerlesik: bool, gun: str }
+
+/// Oturum başında sayılan tariflerin yolları ve kaçının dışarıda kaldığı. Satırlar `butce` harfe sığar, satır bölünmez.
+/// `soru` varsa ona uyanlar önce gelir, adı anılmayan projelerinkiler çıkar.
+pub fn beceri_dizini(kok: str, butce: u64, ayrilan: u64, soru: Option<str>, kac: u64) -> (Vec<str>, u64) needs { std.sys.Fs } fails { std.sys.IoError, saklama.Hata } {
+    let l = cekilenler(kok)
+    let susan: Vec<str> = if soru.is_some() { susanlar(kok)? } else { [] }
+    let sorusu = soru ?? ""
+    let sozler = sade_sozler(simdiki_istek(sorusu))
+    let uyan: Vec<Uyan> = if sozler.len() > 0 { uyanlar(kok, sorusu, kac)? } else { [] }
+    let anilan: std.Map<str, bool> = std.Map.new()
+    let c: Vec<Sira> = []
+    for r in raf(kok)? {
+        if !canli(r.b) || r.b.ders || !listelenir(r.yol) || l.bul(r.yol).is_some() || icinde(susan, r.yol) { continue }
+        let p = bolunmus(r.yol, "/")
+        let projeli = sozler.len() > 0 && p.len() == 4
+        if projeli {
+            if !anilan.contains(p[1]) { anilan.insert(p[1].clone(), anilir(p[1], proje_basligi(kok, p[1]), sozler)) }
+            let ilk = bolunmus(p[3], "-")[0].clone()
+            if ilk.ends_with(".md") { ilk = ilk[0..ilk.len() - 3].clone() }
+            if !(anilan.get_cloned(p[1]) ?? false) && !anilir(ilk, "", sozler) { continue }
+        }
+        c.push(Sira { yol: r.yol.clone(), uyar: uyan.any({ u => u.yol == r.yol }), projeli, yerlesik: r.b.durum == "established", gun: gunu(r.b) })
+    }
+    c.sort_by({ a, b =>
+        for k in [once(a.uyar, b.uyar), once(a.projeli, b.projeli), once(a.yerlesik, b.yerlesik), std.text.cmp(b.gun, a.gun)] { if !(k is .Equal) { return k } }
+        std.text.cmp(a.yol, b.yol)
+    })
+    let yollar: Vec<str> = []
+    let dolan = ayrilan
+    for i in 0..c.len() {
+        let satir = c[i].yol.len() + 3
+        let kalan = c.len() - i - 1
+        let sonu: u64 = if kalan > 0 { "[… $kalan more: one that fits a message is named with it, council_search finds the others]\n".char_count() } else { 0 }
+        if i == kac || dolan + satir + sonu > butce { break }
+        yollar.push(c[i].yol.clone())
+        dolan += satir
+    }
+    let n = c.len() - yollar.len()
+    (yollar, n)
+}

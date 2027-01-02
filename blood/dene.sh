@@ -35,6 +35,7 @@ case $PARCA in
   ogrenme)
     "$PYTHON" "$B/olcum/ogrenme/karsilastir.py" "$T/ogrenme" 1 60 & IS=$!
     "$PYTHON" "$B/olcum/ogrenme/karsilastir.py" "$T/ogrenme" 2 60
+    "$PYTHON" "$B/olcum/ogrenme/raf.py" "$T/ogrenme" 1 300
     wait "$IS"
     BLOOD=$(command -v "$BLOOD") "$PYTHON" "$B/olcum/ogrenme/hata_koy.py" ;;
   kanca)

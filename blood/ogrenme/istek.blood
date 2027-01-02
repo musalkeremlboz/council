@@ -12,6 +12,24 @@ namespace ogrenme
     saat: str = ""
     yollar: Vec<str> = []
     bulgular: Vec<Vec<str>> = []
+    soru: Option<str> = .None
+    kac: u64 = 5
+    butce: u64 = 3000
+    ayrilan: u64 = 0
+}
+
+priv fn uyanlari_yaz(c: Vec<Uyan>, mut o: std.bytes.Bytes) {
+    o.push_str("[")
+    for i in 0..c.len() {
+        o.push_str(if i > 0 { ",{\"path\":" } else { "{\"path\":" })
+        std.json.push_str(mut o, c[i].yol)
+        o.push_str(",\"title\":")
+        std.json.push_str(mut o, c[i].baslik)
+        o.push_str(",\"status\":\"${c[i].durum}\",\"kind\":\"${if c[i].ders { "lesson" } else { "recipe" }}\",\"text\":")
+        std.json.push_str(mut o, c[i].metin)
+        o.push_str(",\"score\":${c[i].puan}}")
+    }
+    o.push_str("]")
 }
 
 priv fn kayitlari_yaz(c: Vec<Kayit>, mut o: std.bytes.Bytes) {
@@ -55,6 +73,20 @@ priv fn oku_isi(kok: str, i: Istek, mut o: std.bytes.Bytes) -> bool needs { std.
                 if l.bul(i.yollar[k]) is .Some(j) { std.json.push_str(mut o, l.cekilen[j].yol) } else { o.push_str("null") }
             }
             o.push_str("]")
+        },
+        "simdiki_istek" => std.json.push_str(mut o, simdiki_istek(i.metin)),
+        "beceri_canli" => o.push_str(std.json.encode<Vec<str>>(canlilar(kok, i.yollar))),
+        "beceri_canli_mi" => o.push_str("${canli_mi(kok, i.yol)}"),
+        "dersler" => {
+            let c: Vec<str> = []
+            for r in dersler(kok)? { c.push(r.yol.clone()) }
+            o.push_str(std.json.encode<Vec<str>>(c))
+        },
+        "beceri_uyan" => uyanlari_yaz(uyanlar(kok, i.metin, i.kac)?, mut o),
+        "beceri_oner" => uyanlari_yaz(onerilen(kok, i.metin)?, mut o),
+        "beceri_dizini" => {
+            let (c, n) = beceri_dizini(kok, i.butce, i.ayrilan, i.soru, i.kac)?
+            o.push_str("[${std.json.encode<Vec<str>>(c)},$n]")
         },
         _ => return false,
     }

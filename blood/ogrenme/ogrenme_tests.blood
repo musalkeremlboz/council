@@ -37,3 +37,19 @@ test "durum dosyası Python gibi okunup yazılır" {
     assert cevrim("{\"a\":1,\"b\":2,\"a\":3}")? == "{\"a\": 3, \"b\": 2}"
     for s in ["", "[1,]", "01", "1.", "[] x", "\"a\tb\"", "{\"a\"}", "-"] { assert cevrim(s)? == "bozuk" }
 }
+
+test "asıl istek ayrılır, hâlâ açık iş ayrılmaz" {
+    assert simdiki_istek("Rapor sorunsuz. Yeni tabloyu hemen bugün yaz") == "Yeni tabloyu hemen bugün yaz"
+    assert simdiki_istek("Rapor sorunsuz değil. Yeni tabloyu bugün yaz").starts_with("Rapor")
+    assert simdiki_istek("Rapor sorunsuz. Bunu hemen bugün yaz") == "Rapor sorunsuz. Bunu hemen bugün yaz"
+}
+
+test "beceri yolu" {
+    assert beceri_mi("skills/a.md") && beceri_mi("projects/x/skills/a.md") && beceri_mi("skills\\a.md")
+    assert !beceri_mi("skills/retired/a.md") && emekli_mi("skills/retired/a.md") && !beceri_mi("/skills/a.md")
+}
+
+test "puan üç basamağa yuvarlanır" {
+    assert uce_yuvarla(6.0625) == 6.062
+    assert uce_yuvarla(7.1236) == 7.124
+}

@@ -1,8 +1,9 @@
-"""Karşılaştırma kör mü? Blood kodunun geçici kopyasına bilerek birer hata koyar; karsilastir.py her birini yakalamalı.
-hata_koy.py   [AD]   (BLOOD derleyiciyi gösterir; AD yalnız adında bu geçenleri dener)"""
+"""Karşılaştırma kör mü? Blood kodunun geçici kopyasına bilerek birer hata koyar; karsilastir.py ya da raf.py her birini yakalamalı.
+hata_koy.py   [AD]   (BLOOD derleyiciyi gösterir; AD yalnız adında bu geçenleri ya da bu dosyadakileri dener)"""
 import pathlib, sys
 B = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(B.parent)); import hatali
 I, G, D, J = 'isaret.blood', 'geri.blood', 'gosteri.blood', 'deger.blood'
+Z, F = 'soz.blood', 'raf.blood'
 HATA = [
     ('özet kodu kırpılmadan', I, 'saklama.ozet_kodu(saklama.kirpik(m))', 'saklama.ozet_kodu(m)'),
     ('başlık karşılaştırılmıyor', I, 'c[0].yazi_mi(s.baslik) && ', ''),
@@ -69,5 +70,51 @@ HATA = [
     ('büyük İ Türkçe sayılmıyor', D, '"İ", ', ''),
     ('gösterilen satır uzun', D, 'BOY: u64 = 90', 'BOY: u64 = 91'),
     ('geri çekmede geri al sözü', D, ' && !olay.starts_with("recall_")', ''),
+    ('sınır sözü noktasız', Z, 'h[p] == 59 || h[p] == 33) && p', 'h[p] == 33) && p'),
+    ('noktadan sonra boşluk aranmıyor', Z, 'p + 1 < h.len() && bosluk_mu(h[p + 1]) { return', 'p + 1 < h.len() { return'),
+    ('ama sözünden sonra boşluk aranmıyor', Z, 'y >= h.len() || !bosluk_mu(h[y])', 'y >= h.len()'),
+    ('üç sözcüklük istek yetiyor', Z, 'n >= 4 &&', 'n >= 3 &&'),
+    ('olumsuz cümle kesiliyor', Z, '!olumsuz_var(cumle) && ', ''),
+    ('önceki cümleye bakan istek kesiliyor', Z, ' && !geriye_bakar(h[sonra..h.len()])', ''),
+    ('on sözcüğe bakılıyor', Z, 'if n > 9 {', 'if n > 10 {'),
+    ('eşleşen söz cümleden çıkarılmıyor', Z, 'yeni.push(32)', 'for x in cumle { yeni.push(x) }'),
+    ('sözcük sonu aranmıyor', Z, 'z > 0 && !sozcuklu(h, z)', 'z > 0'),
+    ('ara 39 harf', Z, 'n < 40 &&', 'n < 39 &&'),
+    ('ara satır sonunu geçiyor', Z, ' && h[z + n] != 10', ''),
+    ('broken önünde 31 harf', Z, 'n < 32 &&', 'n < 31 &&'),
+    ('olumsuz ekte kök iki harf değil', Z, 'for k in 2..w.len()', 'for k in 3..w.len()'),
+    ('mez eki sonda aranmıyor', Z, 'if k + 3 == w.len() || ', 'if true || '),
+    ('kesme işareti tek biçim', Z, ' || h[i + 1] == 8217', ''),
+    ('kısa ad proje sayılıyor', Z, 'x.char_count() >= 4 &&', 'x.char_count() >= 2 &&'),
+    ('genel söz proje adı sayılıyor', Z, ' && !GENEL.contains(" $x ")', ''),
+    ('başlığın tamamı ad sayılıyor', Z, '{ z = i; break }', '{ break }'),
+    ('kısa söz proje adına uyuyor', Z, 't.len() >= 5', 't.len() >= 4'),
+    ('emekli canlı sayılıyor', F, ' || b.durum == "established" }', ' || b.durum != "" }'),
+    ('üçüncü gösterimde susuyor', F, 'SUSAR: i64 = 4', 'SUSAR: i64 = 3'),
+    ('kesirli sayaç sayılıyor', F, 'm.contains(".") || ', ''),
+    ('büyük sayaç sıfır sayılıyor', F, '?? 9223372036854775807', '?? 0'),
+    ('ağırlık yanlış', F, 'BAS_AGIRLIK: f64 = 4.0', 'BAS_AGIRLIK: f64 = 3.9'),
+    ('tek söz yetiyor', F, 'EN_AZ_SOZ: u64 = 2', 'EN_AZ_SOZ: u64 = 1'),
+    ('puan sınırı düşük', F, 'EN_AZ_PUAN: f64 = 6.0', 'EN_AZ_PUAN: f64 = 5.8'),
+    ('ikinci beceri kolay çıkıyor', F, 'IKINCI_PAY: f64 = 0.85', 'IKINCI_PAY: f64 = 0.8'),
+    ('küçük raf büyütülmüyor', F, 'EN_AZ_RAF: u64 = 10', 'EN_AZ_RAF: u64 = 1'),
+    ('geri çekilmiş tarif öneriliyor', F, 'canli(r.b) && (r.b.ders || l.bul(r.yol).is_none())', 'canli(r.b)'),
+    ('geri çekilmiş ders gizleniyor', F, 'if b.ders || l.bul(y)', 'if l.bul(y)'),
+    ('geri çekilmiş tarif dizinde', F, 'l.bul(r.yol).is_some() || icinde', 'icinde'),
+    ('ders dizinde', F, 'r.b.ders || !listelenir', '!listelenir'),
+    ('tuhaf adlı beceri dizinde', F, '|| !listelenir(r.yol) ', ''),
+    ('en seyrek biçim sayılmıyor', F, 'en = std.num.min(en, k)', 'en = k'),
+    ('kısaltılmış mesajın boyu sayılmıyor', F, 'if istek == saklama.kirpik(soru)', 'if true'),
+    ('kısa önek tutuyor', F, 'for n in 4..=s', 'for n in 3..=s'),
+    ('uzun söz kısaya uymuyor', F, 'for n in 4..s.char_count() { if k.var', 'for n in 5..s.char_count() { if k.var'),
+    ('puan yuvarlanmıyor', F, 'puan: uce_yuvarla(puan)', 'puan'),
+    ('düzeltme günü sayılmıyor', F, 'if g.len() > 0 { g }', 'if false { g }'),
+    ('yerleşik ders öne geçmiyor', F, 'let k = once(a.b.durum == "established", b.b.durum == "established")', 'let k = once(true, true)'),
+    ('bütçede kalan satırı yok', F, 'dolan + satir + sonu > butce', 'dolan + satir > butce'),
+    ('anılmayan proje listede', F, '!(anilan.get_cloned(p[1]) ?? false) && ', 'false && '),
+    ('beceri adı projeyi anmıyor', F, ' && !anilir(ilk, "", sozler)', ''),
+    ('aynı beceri iki kez', F, 'if icinde(c, y) { continue }', ''),
+    ('satır sonu yalnız \\n', F, '(h.c >= 10 && h.c <= 13)', 'h.c == 10'),
 ]
-hatali.dene(HATA, 'ogrenme', lambda p, dosya: [str(B / 'karsilastir.py'), p, '3', '25' if dosya not in (I, J) else '8', 'isaret' if dosya in (I, J) else 'geri'])
+hatali.dene(HATA, 'ogrenme', lambda p, dosya: [str(B / 'raf.py'), p, '3', '150', *(['raf'] if dosya == F else [])] if dosya in (Z, F) else
+    [str(B / 'karsilastir.py'), p, '3', *(['8', 'isaret'] if dosya in (I, J) else ['25', 'geri'])])

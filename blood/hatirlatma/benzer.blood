@@ -12,12 +12,12 @@ priv const GOSTERILEN: u64 = 8
 priv struct Aday { uye: Uye, sozler: Vec<Vec<str>> }
 
 /// Eşit ya da biri ötekinin başı (en az dört harfle)
-priv fn tutar(a: str, b: str) -> bool {
+pub fn tutar(a: str, b: str) -> bool {
     a == b || (std.num.min(a.char_count(), b.char_count()) >= ON_EK && (a.starts_with(b) || b.starts_with(a)))
 }
 
 /// "sistem", "sistemi", "sistemim" tek sözcük sayılır
-priv fn sozlere(m: str) -> Vec<Vec<str>> {
+pub fn sozlere(m: str) -> Vec<Vec<str>> {
     let g = arama.govdeler(m)
     g.sort_by({ a, b =>
         let x = a.char_count()
