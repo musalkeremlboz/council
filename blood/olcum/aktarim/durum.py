@@ -75,7 +75,8 @@ for n in (65536, 65535, 65537, 65536 - len(ad), 65537 - len(ad)):
 for y in ('-b/tamkimlik.jsonl', '-b/tamkimlik2.jsonl', 'sigolan.jsonl', '-b/alt/derindeki.jsonl'): dosyaya(y, sade('x'), False, AN[0]); bekleyen(A / '.claude/projects' / y)
 for k in (A, B): (k / '.claude/projects/-a').mkdir(exist_ok=True); (k / '.claude/projects/-a/a-kopuk.jsonl').symlink_to('/yok/yok'); (k / '.claude/projects/-a/birklasor.jsonl').mkdir()
 gonder(cevaplar=[{'total': 1}], deneme=False); goster('birklasor'); liste(50)
-dosyaya('-b/buyukdosya1.jsonl', ad, True, AN[0]); bekleyen(A / '.claude/projects/-b/buyukdosya1.jsonl')
+dosyaya('-b/ajanoturumu.jsonl', b'{"type":"user","entrypoint":"openbot"}\n', False, AN[0]); bekleyen(A / '.claude/projects/-b/ajanoturumu.jsonl')
+dosyaya('-b/buyukdosya1.jsonl', b'\n' + ad, True, AN[0]); bekleyen(A / '.claude/projects/-b/buyukdosya1.jsonl')
 goster('tamkimlik'); goster('tamkimli'); goster('derindeki')
 yetis(); [(AN.__setitem__(0, AN[0] + s), yetis()) for s in (599, 1, 599.5, .5, 601)]; gonderildi({'id': 'x'}, False); [(AN.__setitem__(0, AN[0] + s), yetis(), bekleyen(A / '.claude/projects/-b/buyukdosya0.jsonl')) for s in (86399, .5, .5)]
 for k in (A, B): shutil.rmtree(k / '.claude/projects/-b'); shutil.rmtree(k / '.claude/projects/-a'); (k / 'durum/history.json').unlink()
