@@ -3,12 +3,17 @@ name: blood
 
 on:
   push:
+    branches: [blood]  # a working branch is checked through its pull request
     paths: ["blood/**", "council/hook.py", "council/transfer.py", "council/index.py", "council/store.py", "council/learn.py", "council/similar.py", "council/history.py", "council/flags.py", "council/recall.py", ".github/workflows/blood.yml"]
   pull_request:
     paths: ["blood/**", "council/hook.py", "council/transfer.py", "council/index.py", "council/store.py", "council/learn.py", "council/similar.py", "council/history.py", "council/flags.py", "council/recall.py", ".github/workflows/blood.yml"]
 
 permissions:
   contents: read
+
+concurrency:  # a newer commit of the same pull request replaces the check of the older one
+  group: blood-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 
 jobs:
   compare:
