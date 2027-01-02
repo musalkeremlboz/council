@@ -1,6 +1,6 @@
 """Kayıtları gönderme ve izleme: iki eş ev klasöründe aynı işleri Python ile Blood'a yaptırır; cevapları, gönderilen kayıtları ve durum dosyasını
 karşılaştırır. durum.py PROGRAM [TOHUM [ADIM]]   Oturumlar uydurmadır; hiçbir yere bağlanılmaz, hafızanın cevabı da uydurulur."""
-import contextlib, collections, io, json, os, pathlib, random, shutil, subprocess, sys, tempfile, threading, time
+import contextlib, collections, io, json, os, pathlib, random, re, shutil, subprocess, sys, tempfile, threading, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3])); from council import transfer as X
 TOHUM = int(sys.argv[2]) if len(sys.argv) > 2 else 1; ADIM = int(sys.argv[3]) if len(sys.argv) > 3 else 1500
 r = random.Random(TOHUM); say = collections.Counter(); farkli = []; T = pathlib.Path(tempfile.mkdtemp()).resolve(); A, B = T / 'a', T / 'b'
@@ -61,7 +61,7 @@ def bekleyen(y, acik=True):
 def gonderildi(k, c): esit('gönderildi', lambda env, s: X.mark_sent(k, env, answered=c), 'gecmis_gonderildi', kayit=k, cevapli=c)
 def yetis(acik=True): say['yetişme (evet)'] += bool(esit('yetişme', lambda env, s: X.catch_up(env, spawn=lambda a: None), 'gecmis_yetis', acik=acik))
 def liste(n): esit('liste', lambda env, s: (X._list(env, max(1, n)), s)[1], 'gecmis_liste', sinir=n)
-def goster(k, n=40000): esit('gösterme', lambda env, s: (lambda kod: [*s, str(kod)])(X._show(env, k, n)), 'gecmis_goster', yol=k, sinir=n)
+def goster(k, n=40000): esit('gösterme', lambda env, s: (lambda kod: [*(re.sub('(could not be read): .*', r'\1', x) for x in s), str(kod)])(X._show(env, k, n)), 'gecmis_goster', yol=k, sinir=n)
 # belli durumlar: 200'lük topluluklar, 5 milyon bayttan büyük ilk dosya, son 64 KB'deki ad, sınır süreleri
 def sade(s, **k): return json.dumps({'type': 'user', 'message': {'content': s}, **k}).encode() + b'\n'
 for i in range(401): dosyaya(f'-a/kimlik{i:03}.jsonl', sade(f'soru {i}'), False, AN[0] - 5000)
@@ -73,9 +73,16 @@ for boy, n in ((5000000, 0), (5000001, 1), (4999999, 2)): dosyaya(f'-b/buyukdosy
 for n in (65536, 65535, 65537, 65536 - len(ad), 65537 - len(ad)):
     y = A / '.claude/projects/-b/uzunkuyruk.jsonl'; dosyaya('-b/uzunkuyruk.jsonl', sade('x'), False, AN[0]); gonder(cevaplar=[{'total': 1}], deneme=False); dosyaya('-b/uzunkuyruk.jsonl', ad + b'z' * (n - len(ad)), True, AN[0]); bekleyen(y); gonder(cevaplar=[{'total': 1}], deneme=False)
 for y in ('-b/tamkimlik.jsonl', '-b/tamkimlik2.jsonl', 'sigolan.jsonl', '-b/alt/derindeki.jsonl'): dosyaya(y, sade('x'), False, AN[0]); bekleyen(A / '.claude/projects' / y)
+for k in (A, B): (k / '.claude/projects/-a').mkdir(exist_ok=True); (k / '.claude/projects/-a/a-kopuk.jsonl').symlink_to('/yok/yok'); (k / '.claude/projects/-a/birklasor.jsonl').mkdir()
+gonder(cevaplar=[{'total': 1}], deneme=False); goster('birklasor'); liste(50)
+dosyaya('-b/buyukdosya1.jsonl', ad, True, AN[0]); bekleyen(A / '.claude/projects/-b/buyukdosya1.jsonl')
 goster('tamkimlik'); goster('tamkimli'); goster('derindeki')
 yetis(); [(AN.__setitem__(0, AN[0] + s), yetis()) for s in (599, 1, 599.5, .5, 601)]; gonderildi({'id': 'x'}, False); [(AN.__setitem__(0, AN[0] + s), yetis(), bekleyen(A / '.claude/projects/-b/buyukdosya0.jsonl')) for s in (86399, .5, .5)]
-for k in (A, B): shutil.rmtree(k / '.claude/projects/-b'); (k / 'durum/history.json').unlink()
+for k in (A, B): shutil.rmtree(k / '.claude/projects/-b'); shutil.rmtree(k / '.claude/projects/-a'); (k / 'durum/history.json').unlink()
+cok = json.dumps({'sessions': {f'eski{i:05}': {'sig': 'a', 'size': i, 'mtime': 1.5, 'final': True, 'record': None} for i in range(2500)}, 'synced': 0.0, 'unsupported': 0.0})
+for k in (A, B): (k / 'durum/history.json').write_text(cok)
+dosyaya('-a/yenioturum.jsonl', sade('x'), False, AN[0]); gonder(cevaplar=[{'total': 1}], deneme=False)
+for k in (A, B): (k / 'durum/history.json').unlink()
 for _ in range(ADIM):
     k = r.random(); ys = oturumlar(); AN[0] += r.choice([0, 1, 300, 600, 1799, 1800, 1801, 90000])
     if k < .3: dosyaya(f'{r.choice(PROJE)}/{r.choice(AD)}{r.choice([".jsonl"] * 9 + [".txt"])}', b'\n'.join(json.dumps(satir(), separators=(',', ':')).encode() for _ in range(r.randint(0, 5))) + b'\n', r.random() < .6, AN[0] - r.choice([0, 0, 1799, 1800, 5000]) + r.choice([0, .123456]))

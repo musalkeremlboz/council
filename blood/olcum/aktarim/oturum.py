@@ -65,8 +65,10 @@ def grup_buyuk():   # dilim sınırına düşen satırlar, araç sonuçlarıyla 
 def grup_belli():   # rastgelede seyrek çıkan durumlar
     dilimde('Europe/Istanbul'); f = KL / 'belli.jsonl'; u = lambda m, **k: {'type': 'user', 'message': {'content': m}, **k}; y = lambda *b: {'type': 'assistant', 'message': {'content': list(b)}}; t = lambda m: {'type': 'text', 'text': m}; A_ = 'ghp_abcdefghij'
     for c in ([u('-----BEGIN PRIVATE KEY-----'), u('gizlisoz'), y(t('gizlisoz2')), u('-----END PRIVATE KEY----- son')], [u('mysql'), y(t('parola:')), u('x1')], [u('a ' * 95 + 'parola: gizlideger')], [u('b ' * 99 + A_)], [u('x' * 190 + ' ghp_abcd' + 'e' * 30)], [u('a', cwd=f'/x/{A_}', gitBranch=f'dal-{A_}')], [u('a', cwd='/x/password: q1', gitBranch='şifre Kedi2024!')],
-              [u('a'), {'type': 'custom-title', 'customTitle': 'c ' * 55 + 'parola: gizlideger'}], [u('a'), y({'type': 'tool_use', 'name': ' Read  x\n'}, {'type': 'tool_use', 'name': A_})], [u('a'), y(t(['Basic abcdefg\ud83d']), t(['a\ud83d', "it's"]))], [u('a'), y(t('  iki  \n uç  '))]):
+              [u('a'), {'type': 'custom-title', 'customTitle': 'c ' * 55 + 'parola: gizlideger'}], [u('a'), y({'type': 'tool_use', 'name': ' Read  x\n'}, {'type': 'tool_use', 'name': A_})], [u('a'), y(t(['a\ufffd', "it's"]), t({'parola: q1': [1.5, None]}))], [u('a'), y(t('  iki  \n uç  '))]):
         f.write_bytes(b'\n'.join(json.dumps(x, separators=(',', ':')).encode() for x in c)); okut('belli durum', X.read_session(f, EV, now=BIT, computer='a'), 'oturum_oku', yol=str(f), ev=str(EV), simdi=BIT, bilgisayar='a'); okut('belli durum metni', X.render(f), 'oturum_yaz', yol=str(f))
+    for v in (['\ufffdpassword: gizlideger \ud83d'], {'Basic abcdefg\ud83d': 1}, [['x', {'a': 'sk-abcdefgh\udcff'}]]):   # OKU.md: bütünü gizlenir
+        f.write_bytes(json.dumps(y(t(v), {'type': 'tool_use', 'name': v})).encode()); okut('bütünü gizlenen', 'Assistant: [hidden]\n[tool: [hidden]]', 'oturum_yaz', yol=str(f))
     for ham in (b'\xed\x80\x80\xed\xa0\x80', b'\xed\x9f\xbf\xed\xbf\xbf', b'\xed\xa0', b'\xed\x9f\xbf\xff', b'\xee\x80\x80\xed\xb0\x80'): f.write_bytes(b'{"type":"user","message":{"content":"a' + ham + b' b"}}'); okut('ham bayt', X.read_session(f, EV, now=BIT, computer='a'), 'oturum_oku', yol=str(f), ev=str(EV), simdi=BIT, bilgisayar='a')
 KIMLIK = ['abcd1234-0001', 'abcd1234-0002', 'ffff0000', 'x_y-z000', 'A' * 64, 'kisa', 'A' * 65, 'abcd 1234', 'abcd1234\n', 'şşşşşşşş', '', None, 5]
 def kayit_():
@@ -88,7 +90,7 @@ def grup_ekle():
             for k in (KA, KB): (k / ay).parent.mkdir(exist_ok=True); (k / ay).write_bytes(m.encode() + (b'\xff' if r.random() < 0 else b''))
         ekle([yarimsiz(kayit_()) for _ in range(r.choice([0, 1, 1, 3, 12]))])
 def grup_uc():
-    for x in (None, {}, 'x', 5, [None] * 201, [None] * 200, [{'id': 'abcd1234', 'assistant': []}], [{'id': 'abcd1234', 'assistant': {}}], [{'id': 'abcd1234', 'assistant': 'claude-code', 'started': '2026-11-05T09:30:00+03:00', 'ended': '0001-01-01T00:00:00+14:00'}]): esit('uç durum', lambda: uc(x), 'gecmis_ekle', yazar=True, kayitlar=x)
+    for x in (None, {}, 'x', 5, [None] * 201, [None] * 200, [{'id': 'abcd1234', 'assistant': []}], [{'id': 'abcd1234', 'assistant': {}}], [{'id': 'abcd1234', 'assistant': 'claude-code', 'started': '2026-11-05T09:30:00+03:00', 'ended': '0001-01-01T00:00:00+14:00'}], *([{'id': 'abcd1234', 'assistant': 'claude-code', 'started': f'2026-11-05T09:30:00{z}', 'ended': e + z}] for e, z in (('0001-01-01T09:30:00', '+14:00'), ('9999-12-31T23:00:00', '-05:00')))): esit('uç durum', lambda: uc(x), 'gecmis_ekle', yazar=True, kayitlar=x)
     k = {'id': 'abcd1234', 'assistant': 'claude-code', 'started': '2026-11-05T09:30:00+03:00', 'title': 'a'}; ekle([k]); ekle([k]); ekle([k, {**k, 'title': 'b'}, k]); ekle([{**k, 'id': f'kimlik{i:04}', 'started': f'2026-{i % 12 + 1:02}-05T{i % 24:02}:00:00'} for i in range(200)])
     for d in (KA, KB): (d / 'history/2026-11.md').write_bytes(b'\xff bozuk')
     ekle([k])

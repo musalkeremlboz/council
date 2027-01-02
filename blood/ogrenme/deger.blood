@@ -314,8 +314,7 @@ pub fn Deger.repr(d: Deger) -> str {
         .Bos => "None",
         .Mantik { v } => if v { "True" } else { "False" },
         .Sayi { m } => if m == "NaN" { "nan" } else if m == "Infinity" { "inf" } else if m == "-Infinity" { "-inf" } else { m.clone() },
-        // yarım harf repr'de \ud83d gibi yazılır; hangisi olduğu okurken kaybolduğundan hepsi aynı görünür
-        .Yazi { m, yarim } => if yarim { std.text.replace(saklama.tirnakla(m), "\u{FFFD}", "\\ud83d") } else { saklama.tirnakla(m) },
+        .Yazi { m, .. } => saklama.tirnakla(m),
         .Dizi { c } => {
             let o: str = "["
             for i in 0..c.len() {
@@ -334,6 +333,15 @@ pub fn Deger.repr(d: Deger) -> str {
             o.push("}")
             o
         },
+    }
+}
+/// İçinde eşi olmayan yarım harf var mı
+pub fn Deger.yarimli(d: Deger) -> bool {
+    match d {
+        .Yazi { yarim, .. } => yarim,
+        .Dizi { c } => c.any({ x => x.yarimli() }),
+        .Nesne { d, yarim, .. } => yarim || d.any({ x => x.yarimli() }),
+        _ => false,
     }
 }
 /// Python'un str'ı: yazının kendisi, kalanların repr'i

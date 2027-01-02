@@ -187,6 +187,13 @@ pub fn oturum_oku(yol: str, ev: str, simdi: f64, bilgisayar: str) -> Option<ogre
     } catch { _ => .None }
 }
 
+/// Alanın yazılışı. Yazı beklenen yerde yarım harfli bir liste ya da nesne varsa Python'un onu nasıl yazacağı, yani neyi
+/// gizleyeceği bilinemez: bütünü gizlenir.
+priv fn sozu(d: ogrenme.Deger, ad: str) -> str {
+    let x = d.alan(ad) ?? ogrenme.Deger.Bos
+    if !(x is .Yazi { .. }) && x.yarimli() { GIZLI } else { x.soz() }
+}
+
 /// Konuşmanın düz metni, yalnız bu bilgisayarın ekranı için: kişinin ve yardımcının sözleri, araçların adı. Hepsi
 /// gizli sözlerden ayıklanır. `en_cok` harften uzunsa iki ucu kalır.
 pub fn oturum_yaz(yol: str, en_cok: i64) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
@@ -199,9 +206,9 @@ pub fn oturum_yaz(yol: str, en_cok: i64) -> str needs { std.sys.Fs } fails { std
         } else if d.alan_mi("type", "assistant") {
             for x in d.nesnesi("message").listesi("content") {
                 if x.alan_mi("type", "text") {
-                    let s = saklama.kirpik(yada_bos(x, "text"))
+                    let s = saklama.kirpik(if x.dolu_mu("text") { sozu(x, "text") } else { "" })
                     if s.len() > 0 { p.push("Assistant: $s") }
-                } else if x.alan_mi("type", "tool_use") { p.push("[tool: ${(x.alan("name") ?? ogrenme.Deger.Bos).soz()}]") }
+                } else if x.alan_mi("type", "tool_use") { p.push("[tool: ${sozu(x, "name")}]") }
             }
         }
         true

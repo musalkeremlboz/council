@@ -144,6 +144,7 @@ pub fn gonder_hepsini(o: Ortam, deneme: bool, mut soyle: Vec<str>, gonder: |Vec<
     let kalan: Vec<(str, ogrenme.Deger)> = []
     let gidecek: Vec<(str, ogrenme.Deger)> = []
     for yol in dosyalar(o.ev) {
+        // boy ve zaman okumadan önce alınır: okurken eklenen satır sonraki göndermede görülür
         let s = try { dosya_bilgisi(yol)? } catch { _ => continue }
         let ad = kimligi(yol)
         let eski = bilinen.alan(ad)
