@@ -25,6 +25,23 @@ BLOOD=$PWD/blood/derleyici/blood sh blood/dene.sh kanca      # yalnız Mac
 - `arama/harf.blood` ve `kanca/sozler.blood` elle yazılmaz. Üretmek: `python3.12 blood/olcum/arama/harf_uret.py blood/arama/harf.blood` ve `python3 blood/olcum/kanca/soz_uret.py council/hook.py > blood/kanca/sozler.blood`.
 - Blood'un kılavuzu derleyicinin içindedir: `blood guide`, `blood guide KONU`, `blood show SEMBOL`.
 
+## Köprü: Python, Blood'u nasıl çağırır
+
+Karar bekliyor. İki yol aynı arama koduyla denendi: yanında açık duran **program** (`arama dinle`) ve aynı süreçte **kütüphane**. 500 uydurma not, 300 soru, buluttaki Linux makinesi:
+
+| | Bugünkü Python | Program | Kütüphane |
+|---|---|---|---|
+| Açılış (dizin sıfırdan) | 2,9 sn | 0,08 sn | 0,08 sn |
+| Bir soru, ortanca | 18,8 ms | 0,51 ms | 0,22 ms |
+| Yalnız köprünün payı | yok | 0,17 ms | 0,006 ms |
+| Tek notu yenileme | 7,1 ms | 0,9 ms | 0,8 ms |
+| Eklenen bellek | 43 MB | 39 MB | 36 MB |
+| Blood hata verip durursa | | yeniden açılır, 0,1 sn sonra aynı sonuç | Python ayakta, dizin yeniden kurulur |
+| İç içe çağrı taşarsa | | yeniden açılır, 0,1 sn sonra aynı sonuç | **Python da düşer** |
+| Blood takılırsa | | süre dolunca kapatılıp açılır (denemede 5 sn) | **Python takılır, dışarıdan öldürmek gerekir** |
+
+Yinelemek (`BLOOD` derleyicinin tam yolu): `python3.12 blood/olcum/kopru/hazirla.py /tmp/kp`, `sed 's/range(160)/range(500)/' blood/olcum/arama/uydurma.py > /tmp/uydurma.py`, `ARAMA=/tmp/kp python3.12 /tmp/uydurma.py`, `python3.12 blood/olcum/kopru/olc.py /tmp/kp`. Deneme kodudur, `dene.sh` çalıştırmaz.
+
 ## Bilinen farklar
 
 - Arama dizini bellekte durur, her açılışta klasörden yeniden kurulur (Python diskte saklar). Puanı tam eşit notların sırası yazılış sırasıdır: ilk kuruluşta Blood ada göre, Python işletim sisteminin verdiği sıraya göre yazar; yeniden açılınca Python eski sırayı hatırlar, Blood hatırlamaz.
