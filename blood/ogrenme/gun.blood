@@ -1,0 +1,141 @@
+/// Python'un date.fromisoformat ve datetime.fromisoformat okuyuşu ile çağıranın verdiği saat.
+namespace ogrenme
+
+/// Mikrosaniye olarak an; `dilimli` değilse saat dilimi yazılmamıştır ve dilimli bir anla karşılaştırılamaz
+@derive(Copy) pub struct An { us: i64, dilimli: bool }
+
+priv fn sayisi(b: [u8], i: u64, n: u64) -> Option<i64> {
+    if i + n > b.len() { return .None }
+    let c: i64 = 0
+    for k in i..i + n {
+        if b[k] < 48u8 || b[k] > 57u8 { return .None }
+        c = c * 10 + (b[k] - 48u8).to_i64()
+    }
+    .Some(c)
+}
+priv fn bu_mu(b: [u8], i: u64, x: u8) -> bool { i < b.len() && b[i] == x }
+
+priv fn gun_sirasi(y: i64, ay: i64, g: i64) -> Option<i64> {
+    if y < 1 || ay < 1 || ay > 12 || g < 1 { return .None }
+    let artik = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)
+    let uzun = if ay == 2 { if artik { 29i64 } else { 28i64 } } else if ay == 4 || ay == 6 || ay == 9 || ay == 11 { 30i64 } else { 31i64 }
+    if g > uzun { return .None }
+    // yıl marttan başlatılırsa artık gün yılın sonuna düşer
+    let t = if ay > 2 { y } else { y - 1 }
+    let a = if ay > 2 { ay - 3 } else { ay + 9 }
+    .Some(t * 365 + t / 4 - t / 100 + t / 400 + (a * 153 + 2) / 5 + g - 1 - 719468)
+}
+priv fn yedide(n: i64) -> i64 { ((n % 7) + 7) % 7 }
+/// ISO haftası: 4 Ocak'ın haftası birincidir, hafta pazartesi başlar
+priv fn hafta_gunu(y: i64, h: i64, g: i64) -> Option<i64> {
+    if h < 1 || h > 53 || g < 1 || g > 7 || y < 1 || y > 9999 { return .None }
+    let ilk = gun_sirasi(y, 1, 4) ?? 0
+    let bas = ilk - yedide(ilk + 3)
+    if h == 53 {
+        // 53. hafta ancak yıl perşembe başlıyorsa ya da artık yıl çarşamba başlıyorsa vardır
+        let i = (gun_sirasi(y, 1, 1) ?? 0) + 3
+        let artik = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)
+        if !(yedide(i) == 3 || (yedide(i) == 2 && artik)) { return .None }
+    }
+    let n = bas + (h - 1) * 7 + g - 1
+    if n < (gun_sirasi(1, 1, 1) ?? 0) || n > (gun_sirasi(9999, 12, 31) ?? 0) { return .None }
+    .Some(n)
+}
+
+/// Gün: 2026-01-02, 20260102, 2026-W01-5, 2026W015, 2026-W01, 2026W01. Python gibi günden sonrasına bakmaz.
+priv fn gunu_oku(b: [u8]) -> Option<i64> {
+    if sayisi(b, 0, 4) is .Some(y) {
+        let cizgi = bu_mu(b, 4, 45u8)
+        let i: u64 = if cizgi { 5 } else { 4 }
+        if bu_mu(b, i, 87u8) {
+            if sayisi(b, i + 1, 2) is .Some(h) {
+                if b.len() <= i + 3 { return hafta_gunu(y, h, 1) }
+                if cizgi && !bu_mu(b, i + 3, 45u8) { return .None }
+                if sayisi(b, if cizgi { i + 4 } else { i + 3 }, 1) is .Some(g) { return hafta_gunu(y, h, g) }
+            }
+            return .None
+        }
+        if sayisi(b, i, 2) is .Some(ay) {
+            if cizgi && !bu_mu(b, 7, 45u8) { return .None }
+            if sayisi(b, if cizgi { 8 } else { 6 }, 2) is .Some(g) { return gun_sirasi(y, ay, g) }
+        }
+    }
+    .None
+}
+/// Yazının ilk on harfindeki gün, 1970'ten bu yana kaçıncı gün olduğu
+pub fn gun_oku(s: str) -> Option<i64> {
+    let k = arama.kes(s, 10)
+    let b: [u8] = k
+    if b.len() == 7 || b.len() == 8 || b.len() == 10 { gunu_oku(b) } else { .None }
+}
+priv fn gun_degeri(d: Option<Deger>) -> Option<i64> { if d is .Some(x) { gun_oku(x.soz()) } else { .None } }
+
+/// b'nin `son`a kadarki parçasında SS[:DD[:SS[.kesir]]], ayraçsızı da olur. Saat, dakika, saniye, mikrosaniye ve arkada
+/// fazladan harf kaldı mı. Python'un C'deki okuyucusu adım adım izlenir; onun hoş gördüğü fazlalık burada da geçer.
+priv fn saati_oku(b: [u8], bas: u64, son: u64) -> Option<([i64; 4], bool)> {
+    let c: [i64; 4] = [0, 0, 0, 0]
+    let p = bas
+    let ayrac = true
+    for k in 0..3u64 {
+        if sayisi(b, p, 2) is .Some(x) { c[k] = x } else { return .None }
+        p += 2
+        let h = if p < b.len() { b[p] } else { 0u8 }
+        p += 1
+        if k == 0 { ayrac = h == 58u8 }
+        if p >= son { return .Some((c, h != 0u8)) }
+        if ayrac && h == 58u8 { continue }
+        if h == 46u8 || h == 44u8 { break }
+        if ayrac { return .None }
+        p -= 1
+    }
+    let n = std.num.min(son - p, 6)
+    if sayisi(b, p, n) is .Some(x) { c[3] = x } else { return .None }
+    p += n
+    for _ in n..6u64 { c[3] *= 10 }
+    while p < b.len() && b[p] >= 48u8 && b[p] <= 57u8 { p += 1 }
+    .Some((c, p < b.len()))
+}
+
+pub fn an_oku(s: str) -> Option<An> {
+    let b: [u8] = s
+    if b.len() < 7 { return .None }
+    // günün nerede bittiği: haftalı yazılışta gün basamağı olmayabilir
+    let n: u64 = if b.len() == 7 { 7 } else if bu_mu(b, 4, 45u8) {
+        if !bu_mu(b, 5, 87u8) { 10 } else if !bu_mu(b, 8, 45u8) || (b.len() > 10 && b[10] >= 48u8 && b[10] <= 57u8) { 8 } else { 10 }
+    } else if bu_mu(b, 4, 87u8) {
+        let z: u64 = 7
+        while z < b.len() && b[z] >= 48u8 && b[z] <= 57u8 { z += 1 }
+        if z < 9 { z } else if z % 2 == 0 { 7 } else { 8 }
+    } else { 8 }
+    if b.len() < n { return .None }
+    let gun = if gunu_oku(b[0..n]) is .Some(g) { g } else { return .None }
+    if b.len() == n { return .Some(An { us: gun * 86400000000, dilimli: false }) }
+    let t = n + arama.harf(b, n).n   // ayraç herhangi bir harf olabilir
+    if t >= b.len() { return .None }
+    let z = t
+    while z < b.len() && b[z] != 43u8 && b[z] != 45u8 && b[z] != 90u8 { z += 1 }
+    if saati_oku(b, t, z) is .Some((c, fazla)) {
+        if c[0] > 23 || c[1] > 59 || c[2] > 59 || (z == b.len() && fazla) { return .None }
+        let us = gun * 86400000000 + (c[0] * 3600 + c[1] * 60 + c[2]) * 1000000 + c[3]
+        if z == b.len() { return .Some(An { us, dilimli: false }) }
+        if b[z] == 90u8 { return if z + 1 == b.len() { .Some(An { us, dilimli: true }) } else { .None } }
+        if saati_oku(b, z + 1, b.len()) is .Some((f, artik)) {
+            // dilimde dakika 59'u aşabilir; 24 saate varan dilim olmaz, saniyesi sıfırsa kesri sayılmaz
+            let sn = f[0] * 3600 + f[1] * 60 + f[2]
+            if artik || sn >= 86400 { return .None }
+            let kayma = if sn == 0 { 0i64 } else { sn * 1000000 + f[3] }
+            return .Some(An { us: if b[z] == 43u8 { us - kayma } else { us + kayma }, dilimli: true })
+        }
+    }
+    .None
+}
+
+/// Çağıranın verdiği an: 2027-01-02T09:15:00+03:00 (Python'un isoformat(timespec="seconds") yazışı)
+pub fn an_denetle(an: str) -> str fails { saklama.Hata } {
+    let b: [u8] = an
+    let kalip: [u8] = "0000-00-00T00:00:00+00:00"
+    let uyar = b.len() == kalip.len()
+    for j in 0..std.num.min(b.len(), kalip.len()) { if if kalip[j] == 48u8 { b[j] < 48u8 || b[j] > 57u8 } else if j == 19 { b[j] != 43u8 && b[j] != 45u8 } else { b[j] != kalip[j] } { uyar = false } }
+    if !uyar || an_oku(an).is_none() { fail saklama.Hata.Ret { soz: "an gerekli: 2027-01-02T09:15:00+03:00" } }
+    an.clone()
+}

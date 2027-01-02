@@ -31,7 +31,7 @@ priv fn yap(kok: str, i: Istek, mut o: std.bytes.Bytes) -> bool needs { std.sys.
         },
         "gizli_soz" => std.json.push_str(mut o, gizli_soz(i.metin)),
         "beceri_oku" => if beceri_oku(i.metin) is .Some(b) {
-            o.push_str(std.json.encode<Vec<str>>([b.baslik.clone(), b.ne_zaman.clone(), b.durum.clone(), b.adimlar.clone(), b.kaynak.clone()]))
+            o.push_str(std.json.encode<Vec<str>>([b.baslik.clone(), b.ne_zaman.clone(), b.durum.clone(), b.adimlar.clone(), b.kaynak.clone(), b.tuzaklar.clone(), if b.ders { "lesson" } else { "recipe" }, if b.kritik { "kritik" } else { "" }, b.gelis.clone(), b.duzeltme.clone()]))
         } else { o.push_str("null") },
         "gecmis_say" => o.push_str("${gecmis_say(kok)?}"),
         "gecmis" => std.json.push_str(mut o, gecmis_bolumu(kok, i.kim, i.gosterilen, i.saat)?),

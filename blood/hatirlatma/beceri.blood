@@ -1,7 +1,8 @@
 /// Beceri notunu alanlarına ayırır. council/learn.py: find_secret, parse_skill, as_skill.
 namespace hatirlatma
 
-pub struct Beceri { baslik: str, ne_zaman: str, durum: str, adimlar: str, kaynak: str }
+/// `ders`: her işe taşınan ders, değilse aynı iş için tarif. `gelis` ve `duzeltme`: notun Source ve Revised satırları.
+pub struct Beceri { baslik: str, ne_zaman: str, durum: str, ders: bool, kritik: bool, gelis: str, duzeltme: str, adimlar: str, tuzaklar: str, kaynak: str }
 
 priv fn buyuk(x: u8) -> bool { x >= 65u8 && x <= 90u8 }
 priv fn rakam(x: u8) -> bool { x >= 48u8 && x <= 57u8 }
@@ -158,10 +159,10 @@ priv fn bolum_mu(b: [u8], s: arama.Ara, ad: str) -> bool {
     burada(b, s.a, ad) && s.a + ad.len() <= s.z && kosu(b, s.a + ad.len(), { x => x == 32u8 || x == 9u8 }) >= s.z
 }
 
-/// Beceri sayılan notun alanları; eksik, durumu yanlış ya da gizli söz taşıyan not sıradan nottur
-pub fn beceri_oku(m: str) -> Option<Beceri> {
+/// Beceri notunun alanları (parse_skill); eksik olan boş kalır
+pub fn beceri_ayikla(m: str) -> Beceri {
     let b: [u8] = m
-    let c = Beceri { baslik: "", ne_zaman: "", durum: "", adimlar: "", kaynak: "" }
+    let c = Beceri { baslik: "", ne_zaman: "", durum: "", ders: false, kritik: false, gelis: "", duzeltme: "", adimlar: "", tuzaklar: "", kaynak: "" }
     let yer: u64 = 0   // hangi bölümdeyiz: 0 baş, 1 Steps, 2 Pitfalls, 3 Learned from
     let bas: u64 = 0
     let ss = arama.satirlar(b, 0, b.len())
@@ -170,7 +171,7 @@ pub fn beceri_oku(m: str) -> Option<Beceri> {
         let yeni = if son { 4u64 } else if bolum_mu(b, ss[i], "## Steps") { 1u64 } else if bolum_mu(b, ss[i], "## Pitfalls") { 2u64 } else if bolum_mu(b, ss[i], "## Learned from") { 3u64 } else { 0u64 }
         if yeni > 0 {
             let y = arama.kirp(b, bas, if son { b.len() } else { ss[i].a })
-            if yer == 1 { c.adimlar = m[y.a..y.z].clone() } else if yer == 3 { c.kaynak = m[y.a..y.z].clone() }
+            if yer == 1 { c.adimlar = m[y.a..y.z].clone() } else if yer == 2 { c.tuzaklar = m[y.a..y.z].clone() } else if yer == 3 { c.kaynak = m[y.a..y.z].clone() }
             if son { break }
             yer = yeni
             bas = ss[i].z
@@ -180,8 +181,18 @@ pub fn beceri_oku(m: str) -> Option<Beceri> {
         if yer == 0 {
             if kalani(b, ss[i], "- **When:**") is .Some(x) { c.ne_zaman = x }
             if kalani(b, ss[i], "- **Status:**") is .Some(x) { c.durum = x }
+            if kalani(b, ss[i], "- **Kind:**") is .Some(x) { c.ders = x == "lesson" }
+            if kalani(b, ss[i], "- **Critical:**") is .Some(x) { c.kritik = x.lower() == "yes" || x.lower() == "evet" }
+            if kalani(b, ss[i], "- **Source:**") is .Some(x) { c.gelis = x }
+            if kalani(b, ss[i], "- **Revised:**") is .Some(x) { c.duzeltme = x }
         }
     }
+    c
+}
+
+/// Beceri sayılan notun alanları; eksik, durumu yanlış ya da gizli söz taşıyan not sıradan nottur
+pub fn beceri_oku(m: str) -> Option<Beceri> {
+    let c = beceri_ayikla(m)
     if c.baslik.len() == 0 || c.ne_zaman.len() == 0 || c.adimlar.len() == 0 || c.kaynak.len() == 0 { return .None }
     if c.durum != "candidate" && c.durum != "established" && c.durum != "retired" { return .None }
     if gizli_soz(m).len() > 0 { .None } else { .Some(c) }

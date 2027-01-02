@@ -52,9 +52,9 @@ SOZ = 'oturum oturumu oturumun oturumlar başı basi notları notlar notu bütç
 def cumle(n): return r.choice([' '] * 8 + ['  ', '\u00a0', ', ']).join(r.choice(SOZ) for _ in range(r.randint(0, n)))
 def beceri():
     a = [r.choice(['# '] * 9 + ['#', '## ', ' # ', '#  ']) + cumle(8) + r.choice(['', '', ' '])]
-    alan = [f'- **When:** {cumle(10)}', f'- **Status:** {r.choice(["candidate", "established", "established", "retired", "candidate ", "Candidate", "x", ""])}', f'- **Kind:** {r.choice(["lesson", "recipe"])}', '- **Source:** kullanıcı']
+    alan = [f'- **When:** {cumle(10)}', f'- **Status:** {r.choice(["candidate", "established", "established", "retired", "candidate ", "Candidate", "x", ""])}', f'- **Kind:** {r.choice(["lesson", "recipe", "lesson ", "Lesson", ""])}', f'- **Source:** {r.choice(["kullanıcı", "2026-01-02, session ab"])}', f'- **Revised:** {r.choice(["2026-02-03", "", " x "])}', f'- **Critical:** {r.choice(["yes", "YES", "Evet", "no", "yes."])}']
     if r.random() < .2: r.shuffle(alan)
-    if r.random() < .15: alan.pop(r.randrange(4))
+    if r.random() < .15: alan.pop(r.randrange(6))
     if r.random() < .15: alan.append(r.choice([f'- **When:**{cumle(4)}', '- **Status:** retired', ' - **When:** boşluklu', '- **when:** küçük']))
     bolum = ['## Steps', f'1. {cumle(5)} a', '## Pitfalls', '- ' + cumle(3), '## Learned from', 'kullanıcı söyledi']
     if r.random() < .25: i = r.randrange(6); bolum[i] = r.choice(['', '## Steps', '## Learned from \t', '## Steps x', '## Learned from\u00a0', '- **Status:** retired', '- **When:** sonra', ' ', gizli()])
@@ -91,7 +91,7 @@ def yaz(f, m):
 
 def gizliye(m): esit('gizli söz', lambda: learn.find_secret(m) or '', 'gizli_soz', metin=m)
 def beceriye(m):
-    def f(): x = learn._checked_fields(m); return x and [x[k] for k in ('title', 'when', 'status', 'steps', 'learned_from')]
+    def f(): x = learn._checked_fields(m); return x and [x[k] if k != 'critical' else 'kritik' * x[k] for k in ('title', 'when', 'status', 'steps', 'learned_from', 'pitfalls', 'kind', 'critical', 'source', 'revised')]
     esit('beceri okuma', f, 'beceri_oku', metin=m)
 def kumeye(pay=.6, en_az=4):
     def f(): return [[[[m[k] for k in ('kind', 'path', 'label')] for m in g['members']], g['common'], similar.key(g)] for g in similar.groups(P, pay, en_az)]

@@ -1,0 +1,226 @@
+/// Mesajdaki asıl isteği ayırır: "şu iş sorunsuz, ama bunu yap" cümlesinde yalnız ikinci kısım beceri aranırken sayılır.
+/// council/learn.py: current_request, _named. Yazılar harf harf gezilir, çünkü sade yazılışla aslı aynı sıradadır.
+namespace ogrenme
+
+priv fn harfler(s: str) -> Vec<u32> {
+    let b: [u8] = s
+    let c: Vec<u32> = []
+    let i: u64 = 0
+    while i < b.len() {
+        let h = arama.harf(b, i)
+        c.push(h.c)
+        i += h.n
+    }
+    c
+}
+priv fn yaziya(h: [u32]) -> str {
+    let c: str = ""
+    for x in h { c.push_scalar(x) }
+    c
+}
+priv fn bosluk_mu(c: u32) -> bool {
+    (c >= 9 && c <= 13) || (c >= 28 && c <= 32) || c == 133 || c == 160 || c == 5760 || (c >= 8192 && c <= 8202) || c == 8232 || c == 8233 || c == 8239 || c == 8287 || c == 12288
+}
+priv fn sozcuklu(h: [u32], i: u64) -> bool { i < h.len() && arama.sozcuk_harfi(h[i]) }
+
+/// s burada duruyorsa bittiği yer, yoksa 0
+priv fn durur(h: [u32], i: u64, s: str) -> u64 {
+    let b: [u8] = s
+    if i + b.len() > h.len() { return 0 }
+    for k in 0..b.len() { if h[i + k] != b[k].to_u32() { return 0 } }
+    i + b.len()
+}
+/// Sözcük sonunda bitiyorsa
+priv fn tam(h: [u32], i: u64, s: str) -> u64 {
+    let z = durur(h, i, s)
+    if z > 0 && !sozcuklu(h, z) { z } else { 0 }
+}
+
+/// İşin yolunda olduğunu söyleyen söz i'de başlıyorsa bittiği yer
+priv fn yolunda(h: [u32], i: u64) -> u64 {
+    for s in ["sorunsuz", "cozuldu", "hallettim", "halledildi", "duzeldi", "hata yok", "sorun yok", "bozuk bir sey yok", "sorun da cikmadi"] {
+        let z = tam(h, i, s)
+        if z > 0 { return z }
+    }
+    let z = durur(h, i, "duzgun")
+    if z > 0 {
+        let n: u64 = 0
+        while n < 40 && z + n < h.len() && h[z + n] != 10 { n += 1 }
+        loop {
+            let y = tam(h, z + n, "calisiyor")
+            if y > 0 { return y }
+            if n == 0 { break }
+            n -= 1
+        }
+    }
+    for s in ["work well", "work fine", "work perfectly", "works well", "works fine", "works perfectly", "is fine", "is good", "is resolved", "is fixed", "is sorted",
+        "look fine", "look good", "look resolved", "look fixed", "look sorted", "looks fine", "looks good", "looks resolved", "looks fixed", "looks sorted",
+        "no issues", "no issue", "no problems", "no problem", "without a miss", "without issues", "without issue"] {
+        let z = tam(h, i, s)
+        if z > 0 { return z }
+    }
+    let z = durur(h, i, "not ")
+    if z > 0 {
+        let y = bozuk_degil(h, z)
+        if y > 0 { return y }
+    }
+    let z = durur(h, i, "nobody")
+    if z > 0 {
+        while z < h.len() && !bosluk_mu(h[z]) { z += 1 }
+        if z < h.len() && h[z] == 32 {
+            let y = bozuk_degil(h, z + 1)
+            if y > 0 { return y }
+        }
+    }
+    for s in ["in good shape", "in decent shape", "not looking to", "happy with"] {
+        let z = tam(h, i, s)
+        if z > 0 { return z }
+    }
+    0
+}
+
+/// En çok 32 harf sonra, aynı cümlede "broken"
+priv fn bozuk_degil(h: [u32], a: u64) -> u64 {
+    let n: u64 = 0
+    while n < 32 && a + n < h.len() && h[a + n] != 46 && h[a + n] != 63 && h[a + n] != 33 { n += 1 }
+    loop {
+        let y = tam(h, a + n, "broken")
+        if y > 0 || n == 0 { return y }
+        n -= 1
+    }
+}
+
+/// Cümlenin bittiği ya da "ama"ya geçtiği ilk yer: (başı, sonu)
+priv fn sinir(h: [u32]) -> Option<(u64, u64)> {
+    for p in 0..h.len() {
+        if (h[p] == 46 || h[p] == 59 || h[p] == 33) && p + 1 < h.len() && bosluk_mu(h[p + 1]) { return .Some((p, p + 1)) }
+        let q = if h[p] == 44 { p + 1 } else { p }
+        let z = q
+        while z < h.len() && bosluk_mu(h[z]) { z += 1 }
+        if z == q { continue }
+        for s in ["ama", "ancak", "but", "instead", "simdi"] {
+            let y = durur(h, z, s)
+            if y == 0 || y >= h.len() || !bosluk_mu(h[y]) { continue }
+            while y < h.len() && bosluk_mu(h[y]) { y += 1 }
+            return .Some((p, y))
+        }
+    }
+    .None
+}
+
+/// Sözcük olumsuz mu: "degil...", "calismiyor", "olmadi"
+priv fn olumsuz(w: [u32]) -> bool {
+    for s in ["hic", "not", "never", "hardly", "barely"] { if durur(w, 0, s) == w.len() { return true } }
+    if durur(w, 0, "degil") > 0 { return true }
+    for k in 2..w.len() {
+        if w[k] != 109 || k + 1 >= w.len() { continue }
+        let u = w[k + 1]
+        if u == 97 || u == 101 || u == 105 || u == 117 {
+            for s in ["di", "mis", "yor", "yacak", "yecek"] { if durur(w, k + 2, s) > 0 { return true } }
+        }
+        if (u == 97 || u == 101) && k + 2 < w.len() && w[k + 2] == 122 {
+            if k + 3 == w.len() || durur(w, k + 3, "di") == w.len() || durur(w, k + 3, "mis") == w.len() { return true }
+        }
+    }
+    false
+}
+
+/// "sorun çözülmedi" hâlâ açık bir iştir
+priv fn olumsuz_var(h: [u32]) -> bool {
+    let i: u64 = 0
+    while i < h.len() {
+        if h[i] == 110 && i + 2 < h.len() && (h[i + 1] == 39 || h[i + 1] == 8217) && h[i + 2] == 116 && !sozcuklu(h, i + 3) { return true }
+        if sozcuklu(h, i) && (i == 0 || !sozcuklu(h, i - 1)) {
+            if tam(h, i, "no longer") > 0 { return true }
+            let z = i
+            while sozcuklu(h, z) { z += 1 }
+            if olumsuz(h[i..z]) { return true }
+        }
+        i += 1
+    }
+    false
+}
+
+/// İlk dokuz sözcükte önceki cümleyi gösteren söz ("bunu", "it"): istek onsuz anlaşılmaz
+priv fn geriye_bakar(h: [u32]) -> bool {
+    let i: u64 = 0
+    let n: u64 = 0
+    while i < h.len() {
+        if bosluk_mu(h[i]) { i += 1; continue }
+        if i == 0 || bosluk_mu(h[i - 1]) {
+            n += 1
+            if n > 9 { return false }
+        }
+        if !sozcuklu(h, i) || (i > 0 && sozcuklu(h, i - 1)) { i += 1; continue }
+        for s in ["bunu", "buna", "bunun", "bunda", "bundan", "sunu", "suna", "sunun", "onu", "ona", "onun", "boyle", "it", "its", "this", "that", "them", "these", "those"] { if tam(h, i, s) > 0 { return true } }
+        if durur(h, i, "bunlar") > 0 { return true }
+        i += 1
+    }
+    false
+}
+
+priv fn ilk_yeri(h: [u32], a: [u32]) -> Option<u64> {
+    if a.len() > h.len() { return .None }
+    for i in 0..=h.len() - a.len() { if h[i..i + a.len()] == a { return .Some(i) } }
+    .None
+}
+
+pub fn simdiki_istek(soru: str) -> str {
+    let asil = harfler(soru)
+    let h = harfler(arama.sadele(soru))
+    let bas: u64 = 0
+    let i: u64 = 0
+    while i < h.len() {
+        let z = if sozcuklu(h, i) && (i == 0 || !sozcuklu(h, i - 1)) { yolunda(h, i) } else { 0u64 }
+        if z == 0 { i += 1; continue }
+        if sinir(h[z..h.len()]) is .Some((a, b)) {
+            let sonra = z + b
+            let once: u64 = 0
+            for j in 0..i { if (h[j] == 46 || h[j] == 59 || h[j] == 33 || h[j] == 63) && j + 1 < i && bosluk_mu(h[j + 1]) { once = j + 1 } }
+            let cumle = h[once..z + a].to_vec()
+            if ilk_yeri(cumle, h[i..z]) is .Some(y) {
+                let yeni = cumle[0..y].to_vec()
+                yeni.push(32)
+                for x in cumle[y + z - i..cumle.len()] { yeni.push(x) }
+                cumle = yeni
+            }
+            let n: u64 = 0
+            for j in sonra..asil.len() { if !bosluk_mu(asil[j]) && (j == sonra || bosluk_mu(asil[j - 1])) { n += 1 } }
+            if n >= 4 && !olumsuz_var(cumle) && !geriye_bakar(h[sonra..h.len()]) { bas = sonra }
+        }
+        i = z
+    }
+    saklama.kirpik(yaziya(asil[bas..asil.len()]))
+}
+
+/// Sade yazıdaki a-z ve rakam dizileri
+priv fn sade_sozler(m: str) -> Vec<str> {
+    let s = arama.sadele(m)
+    let b: [u8] = s
+    let c: Vec<str> = []
+    let i: u64 = 0
+    while i < b.len() {
+        let z = i
+        while z < b.len() && ((b[z] >= 97u8 && b[z] <= 122u8) || (b[z] >= 48u8 && b[z] <= 57u8)) { z += 1 }
+        if z > i { if !icinde(c, s[i..z]) { c.push(s[i..z].clone()) } }
+        i = z + 1
+    }
+    c
+}
+
+priv const GENEL: str = " proje projesi project notes notlar notlari plan genel "
+
+/// Mesaj bu projenin adını anıyor mu: klasörünü, ondaki bir sözcüğü ya da başlığını
+priv fn anilir(klasor: str, baslik: str, sozler: Vec<str>) -> bool {
+    let k = bolunmus(klasor, "-")
+    if k.all({ x => icinde(sozler, x) }) { return true }
+    // "Pusula: yelken okulu" projesinin adı Pusula'dır
+    let h = harfler(baslik)
+    let z = h.len()
+    for i in 0..h.len() {
+        if h[i] == 58 || (bosluk_mu(h[i]) && i + 1 < h.len() && (h[i + 1] == 45 || h[i + 1] == 8211 || h[i + 1] == 8212 || h[i + 1] == 183 || h[i + 1] == 124 || h[i + 1] == 40)) { z = i; break }
+    }
+    for x in sade_sozler(yaziya(h[0..z])) { k.push(x.clone()) }
+    k.retain { x => x.char_count() >= 4 && !GENEL.contains(" $x ") }
+    k.any { n => sozler.any { t => t.starts_with(n) || (t.len() >= 5 && n.starts_with(t)) } }
+}
