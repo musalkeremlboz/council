@@ -117,8 +117,8 @@ MEDYA = {"today": g(0), "undo": False, "soon": [{"id": "d", "date": g(4), "seaso
          "stands": {"watch": ["now", "next", "wish", "paused", "done", "dropped"], "film": ["wish", "done", "dropped"], "online": ["now", "paused", "dropped"], "game": ["now", "next", "wish", "paused", "done", "dropped"], "book": ["now", "next", "wish", "paused", "done", "dropped"], "podcast": ["now", "done"]},
          "accounts": [{"place": "steam", "name": "Steam", "on": True, "who": "ornek", "games": 42, "at": g(0) + "T12:40:00+03:00"}, {"place": "riot", "name": "Riot", "on": False}],
          "works": [{"id": "d", "kind": "series", "name": "Kuzey Feneri", "is": "now", "season": 1, "episode": 4, "counts": [9, 10], "called": "Eşik", "year": 2024}, {"id": "f", "kind": "film", "name": "Uzun Yol", "is": "wish", "year": 2023, "by": "Can Umut"},
-                   {"id": "o", "kind": "game", "name": "Mavi Orman", "is": "now", "hours": 12.5, "won": 1, "prizes": 2}, {"id": "l", "kind": "game", "name": "Arena", "is": "now", "online": True, "hours": 310}, {"id": "b", "kind": "book", "name": "Cam Bahçe", "is": "now", "page": 84, "pages": 312, "by": "Ayla Tan"},
-                   {"id": "b2", "kind": "book", "name": "Uzak Kıyı", "is": "done", "page": 90, "pages": 90, "stars": 4, "finished": g(-9)}, {"id": "p", "kind": "podcast", "name": "Balon", "is": "now", "stars": 5}]}
+                   {"id": "o", "kind": "game", "name": "Mavi Orman", "is": "now", "saga": "Cam Kıyılar", "hours": 12.5, "won": 1, "prizes": 2}, {"id": "l", "kind": "game", "name": "Arena", "is": "now", "online": True, "hours": 310}, {"id": "b", "kind": "book", "name": "Cam Bahçe", "is": "now", "page": 84, "pages": 312, "by": "Ayla Tan", "saga": "Cam Kıyılar", "part": 2},
+                   {"id": "b2", "kind": "book", "name": "Uzak Kıyı", "is": "done", "page": 90, "pages": 90, "stars": 4, "finished": g(-9), "saga": "cam kıyılar", "part": 1}, {"id": "p", "kind": "podcast", "name": "Balon", "is": "now", "stars": 5}]}
 DOLU |= {"medya": MEDYA, "ajan": SOHBET}
 BOS |= {"medya": {**MEDYA, "soon": [], "fresh": [], "works": []}, "ajan": SUSKUN}
 CIZIMSIZ = ("medya", "ajan")   # covers, and writing
@@ -888,6 +888,32 @@ def test_a_film_is_never_half_seen_and_an_account_tells_what_was_won(ac):
     assert t.js("document.querySelector('.medodul').querySelectorAll('button').length") == 0 and "1 / 2" in t.js("document.querySelector('main').textContent")
     t = eser(ac, "game", "l")
     assert "Bitirdim" not in t.js("document.querySelector('.medhal').textContent")
+
+
+@chrome
+def test_a_work_shows_the_others_of_its_series_and_a_kind_its_series(ac):
+    yan = "[...document.querySelectorAll('.medayni .medafis')].map((e) => [e.querySelector('b').textContent, e.querySelector('.medrozet')?.textContent || '', e.getAttribute('aria-current') || ''])"
+    t = eser(ac, "book", "b")
+    assert t.js(yan) == [["Uzak Kıyı", "1", ""], ["Cam Bahçe", "2", "true"], ["Mavi Orman", "", ""]]
+    t.js("document.querySelector('.medayni .medafis').click()")
+    t.bekle("document.querySelector('.medad h1').textContent === 'Uzak Kıyı'", 5)
+    t.js("document.querySelector('.medsek[data-k=tur-book]').click()")
+    t.bekle("document.querySelector('[data-k=hap-seri]')", 5)
+    t.js("document.querySelector('[data-k=hap-seri]').click()")
+    assert t.js("[...document.querySelectorAll('.medgovde .medbolum')].map((e) => [e.querySelector('h2').textContent, e.querySelectorAll('.medafis').length])") == [["Cam Kıyılar", 2]]
+    t = eser(ac, "film", "f")
+    assert t.js(yan) == [] and hatasiz(t) == []
+
+
+@chrome
+def test_the_name_a_series_begins_with_is_said_once(ac):
+    l = [{"id": f"s{i}", "kind": "book", "name": ad, "is": "wish", "saga": "Cam Kıyılar", "part": i} for i, ad in enumerate(("Cam Kıyılar ve Kum", "Cam Kıyılar: Uzak Ada", "Cam Kıyılar 3", "Öteki"), 1)]
+    t = ac("medya", None, tema="karbon", sahte=ESER % tuple(json.dumps(x) for x in ({**MEDYA, "works": l}, {**l[0], "cells": []}, YAZILAN["book"])))
+    t.js("document.querySelector('.medsek[data-k=tur-book]').click()")
+    t.bekle("document.querySelector('[data-k=hap-seri]')", 5)
+    t.js("document.querySelector('[data-k=hap-seri]').click()")
+    assert t.js("[...document.querySelectorAll('.medgovde .medafis b')].map((e) => e.textContent)") == ["Kum", "Uzak Ada", "Cam Kıyılar 3", "Öteki"]
+    assert t.js("document.querySelector('.medgovde .medafis').title") == "Cam Kıyılar ve Kum" and hatasiz(t) == []
 
 
 @chrome

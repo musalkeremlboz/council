@@ -113,9 +113,9 @@ export const medya = ({ el, dugme, kutu, kapakResmi, degistiyse, puan, gunAy, is
     }
     return k;
   }
-  function afis(w, alt, rozet) {
+  function afis(w, alt, rozet, ad = w.name) {
     const b = dugme("medafis", "", [w.name, halAdi(w), alt].filter(Boolean).join(", "));
-    b.dataset.k = `af-${w.id}`; b.title = w.name; b.append(el("span", "medyuz", kapak(w), rozet && el("span", "medrozet", rozet)), el("b", "", w.name), alt && el("span", "", alt)); b.addEventListener("click", () => ac(w.id));
+    b.dataset.k = `af-${w.id}`; b.title = w.name; b.append(el("span", "medyuz", kapak(w), rozet && el("span", "medrozet", rozet)), el("b", "", ad), alt && el("span", "", alt)); b.addEventListener("click", () => ac(w.id));
     return b;
   }
   const altYazi = (w) => (w.stars ? "★".repeat(w.stars) : ["now", "paused"].includes(w.is) && w.kind !== "podcast" ? nerede(w) : w.by || (w.year ? String(w.year) : ""));
@@ -135,6 +135,31 @@ export const medya = ({ el, dugme, kutu, kapakResmi, degistiyse, puan, gunAy, is
     return el("li", "medsat", kapak(w, "medkucuk"), el("div", "medyazi", el("b", "", e.name), el("span", "", [w.name, gunAy(e.date), e.minutes && `${e.minutes} dk`].filter(Boolean).join(" · "))), b);
   }
 
+  // ---------- works that belong together
+  const seriAdi = (w) => kucuk(w.saga || "").replace(/[^\p{L}\p{N}]/gu, "");
+  const serideki = (a, z) => (a.part || 1e3) - (z.part || 1e3) || (a.year || 1e4) - (z.year || 1e4) || a.name.localeCompare(z.name, "tr");
+  /** Among its own a work goes without the name they all begin with: "Harry Potter ve Ateş Kadehi" is "Ateş Kadehi". */
+  function kendiAdi(w) {
+    if (!kucuk(w.name).startsWith(kucuk(w.saga))) return w.name;
+    const m = w.name.slice(w.saga.length).match(/^(?:\s*[:–—-]\s*|\s+(?:ve|and the|and)\s+)(.{3,})$/iu);
+    return m ? m[1] : w.name;
+  }
+  /** The series of which the lists hold more than one work: [[its name, its works in their order]]. */
+  function seriler(l) {
+    const m = new Map();
+    for (const w of l) { const s = seriAdi(w); if (s) m.set(s, [...(m.get(s) || []), w]); }
+    return [...m.values()].filter((x) => x.length > 1).map((x) => [x[0].saga, x.sort(serideki)]).sort((a, z) => a[0].localeCompare(z[0], "tr"));
+  }
+  /** All of the series on the page of one of them: first those of its own kind, the open one marked, then the others. */
+  function ayniSeri(w) {
+    const s = seriAdi(w), l = s ? d.works.filter((x) => seriAdi(x) === s) : [], tur_ = Object.keys(TUR), yer_ = (x) => (x.kind === w.kind ? -1 : tur_.indexOf(x.kind));
+    return l.length > 1 && bolum("Aynı seriden", seri("medayni", ...l.sort((a, z) => yer_(a) - yer_(z) || serideki(a, z)).map((x) => {
+      const b = afis(x, x.kind === w.kind ? halAdi(x) : TUR[x.kind][1], x.part && x.kind === w.kind ? String(x.part) : "", kendiAdi(x));
+      if (x.id === w.id) { b.classList.add("medburada"); b.setAttribute("aria-current", "true"); b.disabled = true; b.dataset.kapali = "1"; }
+      return b;
+    })));
+  }
+
   // ---------- the front, a kind, what was looked for
   function on() {
     const l = d.works, simdi = l.filter((w) => w.is === "now" && w.kind !== "podcast" && !w.online), sira = [...l.filter((w) => w.is === "next" && w.kind !== "game"), ...l.filter((w) => w.is === "wish")].slice(0, 14);
@@ -147,12 +172,14 @@ export const medya = ({ el, dugme, kutu, kapakResmi, degistiyse, puan, gunAy, is
     ];
   }
   function birTur() {
-    const l = d.works.filter((w) => w.kind === tur), hal = { ...HAL[TUR[tur][2]], ...HAL[tur], online: "Online" }, yeri = (w) => (w.online ? "online" : w.is);
+    const l = d.works.filter((w) => w.kind === tur), hal = { ...HAL[TUR[tur][2]], ...HAL[tur], online: "Online" }, yeri = (w) => (w.online ? "online" : w.is), dizi = seriler(l);
     const var_ = ["now", "online", ...SIRA.slice(1)].filter((h) => l.some((w) => yeri(w) === h)), gor = suz && var_.includes(suz) ? [suz] : var_;
     const hap = (h, ad, n) => { const b = dugme("medhap", ad); b.append(el("i", "", String(n))); b.dataset.k = `hap-${h}`; b.setAttribute("aria-pressed", String((suz || "") === h)); b.addEventListener("click", () => { suz = h; ciz(); }); return b; };
     const son = (a, z) => (z.finished || "").localeCompare(a.finished || "");
     if (!l.length) return [el("div", "medbos", isaret(tur), el("b", "", "Burası boş"), el("span", "", "Yukarıya adını yaz, ekle"))];
-    return [var_.length > 1 && el("div", "medhaplar", hap("", "Hepsi", l.length), ...var_.map((h) => hap(h, hal[h], l.filter((w) => yeri(w) === h).length))),
+    const ust = var_.length + dizi.length > 1 && el("div", "medhaplar", hap("", "Hepsi", l.length), ...var_.map((h) => hap(h, hal[h], l.filter((w) => yeri(w) === h).length)), dizi.length > 0 && hap("seri", "Seriler", dizi.length));
+    if (suz === "seri" && dizi.length) return [ust, ...dizi.map(([ad, x]) => bolum(ad, seri("", ...x.map((w) => afis(w, halAdi(w), w.part ? String(w.part) : "", kendiAdi(w))))))];
+    return [ust,
       ...gor.map((h) => bolum(hal[h], (h === "now" || h === "online") && tur !== "podcast" ? seri("medgenis", ...l.filter((w) => yeri(w) === h).map(simdiKart)) : el("div", "medizgara", ...l.filter((w) => yeri(w) === h).sort(h === "done" ? son : () => 0).map((w) => afis(w, altYazi(w))))))];
   }
   function sonuc(x) {
@@ -305,7 +332,7 @@ export const medya = ({ el, dugme, kutu, kapakResmi, degistiyse, puan, gunAy, is
       el("span", "medmeta", [TUR[w.kind][1], w.year, ...(Array.isArray(a.genres) ? a.genres.slice(0, 3) : []), sure].filter(Boolean).join(" · ")), w.by && el("span", "medmeta", w.by))));
     const halSec = el("div", "medhaplar medhal", ...haller.map((h) => { const b = dugme("medhap", hal[h]); b.dataset.k = `hal-${h}`; b.setAttribute("aria-pressed", String(w.is === h)); b.addEventListener("click", () => (w.is === h ? null : yap(b, "status", w, { to: h }))); return b; }));
     return [bas_, el("div", "medic", el("div", "medkomut", halSec, puan(w.stars || 0, (n, b) => yap(b, "rate", w, { stars: n }), w.name)),
-      a.about && el("p", "medozet", a.about), w.kind === "book" && sayfalar(w),
+      a.about && el("p", "medozet", a.about), w.kind === "book" && sayfalar(w), ayniSeri(w),
       ...(!acilan ? [el("div", "medbekle", el("i"), el("i"), el("i"))] : [secimler(w, a), w.kind === "series" && bolumler(w, a), ...benim(w), basarimlar(w, a), yayin(w, a)]),
       a.cast && bolum("Oyuncular", el("p", "medozet", a.cast)))];
   }
@@ -317,7 +344,7 @@ export const medya = ({ el, dugme, kutu, kapakResmi, degistiyse, puan, gunAy, is
     for (const [k, b] of adlar) b.setAttribute("aria-pressed", String(k === tur));
     adlar.at(-1)[1].hidden = !d.accounts; if (!d.accounts && tur === "hesap") tur = "";
     sil.hidden = !ara; kok.dataset.g = w ? "eser" : ara ? "ara" : tur || "on";
-    const ne = w ? ["eser", w, acilan, yazilan, hepOdul, bolme, d.today, d.stands] : ara ? ["ara", ara, tur, ariyor, bulunan, d.works] : tur === "hesap" ? ["hesap", d.accounts, ayrilan, d.today] : tur ? ["tur", tur, suz, d.works, d.today] : ["on", d.works, d.soon, d.fresh, d.today];
+    const ne = w ? ["eser", w, w.saga && d.works.filter((x) => seriAdi(x) === seriAdi(w)), acilan, yazilan, hepOdul, bolme, d.today, d.stands] : ara ? ["ara", ara, tur, ariyor, bulunan, d.works] : tur === "hesap" ? ["hesap", d.accounts, ayrilan, d.today] : tur ? ["tur", tur, suz, d.works, d.today] : ["on", d.works, d.soon, d.fresh, d.today];
     const kaymis = [...govde.querySelectorAll(".medseri")].map((x) => x.scrollLeft), no = govde.dataset.no, odak = document.activeElement, k = govde.contains(odak) && odak.dataset.k, secim = k && /^(INPUT|TEXTAREA)$/.test(odak.tagName) && odak.type !== "date" ? [odak.selectionStart, odak.selectionEnd] : null;
     degistiyse(govde, ne, () => (w ? eser(w) : ara ? aranan() : tur === "hesap" ? hesaplar() : tur ? birTur() : on()).filter(Boolean));
     if (no && no !== govde.dataset.no) govde.querySelectorAll(".medseri").forEach((x, i) => { x.scrollLeft = kaymis[i] || 0; });   // a press leaves the rows where they were
